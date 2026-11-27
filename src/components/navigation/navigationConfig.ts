@@ -28,6 +28,15 @@ import {
   Users,
 } from 'lucide-react';
 
+export interface NavChildModule {
+  name: string;
+  path: string;
+  slug: string;
+  fallbackSlugs?: string[];
+  description?: string;
+  aliases?: string[];
+}
+
 export interface NavModule {
   name: string;
   path: string;
@@ -36,6 +45,7 @@ export interface NavModule {
   fallbackSlugs?: string[];
   description?: string;
   aliases?: string[];
+  children?: NavChildModule[];
 }
 
 export interface NavCategory {
@@ -103,6 +113,22 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         icon: HeartPulse,
         slug: 'PATIENTS',
         description: 'Patient registry, medical records & demographic data',
+        aliases: ['/existing-patients'],
+        children: [
+          {
+            name: 'All Patients',
+            path: '/patients',
+            slug: 'PATIENTS',
+            description: 'All hospital patient records',
+          },
+          {
+            name: 'Existing Patients',
+            path: '/existing-patients',
+            slug: 'PATIENTS',
+            description: 'Onboarded hospital existing patients & historical records',
+            aliases: ['/patients/existing'],
+          },
+        ],
       },
       {
         name: 'Patient Timelines',
@@ -376,11 +402,18 @@ export function findActiveNavigation(
   // Normalize pathname (remove trailing slash except for root)
   const cleanPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
-  // 1. Exact match against module path
+  // 1. Exact match against module path or child module path
   for (const cat of categories) {
     for (const mod of cat.modules) {
       if (mod.path === cleanPath) {
         return { activeCategory: cat, activeModule: mod };
+      }
+      if (mod.children) {
+        for (const child of mod.children) {
+          if (child.path === cleanPath || child.aliases?.includes(cleanPath)) {
+            return { activeCategory: cat, activeModule: mod };
+          }
+        }
       }
     }
   }
@@ -443,12 +476,25 @@ export function filterNavigationByPermissions(
 
   return categories
     .map((cat) => {
-      const filteredModules = cat.modules.filter((mod) => {
-        if (mod.slug === 'DASHBOARD') return true;
-        if (allowedSlugs.includes(mod.slug)) return true;
-        if (mod.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
-        return false;
-      });
+      const filteredModules = cat.modules
+        .filter((mod) => {
+          if (mod.slug === 'DASHBOARD') return true;
+          if (allowedSlugs.includes(mod.slug)) return true;
+          if (mod.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
+          return false;
+        })
+        .map((mod) => {
+          if (!mod.children) return mod;
+          const filteredChildren = mod.children.filter((child) => {
+            if (allowedSlugs.includes(child.slug)) return true;
+            if (child.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
+            return false;
+          });
+          return {
+            ...mod,
+            children: filteredChildren,
+          };
+        });
 
       return {
         ...cat,
