@@ -87,6 +87,11 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError('Email address is required.');
+      return;
+    }
     if (!user && !password) {
       setError('Password is required when creating a new portal user.');
       return;
@@ -107,7 +112,7 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
         method,
         url,
         data: {
-          username: email,
+          username: cleanEmail,
           password: password || undefined,
           role,
           status,
@@ -115,7 +120,7 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
       });
 
       if (!user) {
-        void message.success(`Client portal account created! Unique link sent to ${email}`);
+        void message.success(`Client portal account created! Unique link sent to ${cleanEmail}`);
       } else {
         void message.success('Client portal account updated successfully.');
       }

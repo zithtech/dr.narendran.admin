@@ -150,10 +150,21 @@ export default function ScheduleAppointmentModal({
   const fetchDoctors = useCallback(async () => {
     setDoctorsLoading(true);
     try {
-      const res = await api.get<Doctor[]>('doctors');
-      const docList = Array.isArray(res.data) ? res.data : (res.data as any).data || [];
+      const res = await api.get<Doctor[]>('doctors', { params: { status: 'ACTIVE' } });
+      const rawList = Array.isArray(res.data) ? res.data : (res.data as any).data || [];
+      const docList = rawList.filter(
+        (d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false
+      );
       setDoctors(docList);
-      if (!selectedDoctorId && docList.length > 0) {
+      if (preselectedDoctorId) {
+        const isPreselectedActive = docList.some((d: Doctor) => d.id === preselectedDoctorId);
+        if (isPreselectedActive) {
+          setSelectedDoctorId(preselectedDoctorId);
+        } else {
+          setSelectedDoctorId(docList[0]?.id || '');
+          setError('The preselected doctor is inactive and cannot be assigned to new appointments.');
+        }
+      } else if (!selectedDoctorId && docList.length > 0) {
         setSelectedDoctorId(docList[0].id);
       }
     } catch (err: unknown) {
@@ -161,7 +172,7 @@ export default function ScheduleAppointmentModal({
     } finally {
       setDoctorsLoading(false);
     }
-  }, [selectedDoctorId]);
+  }, [selectedDoctorId, preselectedDoctorId]);
 
   const fetchPatients = useCallback(async () => {
     setPatientsLoading(true);
@@ -282,8 +293,15 @@ export default function ScheduleAppointmentModal({
       validationErrors.newPatientPhone = validateAppointmentPatientPhone(newPatientPhone, true);
     }
 
+    const chosenDoctor = doctors.find((d) => d.id === selectedDoctorId);
     if (!selectedDoctorId) {
       validationErrors.selectedDoctorId = 'Please select a doctor.';
+    } else if (
+      !chosenDoctor ||
+      (chosenDoctor.status && String(chosenDoctor.status).toUpperCase() !== 'ACTIVE') ||
+      chosenDoctor.is_active === false
+    ) {
+      validationErrors.selectedDoctorId = 'Selected doctor is inactive and cannot be assigned to new appointments.';
     }
 
     if (!selectedSlotId) {
@@ -1004,13 +1022,15 @@ export default function ScheduleAppointmentModal({
                   searchable={true}
                   placeholder="Select a doctor..."
                   searchPlaceholder="Search doctor or specialty..."
-                  options={doctors.map((doc) => ({
-                    value: doc.id,
-                    label: doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`,
-                    sublabel: doc.specialization || 'General',
-                    badge: doc.branch_name || doc.hospital_name || undefined,
-                    badgeTone: 'violet' as const,
-                  }))}
+                  options={doctors
+                    .filter((doc) => (!doc.status || String(doc.status).toUpperCase() === 'ACTIVE') && doc.is_active !== false)
+                    .map((doc) => ({
+                      value: doc.id,
+                      label: doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`,
+                      sublabel: doc.specialization || 'General',
+                      badge: doc.branch_name || doc.hospital_name || undefined,
+                      badgeTone: 'violet' as const,
+                    }))}
                 />
               </Field>
 

@@ -736,6 +736,7 @@ export default function PatientModal({
       hospital_name?: string | null;
       branch_name?: string | null;
       status: string;
+      is_active?: boolean | null;
     }>
   >([]);
   const [allianceDoctorList, setAllianceDoctorList] = useState<AllianceDoctor[]>([]);
@@ -754,7 +755,7 @@ export default function PatientModal({
             api.get('hospitals'),
             api.get('branches'),
             api.get('user-accounts'),
-            api.get('doctors').catch(() => ({ data: [] })),
+            api.get('doctors', { params: { status: 'ACTIVE' } }).catch(() => ({ data: [] })),
             api.get('referrals').catch(() => ({ data: [] })),
             api.get('alliances/doctors?limit=1000').catch(() => ({ data: [] })),
           ]);
@@ -763,16 +764,16 @@ export default function PatientModal({
           const allUsers: UserAccount[] = uRes.data;
           setUsers(allUsers.filter((u) => u.role === 'PATIENT' && u.status === 'ACTIVE'));
           const rawDocs = docRes.data;
-          setDoctorList(Array.isArray(rawDocs) ? rawDocs : Array.isArray(rawDocs?.data) ? rawDocs.data : []);
+          const parsedDocs = Array.isArray(rawDocs) ? rawDocs : Array.isArray(rawDocs?.data) ? rawDocs.data : [];
+          setDoctorList(
+            parsedDocs.filter((d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false)
+          );
           const rawRefs = refRes.data;
           setReferralList(Array.isArray(rawRefs) ? rawRefs : Array.isArray(rawRefs?.data) ? rawRefs.data : []);
           const rawAlliance = allianceRes.data;
+          const parsedAlliance = Array.isArray(rawAlliance) ? rawAlliance : Array.isArray(rawAlliance?.data) ? rawAlliance.data : [];
           setAllianceDoctorList(
-            Array.isArray(rawAlliance)
-              ? rawAlliance
-              : Array.isArray(rawAlliance?.data)
-                ? rawAlliance.data
-                : [],
+            parsedAlliance.filter((d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false)
           );
         } catch (err) {
           console.error('Failed to fetch required data for patient modal', err);
@@ -1126,6 +1127,14 @@ export default function PatientModal({
 
     setErrors(validationErrors);
 
+    let referralDocErr: string | undefined;
+    if (referredByType === 'DOCTOR' && referralDoctorId) {
+      const doc = doctorList.find((d) => d.id === referralDoctorId);
+      if (!doc || (doc.status && String(doc.status).toUpperCase() !== 'ACTIVE') || doc.is_active === false) {
+        referralDocErr = 'Selected referring doctor is inactive and cannot be assigned.';
+      }
+    }
+
     const firstMsg =
       nameErr ||
       hospErr ||
@@ -1144,7 +1153,8 @@ export default function PatientModal({
       emNameErr ||
       emPhoneErr ||
       emRelErr ||
-      imgErr;
+      imgErr ||
+      referralDocErr;
 
     if (firstMsg) {
       setError(firstMsg);

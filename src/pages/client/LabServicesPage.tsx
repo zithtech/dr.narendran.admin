@@ -441,8 +441,8 @@ export default function LabServicesPage() {
             </div>
 
             {/* Search Input */}
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400 pointer-events-none" />
+            <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] max-w-sm">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
@@ -454,7 +454,7 @@ export default function LabServicesPage() {
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-100"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-100"
                   aria-label="Clear search"
                 >
                   <X size={13} />

@@ -88,8 +88,11 @@ export default function EditAppointmentModal({
   // Fetch doctors
   const fetchDoctors = useCallback(async () => {
     try {
-      const res = await api.get<Doctor[]>('doctors');
-      const docList = Array.isArray(res.data) ? res.data : (res.data as any).data || [];
+      const res = await api.get<Doctor[]>('doctors', { params: { status: 'ACTIVE' } });
+      const rawList = Array.isArray(res.data) ? res.data : (res.data as any).data || [];
+      const docList = rawList.filter(
+        (d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false
+      );
       setDoctors(docList);
     } catch (err: unknown) {
       console.error('Failed to load doctors:', err);
@@ -187,14 +190,16 @@ export default function EditAppointmentModal({
 
   // Doctor options for SearchableSelect
   const doctorOptions = useMemo<SearchableSelectOption[]>(() => {
-    return doctors.map((doc) => ({
-      value: doc.id,
-      label: doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`,
-      sublabel: [doc.specialization, doc.branch_name || doc.hospital_name].filter(Boolean).join(' · ') || undefined,
-      badge: doc.specialization || undefined,
-      badgeTone: 'violet' as const,
-      extraSearchTerms: [doc.specialization, doc.email, doc.phone, doc.hospital_name].filter(Boolean) as string[],
-    }));
+    return doctors
+      .filter((doc) => (!doc.status || String(doc.status).toUpperCase() === 'ACTIVE') && doc.is_active !== false)
+      .map((doc) => ({
+        value: doc.id,
+        label: doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`,
+        sublabel: [doc.specialization, doc.branch_name || doc.hospital_name].filter(Boolean).join(' · ') || undefined,
+        badge: doc.specialization || undefined,
+        badgeTone: 'violet' as const,
+        extraSearchTerms: [doc.specialization, doc.email, doc.phone, doc.hospital_name].filter(Boolean) as string[],
+      }));
   }, [doctors]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -207,8 +212,15 @@ export default function EditAppointmentModal({
     const finalPurpose = isCustomPurpose ? customPurpose.trim() : purpose.trim();
     validationErrors.purpose = validateAppointmentPurpose(finalPurpose);
 
+    const chosenDoctor = doctors.find((d) => d.id === selectedDoctorId);
     if (!selectedDoctorId) {
       validationErrors.selectedDoctorId = 'Please select a doctor.';
+    } else if (
+      !chosenDoctor ||
+      (chosenDoctor.status && String(chosenDoctor.status).toUpperCase() !== 'ACTIVE') ||
+      chosenDoctor.is_active === false
+    ) {
+      validationErrors.selectedDoctorId = 'Selected doctor is inactive and cannot be assigned to appointments.';
     }
 
     if (!appointmentDate) {

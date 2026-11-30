@@ -583,7 +583,7 @@ export default function StaffManagement() {
         ]}
         facets={FACETS}
         dateOf={(s) => s.created_at}
-        dateLabel="Registered Date"
+        dateLabel="Registered"
         columns={columns}
         createLabel="Add Staff Member"
         onCreate={() => {

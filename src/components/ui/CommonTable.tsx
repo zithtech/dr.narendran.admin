@@ -193,7 +193,7 @@ export function CommonFilterBar({
   return (
     <div
       className={cx(
-        'flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 bg-white border-b border-slate-100',
+        'flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start gap-2 px-3 sm:px-3.5 py-2.5 bg-white border-b border-slate-100',
         className,
       )}
     >
@@ -229,17 +229,33 @@ export function CommonFilterBar({
       )}
 
       {/* Search Input & Mobile Filter Toggle Button */}
-      <div className="flex items-center gap-2 w-full sm:w-auto flex-1 sm:flex-initial">
+      <div className="flex items-center gap-2 w-full sm:w-64 md:w-64 lg:w-64 shrink-0 self-start">
         {onSearchChange !== undefined && (
-          <div className="relative flex items-center min-w-[190px] flex-1 sm:w-64">
-            <Search size={13} className="absolute left-2.5 text-slate-400 pointer-events-none" />
+          <div className="relative flex-1 min-w-0">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="search"
               value={search ?? ''}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+              className="w-full h-8 pl-8 pr-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+              aria-label="Search"
             />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                aria-label="Clear search"
+                data-testid="clear-search-button"
+              >
+                <X size={12} />
+              </button>
+            ) : (
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 pointer-events-none select-none font-medium hidden sm:inline">
+                ⌘K
+              </span>
+            )}
           </div>
         )}
 
@@ -281,15 +297,15 @@ export function CommonFilterBar({
       {/* Dropdowns, Date Range & Reset Button */}
       <div
         className={cx(
-          'items-center gap-2 flex-wrap w-full sm:w-auto',
+          'gap-2 flex-wrap w-full sm:w-auto sm:flex-1 sm:min-w-0 transition-all duration-200 self-start',
           isAccordionOpen
-            ? 'flex flex-col sm:flex-row items-stretch sm:items-center pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
-            : 'hidden sm:flex',
+            ? 'flex flex-col sm:flex-row items-stretch sm:items-center pt-2.5 sm:pt-0 border-t border-slate-100 sm:border-0'
+            : 'hidden sm:flex sm:flex-row sm:items-center sm:flex-nowrap sm:overflow-x-auto no-scrollbar',
         )}
         data-testid="common-filter-content"
       >
         {dropdowns.map((d) => (
-          <div key={d.id} className="shrink-0 w-full sm:w-auto">
+          <div key={d.id} className="w-full sm:w-auto shrink-0 sm:min-w-[95px] sm:max-w-[150px]">
             <SearchableSelect
               size="sm"
               variant="default"
@@ -313,7 +329,7 @@ export function CommonFilterBar({
         {dateFilter && (
           <>
             {dateFilter.presets && dateFilter.onPresetChange && (
-              <div className="shrink-0 w-full sm:w-auto">
+              <div className="w-full sm:w-auto shrink-0 sm:min-w-[90px] sm:max-w-[140px]">
                 <SearchableSelect
                   size="sm"
                   variant="default"
@@ -327,8 +343,8 @@ export function CommonFilterBar({
               </div>
             )}
             {dateFilter.onFromChange && dateFilter.onToChange && (
-              <div className="ui-daterange flex items-center justify-between sm:justify-start gap-1 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 shadow-2xs shrink-0 max-w-full overflow-x-auto">
-                <span className="text-slate-400 font-medium text-[11px] select-none">
+              <div className="ui-daterange flex items-center justify-between sm:justify-start gap-1 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 shadow-2xs shrink-0 w-full sm:w-auto max-w-full overflow-x-auto">
+                <span className="text-slate-400 font-medium text-[11px] select-none shrink-0">
                   {dateFilter.dateLabel ?? 'Date'}
                 </span>
                 <input
@@ -336,15 +352,15 @@ export function CommonFilterBar({
                   value={dateFilter.from ?? ''}
                   max={dateFilter.to || undefined}
                   onChange={(e) => dateFilter.onFromChange?.(e.target.value)}
-                  className="bg-transparent text-xs text-slate-700 outline-none w-20 cursor-pointer"
+                  className="bg-transparent text-xs text-slate-700 outline-none w-[80px] cursor-pointer"
                 />
-                <span className="text-slate-400 text-xs">→</span>
+                <span className="text-slate-400 text-xs shrink-0">→</span>
                 <input
                   type="date"
                   value={dateFilter.to ?? ''}
                   min={dateFilter.from || undefined}
                   onChange={(e) => dateFilter.onToChange?.(e.target.value)}
-                  className="bg-transparent text-xs text-slate-700 outline-none w-20 cursor-pointer"
+                  className="bg-transparent text-xs text-slate-700 outline-none w-[80px] cursor-pointer"
                 />
               </div>
             )}
@@ -357,12 +373,13 @@ export function CommonFilterBar({
             onClick={onReset}
             disabled={!hasActiveFilters && activeDropdownCount === 0}
             className={cx(
-              'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors shadow-2xs cursor-pointer shrink-0 w-full sm:w-auto',
+              'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors shadow-2xs cursor-pointer shrink-0 w-full sm:w-auto whitespace-nowrap',
               hasActiveFilters || activeDropdownCount > 0
                 ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
                 : 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-60',
             )}
             title="Reset all filters"
+            data-testid="common-filter-reset"
           >
             <span>Reset</span>
             <X size={12} className="text-slate-500" />

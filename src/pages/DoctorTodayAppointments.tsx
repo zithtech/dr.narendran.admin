@@ -487,7 +487,7 @@ export default function DoctorTodayAppointments() {
       <style>{`
         .dta-layout {
           display: flex;
-          gap: 14px;
+          gap: 12px;
           align-items: flex-start;
           width: 100%;
           flex: 1;
@@ -504,11 +504,11 @@ export default function DoctorTodayAppointments() {
           background: #ffffff;
           border: 1px solid rgba(226, 232, 240, 0.9);
           border-radius: 8px;
-          padding: 14px 16px;
+          padding: 12px 14px;
           box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
           display: flex;
           flex-direction: column;
-          gap: 12px;
+          gap: 10px;
           max-height: calc(100vh - 120px);
           overflow-y: auto;
           overflow-x: hidden;
@@ -516,6 +516,7 @@ export default function DoctorTodayAppointments() {
           scrollbar-width: thin;
           scrollbar-color: #cbd5e1 transparent;
           overscroll-behavior: contain;
+          transition: padding 0.15s ease, gap 0.15s ease;
         }
         .dta-filters-card::-webkit-scrollbar {
           width: 5px;
@@ -580,7 +581,7 @@ export default function DoctorTodayAppointments() {
           align-items: center;
           justify-content: space-between;
           width: 100%;
-          height: 32px;
+          height: 30px;
           padding: 0 10px;
           border-radius: 8px;
           border: 1px solid transparent;
@@ -604,14 +605,14 @@ export default function DoctorTodayAppointments() {
         }
         .dta-input-field {
           width: 100%;
-          height: 32px;
+          height: 30px;
           padding: 0 10px;
           border-radius: 8px;
           border: 1px solid #e2e8f0;
           background: #f8fafc;
           color: #0f172a;
           font-family: inherit;
-          font-size: 12.5px;
+          font-size: 12px;
           outline: none;
           box-sizing: border-box;
           transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -623,9 +624,88 @@ export default function DoctorTodayAppointments() {
         }
         .dta-table {
           width: 100%;
-          min-width: 760px !important;
+          min-width: 760px;
           border-collapse: separate;
           border-spacing: 0;
+        }
+        .dta-doctor-cards-list {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          box-sizing: border-box !important;
+        }
+        .dta-doctor-card {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          box-sizing: border-box !important;
+          background: #ffffff;
+          border: 1px solid rgba(226, 232, 240, 0.9);
+          border-radius: 8px;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+          overflow: hidden !important;
+          display: block !important;
+        }
+        .dta-scroll-hint-bar {
+          display: none;
+        }
+        .dta-table-scroll-container {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
+          box-sizing: border-box !important;
+          display: block !important;
+          overflow-x: auto !important;
+          overflow-y: hidden !important;
+          scrollbar-width: thin !important;
+          scrollbar-color: #94a3b8 #f1f5f9 !important;
+          -webkit-overflow-scrolling: touch !important;
+          touch-action: pan-x pan-y !important;
+        }
+        .dta-table-scroll-container::-webkit-scrollbar {
+          height: 8px !important;
+          width: 8px !important;
+          display: block !important;
+        }
+        .dta-table-scroll-container::-webkit-scrollbar-track {
+          background: #f1f5f9 !important;
+          border-radius: 4px !important;
+        }
+        .dta-table-scroll-container::-webkit-scrollbar-thumb {
+          background: #94a3b8 !important;
+          border-radius: 4px !important;
+        }
+        .dta-table-scroll-container::-webkit-scrollbar-thumb:hover {
+          background: #64748b !important;
+        }
+        .dta-doctor-card-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 10px;
+          padding: 10px 14px;
+          background: linear-gradient(180deg, #fafbfc 0%, #f8fafc 100%);
+          border-bottom: 1px solid #e2e8f0;
+          width: 100%;
+          box-sizing: border-box;
+        }
+        .dta-doctor-info-wrap {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-width: 0;
+          flex-wrap: wrap;
+        }
+        .dta-doctor-stats-wrap {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          flex-shrink: 0;
         }
         .dta-table-row {
           transition: background-color 0.12s ease;
@@ -661,42 +741,23 @@ export default function DoctorTodayAppointments() {
           border-color: #fecaca;
           color: #dc2626;
         }
-        @media (max-width: 960px) {
-          .dta-layout {
-            flex-direction: column !important;
-            overflow: visible !important;
-            max-height: none !important;
-            height: auto !important;
-          }
-          .dta-filters-panel {
-            width: 100% !important;
-            flex: 1 1 auto;
-            min-width: 0;
-            max-width: none;
-          }
-          .dta-filters-card {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-            gap: 12px;
-            align-items: flex-start;
-            max-height: none !important;
-            overflow: visible !important;
-          }
-          .dta-filters-header {
-            grid-column: 1 / -1;
-          }
-          .dta-filters-mobile-toggle {
-            display: inline-flex !important;
-          }
-          .dta-filters-content-collapsible {
-            display: none !important;
-          }
-          .dta-filters-content-collapsible.is-open {
-            display: contents !important;
-          }
-          .dta-filters-footer {
-            grid-column: 1 / -1;
-          }
+        .dta-filters-mobile-toggle {
+          display: none;
+          align-items: center;
+          gap: 4px;
+          font-size: 11px;
+          font-weight: 600;
+          color: #2563eb;
+          background: #eff6ff;
+          border: 1px solid #bfdbfe;
+          border-radius: 6px;
+          padding: 3px 8px;
+          cursor: pointer;
+        }
+        .dta-status-filters-group {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
         }
         @media (min-width: 961px) {
           .dta-filters-mobile-toggle {
@@ -706,31 +767,131 @@ export default function DoctorTodayAppointments() {
             display: contents !important;
           }
         }
-          .dta-content-panel {
+        @media (max-width: 960px) {
+          .dta-layout {
+            flex-direction: column !important;
+            overflow: visible !important;
+            max-height: none !important;
+            height: auto !important;
+            gap: 8px !important;
+          }
+          .dta-filters-panel {
+            width: 100% !important;
+            flex: 1 1 auto;
+            min-width: 0;
+            max-width: none;
+          }
+          .dta-filters-card {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px 12px !important;
             max-height: none !important;
             overflow: visible !important;
+          }
+          .dta-filters-card.is-collapsed {
+            padding: 8px 12px !important;
+            gap: 0 !important;
+          }
+          .dta-filters-mobile-toggle {
+            display: inline-flex !important;
+          }
+          .dta-filters-content-collapsible {
+            display: none !important;
+          }
+          .dta-filters-content-collapsible.is-open {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 8px !important;
+          }
+          .dta-status-filters-group {
+            display: grid !important;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important;
+            gap: 6px !important;
+          }
+          .dta-status-btn {
+            height: 28px !important;
+            padding: 0 8px !important;
+            border: 1px solid #e2e8f0 !important;
+            background: #ffffff !important;
+            border-radius: 6px !important;
+          }
+          .dta-content-panel {
+            max-height: none !important;
+            overflow-x: hidden !important;
+            overflow-y: visible !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
             height: auto !important;
+            gap: 8px !important;
+          }
+          .dta-doctor-cards-list {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+          }
+          .dta-doctor-card {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            overflow: hidden !important;
+            display: block !important;
+          }
+          .dta-scroll-hint-bar {
+            display: flex !important;
           }
           .dta-table-scroll-container {
             max-height: none !important;
-            overflow-y: visible !important;
+            overflow-y: hidden !important;
             overflow-x: auto !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            display: block !important;
+            box-sizing: border-box !important;
             -webkit-overflow-scrolling: touch !important;
+            touch-action: pan-x pan-y !important;
           }
-        }
-        @media (max-width: 600px) {
-          .dta-page-container {
-            padding: 4px 6px 12px 6px !important;
+          .dta-doctor-card-header {
+            flex-direction: column !important;
+            align-items: stretch !important;
             gap: 8px !important;
           }
+          .dta-doctor-info-wrap {
+            width: 100% !important;
+          }
+          .dta-doctor-stats-wrap {
+            width: 100% !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+          }
+        }
+        @media (max-width: 640px) {
+          .dta-page-container {
+            padding: 4px 8px 12px 8px !important;
+            gap: 6px !important;
+          }
+          .dta-layout {
+            gap: 6px !important;
+          }
           .dta-filters-card {
-            grid-template-columns: 1fr;
-            padding: 12px 14px !important;
-            gap: 10px !important;
+            padding: 8px 10px !important;
+            gap: 6px !important;
+          }
+          .dta-filters-card.is-collapsed {
+            padding: 6px 10px !important;
+            gap: 0 !important;
           }
           .dta-header-row {
-            padding: 4px 0 !important;
-            gap: 10px !important;
+            padding: 2px 0 !important;
+            gap: 6px !important;
           }
           .dta-header-row > div:first-child {
             width: 100% !important;
@@ -739,16 +900,33 @@ export default function DoctorTodayAppointments() {
             width: 100% !important;
             justify-content: flex-start !important;
             flex-wrap: wrap !important;
-          }
-          .dta-banner {
-            padding: 8px 10px !important;
-            flex-direction: column !important;
-            align-items: flex-start !important;
             gap: 6px !important;
           }
-          .dta-doctor-card-header {
-            padding: 10px 12px !important;
+          .dta-banner {
+            padding: 6px 10px !important;
+            gap: 4px !important;
+            flex-direction: row !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+          }
+          .dta-banner-date {
+            display: none !important;
+          }
+          .dta-status-filters-group {
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 4px !important;
+          }
+          .dta-status-btn {
+            font-size: 11px !important;
+            height: 26px !important;
+            padding: 0 6px !important;
+          }
+          .dta-doctor-cards-list {
             gap: 8px !important;
+          }
+          .dta-doctor-card-header {
+            padding: 8px 10px !important;
+            gap: 6px !important;
           }
           .dta-doctor-card-header > div:first-child {
             width: 100% !important;
@@ -756,20 +934,40 @@ export default function DoctorTodayAppointments() {
           .dta-doctor-stats-wrap {
             width: 100% !important;
             justify-content: space-between !important;
+            align-items: center !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+          }
+          .dta-doctor-stats {
+            flex-wrap: wrap !important;
+            gap: 3px !important;
+          }
+          .dta-book-doctor-btn {
+            height: 26px !important;
+            padding: 0 8px !important;
+            font-size: 11px !important;
           }
         }
         @media (max-width: 480px) {
           .dta-header-row h1 {
             font-size: 15px !important;
           }
-          .dta-doctor-stats-wrap {
-            flex-direction: column !important;
-            align-items: flex-start !important;
-            gap: 8px !important;
+          .dta-header-icon {
+            width: 28px !important;
+            height: 28px !important;
           }
-          .dta-book-doctor-btn {
-            width: 100% !important;
-            justify-content: center !important;
+          .dta-header-icon svg {
+            width: 15px !important;
+            height: 15px !important;
+          }
+          .dta-doctor-avatar {
+            width: 30px !important;
+            height: 30px !important;
+            font-size: 12px !important;
+          }
+          .dta-doctor-name {
+            font-size: 13px !important;
           }
         }
       `}</style>
@@ -788,6 +986,7 @@ export default function DoctorTodayAppointments() {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div
+            className="dta-header-icon"
             style={{
               width: 34,
               height: 34,
@@ -806,7 +1005,7 @@ export default function DoctorTodayAppointments() {
             <h1 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--ui-text, #0f172a)' }}>
               Doctors Today Appointments
             </h1>
-            <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--ui-muted, #64748b)' }}>
+            <p style={{ margin: '1px 0 0', fontSize: 12, color: 'var(--ui-muted, #64748b)' }} className="hidden sm:block">
               Daily doctor-wise consultation schedules, patient queues, and appointment statuses.
             </p>
           </div>
@@ -849,7 +1048,7 @@ export default function DoctorTodayAppointments() {
       <div className="dta-layout">
         {/* Left Column: 260px Scrollable Filters Panel */}
         <aside className="dta-filters-panel">
-          <div className="dta-filters-card">
+          <div className={`dta-filters-card ${!isMobileFilterOpen ? 'is-collapsed' : ''}`}>
             {/* Filter Header */}
             <div
               className="dta-filters-header"
@@ -857,11 +1056,11 @@ export default function DoctorTodayAppointments() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                borderBottom: '1px solid #f1f5f9',
-                paddingBottom: 8,
+                borderBottom: isMobileFilterOpen ? '1px solid #f1f5f9' : 'none',
+                paddingBottom: isMobileFilterOpen ? 8 : 0,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span
                   style={{
                     width: 22,
@@ -890,6 +1089,21 @@ export default function DoctorTodayAppointments() {
                     Active
                   </span>
                 )}
+                {!isMobileFilterOpen && (
+                  <span
+                    className="sm:hidden"
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 600,
+                      color: '#2563eb',
+                      background: '#eff6ff',
+                      padding: '1px 6px',
+                      borderRadius: 6,
+                    }}
+                  >
+                    {isToday ? 'Today' : selectedDate}
+                  </span>
+                )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button
@@ -898,19 +1112,6 @@ export default function DoctorTodayAppointments() {
                   onClick={() => setIsMobileFilterOpen((prev) => !prev)}
                   aria-expanded={isMobileFilterOpen}
                   aria-label="Toggle filter controls"
-                  style={{
-                    display: 'none',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: '#2563eb',
-                    background: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    borderRadius: 6,
-                    padding: '3px 8px',
-                    cursor: 'pointer',
-                  }}
                 >
                   <span>{isMobileFilterOpen ? 'Hide' : 'Show'}</span>
                   {isMobileFilterOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
@@ -943,28 +1144,39 @@ export default function DoctorTodayAppointments() {
 
             <div className={`dta-filters-content-collapsible ${isMobileFilterOpen ? 'is-open' : ''}`}>
             {/* Date Section */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
                   <CalendarDays size={13} style={{ color: '#64748b' }} />
                   <span>Date</span>
                 </span>
-                {isToday && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <span
                     style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      color: '#15803d',
-                      background: '#f0fdf4',
-                      border: '1px solid #bbf7d0',
-                      padding: '1px 6px',
-                      borderRadius: 4,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: '#475569',
                     }}
                   >
-                    Current Day
+                    {formatDisplayDate(selectedDate)}
                   </span>
-                )}
+                  {isToday && (
+                    <span
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        color: '#15803d',
+                        background: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        padding: '1px 5px',
+                        borderRadius: 4,
+                      }}
+                    >
+                      Today
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Date Navigation & Picker Bar */}
@@ -974,28 +1186,28 @@ export default function DoctorTodayAppointments() {
                   onClick={() => setSelectedDate((prev) => shiftDate(prev, -1))}
                   title="Previous Day"
                   style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 7,
+                    width: 28,
+                    height: 28,
+                    borderRadius: 6,
                     border: '1px solid #e2e8f0',
                     background: '#ffffff',
                     color: '#475569',
                     display: 'grid',
                     placeItems: 'center',
                     cursor: 'pointer',
+                    flexShrink: 0,
                   }}
                 >
-                  <ChevronLeft size={14} />
+                  <ChevronLeft size={13} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedDate(todayStr)}
                   style={{
-                    flex: 1,
-                    height: 30,
+                    height: 28,
                     padding: '0 8px',
-                    borderRadius: 7,
-                    fontSize: 11.5,
+                    borderRadius: 6,
+                    fontSize: 11,
                     fontWeight: 600,
                     border: isToday ? '1px solid #cbd5e1' : '1px solid #e2e8f0',
                     background: isToday ? '#f1f5f9' : '#ffffff',
@@ -1004,35 +1216,13 @@ export default function DoctorTodayAppointments() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: 5,
-                    transition: 'all 0.15s ease',
+                    gap: 4,
+                    flexShrink: 0,
                   }}
                 >
-                  <Calendar size={12} />
+                  <Calendar size={11} />
                   <span>Today</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedDate((prev) => shiftDate(prev, 1))}
-                  title="Next Day"
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 7,
-                    border: '1px solid #e2e8f0',
-                    background: '#ffffff',
-                    color: '#475569',
-                    display: 'grid',
-                    placeItems: 'center',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-
-              {/* Date Input with Formatted Display */}
-              <div style={{ position: 'relative' }}>
                 <input
                   id="doctor-today-date-input"
                   type="date"
@@ -1043,27 +1233,32 @@ export default function DoctorTodayAppointments() {
                     }
                   }}
                   className="dta-input-field"
-                  style={{ height: 30, fontSize: 12, paddingLeft: 8 }}
+                  style={{ height: 28, fontSize: 11.5, paddingLeft: 6, flex: 1, minWidth: 0 }}
                 />
-              </div>
-
-              <div
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  color: '#334155',
-                  padding: '4px 8px',
-                  background: '#f8fafc',
-                  borderRadius: 6,
-                  border: '1px solid #f1f5f9',
-                }}
-              >
-                {formatDisplayDate(selectedDate)}
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate((prev) => shiftDate(prev, 1))}
+                  title="Next Day"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 6,
+                    border: '1px solid #e2e8f0',
+                    background: '#ffffff',
+                    color: '#475569',
+                    display: 'grid',
+                    placeItems: 'center',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  <ChevronRight size={13} />
+                </button>
               </div>
             </div>
 
             {/* Search Input */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
                 Search
               </span>
@@ -1086,10 +1281,10 @@ export default function DoctorTodayAppointments() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="dta-input-field"
                   style={{
-                    height: 30,
+                    height: 28,
                     paddingLeft: 28,
                     paddingRight: searchQuery ? 24 : 8,
-                    fontSize: 12,
+                    fontSize: 11.5,
                   }}
                 />
                 {searchQuery && (
@@ -1117,7 +1312,7 @@ export default function DoctorTodayAppointments() {
             </div>
 
             {/* Doctor Filter Dropdown */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label
                 htmlFor="doctor-filter-select"
                 style={{
@@ -1159,7 +1354,7 @@ export default function DoctorTodayAppointments() {
               <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
                 Appointment Status
               </span>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div className="dta-status-filters-group">
                 {[
                   { key: 'all', label: 'All Statuses', count: metrics.totalAppointments, dot: '#64748b' },
                   { key: 'scheduled', label: 'Scheduled / Active', count: metrics.scheduled, dot: '#6366f1' },
@@ -1174,7 +1369,7 @@ export default function DoctorTodayAppointments() {
                       onClick={() => setStatusFilter(item.key)}
                       className={`dta-status-btn ${isSelected ? 'is-active' : ''}`}
                     >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <span
                           style={{
                             width: 6,
@@ -1188,9 +1383,9 @@ export default function DoctorTodayAppointments() {
                       </span>
                       <span
                         style={{
-                          fontSize: 10.5,
+                          fontSize: 10,
                           fontWeight: 700,
-                          padding: '1px 6px',
+                          padding: '1px 5px',
                           borderRadius: 6,
                           background: isSelected ? '#0f172a' : '#f1f5f9',
                           color: isSelected ? '#ffffff' : '#64748b',
@@ -1281,7 +1476,7 @@ export default function DoctorTodayAppointments() {
               </span>
             </div>
 
-            <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 500 }}>
+            <span className="dta-banner-date hidden sm:inline" style={{ fontSize: 11.5, color: '#64748b', fontWeight: 500 }}>
               Consultations for {formatDisplayDate(selectedDate)}
             </span>
           </div>
@@ -1392,26 +1587,31 @@ export default function DoctorTodayAppointments() {
               )}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="dta-doctor-cards-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {displayedDoctors.map((doc) => {
                 const hasAppointments = doc.filteredAppointments.length > 0;
 
                 return (
                   <div
                     key={doc.id}
+                    className="dta-doctor-card"
                     style={{
                       background: '#ffffff',
                       border: '1px solid rgba(226, 232, 240, 0.9)',
                       borderRadius: 8,
                       boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
                       overflow: 'hidden',
+                      width: '100%',
+                      maxWidth: '100%',
+                      minWidth: 0,
+                      boxSizing: 'border-box',
                     }}
                   >
                     {/* Doctor Header Banner (Refined & Modern) */}
                     <div
                       className="dta-doctor-card-header"
                       style={{
-                        padding: '10px 16px',
+                        padding: '10px 14px',
                         background: 'linear-gradient(180deg, #fafbfc 0%, #f8fafc 100%)',
                         borderBottom: '1px solid #e2e8f0',
                         display: 'flex',
@@ -1419,10 +1619,13 @@ export default function DoctorTodayAppointments() {
                         justifyContent: 'space-between',
                         flexWrap: 'wrap',
                         gap: 10,
+                        width: '100%',
+                        boxSizing: 'border-box',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div className="dta-doctor-info-wrap" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
                         <div
+                          className="dta-doctor-avatar"
                           style={{
                             width: 36,
                             height: 36,
@@ -1441,7 +1644,7 @@ export default function DoctorTodayAppointments() {
                         </div>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
+                            <span className="dta-doctor-name" style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
                               {doc.name}
                             </span>
                             <span
@@ -1491,8 +1694,8 @@ export default function DoctorTodayAppointments() {
                       </div>
 
                       {/* Doctor Stats & Booking Action */}
-                      <div className="dta-doctor-stats-wrap" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <div className="dta-doctor-stats" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <div className="dta-doctor-stats-wrap" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
+                        <div className="dta-doctor-stats" style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                           <span
                             style={{
                               fontSize: 11,
@@ -1501,6 +1704,7 @@ export default function DoctorTodayAppointments() {
                               borderRadius: 5,
                               background: '#f1f5f9',
                               color: '#475569',
+                              whiteSpace: 'nowrap',
                             }}
                           >
                             {doc.stats.total} total
@@ -1515,6 +1719,7 @@ export default function DoctorTodayAppointments() {
                                 background: '#f1f5f9',
                                 color: '#334155',
                                 border: '1px solid #e2e8f0',
+                                whiteSpace: 'nowrap',
                               }}
                             >
                               {doc.stats.scheduled} scheduled
@@ -1529,6 +1734,7 @@ export default function DoctorTodayAppointments() {
                                 borderRadius: 5,
                                 background: '#f0fdf4',
                                 color: '#15803d',
+                                whiteSpace: 'nowrap',
                               }}
                             >
                               {doc.stats.completed} done
@@ -1543,6 +1749,7 @@ export default function DoctorTodayAppointments() {
                                 borderRadius: 5,
                                 background: '#fee2e2',
                                 color: '#dc2626',
+                                whiteSpace: 'nowrap',
                               }}
                             >
                               {doc.stats.cancelled} cancelled
@@ -1556,10 +1763,10 @@ export default function DoctorTodayAppointments() {
                             className="dta-book-doctor-btn"
                             onClick={() => handleOpenBooking(doc.id)}
                             style={{
-                              height: 28,
-                              padding: '0 10px',
+                              height: 26,
+                              padding: '0 8px',
                               borderRadius: 6,
-                              fontSize: 11.5,
+                              fontSize: 11,
                               fontWeight: 600,
                               border: '1px solid #e2e8f0',
                               background: '#ffffff',
@@ -1567,8 +1774,9 @@ export default function DoctorTodayAppointments() {
                               cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 4,
+                              gap: 3,
                               transition: 'all 0.15s ease',
+                              whiteSpace: 'nowrap',
                             }}
                             onMouseEnter={(e) => {
                               e.currentTarget.style.background = '#f8fafc';
@@ -1579,7 +1787,7 @@ export default function DoctorTodayAppointments() {
                               e.currentTarget.style.borderColor = '#e2e8f0';
                             }}
                           >
-                            <Plus size={12} />
+                            <Plus size={11} />
                             <span>Book For Doctor</span>
                           </button>
                         )}
@@ -1589,8 +1797,8 @@ export default function DoctorTodayAppointments() {
                     {/* Doctor's Appointments Table or Card View */}
                     {hasAppointments ? (
                       appointmentsViewMode === 'cards' ? (
-                        <div className="p-3 sm:p-4 bg-slate-50/50 border-t border-slate-200">
-                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div className="p-2 sm:p-4 bg-slate-50/50 border-t border-slate-200">
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
                             {doc.filteredAppointments.map((appt) => {
                               return (
                                 <div
@@ -1701,12 +1909,42 @@ export default function DoctorTodayAppointments() {
                           </div>
                         </div>
                       ) : (
-                      <div className="dta-table-scroll-container no-scrollbar" style={{ overflow: 'auto', maxHeight: 'calc(100vh - 280px)', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                      <>
+                      {/* Horizontal Scroll Hint on narrower screens */}
+                      <div
+                        className="dta-scroll-hint-bar"
+                        style={{
+                          padding: '4px 12px',
+                          background: '#f8fafc',
+                          borderBottom: '1px solid #f1f5f9',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'flex-end',
+                          gap: 4,
+                          fontSize: 10.5,
+                          fontWeight: 500,
+                          color: '#64748b',
+                        }}
+                      >
+                        <span>Scroll horizontally to view Status &amp; Actions &rarr;</span>
+                      </div>
+                      <div
+                        className="dta-table-scroll-container"
+                        style={{
+                          overflowX: 'auto',
+                          overflowY: 'hidden',
+                          width: '100%',
+                          maxWidth: '100%',
+                          minWidth: 0,
+                          display: 'block',
+                          boxSizing: 'border-box',
+                        }}
+                      >
                         <table
                           className="dta-table"
                           style={{
                             width: '100%',
-                            minWidth: 760,
+                            minWidth: 780,
                             borderCollapse: 'separate',
                             borderSpacing: 0,
                             fontSize: 12.5,
@@ -1715,12 +1953,12 @@ export default function DoctorTodayAppointments() {
                         >
                           <thead style={{ position: 'sticky', top: 0, zIndex: 20 }}>
                             <tr style={{ background: '#f8fafc', color: '#64748b', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                              <th style={{ padding: '8px 14px', borderBottom: '1px solid #e2e8f0', width: 140, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20 }}>Time & Token</th>
-                              <th style={{ padding: '8px 14px', borderBottom: '1px solid #e2e8f0', width: 200, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20 }}>Patient</th>
-                              <th style={{ padding: '8px 14px', borderBottom: '1px solid #e2e8f0', width: 150, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20 }}>Contact</th>
-                              <th style={{ padding: '8px 14px', borderBottom: '1px solid #e2e8f0', position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20 }}>Purpose / Remarks</th>
-                              <th style={{ padding: '8px 14px', borderBottom: '1px solid #e2e8f0', width: 130, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20 }}>Status</th>
-                              <th style={{ padding: '8px 14px', borderBottom: '1px solid #e2e8f0', textAlign: 'right', width: 110, position: 'sticky', top: 0, right: 0, background: '#f8fafc', zIndex: 30, boxShadow: '-4px 0 6px -2px rgba(0,0,0,0.05)' }}>Actions</th>
+                              <th style={{ padding: '8px 12px', borderBottom: '1px solid #e2e8f0', width: 125, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20, whiteSpace: 'nowrap' }}>Time & Token</th>
+                              <th style={{ padding: '8px 12px', borderBottom: '1px solid #e2e8f0', minWidth: 160, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20, whiteSpace: 'nowrap' }}>Patient</th>
+                              <th style={{ padding: '8px 12px', borderBottom: '1px solid #e2e8f0', width: 125, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20, whiteSpace: 'nowrap' }}>Contact</th>
+                              <th style={{ padding: '8px 12px', borderBottom: '1px solid #e2e8f0', minWidth: 140, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20, whiteSpace: 'nowrap' }}>Purpose / Remarks</th>
+                              <th style={{ padding: '8px 12px', borderBottom: '1px solid #e2e8f0', width: 110, position: 'sticky', top: 0, background: '#f8fafc', zIndex: 20, whiteSpace: 'nowrap' }}>Status</th>
+                              <th style={{ padding: '8px 12px', borderBottom: '1px solid #e2e8f0', textAlign: 'right', width: 130, position: 'sticky', top: 0, right: 0, background: '#f8fafc', zIndex: 30, boxShadow: '-4px 0 6px -2px rgba(0,0,0,0.06)', whiteSpace: 'nowrap' }}>Actions</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1734,8 +1972,8 @@ export default function DoctorTodayAppointments() {
                                   }}
                                 >
                                   {/* Time & Token */}
-                                  <td style={{ padding: '9px 14px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <td style={{ padding: '9px 12px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
                                       <span
                                         style={{
                                           fontSize: 11,
@@ -1745,28 +1983,32 @@ export default function DoctorTodayAppointments() {
                                           border: '1px solid #e2e8f0',
                                           padding: '1px 6px',
                                           borderRadius: 4,
+                                          flexShrink: 0,
+                                          whiteSpace: 'nowrap',
                                         }}
                                       >
                                         {appt.tokenNumber}
                                       </span>
                                       <div
                                         style={{
-                                          display: 'flex',
+                                          display: 'inline-flex',
                                           alignItems: 'center',
-                                          gap: 3,
+                                          gap: 3.5,
                                           fontSize: 12,
                                           fontWeight: 600,
                                           color: '#1e293b',
+                                          whiteSpace: 'nowrap',
+                                          flexShrink: 0,
                                         }}
                                       >
-                                        <Clock size={11} style={{ color: '#64748b' }} />
-                                        <span>{appt.time}</span>
+                                        <Clock size={12} style={{ color: '#64748b', flexShrink: 0 }} />
+                                        <span style={{ whiteSpace: 'nowrap' }}>{appt.time}</span>
                                       </div>
                                     </div>
                                   </td>
 
                                   {/* Patient */}
-                                  <td style={{ padding: '9px 14px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle' }}>
+                                  <td style={{ padding: '9px 12px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle' }}>
                                     <div
                                       style={{
                                         display: 'flex',
@@ -1798,6 +2040,7 @@ export default function DoctorTodayAppointments() {
                                           fontWeight: 600,
                                           color: '#0f172a',
                                           fontSize: 12.5,
+                                          whiteSpace: 'nowrap',
                                         }}
                                       >
                                         {appt.patientName}
@@ -1806,43 +2049,87 @@ export default function DoctorTodayAppointments() {
                                   </td>
 
                                   {/* Contact */}
-                                  <td style={{ padding: '9px 14px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle' }}>
+                                  <td style={{ padding: '9px 12px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                                     {appt.patientPhone ? (
-                                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569' }}>
-                                        <Phone size={11} style={{ color: '#94a3b8' }} />
+                                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#475569', whiteSpace: 'nowrap' }}>
+                                        <Phone size={11} style={{ color: '#94a3b8', flexShrink: 0 }} />
                                         <span>{appt.patientPhone}</span>
                                       </div>
                                     ) : (
-                                      <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic' }}>No phone info</span>
+                                      <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', whiteSpace: 'nowrap' }}>No phone info</span>
                                     )}
                                   </td>
 
-                                  {/* Purpose & Remarks */}
-                                  <td style={{ padding: '9px 14px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle' }}>
-                                    <div style={{ fontWeight: 500, color: '#1e293b', fontSize: 12 }}>
+                                  {/* Purpose / Remarks */}
+                                  <td style={{ padding: '9px 12px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle' }}>
+                                    <div
+                                      style={{
+                                        fontWeight: 500,
+                                        color: '#1e293b',
+                                        fontSize: 12,
+                                        whiteSpace: 'nowrap',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        maxWidth: 220,
+                                      }}
+                                      title={appt.purpose}
+                                    >
                                       {appt.purpose}
                                     </div>
                                     {appt.patientNote && (
-                                      <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
+                                      <div
+                                        style={{
+                                          fontSize: 11,
+                                          color: '#64748b',
+                                          marginTop: 1,
+                                          whiteSpace: 'nowrap',
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          maxWidth: 220,
+                                        }}
+                                        title={appt.patientNote}
+                                      >
                                         {appt.patientNote}
                                       </div>
                                     )}
                                     {appt.cancellationReason && (
-                                      <div style={{ fontSize: 11, color: '#dc2626', marginTop: 1 }}>
+                                      <div
+                                        style={{
+                                          fontSize: 11,
+                                          color: '#dc2626',
+                                          marginTop: 1,
+                                          whiteSpace: 'nowrap',
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          maxWidth: 220,
+                                        }}
+                                        title={`Cancelled: ${appt.cancellationReason}`}
+                                      >
                                         Cancelled: {appt.cancellationReason}
                                       </div>
                                     )}
                                     {appt.rescheduleReason && (
-                                      <div style={{ fontSize: 11, color: '#b45309', marginTop: 1 }}>
+                                      <div
+                                        style={{
+                                          fontSize: 11,
+                                          color: '#b45309',
+                                          marginTop: 1,
+                                          whiteSpace: 'nowrap',
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          maxWidth: 220,
+                                        }}
+                                        title={`Rescheduled: ${appt.rescheduleReason}`}
+                                      >
                                         Rescheduled: {appt.rescheduleReason}
                                       </div>
                                     )}
                                   </td>
 
                                   {/* Status */}
-                                  <td style={{ padding: '9px 14px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle' }}>
+                                  <td style={{ padding: '9px 12px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                                     <Badge tone={getStatusBadgeTone(appt.status)}>
-                                      <span style={{ textTransform: 'capitalize', fontSize: 11 }}>
+                                      <span style={{ textTransform: 'capitalize', fontSize: 11, whiteSpace: 'nowrap' }}>
                                         {appt.status.replace('_', ' ')}
                                       </span>
                                     </Badge>
@@ -1852,18 +2139,19 @@ export default function DoctorTodayAppointments() {
                                   <td
                                     className="dta-actions-cell"
                                     style={{
-                                      padding: '9px 14px',
+                                      padding: '9px 12px',
                                       borderBottom: '1px solid #f1f5f9',
                                       verticalAlign: 'middle',
                                       textAlign: 'right',
                                       position: 'sticky',
                                       right: 0,
                                       background: '#ffffff',
-                                      zIndex: 1,
-                                      boxShadow: '-4px 0 6px -2px rgba(0,0,0,0.05)',
+                                      zIndex: 10,
+                                      boxShadow: '-4px 0 6px -2px rgba(0,0,0,0.06)',
+                                      whiteSpace: 'nowrap',
                                     }}
                                   >
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, whiteSpace: 'nowrap' }}>
                                       {isRxCreatable && (
                                         <button
                                           type="button"
@@ -1884,6 +2172,7 @@ export default function DoctorTodayAppointments() {
                                             display: 'inline-flex',
                                             alignItems: 'center',
                                             gap: 4,
+                                            whiteSpace: 'nowrap',
                                           }}
                                         >
                                           <FileText size={12} style={{ color: '#64748b' }} />
@@ -1913,6 +2202,7 @@ export default function DoctorTodayAppointments() {
                           </tbody>
                         </table>
                       </div>
+                      </>
                       )
                     ) : (
                       <div
