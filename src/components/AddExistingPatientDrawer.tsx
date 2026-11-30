@@ -1,6 +1,5 @@
 import {
   CalendarOutlined,
-  DeleteOutlined,
   EnvironmentOutlined,
   PaperClipOutlined,
   PhoneOutlined,
@@ -8,6 +7,17 @@ import {
   UploadOutlined,
   UserOutlined,
 } from '@ant-design/icons';
+import {
+  Activity,
+  AlertCircle,
+  Building2,
+  Calendar,
+  FileText,
+  Paperclip,
+  Pill,
+  Stethoscope,
+  Trash2,
+} from 'lucide-react';
 import {
   Button,
   Card,
@@ -20,8 +30,6 @@ import {
   Row,
   Select,
   Tabs,
-  Tag,
-  Timeline,
   Upload,
 } from 'antd';
 import dayjs from 'dayjs';
@@ -31,6 +39,7 @@ import {
   type CreatePreviousVisitPayload,
   existingPatientsApi,
 } from '../api/existingPatientsApi';
+import { titleCase } from '../lib/format';
 import { Drawer } from './ui/Drawer';
 
 export interface AddExistingPatientDrawerProps {
@@ -778,110 +787,358 @@ export function AddExistingPatientDrawer({
                       color: '#64748b',
                     }}
                   >
+                    <Calendar className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                     No previous visits added yet. Click &ldquo;+ Add Visit&rdquo; above to record historical visits with their documents.
                   </div>
                 ) : (
-                  <div style={{ marginTop: 12, paddingLeft: 4 }}>
-                    <Timeline
-                      mode="left"
-                      items={visitsList.map((v, idx) => ({
-                        color: idx === 0 ? '#2563eb' : '#64748b',
-                        dot: (
-                          <div
-                            style={{
-                              width: 28,
-                              height: 28,
-                              borderRadius: '50%',
-                              background: idx === 0 ? '#2563eb' : '#eff6ff',
-                              color: idx === 0 ? '#ffffff' : '#2563eb',
-                              border: `2px solid ${idx === 0 ? '#2563eb' : '#93c5fd'}`,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: 12,
-                            }}
-                          >
-                            <CalendarOutlined />
-                          </div>
-                        ),
-                        children: (
-                          <Card
-                            size="small"
-                            style={{
-                              marginBottom: 12,
-                              borderRadius: 8,
-                              borderColor: '#e2e8f0',
-                              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-                              marginLeft: 6,
-                            }}
-                            title={
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <Tag color="blue" style={{ fontFamily: 'monospace', fontWeight: 600 }}>
-                                  📅 {v.visit_date}
-                                </Tag>
-                                {idx === 0 && (
-                                  <Tag color="green" style={{ fontSize: 11, fontWeight: 600 }}>
-                                    Most Recent
-                                  </Tag>
-                                )}
-                                <span style={{ fontWeight: 600, color: '#0f172a' }}>
-                                  👨‍⚕️ {v.doctor_name || 'Doctor not specified'}
-                                </span>
-                                {v.department && <Tag color="cyan">{v.department}</Tag>}
+                  <div style={{ position: 'relative', paddingLeft: 44, marginTop: 16 }}>
+                    {/* Continuous Vertical Rail Line passing directly through the center of every node */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 17,
+                        top: 26,
+                        bottom: 26,
+                        width: 2,
+                        background: '#e2e8f0',
+                        zIndex: 1,
+                      }}
+                    />
+
+                    {visitsList.map((v, idx) => (
+                      <div key={idx} style={{ position: 'relative', marginBottom: 18 }}>
+                        {/* Timeline Node Dot Marker: Guaranteed 100% round circle */}
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: -42,
+                            top: 12,
+                            width: 32,
+                            height: 32,
+                            minWidth: 32,
+                            minHeight: 32,
+                            borderRadius: '50%',
+                            background: idx === 0 ? '#2563eb' : '#ffffff',
+                            color: idx === 0 ? '#ffffff' : '#64748b',
+                            border: idx === 0 ? '2px solid #1d4ed8' : '2px solid #94a3b8',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.35)' : '0 1px 3px rgba(0,0,0,0.06)',
+                            zIndex: 2,
+                            outline: '3px solid #ffffff',
+                            boxSizing: 'border-box',
+                          }}
+                        >
+                          <Calendar className={`w-3.5 h-3.5 ${idx === 0 ? 'text-white' : 'text-slate-500'}`} />
+                        </div>
+
+                        <div
+                          style={{
+                            background: '#ffffff',
+                            border: idx === 0 ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                            borderRadius: 12,
+                            padding: '16px 18px',
+                            boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.06)' : '0 1px 3px rgba(0,0,0,0.03)',
+                          }}
+                        >
+                            {/* Card Header: Visit Date, Doctor, Actions */}
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'flex-start',
+                                gap: 12,
+                                paddingBottom: 10,
+                                borderBottom: '1px solid #f1f5f9',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      padding: '3px 10px',
+                                      borderRadius: 6,
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      background: '#eff6ff',
+                                      color: '#1d4ed8',
+                                      border: '1px solid #bfdbfe',
+                                      fontFamily: 'monospace',
+                                    }}
+                                  >
+                                    <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                                    {v.visit_date}
+                                  </span>
+                                  {idx === 0 ? (
+                                    <span
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 5,
+                                        padding: '2px 9px',
+                                        borderRadius: 12,
+                                        fontSize: 11,
+                                        fontWeight: 600,
+                                        background: '#ecfdf5',
+                                        color: '#047857',
+                                        border: '1px solid #a7f3d0',
+                                      }}
+                                    >
+                                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
+                                      Most Recent
+                                    </span>
+                                  ) : (
+                                    <span
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        padding: '2px 8px',
+                                        borderRadius: 12,
+                                        fontSize: 11,
+                                        fontWeight: 500,
+                                        background: '#f8fafc',
+                                        color: '#64748b',
+                                        border: '1px solid #e2e8f0',
+                                      }}
+                                    >
+                                      Visit #{visitsList.length - idx}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Doctor and Department */}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                                  <div
+                                    style={{
+                                      width: 26,
+                                      height: 26,
+                                      borderRadius: '50%',
+                                      background: '#eff6ff',
+                                      border: '1px solid #bfdbfe',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      color: '#2563eb',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    <Stethoscope className="w-3.5 h-3.5" />
+                                  </div>
+                                  <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
+                                    Dr. {titleCase((v.doctor_name || 'Doctor not specified').replace(/^Dr\.?\s*/i, ''))}
+                                  </span>
+                                  {v.department && (
+                                    <span
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        padding: '2px 8px',
+                                        borderRadius: 6,
+                                        fontSize: 11,
+                                        fontWeight: 500,
+                                        background: '#f1f5f9',
+                                        color: '#334155',
+                                        border: '1px solid #e2e8f0',
+                                      }}
+                                    >
+                                      <Building2 className="w-3 h-3 text-slate-400" />
+                                      {v.department}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                            }
-                            extra={
-                              <Button
-                                type="text"
-                                danger
-                                size="small"
-                                icon={<DeleteOutlined />}
+
+                              <button
+                                type="button"
                                 onClick={() => handleRemoveVisit(idx)}
+                                style={{
+                                  width: 30,
+                                  height: 30,
+                                  borderRadius: 6,
+                                  border: '1px solid #e2e8f0',
+                                  background: '#ffffff',
+                                  color: '#ef4444',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  cursor: 'pointer',
+                                  transition: 'all 0.15s ease',
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.background = '#fee2e2';
+                                  e.currentTarget.style.borderColor = '#fecaca';
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.background = '#ffffff';
+                                  e.currentTarget.style.borderColor = '#e2e8f0';
+                                }}
+                                title="Remove Visit"
                               >
-                                Remove
-                              </Button>
-                            }
-                          >
-                            <div style={{ fontSize: 13, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
-                              {v.diagnosis && (
-                                <div>
-                                  <strong style={{ color: '#475569' }}>Diagnosis: </strong>
-                                  <span>{v.diagnosis}</span>
-                                </div>
-                              )}
-                              {v.symptoms && (
-                                <div>
-                                  <strong style={{ color: '#475569' }}>Symptoms: </strong>
-                                  <span>{v.symptoms}</span>
-                                </div>
-                              )}
-                              {v.treatment_details && (
-                                <div style={{ gridColumn: '1 / -1' }}>
-                                  <strong style={{ color: '#475569' }}>Treatment: </strong>
-                                  <span>{v.treatment_details}</span>
-                                </div>
-                              )}
-                              {v.consultation_notes && (
-                                <div style={{ gridColumn: '1 / -1', color: '#64748b', fontStyle: 'italic' }}>
-                                  Notes: {v.consultation_notes}
-                                </div>
-                              )}
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
+
+                            {/* Clinical Details */}
+                            {(v.diagnosis || v.symptoms || v.treatment_details || v.consultation_notes) && (
+                              <div
+                                style={{
+                                  display: 'grid',
+                                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                                  gap: 8,
+                                  marginTop: 10,
+                                }}
+                              >
+                                {v.diagnosis && (
+                                  <div
+                                    style={{
+                                      background: '#fffbeb',
+                                      border: '1px solid #fef3c7',
+                                      borderRadius: 6,
+                                      padding: '6px 10px',
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 5,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        color: '#b45309',
+                                        textTransform: 'uppercase',
+                                      }}
+                                    >
+                                      <Activity className="w-3 h-3 text-amber-600" />
+                                      Diagnosis
+                                    </div>
+                                    <div style={{ marginTop: 2, fontWeight: 600, color: '#1e293b', fontSize: 12.5 }}>
+                                      {v.diagnosis}
+                                    </div>
+                                  </div>
+                                )}
+                                {v.symptoms && (
+                                  <div
+                                    style={{
+                                      background: '#f8fafc',
+                                      border: '1px solid #f1f5f9',
+                                      borderRadius: 6,
+                                      padding: '6px 10px',
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 5,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        color: '#64748b',
+                                        textTransform: 'uppercase',
+                                      }}
+                                    >
+                                      <AlertCircle className="w-3 h-3 text-slate-500" />
+                                      Symptoms
+                                    </div>
+                                    <div style={{ marginTop: 2, color: '#334155', fontSize: 12.5 }}>
+                                      {v.symptoms}
+                                    </div>
+                                  </div>
+                                )}
+                                {v.treatment_details && (
+                                  <div
+                                    style={{
+                                      gridColumn: '1 / -1',
+                                      background: '#f0fdf4',
+                                      border: '1px solid #dcfce7',
+                                      borderRadius: 6,
+                                      padding: '6px 10px',
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 5,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        color: '#15803d',
+                                        textTransform: 'uppercase',
+                                      }}
+                                    >
+                                      <Pill className="w-3 h-3 text-emerald-600" />
+                                      Treatment
+                                    </div>
+                                    <div style={{ marginTop: 2, color: '#1e293b', fontSize: 12.5 }}>
+                                      {v.treatment_details}
+                                    </div>
+                                  </div>
+                                )}
+                                {v.consultation_notes && (
+                                  <div
+                                    style={{
+                                      gridColumn: '1 / -1',
+                                      background: '#f8fafc',
+                                      border: '1px solid #e2e8f0',
+                                      borderRadius: 6,
+                                      padding: '6px 10px',
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 5,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        color: '#475569',
+                                        textTransform: 'uppercase',
+                                      }}
+                                    >
+                                      <FileText className="w-3 h-3 text-blue-500" />
+                                      Notes
+                                    </div>
+                                    <div style={{ marginTop: 2, color: '#475569', fontSize: 12 }}>
+                                      {v.consultation_notes}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                             {/* Attached Document inside this visit */}
                             {v.attached_doc && (
                               <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed #e2e8f0' }}>
-                                <Tag color="purple" style={{ fontSize: 11, padding: '3px 8px' }}>
-                                  <PaperClipOutlined /> {v.attached_doc.name} ({v.attached_doc.type})
-                                </Tag>
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '4px 10px',
+                                    borderRadius: 6,
+                                    background: '#faf5ff',
+                                    border: '1px solid #e9d5ff',
+                                    color: '#7e22ce',
+                                    fontSize: 12,
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  <Paperclip className="w-3.5 h-3.5 text-purple-600" />
+                                  <span>{v.attached_doc.name}</span>
+                                  <span style={{ fontSize: 11, color: '#9333ea', fontWeight: 600 }}>({v.attached_doc.type})</span>
+                                </span>
                               </div>
                             )}
-                          </Card>
-                        ),
-                      }))}
-                    />
-                  </div>
-                )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                 {/* Bottom Navigation */}
                 <div

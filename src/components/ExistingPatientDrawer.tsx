@@ -1,16 +1,27 @@
 import {
   CalendarOutlined,
-  DeleteOutlined,
-  DownloadOutlined,
   EditOutlined,
   EnvironmentOutlined,
-  FilePdfOutlined,
   PaperClipOutlined,
   PhoneOutlined,
   PlusOutlined,
   UploadOutlined,
   UserOutlined,
 } from '@ant-design/icons';
+import {
+  Activity,
+  AlertCircle,
+  Building2,
+  Calendar,
+  Download,
+  FileText,
+  Loader2,
+  Paperclip,
+  Pencil,
+  Pill,
+  Stethoscope,
+  Trash2,
+} from 'lucide-react';
 import {
   Button,
   Col,
@@ -26,7 +37,6 @@ import {
   Space,
   Tabs,
   Tag,
-  Timeline,
   Tooltip,
   Upload,
 } from 'antd';
@@ -315,6 +325,38 @@ export function ExistingPatientDrawer({
       void loadPatientData(patientId);
     } catch (err: any) {
       message.error(err?.response?.data?.error || 'Failed to delete document');
+    }
+  };
+
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+
+  const handleDownloadDocument = async (doc: {
+    id: string;
+    patient_id?: string;
+    file_url?: string;
+    file_name?: string;
+    title?: string;
+  }) => {
+    try {
+      setDownloadingDocId(doc.id);
+      message.loading({
+        content: `Downloading ${doc.file_name || doc.title || 'document'}...`,
+        key: `download-${doc.id}`,
+        duration: 2,
+      });
+      await existingPatientsApi.downloadDocument(doc, patientId || undefined);
+      message.success({
+        content: `${doc.file_name || doc.title || 'Document'} downloaded successfully`,
+        key: `download-${doc.id}`,
+      });
+    } catch (err: any) {
+      console.error('Download error:', err);
+      message.error({
+        content: err?.message || 'Failed to download document',
+        key: `download-${doc.id}`,
+      });
+    } finally {
+      setDownloadingDocId(null);
     }
   };
 
@@ -947,7 +989,7 @@ export function ExistingPatientDrawer({
                 key: 'visits',
                 label: (
                   <span>
-                    <CalendarOutlined /> Previous Visit {previousVisitDate ? `(${previousVisitDate})` : `(${visits.length})`}
+                    <CalendarOutlined /> Previous Visit
                   </span>
                 ),
                 children: (
@@ -978,10 +1020,10 @@ export function ExistingPatientDrawer({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontSize: 18,
+                            boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)',
                           }}
                         >
-                          <CalendarOutlined />
+                          <Calendar className="w-5 h-5 text-white" />
                         </div>
                         <div>
                           <div style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -993,7 +1035,7 @@ export function ExistingPatientDrawer({
                                 {previousVisitDate}
                                 {visits[0]?.doctor_name && (
                                   <span style={{ fontSize: 13, fontWeight: 500, color: '#475569', marginLeft: 8 }}>
-                                    (with {visits[0].doctor_name})
+                                    (with Dr. {titleCase(visits[0].doctor_name.replace(/^Dr\.?\s*/i, ''))})
                                   </span>
                                 )}
                               </span>
@@ -1027,7 +1069,7 @@ export function ExistingPatientDrawer({
                           border: '1px dashed #cbd5e1',
                         }}
                       >
-                        <CalendarOutlined style={{ fontSize: 32, color: '#94a3b8', marginBottom: 8 }} />
+                        <Calendar className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                         <p style={{ color: '#64748b', marginBottom: 14, fontSize: 13 }}>
                           No previous visits recorded for this patient yet.
                         </p>
@@ -1041,97 +1083,200 @@ export function ExistingPatientDrawer({
                         </Button>
                       </div>
                     ) : (
-                      <div style={{ marginTop: 8, paddingLeft: 6 }}>
-                        <Timeline
-                          mode="left"
-                          items={visits.map((v, idx) => ({
-                            color: idx === 0 ? '#2563eb' : '#64748b',
-                            dot: (
-                              <div
-                                style={{
-                                  width: 30,
-                                  height: 30,
-                                  borderRadius: '50%',
-                                  background: idx === 0 ? '#2563eb' : '#eff6ff',
-                                  color: idx === 0 ? '#ffffff' : '#2563eb',
-                                  border: `2px solid ${idx === 0 ? '#2563eb' : '#93c5fd'}`,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 13,
-                                  boxShadow: idx === 0 ? '0 2px 6px rgba(37, 99, 235, 0.3)' : 'none',
-                                }}
-                              >
-                                <CalendarOutlined />
-                              </div>
-                            ),
-                            children: (
-                              <div
-                                style={{
-                                  background: '#ffffff',
-                                  border: '1px solid #e2e8f0',
-                                  borderRadius: 10,
-                                  padding: '14px 18px',
-                                  marginBottom: 16,
-                                  boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
-                                  marginLeft: 6,
-                                }}
-                              >
+                      <div style={{ position: 'relative', paddingLeft: 44, marginTop: 16 }}>
+                        {/* Continuous Vertical Rail Line passing directly through the center of every node */}
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: 17,
+                            top: 26,
+                            bottom: 26,
+                            width: 2,
+                            background: '#e2e8f0',
+                            zIndex: 1,
+                          }}
+                        />
+
+                        {visits.map((v, idx) => (
+                          <div key={v.id} style={{ position: 'relative', marginBottom: 18 }}>
+                            {/* Timeline Node Dot Marker: Guaranteed 100% round circle */}
+                            <div
+                              style={{
+                                position: 'absolute',
+                                left: -42,
+                                top: 12,
+                                width: 32,
+                                height: 32,
+                                minWidth: 32,
+                                minHeight: 32,
+                                borderRadius: '50%',
+                                background: idx === 0 ? '#2563eb' : '#ffffff',
+                                color: idx === 0 ? '#ffffff' : '#64748b',
+                                border: idx === 0 ? '2px solid #1d4ed8' : '2px solid #94a3b8',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.35)' : '0 1px 3px rgba(0,0,0,0.06)',
+                                zIndex: 2,
+                                outline: '3px solid #ffffff',
+                                boxSizing: 'border-box',
+                              }}
+                            >
+                              <Calendar className={`w-3.5 h-3.5 ${idx === 0 ? 'text-white' : 'text-slate-500'}`} />
+                            </div>
+
+                            <div
+                              style={{
+                                background: '#ffffff',
+                                border: idx === 0 ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                                borderRadius: 12,
+                                padding: '16px 18px',
+                                boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.06)' : '0 1px 3px rgba(0,0,0,0.03)',
+                              }}
+                            >
                                 {/* Timeline Node Header: Visit Date & Doctor Details */}
                                 <div
                                   style={{
                                     display: 'flex',
                                     justifyContent: 'space-between',
                                     alignItems: 'flex-start',
-                                    flexWrap: 'wrap',
-                                    gap: 8,
-                                    paddingBottom: 10,
+                                    gap: 12,
+                                    paddingBottom: 12,
                                     borderBottom: '1px solid #f1f5f9',
+                                    flexWrap: 'wrap',
                                   }}
                                 >
                                   <div>
+                                    {/* Date & Tag */}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                      <Tag
-                                        color="blue"
+                                      <span
                                         style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 6,
+                                          padding: '3px 10px',
+                                          borderRadius: 6,
                                           fontSize: 12,
                                           fontWeight: 700,
-                                          padding: '2px 8px',
-                                          borderRadius: 4,
+                                          background: '#eff6ff',
+                                          color: '#1d4ed8',
+                                          border: '1px solid #bfdbfe',
                                           fontFamily: 'monospace',
                                         }}
                                       >
-                                        📅 {v.visit_date}
-                                      </Tag>
-                                      {idx === 0 && (
-                                        <Tag color="green" style={{ fontSize: 11, fontWeight: 600 }}>
+                                        <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                                        {v.visit_date}
+                                      </span>
+                                      {idx === 0 ? (
+                                        <span
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            padding: '2px 9px',
+                                            borderRadius: 12,
+                                            fontSize: 11,
+                                            fontWeight: 600,
+                                            background: '#ecfdf5',
+                                            color: '#047857',
+                                            border: '1px solid #a7f3d0',
+                                          }}
+                                        >
+                                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
                                           Most Recent Visit
-                                        </Tag>
+                                        </span>
+                                      ) : (
+                                        <span
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            padding: '2px 8px',
+                                            borderRadius: 12,
+                                            fontSize: 11,
+                                            fontWeight: 500,
+                                            background: '#f8fafc',
+                                            color: '#64748b',
+                                            border: '1px solid #e2e8f0',
+                                          }}
+                                        >
+                                          Visit #{visits.length - idx}
+                                        </span>
                                       )}
                                     </div>
 
                                     {/* Doctor Details */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-                                      <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-                                        👨‍⚕️ {v.doctor_name || 'Doctor not specified'}
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                                      <div
+                                        style={{
+                                          width: 26,
+                                          height: 26,
+                                          borderRadius: '50%',
+                                          background: '#eff6ff',
+                                          border: '1px solid #bfdbfe',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          color: '#2563eb',
+                                          flexShrink: 0,
+                                        }}
+                                      >
+                                        <Stethoscope className="w-3.5 h-3.5" />
+                                      </div>
+                                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
+                                        Dr. {titleCase((v.doctor_name || 'Doctor not specified').replace(/^Dr\.?\s*/i, ''))}
                                       </span>
                                       {v.department && (
-                                        <Tag color="cyan" style={{ fontSize: 11, fontWeight: 500 }}>
+                                        <span
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            padding: '2px 8px',
+                                            borderRadius: 6,
+                                            fontSize: 11,
+                                            fontWeight: 500,
+                                            background: '#f1f5f9',
+                                            color: '#334155',
+                                            border: '1px solid #e2e8f0',
+                                          }}
+                                        >
+                                          <Building2 className="w-3 h-3 text-slate-400" />
                                           {v.department}
-                                        </Tag>
+                                        </span>
                                       )}
                                     </div>
                                   </div>
 
                                   {/* Actions */}
-                                  <Space size={4}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                     <Tooltip title="Edit Visit Details">
-                                      <Button
-                                        type="text"
-                                        size="small"
-                                        icon={<EditOutlined style={{ color: '#d97706' }} />}
+                                      <button
+                                        type="button"
                                         onClick={() => handleOpenVisitModal(v)}
-                                      />
+                                        style={{
+                                          width: 30,
+                                          height: 30,
+                                          borderRadius: 6,
+                                          border: '1px solid #e2e8f0',
+                                          background: '#ffffff',
+                                          color: '#d97706',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: 'pointer',
+                                          transition: 'all 0.15s ease',
+                                        }}
+                                        onMouseEnter={(e) => {
+                                          e.currentTarget.style.background = '#fef3c7';
+                                          e.currentTarget.style.borderColor = '#fde68a';
+                                        }}
+                                        onMouseLeave={(e) => {
+                                          e.currentTarget.style.background = '#ffffff';
+                                          e.currentTarget.style.borderColor = '#e2e8f0';
+                                        }}
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
                                     </Tooltip>
                                     <Popconfirm
                                       title="Delete visit record?"
@@ -1140,209 +1285,446 @@ export function ExistingPatientDrawer({
                                       okText="Delete"
                                       okButtonProps={{ danger: true }}
                                     >
-                                      <Button
-                                        type="text"
-                                        size="small"
-                                        danger
-                                        icon={<DeleteOutlined />}
-                                      />
+                                      <Tooltip title="Delete Visit">
+                                        <button
+                                          type="button"
+                                          style={{
+                                            width: 30,
+                                            height: 30,
+                                            borderRadius: 6,
+                                            border: '1px solid #e2e8f0',
+                                            background: '#ffffff',
+                                            color: '#ef4444',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            cursor: 'pointer',
+                                            transition: 'all 0.15s ease',
+                                          }}
+                                          onMouseEnter={(e) => {
+                                            e.currentTarget.style.background = '#fee2e2';
+                                            e.currentTarget.style.borderColor = '#fecaca';
+                                          }}
+                                          onMouseLeave={(e) => {
+                                            e.currentTarget.style.background = '#ffffff';
+                                            e.currentTarget.style.borderColor = '#e2e8f0';
+                                          }}
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </Tooltip>
                                     </Popconfirm>
-                                  </Space>
+                                  </div>
                                 </div>
 
-                                {/* Visit Details */}
-                                <div
-                                  style={{
-                                    display: 'grid',
-                                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                                    gap: 12,
-                                    marginTop: 10,
-                                    fontSize: 13,
-                                  }}
-                                >
-                                  {v.diagnosis && (
-                                    <div>
-                                      <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                        Diagnosis
+                                {/* Visit Clinical Details Grid */}
+                                {(v.diagnosis || v.symptoms || v.treatment_details || v.consultation_notes) && (
+                                  <div
+                                    style={{
+                                      display: 'grid',
+                                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                                      gap: 10,
+                                      marginTop: 12,
+                                    }}
+                                  >
+                                    {v.diagnosis && (
+                                      <div
+                                        style={{
+                                          background: '#fffbeb',
+                                          border: '1px solid #fef3c7',
+                                          borderRadius: 8,
+                                          padding: '8px 12px',
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            fontSize: 11,
+                                            fontWeight: 700,
+                                            color: '#b45309',
+                                            textTransform: 'uppercase',
+                                            letterSpacing: '0.03em',
+                                          }}
+                                        >
+                                          <Activity className="w-3.5 h-3.5 text-amber-600" />
+                                          Diagnosis
+                                        </div>
+                                        <div style={{ marginTop: 3, fontWeight: 600, color: '#1e293b', fontSize: 13 }}>
+                                          {v.diagnosis}
+                                        </div>
                                       </div>
-                                      <div style={{ marginTop: 2, fontWeight: 600, color: '#1e293b' }}>
-                                        {v.diagnosis}
-                                      </div>
-                                    </div>
-                                  )}
+                                    )}
 
-                                  {v.symptoms && (
-                                    <div>
-                                      <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                        Symptoms / Complaints
+                                    {v.symptoms && (
+                                      <div
+                                        style={{
+                                          background: '#f8fafc',
+                                          border: '1px solid #f1f5f9',
+                                          borderRadius: 8,
+                                          padding: '8px 12px',
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            fontSize: 11,
+                                            fontWeight: 700,
+                                            color: '#64748b',
+                                            textTransform: 'uppercase',
+                                            letterSpacing: '0.03em',
+                                          }}
+                                        >
+                                          <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
+                                          Symptoms / Complaints
+                                        </div>
+                                        <div style={{ marginTop: 3, color: '#334155', fontSize: 13 }}>
+                                          {v.symptoms}
+                                        </div>
                                       </div>
-                                      <div style={{ marginTop: 2, color: '#334155' }}>
-                                        {v.symptoms}
-                                      </div>
-                                    </div>
-                                  )}
+                                    )}
 
-                                  {v.treatment_details && (
-                                    <div style={{ gridColumn: '1 / -1' }}>
-                                      <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                        Treatment Details
+                                    {v.treatment_details && (
+                                      <div
+                                        style={{
+                                          gridColumn: '1 / -1',
+                                          background: '#f0fdf4',
+                                          border: '1px solid #dcfce7',
+                                          borderRadius: 8,
+                                          padding: '8px 12px',
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            fontSize: 11,
+                                            fontWeight: 700,
+                                            color: '#15803d',
+                                            textTransform: 'uppercase',
+                                            letterSpacing: '0.03em',
+                                          }}
+                                        >
+                                          <Pill className="w-3.5 h-3.5 text-emerald-600" />
+                                          Treatment Details
+                                        </div>
+                                        <div style={{ marginTop: 3, color: '#1e293b', fontSize: 13 }}>
+                                          {v.treatment_details}
+                                        </div>
                                       </div>
-                                      <div style={{ marginTop: 2, color: '#334155' }}>
-                                        {v.treatment_details}
-                                      </div>
-                                    </div>
-                                  )}
+                                    )}
 
-                                  {v.consultation_notes && (
-                                    <div
-                                      style={{
-                                        gridColumn: '1 / -1',
-                                        background: '#f8fafc',
-                                        padding: '8px 12px',
-                                        borderRadius: 6,
-                                        border: '1px solid #f1f5f9',
-                                      }}
-                                    >
-                                      <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>
-                                        Consultation Notes
+                                    {v.consultation_notes && (
+                                      <div
+                                        style={{
+                                          gridColumn: '1 / -1',
+                                          background: '#f8fafc',
+                                          border: '1px solid #e2e8f0',
+                                          borderRadius: 8,
+                                          padding: '8px 12px',
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            fontSize: 11,
+                                            fontWeight: 700,
+                                            color: '#475569',
+                                            textTransform: 'uppercase',
+                                            letterSpacing: '0.03em',
+                                          }}
+                                        >
+                                          <FileText className="w-3.5 h-3.5 text-blue-500" />
+                                          Consultation Notes
+                                        </div>
+                                        <div style={{ marginTop: 3, color: '#475569', fontSize: 12.5, lineHeight: 1.5 }}>
+                                          {v.consultation_notes}
+                                        </div>
                                       </div>
-                                      <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                                        {v.consultation_notes}
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
+                                    )}
+                                  </div>
+                                )}
 
                                 {/* Attached Medical Documents for this visit */}
                                 {v.documents && v.documents.length > 0 && (
                                   <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
-                                    <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 6 }}>
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        color: '#64748b',
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.03em',
+                                        marginBottom: 8,
+                                      }}
+                                    >
+                                      <Paperclip className="w-3.5 h-3.5 text-blue-600" />
                                       Attached Documents ({v.documents.length})
                                     </div>
-                                    {v.documents.map((doc) => (
-                                      <div
-                                        key={doc.id}
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between',
-                                          padding: '6px 10px',
-                                          background: '#f8fafc',
-                                          border: '1px solid #e2e8f0',
-                                          borderRadius: 6,
-                                          marginBottom: 4,
-                                        }}
-                                      >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                                          <FilePdfOutlined style={{ color: '#2563eb', fontSize: 14, flexShrink: 0 }} />
-                                          <span style={{ fontSize: 12, fontWeight: 600, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                            {doc.title || doc.file_name}
-                                          </span>
-                                          <Tag color="purple" style={{ fontSize: 10 }}>{doc.document_type}</Tag>
-                                          {doc.document_date && (
-                                            <span style={{ fontSize: 11, color: '#64748b' }}>Dated: {doc.document_date}</span>
-                                          )}
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                      {v.documents.map((doc) => (
+                                        <div
+                                          key={doc.id}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            padding: '7px 12px',
+                                            background: '#f8fafc',
+                                            border: '1px solid #e2e8f0',
+                                            borderRadius: 8,
+                                          }}
+                                        >
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                                            <div
+                                              style={{
+                                                width: 26,
+                                                height: 26,
+                                                borderRadius: 6,
+                                                background: '#eff6ff',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                color: '#2563eb',
+                                                flexShrink: 0,
+                                              }}
+                                            >
+                                              <FileText className="w-3.5 h-3.5" />
+                                            </div>
+                                            <span
+                                              style={{
+                                                fontSize: 12.5,
+                                                fontWeight: 600,
+                                                color: '#0f172a',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                whiteSpace: 'nowrap',
+                                              }}
+                                            >
+                                              {doc.title || doc.file_name}
+                                            </span>
+                                            <Tag color="purple" style={{ fontSize: 10.5, borderRadius: 4, margin: 0 }}>
+                                              {doc.document_type}
+                                            </Tag>
+                                            {doc.document_date && (
+                                              <span style={{ fontSize: 11, color: '#64748b' }}>Dated: {doc.document_date}</span>
+                                            )}
+                                          </div>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                                            <Tooltip title="Download Document">
+                                              <button
+                                                type="button"
+                                                disabled={downloadingDocId === doc.id}
+                                                onClick={() => void handleDownloadDocument(doc)}
+                                                style={{
+                                                  width: 26,
+                                                  height: 26,
+                                                  borderRadius: 6,
+                                                  border: '1px solid #e2e8f0',
+                                                  background: '#ffffff',
+                                                  color: '#0284c7',
+                                                  display: 'flex',
+                                                  alignItems: 'center',
+                                                  justifyContent: 'center',
+                                                  cursor: downloadingDocId === doc.id ? 'not-allowed' : 'pointer',
+                                                  opacity: downloadingDocId === doc.id ? 0.6 : 1,
+                                                }}
+                                              >
+                                                {downloadingDocId === doc.id ? (
+                                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                                                ) : (
+                                                  <Download className="w-3.5 h-3.5" />
+                                                )}
+                                              </button>
+                                            </Tooltip>
+                                            <Popconfirm
+                                              title="Delete this medical document?"
+                                              onConfirm={() => handleDeleteDocument(doc.id)}
+                                              okText="Delete"
+                                              okButtonProps={{ danger: true }}
+                                            >
+                                              <Tooltip title="Delete Document">
+                                                <button
+                                                  type="button"
+                                                  style={{
+                                                    width: 26,
+                                                    height: 26,
+                                                    borderRadius: 6,
+                                                    border: '1px solid #e2e8f0',
+                                                    background: '#ffffff',
+                                                    color: '#ef4444',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    cursor: 'pointer',
+                                                  }}
+                                                >
+                                                  <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                              </Tooltip>
+                                            </Popconfirm>
+                                          </div>
                                         </div>
-                                        <Space size={2}>
-                                          <Tooltip title="View / Download">
-                                            <Button
-                                              type="text"
-                                              size="small"
-                                              icon={<DownloadOutlined style={{ color: '#0284c7' }} />}
-                                              onClick={() => window.open(doc.file_url, '_blank')}
-                                            />
-                                          </Tooltip>
-                                          <Popconfirm
-                                            title="Delete this medical document?"
-                                            onConfirm={() => handleDeleteDocument(doc.id)}
-                                            okText="Delete"
-                                            okButtonProps={{ danger: true }}
-                                          >
-                                            <Button
-                                              type="text"
-                                              size="small"
-                                              danger
-                                              icon={<DeleteOutlined />}
-                                            />
-                                          </Popconfirm>
-                                        </Space>
-                                      </div>
-                                    ))}
+                                      ))}
+                                    </div>
                                   </div>
                                 )}
                               </div>
-                            ),
-                          }))}
-                        />
-                      </div>
-                    )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
                     {/* Any other unassigned patient documents if present */}
                     {docs.filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id))).length > 0 && (
                       <div
                         style={{
-                          marginTop: 16,
-                          padding: '12px 16px',
+                          marginTop: 18,
+                          padding: '14px 18px',
                           background: '#ffffff',
-                          borderRadius: 8,
+                          borderRadius: 10,
                           border: '1px solid #e2e8f0',
+                          boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                         }}
                       >
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <PaperClipOutlined style={{ color: '#2563eb' }} />
-                          Other Attached Documents ({docs.filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id))).length})
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            color: '#475569',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.04em',
+                            marginBottom: 10,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <Paperclip className="w-4 h-4 text-blue-600" />
+                            <span>Other Attached Documents</span>
+                          </div>
+                          <Tag color="default" style={{ fontSize: 11, borderRadius: 10, margin: 0 }}>
+                            {docs.filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id))).length}
+                          </Tag>
                         </div>
-                        {docs
-                          .filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id)))
-                          .map((doc) => (
-                            <div
-                              key={doc.id}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '6px 10px',
-                                background: '#f8fafc',
-                                border: '1px solid #e2e8f0',
-                                borderRadius: 6,
-                                marginBottom: 4,
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <FilePdfOutlined style={{ color: '#2563eb', fontSize: 14 }} />
-                                <span style={{ fontSize: 12, fontWeight: 600, color: '#0f172a' }}>
-                                  {doc.title || doc.file_name}
-                                </span>
-                                <Tag color="purple" style={{ fontSize: 10 }}>{doc.document_type}</Tag>
-                                {doc.document_date && (
-                                  <span style={{ fontSize: 11, color: '#64748b' }}>Dated: {doc.document_date}</span>
-                                )}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {docs
+                            .filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id)))
+                            .map((doc) => (
+                              <div
+                                key={doc.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  padding: '7px 12px',
+                                  background: '#f8fafc',
+                                  border: '1px solid #e2e8f0',
+                                  borderRadius: 8,
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                                  <div
+                                    style={{
+                                      width: 26,
+                                      height: 26,
+                                      borderRadius: 6,
+                                      background: '#eff6ff',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      color: '#2563eb',
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    <FileText className="w-3.5 h-3.5" />
+                                  </div>
+                                  <span
+                                    style={{
+                                      fontSize: 12.5,
+                                      fontWeight: 600,
+                                      color: '#0f172a',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {doc.title || doc.file_name}
+                                  </span>
+                                  <Tag color="purple" style={{ fontSize: 10.5, borderRadius: 4, margin: 0 }}>
+                                    {doc.document_type}
+                                  </Tag>
+                                  {doc.document_date && (
+                                    <span style={{ fontSize: 11, color: '#64748b' }}>Dated: {doc.document_date}</span>
+                                  )}
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                                  <Tooltip title="Download Document">
+                                    <button
+                                      type="button"
+                                      disabled={downloadingDocId === doc.id}
+                                      onClick={() => void handleDownloadDocument(doc)}
+                                      style={{
+                                        width: 26,
+                                        height: 26,
+                                        borderRadius: 6,
+                                        border: '1px solid #e2e8f0',
+                                        background: '#ffffff',
+                                        color: '#0284c7',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        cursor: downloadingDocId === doc.id ? 'not-allowed' : 'pointer',
+                                        opacity: downloadingDocId === doc.id ? 0.6 : 1,
+                                      }}
+                                    >
+                                      {downloadingDocId === doc.id ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                                      ) : (
+                                        <Download className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  </Tooltip>
+                                  <Popconfirm
+                                    title="Delete this medical document?"
+                                    onConfirm={() => handleDeleteDocument(doc.id)}
+                                    okText="Delete"
+                                    okButtonProps={{ danger: true }}
+                                  >
+                                    <Tooltip title="Delete Document">
+                                      <button
+                                        type="button"
+                                        style={{
+                                          width: 26,
+                                          height: 26,
+                                          borderRadius: 6,
+                                          border: '1px solid #e2e8f0',
+                                          background: '#ffffff',
+                                          color: '#ef4444',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </Tooltip>
+                                  </Popconfirm>
+                                </div>
                               </div>
-                              <Space size={2}>
-                                <Tooltip title="View / Download">
-                                  <Button
-                                    type="text"
-                                    size="small"
-                                    icon={<DownloadOutlined style={{ color: '#0284c7' }} />}
-                                    onClick={() => window.open(doc.file_url, '_blank')}
-                                  />
-                                </Tooltip>
-                                <Popconfirm
-                                  title="Delete this medical document?"
-                                  onConfirm={() => handleDeleteDocument(doc.id)}
-                                  okText="Delete"
-                                  okButtonProps={{ danger: true }}
-                                >
-                                  <Button
-                                    type="text"
-                                    size="small"
-                                    danger
-                                    icon={<DeleteOutlined />}
-                                  />
-                                </Popconfirm>
-                              </Space>
-                            </div>
-                          ))}
+                            ))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1358,11 +1740,11 @@ export function ExistingPatientDrawer({
         title={
           editingVisit
             ? isFirstVisit
-              ? '✏️ Edit First Visit Record'
-              : '✏️ Edit Subsequent Visit'
+              ? 'Edit First Visit Record'
+              : 'Edit Subsequent Visit'
             : isFirstVisit
-            ? '➕ Add First Visit'
-            : '➕ Add Subsequent Visit'
+            ? 'Add First Visit'
+            : 'Add Subsequent Visit'
         }
         open={isVisitModalOpen}
         onCancel={() => setIsVisitModalOpen(false)}

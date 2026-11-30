@@ -1,6 +1,7 @@
 import { App } from 'antd';
 import {
   AlertCircle,
+  Ban,
   CalendarPlus,
   Clock,
   Loader2,
@@ -136,6 +137,7 @@ export default function ScheduleAppointmentModal({
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slots, setSlots] = useState<AppointmentSlot[]>([]);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [dateBlockedReason, setDateBlockedReason] = useState<string>('');
 
   // Purpose & Notes
   const [purpose, setPurpose] = useState('General Consultation');
@@ -184,10 +186,12 @@ export default function ScheduleAppointmentModal({
   const fetchSlots = useCallback(async (docId: string, date: string) => {
     if (!docId || !date) {
       setSlots([]);
+      setDateBlockedReason('');
       return;
     }
     setSlotsLoading(true);
     setError('');
+    setDateBlockedReason('');
     try {
       const response = await api.get<{
         status: string;
@@ -202,12 +206,22 @@ export default function ScheduleAppointmentModal({
       });
 
       const summaries = response.data?.data?.summaries || [];
-      const daySlots = summaries[0]?.slots || [];
+      const daySummary = summaries[0];
+      const daySlots = daySummary?.slots || [];
       setSlots(daySlots);
       setSelectedSlotId('');
+
+      if (daySummary?.blockedReason) {
+        setDateBlockedReason(daySummary.blockedReason);
+      } else if (daySummary && daySummary.isDoctorAvailable === false && daySlots.length === 0) {
+        setDateBlockedReason('Doctor is unavailable on this date.');
+      } else {
+        setDateBlockedReason('');
+      }
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to fetch doctor availability slots.'));
       setSlots([]);
+      setDateBlockedReason('');
     } finally {
       setSlotsLoading(false);
     }
@@ -221,6 +235,7 @@ export default function ScheduleAppointmentModal({
       setAppointmentDate(todayStr);
       setError('');
       setErrors({});
+      setDateBlockedReason('');
       setPurpose('General Consultation');
       setPatientNote('');
       setSelectedSlotId('');
@@ -284,6 +299,11 @@ export default function ScheduleAppointmentModal({
 
     if (!selectedDoctorId) {
       validationErrors.selectedDoctorId = 'Please select a doctor.';
+    }
+
+    if (dateBlockedReason) {
+      setError(`Cannot schedule appointment: Doctor has blocked this date (${dateBlockedReason}).`);
+      return;
     }
 
     if (!selectedSlotId) {
@@ -1089,6 +1109,29 @@ export default function ScheduleAppointmentModal({
               >
                 <Loader2 size={16} className="is-spinning" style={{ color: '#2563eb' }} />
                 <span>Checking doctor availability...</span>
+              </div>
+            ) : dateBlockedReason ? (
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: '#fff1f2',
+                  border: '1.5px solid #fecdd3',
+                  color: '#9f1239',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 12,
+                }}
+              >
+                <Ban size={20} className="shrink-0 text-rose-600 mt-0.5" />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13, color: '#9f1239' }}>
+                    Doctor Blocked Date ({dateBlockedReason})
+                  </div>
+                  <div style={{ fontSize: 12, color: '#be123c', marginTop: 2, lineHeight: 1.4 }}>
+                    Appointment booking is not available on blocked dates. Please select an alternate date for consultation.
+                  </div>
+                </div>
               </div>
             ) : slots.length === 0 ? (
               <div

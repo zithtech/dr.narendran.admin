@@ -123,6 +123,11 @@ export const existingPatientsApi = {
     return res.data;
   },
 
+  async delete(id: string): Promise<boolean> {
+    const res = await api.delete(`/patients/existing/${id}`);
+    return res.data?.success ?? true;
+  },
+
   async addVisit(
     patientId: string,
     visit: CreatePreviousVisitPayload,
@@ -158,5 +163,67 @@ export const existingPatientsApi = {
   async deleteDocument(patientId: string, documentId: string): Promise<boolean> {
     const res = await api.delete(`/patients/${patientId}/medical-documents/${documentId}`);
     return res.data?.success ?? true;
+  },
+
+  async downloadDocument(
+    doc: { id: string; patient_id?: string; file_url?: string; file_name?: string; title?: string },
+    patientIdFallback?: string,
+  ): Promise<void> {
+    const patientId = doc.patient_id || patientIdFallback;
+    const fallbackName = doc.file_name || doc.title || 'medical-document';
+
+    // 1. Try authenticated backend download endpoint first
+    try {
+      const endpoint = patientId
+        ? `/patients/${patientId}/medical-documents/${doc.id}/download`
+        : `/patients/medical-documents/${doc.id}/download`;
+      const res = await api.get<Blob>(endpoint, {
+        responseType: 'blob',
+      });
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
+      const disposition =
+        typeof res.headers?.['content-disposition'] === 'string'
+          ? res.headers['content-disposition']
+          : '';
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+      const filename = match?.[1] ? decodeURIComponent(match[1].trim()) : fallbackName;
+
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(blobUrl);
+      }, 1000);
+      return;
+    } catch (primaryErr) {
+      console.warn('[downloadDocument] Primary download endpoint failed, trying proxy/stream fallback:', primaryErr);
+    }
+
+    // 2. Fallback: Proxy streaming through /api/proxy/image
+    if (doc.file_url) {
+      const proxyUrl = doc.file_url.includes('amazonaws.com')
+        ? `/proxy/image?url=${encodeURIComponent(doc.file_url)}`
+        : doc.file_url;
+      const res = await api.get<Blob>(proxyUrl, {
+        responseType: 'blob',
+      });
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = fallbackName;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(blobUrl);
+      }, 1000);
+    }
   },
 };

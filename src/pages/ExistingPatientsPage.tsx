@@ -1,14 +1,14 @@
 import {
   CalendarDays,
-  CalendarPlus,
   Edit3,
   Eye,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
 } from 'lucide-react';
-import { message, Select, Table, Tooltip } from 'antd';
+import { message, Popconfirm, Select, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useState } from 'react';
@@ -84,6 +84,17 @@ export default function ExistingPatientsPage() {
     setDrawerTab(tab);
     setAutoOpenAddVisit(autoOpenVisit);
     setIsDrawerOpen(true);
+  };
+
+  const handleDeletePatient = async (patientId: string) => {
+    try {
+      await existingPatientsApi.delete(patientId);
+      message.success('Patient record deleted successfully');
+      void fetchPatients();
+    } catch (err: any) {
+      console.error('Delete patient error:', err);
+      message.error(err?.response?.data?.error || 'Failed to delete patient record');
+    }
   };
 
   const handleResetFilters = () => {
@@ -182,19 +193,7 @@ export default function ExistingPatientsPage() {
       align: 'right',
       width: 110,
       render: (_: any, record) => (
-        <div className="flex items-center justify-end gap-1">
-          <Tooltip title="Add Subsequent Visit">
-            <button
-              type="button"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpenDrawer(record.id, 'view', 'visits', true);
-              }}
-            >
-              <CalendarPlus size={14} />
-            </button>
-          </Tooltip>
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Tooltip title="View Patient Details">
             <button
               type="button"
@@ -219,6 +218,27 @@ export default function ExistingPatientsPage() {
               <Edit3 size={14} />
             </button>
           </Tooltip>
+          <Popconfirm
+            title="Delete Patient Record?"
+            description={`Are you sure you want to permanently delete patient ${record.name}?`}
+            onConfirm={(e) => {
+              e?.stopPropagation();
+              void handleDeletePatient(record.id);
+            }}
+            onCancel={(e) => e?.stopPropagation()}
+            okText="Delete"
+            okButtonProps={{ danger: true }}
+          >
+            <Tooltip title="Delete Patient">
+              <button
+                type="button"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Trash2 size={14} />
+              </button>
+            </Tooltip>
+          </Popconfirm>
         </div>
       ),
     },
