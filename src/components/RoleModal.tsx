@@ -1005,6 +1005,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                             key={m.slug}
                             className={`rounded-xl border transition-colors overflow-hidden bg-white ${hasAny ? 'border-purple-200 shadow-2xs' : 'border-slate-200'
                               }`}
+
                           >
                             {/* Card Header matching screenshot layout */}
                             <div
@@ -1012,6 +1013,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                 ? 'bg-purple-50/35 border-purple-100'
                                 : 'bg-slate-50/70 border-slate-200/80'
                                 }`}
+
                             >
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <button
@@ -1023,6 +1025,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                       ? 'bg-purple-100 border-purple-400 text-purple-700'
                                       : 'border-slate-300 hover:border-slate-400 bg-white text-transparent'
                                     }`}
+
                                   title={
                                     hasAll
                                       ? `Clear all 5 permissions for ${m.name}`
@@ -1067,6 +1070,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                     ? 'bg-purple-50 text-purple-700 border-purple-200'
                                     : 'bg-slate-100 text-slate-600 border-slate-200'
                                   }`}
+
                               >
                                 {selectedCount} / 5
                               </span>
@@ -1086,6 +1090,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                         ? 'border-purple-300 bg-purple-50/50 shadow-2xs'
                                         : 'border-transparent hover:border-slate-200 hover:bg-slate-50/80'
                                         }`}
+
                                     >
                                       <input
                                         type="checkbox"
