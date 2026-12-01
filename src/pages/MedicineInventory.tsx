@@ -274,7 +274,7 @@ export default function MedicineInventory() {
   return (
     <div className="ui-page space-y-3">
       {/* ── Compact Page Header Matching Patients Page ── */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
+      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-4 py-1 min-w-0">
         <div className="flex flex-col min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
@@ -284,23 +284,22 @@ export default function MedicineInventory() {
               Single Pharmacy
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal leading-normal">
-            Manage strength variants, packaging, physical stock balances, dispensing, and movement
-            history.
+          <p className="text-xs text-slate-500 mt-1 font-normal leading-normal max-w-2xl break-words">
+            Manage strength variants, packaging, physical stock balances, dispensing, and movement history.
           </p>
         </div>
 
         {/* Right Header Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto justify-start sm:justify-end">
+        <div className="flex items-center gap-2 flex-wrap shrink-0 w-full sm:w-auto justify-start sm:justify-end sm:pt-0.5">
           {syncedLabel && (
-            <span className="text-[11px] text-slate-400 font-medium hidden md:inline-block mr-1">
+            <span className="text-[11px] text-slate-400 font-medium hidden md:inline-block mr-1 whitespace-nowrap shrink-0">
               {syncedLabel}
             </span>
           )}
 
           <button
             type="button"
-            className="w-7.5 h-7.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
             onClick={reloadAll}
             disabled={loading || summaryLoading}
             title="Refresh inventory and summary"
@@ -311,7 +310,7 @@ export default function MedicineInventory() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             onClick={() => navigate('/reduce-medicine')}
             title="Reduce Medicine & Dispense Tablets"
           >
@@ -321,7 +320,7 @@ export default function MedicineInventory() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             onClick={downloadSampleTemplate}
             title="Download multi-variant Excel template"
           >
@@ -332,7 +331,7 @@ export default function MedicineInventory() {
           {isInvCreatable && (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
               onClick={() => setIsImportModalOpen(true)}
               title="Bulk import medicines and strength variants from Excel"
             >
@@ -344,7 +343,7 @@ export default function MedicineInventory() {
           {isInvCreatable && (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
               onClick={() => {
                 setSelectedVariant(null);
                 setIsVariantModalOpen(true);
@@ -500,7 +499,7 @@ export default function MedicineInventory() {
       {/* ── Main Unified Container: Filters Toolbar + Table + Pagination (Matching SupportCenterPage & Patients Page Design) ── */}
       <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
         {/* ── Combined Filter Toolbar: Tabs on Left, Search & Dropdowns on Right ── */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-3.5 py-2.5 border-b border-slate-100 bg-white">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-3.5 py-2.5 border-b border-slate-100 bg-white min-w-0">
           {/* Left: Quick stock filter tabs */}
           <div className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100/90 p-1 overflow-x-auto scrollbar-none">
             {[
@@ -529,9 +528,9 @@ export default function MedicineInventory() {
           </div>
 
           {/* Right: Search + Dosage Form + Status + Reset in a neat row */}
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             {/* Search Input with ⌘K */}
-            <div className="relative flex items-center flex-1 sm:flex-initial min-w-[160px] sm:min-w-[220px]">
+            <div className="relative flex items-center w-full sm:w-auto sm:w-64 md:w-72 sm:min-w-[200px] sm:max-w-xs shrink-0">
               <Search size={13} className="absolute left-2.5 text-slate-400 pointer-events-none" />
               <input
                 ref={searchInputRef}
@@ -551,7 +550,7 @@ export default function MedicineInventory() {
             </div>
 
             {/* Dosage Form Select Dropdown */}
-            <div className="shrink-0">
+            <div className="shrink-0 w-full sm:w-auto">
               <SearchableSelect
                 size="sm"
                 variant="default"
@@ -572,7 +571,7 @@ export default function MedicineInventory() {
             </div>
 
             {/* Status Select Dropdown */}
-            <div className="shrink-0">
+            <div className="shrink-0 w-full sm:w-auto">
               <SearchableSelect
                 size="sm"
                 variant="default"
@@ -597,8 +596,9 @@ export default function MedicineInventory() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer shrink-0 w-full sm:w-auto"
                 title="Reset all filters"
+                aria-label="Reset filters"
               >
                 <span>Reset</span>
                 <X size={12} className="text-slate-500" />

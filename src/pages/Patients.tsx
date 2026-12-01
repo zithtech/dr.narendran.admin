@@ -19,6 +19,7 @@ import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { useResource } from '../hooks/useResource';
 import { ageFrom, formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
+import { resolveImageUrl } from '../utils/doctorAvatar';
 
 const FACETS: Facet<Patient>[] = [
   {
@@ -243,11 +244,14 @@ export default function Patients() {
               <div className="flex items-start justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-10 h-10 rounded-full bg-linear-to-br from-emerald-500 to-teal-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                    {p.profile_image_url ? (
+                    {resolveImageUrl(p.profile_image_url) ? (
                       <img
-                        src={p.profile_image_url}
+                        src={resolveImageUrl(p.profile_image_url)!}
                         alt={p.name}
                         className="w-full h-full object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLElement).style.display = 'none';
+                        }}
                       />
                     ) : (
                       initials

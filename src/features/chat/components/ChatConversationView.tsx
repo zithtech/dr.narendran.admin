@@ -22,6 +22,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { chatApi } from '../api/chatApi';
 import { chatSocket } from '../services/chatSocket';
 import type { ChatMessage, ChatRecipient } from '../types/chat';
+import { getAuthenticatedUser, isMessageOutgoing } from '../utils/chatAuth';
 
 export interface ChatConversationViewProps {
   recipient: ChatRecipient | null;
@@ -189,6 +190,28 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           if (prev.some((m) => m.id === msg.id)) {
             return prev.map((m) => (m.id === msg.id ? { ...m, ...msg } : m));
           }
+          // Merge with any matching optimistic temp message
+          const tempIdx = prev.findIndex(
+            (m) =>
+              m.id.startsWith('temp-') &&
+              (m.message === msg.message ||
+                m.content === msg.message ||
+                m.message === msg.content ||
+                m.content === msg.content),
+          );
+          if (tempIdx !== -1) {
+            return prev.map((m, idx) =>
+              idx === tempIdx
+                ? {
+                    ...m,
+                    ...msg,
+                    id: msg.id,
+                    is_outgoing: true,
+                    isOutgoing: true,
+                  }
+                : m,
+            );
+          }
           return [...prev, msg];
         });
         setTimeout(() => scrollToBottom(true), 30);
@@ -259,21 +282,28 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
 
     setSending(true);
 
+    const authUser = getAuthenticatedUser();
+    const effectiveSenderId = currentUserId || authUser.id || authUser.tokenSub || 'me';
+
     const tempId = `temp-${Date.now()}`;
     const optimisticMessage: ChatMessage = {
       id: tempId,
       conversation_id: conversationId,
       conversationId,
-      sender_id: currentUserId || 'me',
-      senderId: currentUserId || 'me',
+      sender_id: effectiveSenderId,
+      senderId: effectiveSenderId,
       sender_role: currentUserRole,
       senderRole: currentUserRole,
+      recipient_id: recipient?.id,
+      recipientId: recipient?.id,
       message: trimmed,
       content: trimmed,
       status: 'SENT',
       created_at: new Date().toISOString(),
       sent_at: new Date().toISOString(),
-    };
+      is_outgoing: true,
+      isOutgoing: true,
+    } as any;
 
     setMessages((prev) => [...prev, optimisticMessage]);
     setInputText('');
@@ -296,7 +326,17 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           const data = res?.data;
           if (res?.success && data) {
             setMessages((prev) =>
-              prev.map((m) => (m.id === tempId ? { ...m, ...data, id: data.id } : m)),
+              prev.map((m) =>
+                m.id === tempId
+                  ? {
+                      ...m,
+                      ...data,
+                      id: data.id,
+                      is_outgoing: true,
+                      isOutgoing: true,
+                    }
+                  : m,
+              ),
             );
           }
         },
@@ -316,20 +356,12 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     }
   };
 
-  const isMe = useCallback((m: ChatMessage) => {
-    const sId = String(m.sender_id || m.senderId || '');
-    const myId = String(currentUserId || '');
-    if (myId && sId === myId) return true;
-    if (sId === 'me') return true;
-
-    const sType = String(m.sender_type || m.senderType || '').toUpperCase();
-    const myRole = String(currentUserRole || '').toUpperCase();
-    if (myRole.includes('DOCTOR') && sType === 'DOCTOR') return true;
-    if (myRole.includes('PATIENT') && sType === 'PATIENT') return true;
-    if (myRole.includes('ADMIN') && (sType === 'ADMIN' || sType === 'STAFF')) return true;
-
-    return false;
-  }, [currentUserId, currentUserRole]);
+  const isMe = useCallback(
+    (m: ChatMessage) => {
+      return isMessageOutgoing(m, recipient, currentUserId, currentUserRole);
+    },
+    [recipient, currentUserId, currentUserRole],
+  );
 
   const renderStatusIcon = (status?: string) => {
     const s = String(status || 'SENT').toUpperCase();

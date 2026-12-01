@@ -1170,23 +1170,24 @@ export default function AdminAttendancePage({
             {/* 2. Unified Controls, Filters & Adherence Bar */}
             <div className="bg-white rounded-lg border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
                   {/* Live Tracker Indicator */}
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                     <span>Live Tracker</span>
                   </span>
 
                   {/* Search */}
-                  <div className="relative">
-                    <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                  <div className="relative w-full sm:w-64 md:w-72 sm:min-w-[200px] shrink-0">
+                    <Search size={14} className="absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Search member name or department..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && void fetchAdminRecords()}
-                      className="pl-8 pr-3 h-8.5 rounded-lg border border-slate-200 text-xs w-52 sm:w-64 focus:outline-blue-500 bg-white"
+                      className="w-full pl-8 pr-3 h-8.5 rounded-lg border border-slate-200 text-xs focus:outline-blue-500 bg-white"
+                      aria-label="Search members"
                     />
                   </div>
 
@@ -1194,7 +1195,8 @@ export default function AdminAttendancePage({
                   <Select
                     value={userTypeFilter}
                     onChange={(val) => setUserTypeFilter(val)}
-                    className="w-28 h-8.5"
+                    className="w-full sm:w-28 h-8.5 min-w-[110px]"
+                    aria-label="Role Filter"
                     options={[
                       { label: 'All Roles', value: 'ALL' },
                       { label: 'Admins', value: 'ADMIN' },
@@ -1207,7 +1209,8 @@ export default function AdminAttendancePage({
                   <Select
                     value={statusFilter}
                     onChange={(val) => setStatusFilter(val)}
-                    className="w-32 h-8.5"
+                    className="w-full sm:w-32 h-8.5 min-w-[120px]"
+                    aria-label="Status Filter"
                     options={[
                       { label: 'All Statuses', value: 'ALL' },
                       { label: 'Present', value: 'PRESENT' },

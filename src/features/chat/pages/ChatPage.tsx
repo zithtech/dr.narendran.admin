@@ -22,6 +22,7 @@ import { ChatConversationView } from '../components/ChatConversationView';
 import { ChatEmptyState } from '../components/ChatEmptyState';
 import { chatSocket } from '../services/chatSocket';
 import type { ChatConversation, ChatMessage, ChatRecipient } from '../types/chat';
+import { getAuthenticatedUser, resolveRecipientRole } from '../utils/chatAuth';
 
 export type ChatTabType = 'doctors' | 'patients' | 'others';
 
@@ -86,20 +87,13 @@ export function ChatPage() {
   }, [isSystemAdmin, canView]);
 
   const currentUserId = useMemo(() => {
-    return (
-      localStorage.getItem('adminUserId') ||
-      localStorage.getItem('adminUsername') ||
-      localStorage.getItem('adminEmail') ||
-      ''
-    );
+    const auth = getAuthenticatedUser();
+    return auth.id || auth.tokenSub || auth.username || auth.email || '';
   }, []);
 
   const currentUsername = useMemo(() => {
-    return (
-      localStorage.getItem('adminUsername') ||
-      localStorage.getItem('adminFullName') ||
-      ''
-    );
+    const auth = getAuthenticatedUser();
+    return auth.username || auth.email || '';
   }, []);
 
   // Category Tabs
@@ -316,13 +310,8 @@ export function ChatPage() {
       conv.patient_id ||
       conv.id;
 
-    const role =
-      conv.role ||
-      (conv.doctor_name && conv.doctor_name === recipientName
-        ? 'DOCTOR'
-        : conv.patient_name === recipientName
-          ? 'PATIENT'
-          : 'ADMIN');
+    const allDirectoryRecipients = [...doctors, ...patients, ...otherUsers];
+    const role = resolveRecipientRole(conv, recipientName, recipientId, allDirectoryRecipients);
 
     const recipient: ChatRecipient = {
       id: recipientId,

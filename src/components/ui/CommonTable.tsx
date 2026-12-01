@@ -55,35 +55,35 @@ export function CommonPageHeader({
   extraActions,
 }: CommonPageHeaderProps) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-1 mb-0">
+    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-4 py-1 mb-0 min-w-0">
       {/* Left: Overline, Title, Subtitle */}
-      <div className="flex flex-col min-w-0">
+      <div className="flex flex-col min-w-0 flex-1">
         {overline && (
-          <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase mb-0.5">
+          <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase mb-0.5 truncate">
             {overline}
           </span>
         )}
         <div className="flex items-center gap-2">
           {Icon && (
-            <span className="p-1 rounded-md bg-blue-50 text-blue-600 inline-flex items-center justify-center">
+            <span className="p-1 rounded-md bg-blue-50 text-blue-600 inline-flex items-center justify-center shrink-0">
               <Icon size={16} strokeWidth={2.2} />
             </span>
           )}
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight leading-tight">
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
             {title}
           </h1>
         </div>
         {subtitle && (
-          <p className="text-xs text-slate-500 mt-0.5 font-normal max-w-2xl leading-normal">
+          <p className="text-xs text-slate-500 mt-1 font-normal max-w-2xl leading-normal break-words">
             {subtitle}
           </p>
         )}
       </div>
 
       {/* Right: Actions */}
-      <div className="flex items-center gap-2 flex-wrap shrink-0">
+      <div className="flex items-center gap-2 flex-wrap shrink-0 w-full sm:w-auto justify-start sm:justify-end sm:pt-0.5">
         {syncedLabel && (
-          <span className="text-[11px] text-slate-400 font-medium hidden sm:inline-block mr-1">
+          <span className="text-[11px] text-slate-400 font-medium hidden sm:inline-block mr-1 whitespace-nowrap shrink-0">
             {syncedLabel}
           </span>
         )}
@@ -94,7 +94,7 @@ export function CommonPageHeader({
             onClick={onRefresh}
             aria-label="Refresh"
             title="Refresh"
-            className="w-7.5 h-7.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -106,7 +106,7 @@ export function CommonPageHeader({
           <button
             type="button"
             onClick={onExport}
-            className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
           >
             <FileSpreadsheet size={13} className="text-slate-500" />
             <span>{exportLabel}</span>
@@ -117,7 +117,7 @@ export function CommonPageHeader({
           <button
             type="button"
             onClick={onCreate}
-            className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus size={13} strokeWidth={2.4} />
             <span>{createLabel}</span>
@@ -193,13 +193,13 @@ export function CommonFilterBar({
   return (
     <div
       className={cx(
-        'flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 bg-white border-b border-slate-100',
+        'flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 bg-white border-b border-slate-100 min-w-0',
         className,
       )}
     >
       {/* Optional Filter Tabs (if provided) */}
       {tabs.length > 0 && (
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0 scrollbar-none w-full lg:w-auto">
+        <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0 scrollbar-none w-full lg:w-auto shrink-0">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -229,10 +229,10 @@ export function CommonFilterBar({
       )}
 
       {/* Search Input & Mobile Filter Toggle Button */}
-      <div className="flex items-center gap-2 w-full sm:w-auto flex-1 sm:flex-initial">
+      <div className="flex items-center gap-2 w-full sm:w-auto sm:w-64 md:w-72 sm:min-w-[200px] sm:max-w-xs shrink-0">
         {onSearchChange !== undefined && (
-          <div className="relative flex items-center min-w-[190px] flex-1 sm:w-64">
-            <Search size={13} className="absolute left-2.5 text-slate-400 pointer-events-none" />
+          <div className="relative flex-1">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="search"
               value={search ?? ''}
@@ -281,10 +281,10 @@ export function CommonFilterBar({
       {/* Dropdowns, Date Range & Reset Button */}
       <div
         className={cx(
-          'items-center gap-2 flex-wrap w-full sm:w-auto',
+          'w-full sm:contents',
           isAccordionOpen
-            ? 'flex flex-col sm:flex-row items-stretch sm:items-center pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
-            : 'hidden sm:flex',
+            ? 'flex flex-col items-stretch gap-2 pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
+            : 'hidden sm:contents',
         )}
         data-testid="common-filter-content"
       >
@@ -462,7 +462,12 @@ export function PrimaryAvatarCell({
   useEffect(() => {
     const resolved = resolveImageUrl(avatarSrc);
     setCurrentSrc(resolved);
-    setTriedProxy(Boolean(resolved?.startsWith('/api/proxy/image')));
+    setTriedProxy(
+      Boolean(
+        resolved?.includes('/api/proxy/image') ||
+        resolved?.includes('/api/patients/proxy-image')
+      )
+    );
     setHasError(false);
   }, [avatarSrc]);
 

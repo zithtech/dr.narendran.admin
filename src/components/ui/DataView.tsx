@@ -428,10 +428,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   return (
     <div className="ui-page space-y-3">
       {/* ── Compact Page Header ── */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
+      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-4 py-1 min-w-0">
         <div className="flex flex-col min-w-0 flex-1">
           {overline && (
-            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase mb-0.5">
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase mb-0.5 truncate">
               {overline}
             </span>
           )}
@@ -439,21 +439,23 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             {title}
           </h1>
           {subtitle && (
-            <p className="text-xs text-slate-500 mt-0.5 font-normal leading-normal">{subtitle}</p>
+            <p className="text-xs text-slate-500 mt-1 font-normal leading-normal max-w-2xl break-words">
+              {subtitle}
+            </p>
           )}
         </div>
 
         {/* Right Header Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto justify-start sm:justify-end">
+        <div className="flex items-center gap-2 flex-wrap shrink-0 w-full sm:w-auto justify-start sm:justify-end sm:pt-0.5">
           {syncedLabel && (
-            <span className="text-[11px] text-slate-400 font-medium hidden md:inline-block mr-1">
+            <span className="text-[11px] text-slate-400 font-medium hidden md:inline-block mr-1 whitespace-nowrap shrink-0">
               {syncedLabel}
             </span>
           )}
 
           <button
             type="button"
-            className="inline-flex items-center justify-center w-8 h-8 sm:w-7.5 sm:h-7.5 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
             onClick={() => {
               void refresh();
             }}
@@ -467,7 +469,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             onClick={handleExport}
           >
             <FileSpreadsheet size={13} className="text-slate-500" />
@@ -477,7 +479,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           {onCreate && isCreateAllowed && (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
               onClick={onCreate}
             >
               <Plus size={13} strokeWidth={2.4} />
@@ -531,9 +533,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         )}
 
         {/* ── Filter Bar Section ── */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 px-3 sm:px-3.5 py-2.5 border-b border-slate-100 bg-white">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 px-3 sm:px-3.5 py-2.5 border-b border-slate-100 bg-white min-w-0">
           {/* Top row on mobile / Left on desktop: Search Input + Mobile Filter Accordion Toggle */}
-          <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:min-w-[190px] max-w-full sm:max-w-xs shrink-0">
+          <div className="flex items-center gap-2 w-full sm:w-64 md:w-72 sm:min-w-[200px] sm:max-w-xs shrink-0">
             <div className="relative flex-1">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
@@ -631,21 +633,21 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           </div>
 
           {/* Filter Facets Container:
-              On desktop (sm+): Always flex inline
-              On mobile (<sm): Accordion dropdown (hidden sm:flex when collapsed, flex flex-col sm:flex-row when expanded)
+              On desktop (sm+): Always participate directly in flex wrap flow via sm:contents
+              On mobile (<sm): Accordion dropdown (hidden when collapsed, flex flex-col when expanded)
           */}
           <div
             className={cx(
-              'items-center gap-2 flex-wrap w-full sm:w-auto transition-all duration-200',
+              'w-full sm:contents',
               isFilterAccordionOpen
-                ? 'flex flex-col sm:flex-row items-stretch sm:items-center pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
-                : 'hidden sm:flex',
+                ? 'flex flex-col items-stretch gap-2 pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
+                : 'hidden sm:contents',
             )}
             data-testid="data-view-filter-content"
           >
             {/* Facets */}
             {facetOptions.map(({ facet, options }) => (
-              <div key={facet.id} className="shrink-0 w-full sm:w-auto sm:flex-initial min-w-[125px] sm:min-w-0">
+              <div key={facet.id} className="shrink-0 w-full sm:w-auto sm:flex-initial min-w-[125px] sm:min-w-[130px]">
                 <SearchableSelect
                   size="sm"
                   variant="default"
@@ -671,7 +673,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             {/* Date Range if configured */}
             {dateOf && (
               <>
-                <div className="shrink-0 w-full sm:w-auto sm:flex-initial min-w-[125px] sm:min-w-0">
+                <div className="shrink-0 w-full sm:w-auto sm:flex-initial min-w-[125px] sm:min-w-[130px]">
                   <SearchableSelect
                     size="sm"
                     variant="default"
@@ -701,7 +703,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                       setPage(1);
                     }}
                     aria-label={`${dateLabel} from`}
-                    className="bg-transparent text-xs text-slate-700 outline-none w-20 cursor-pointer"
+                    className="bg-transparent text-xs text-slate-700 outline-none w-24 sm:w-26 min-w-[88px] cursor-pointer"
                   />
                   <ArrowRight size={11} className="text-slate-400 shrink-0" />
                   <input
@@ -713,7 +715,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                       setPage(1);
                     }}
                     aria-label={`${dateLabel} to`}
-                    className="bg-transparent text-xs text-slate-700 outline-none w-20 cursor-pointer"
+                    className="bg-transparent text-xs text-slate-700 outline-none w-24 sm:w-26 min-w-[88px] cursor-pointer"
                   />
                 </div>
               </>

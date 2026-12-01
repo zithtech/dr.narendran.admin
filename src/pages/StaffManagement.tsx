@@ -96,8 +96,8 @@ function getRoleBadgeConfig(role: string) {
   };
 }
 
-function getShiftDetails(shift: string) {
-  switch (shift.toLowerCase()) {
+function getShiftDetails(shift?: string | null) {
+  switch ((shift || '').toLowerCase()) {
     case 'morning':
       return {
         icon: Sun,
@@ -865,14 +865,7 @@ export default function StaffManagement() {
           min-height: 0;
           display: flex;
           flex-direction: column;
-          overflow: hidden;
-        }
-        .staff-management-view .ui-page {
-          gap: 8px;
-          padding: 0 4px;
-        }
-        .staff-management-view .ui-header {
-          padding: 4px 6px;
+          width: 100%;
         }
         .staff-management-view .ui-table-card {
           border: 1px solid #e2e8f0;

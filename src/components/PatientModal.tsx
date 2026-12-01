@@ -165,6 +165,67 @@ export function validatePatientName(val: string): string | undefined {
   return undefined;
 }
 
+export const DUPLICATE_PHONE_MESSAGE =
+  'This mobile number is already registered. Please use a different mobile number.';
+
+export const EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE =
+  'Patient mobile number and emergency contact mobile number must be different.';
+
+export function normalizePhoneNumber(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const trimmed = String(raw).trim();
+  if (!trimmed) return '';
+
+  let isIntl = false;
+  let digits = '';
+
+  if (trimmed.startsWith('+')) {
+    isIntl = true;
+    digits = trimmed.slice(1).replace(/\D/g, '');
+  } else if (trimmed.startsWith('00')) {
+    isIntl = true;
+    digits = trimmed.slice(2).replace(/\D/g, '');
+  } else {
+    digits = trimmed.replace(/\D/g, '');
+  }
+
+  if (!digits) return '';
+
+  if (isIntl) {
+    return '+' + digits;
+  }
+
+  // 11 digits starting with 0 (Indian trunk dialing: 09361050733)
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return '+91' + digits.slice(1);
+  }
+
+  // 12 digits starting with 91 (Indian number without +: 919361050733)
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return '+' + digits;
+  }
+
+  // 10 digits standard mobile number (default +91)
+  if (digits.length === 10) {
+    return '+91' + digits;
+  }
+
+  return digits;
+}
+
+export function validatePatientAndEmergencyPhones(
+  patientPhone?: string | null,
+  emergencyPhone?: string | null,
+): string | undefined {
+  if (!patientPhone || !emergencyPhone) return undefined;
+  const normPatient = normalizePhoneNumber(patientPhone);
+  const normEmergency = normalizePhoneNumber(emergencyPhone);
+  if (normPatient && normEmergency && normPatient === normEmergency) {
+    return EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE;
+  }
+  return undefined;
+}
+
 export function validatePatientPhone(val: string): string | undefined {
   const trimmed = val.trim();
   if (!trimmed) return undefined;
@@ -748,6 +809,59 @@ export default function PatientModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const phoneCheckTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (phoneCheckTimeoutRef.current) {
+        clearTimeout(phoneCheckTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const checkDuplicatePhone = useCallback(
+    async (phoneVal: string): Promise<boolean> => {
+      const trimmed = phoneVal.trim();
+      if (!trimmed) return true;
+      const formatErr = validatePatientPhone(trimmed);
+      if (formatErr) return false;
+
+      try {
+        const currentPat = activePatient || patient;
+        const res = await api.get('patients/check-phone', {
+          params: {
+            phone: trimmed,
+            excludePatientId: currentPat?.id || undefined,
+          },
+        });
+
+        if (res.data?.isAvailable === false || res.data?.exists === true) {
+          const msg = res.data?.message || DUPLICATE_PHONE_MESSAGE;
+          setErrors((prev) => ({ ...prev, phone: msg }));
+          setError(msg);
+          return false;
+        }
+
+        // Clear duplicate error if previously set
+        setErrors((prev) =>
+          prev.phone === DUPLICATE_PHONE_MESSAGE ? { ...prev, phone: undefined } : prev,
+        );
+        setError((prev) => (prev === DUPLICATE_PHONE_MESSAGE ? '' : prev));
+        return true;
+      } catch (checkErr: any) {
+        if (
+          checkErr?.response?.status === 409 ||
+          checkErr?.response?.data?.message?.includes?.('already registered')
+        ) {
+          setErrors((prev) => ({ ...prev, phone: DUPLICATE_PHONE_MESSAGE }));
+          setError(DUPLICATE_PHONE_MESSAGE);
+          return false;
+        }
+        return true;
+      }
+    },
+    [activePatient, patient],
+  );
+
   useEffect(() => {
     if (isOpen) {
       const fetchData = async () => {
@@ -1014,6 +1128,14 @@ export default function PatientModal({
     const normalizeUrl = (val: string) => {
       const trimmed = val.trim();
       if (!trimmed) return null;
+      if (
+        trimmed.startsWith('uploads/') ||
+        trimmed.startsWith('patient-profiles/') ||
+        trimmed.startsWith('avatars/') ||
+        trimmed.startsWith('data:')
+      ) {
+        return trimmed;
+      }
       if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('/')) {
         return `https://${trimmed}`;
       }
@@ -1088,7 +1210,10 @@ export default function PatientModal({
   const validatePersonalStep = () => {
     const nameErr = validatePatientName(name);
     const hospErr = validatePatientHospital(hospitalId);
-    const phoneErr = validatePatientPhone(phone);
+    const phoneErr =
+      errors.phone === DUPLICATE_PHONE_MESSAGE
+        ? DUPLICATE_PHONE_MESSAGE
+        : validatePatientPhone(phone);
     const emailErr = validatePatientEmail(email);
     const addr1Err = validatePatientAddressLine(addressLine1, 'Address line 1');
     const addr2Err = validatePatientAddressLine(addressLine2, 'Address line 2');
@@ -1101,7 +1226,9 @@ export default function PatientModal({
     const sugarErr = validatePatientBloodSugar(bloodSugar);
     const tempErr = validatePatientBodyTemperature(bodyTemperature);
     const emNameErr = validatePatientEmergencyName(emergencyName);
-    const emPhoneErr = validatePatientEmergencyPhone(emergencyPhone);
+    const emPhoneErr =
+      validatePatientEmergencyPhone(emergencyPhone) ||
+      validatePatientAndEmergencyPhones(phone, emergencyPhone);
     const emRelErr = validatePatientEmergencyRelation(emergencyRelation);
     const imgErr = validatePatientImageUrl(profileImageUrl);
 
@@ -1161,6 +1288,20 @@ export default function PatientModal({
       return null;
     }
 
+    if (phone.trim()) {
+      const isUnique = await checkDuplicatePhone(phone);
+      if (!isUnique) {
+        return null;
+      }
+    }
+
+    const samePhoneErr = validatePatientAndEmergencyPhones(phone, emergencyPhone);
+    if (samePhoneErr) {
+      setErrors((prev) => ({ ...prev, emergencyPhone: samePhoneErr }));
+      setError(samePhoneErr);
+      return null;
+    }
+
     setLoading(true);
     setError('');
 
@@ -1177,7 +1318,28 @@ export default function PatientModal({
       toastMessage.success('Basic details saved! Proceeding to Past Medical History.');
       return savedPat;
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to save patient.'));
+      const errMsg = getErrorMessage(err, 'Failed to save patient.');
+      if (
+        errMsg.toLowerCase().includes('already registered') ||
+        (err as any)?.response?.status === 409
+      ) {
+        setError(DUPLICATE_PHONE_MESSAGE);
+        setErrors((prev) => ({
+          ...prev,
+          phone: DUPLICATE_PHONE_MESSAGE,
+        }));
+      } else if (
+        errMsg.includes('emergency contact mobile number must be different') ||
+        errMsg.toLowerCase().includes('emergency contact')
+      ) {
+        setError(EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE);
+        setErrors((prev) => ({
+          ...prev,
+          emergencyPhone: EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE,
+        }));
+      } else {
+        setError(errMsg);
+      }
       return null;
     } finally {
       setLoading(false);
@@ -1248,6 +1410,20 @@ export default function PatientModal({
       return;
     }
 
+    if (phone.trim()) {
+      const isUnique = await checkDuplicatePhone(phone);
+      if (!isUnique) {
+        return;
+      }
+    }
+
+    const samePhoneErr = validatePatientAndEmergencyPhones(phone, emergencyPhone);
+    if (samePhoneErr) {
+      setErrors((prev) => ({ ...prev, emergencyPhone: samePhoneErr }));
+      setError(samePhoneErr);
+      return;
+    }
+
     setLoading(true);
     setError('');
 
@@ -1261,7 +1437,28 @@ export default function PatientModal({
       setActivePatient(res.data);
       onSave();
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to save patient.'));
+      const errMsg = getErrorMessage(err, 'Failed to save patient.');
+      if (
+        errMsg.toLowerCase().includes('already registered') ||
+        (err as any)?.response?.status === 409
+      ) {
+        setError(DUPLICATE_PHONE_MESSAGE);
+        setErrors((prev) => ({
+          ...prev,
+          phone: DUPLICATE_PHONE_MESSAGE,
+        }));
+      } else if (
+        errMsg.includes('emergency contact mobile number must be different') ||
+        errMsg.toLowerCase().includes('emergency contact')
+      ) {
+        setError(EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE);
+        setErrors((prev) => ({
+          ...prev,
+          emergencyPhone: EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE,
+        }));
+      } else {
+        setError(errMsg);
+      }
     } finally {
       setLoading(false);
     }
@@ -2927,7 +3124,30 @@ export default function PatientModal({
                       onChange={(e) => {
                         const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
                         setPhone(sanitized);
-                        setErrors((prev) => ({ ...prev, phone: validatePatientPhone(sanitized) }));
+                        const formatErr = validatePatientPhone(sanitized);
+                        setErrors((prev) => {
+                          const next: Record<string, string | undefined> = { ...prev, phone: formatErr };
+                          if (prev.emergencyPhone === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
+                            next.emergencyPhone = validatePatientAndEmergencyPhones(sanitized, emergencyPhone);
+                          } else if (emergencyPhone && !prev.emergencyPhone) {
+                            const sameErr = validatePatientAndEmergencyPhones(sanitized, emergencyPhone);
+                            if (sameErr) next.emergencyPhone = sameErr;
+                          }
+                          return next;
+                        });
+                        if (!formatErr && sanitized.trim()) {
+                          if (phoneCheckTimeoutRef.current) {
+                            clearTimeout(phoneCheckTimeoutRef.current);
+                          }
+                          phoneCheckTimeoutRef.current = setTimeout(() => {
+                            void checkDuplicatePhone(sanitized);
+                          }, 500);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (phone.trim() && !validatePatientPhone(phone)) {
+                          void checkDuplicatePhone(phone);
+                        }
                       }}
                       placeholder="e.g. +91 98765 43210"
                     />
@@ -3310,9 +3530,11 @@ export default function PatientModal({
                     onChange={(e) => {
                       const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
                       handlePrimaryEmergencyChange(emergencyName, sanitized, emergencyRelation);
+                      const baseErr = validatePatientEmergencyPhone(sanitized);
+                      const sameErr = !baseErr ? validatePatientAndEmergencyPhones(phone, sanitized) : undefined;
                       setErrors((prev) => ({
                         ...prev,
-                        emergencyPhone: validatePatientEmergencyPhone(sanitized),
+                        emergencyPhone: baseErr || sameErr,
                       }));
                     }}
                     placeholder="e.g. +91 98765 43210"

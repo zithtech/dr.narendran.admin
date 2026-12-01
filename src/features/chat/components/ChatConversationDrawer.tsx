@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { chatApi } from '../api/chatApi';
 import { chatSocket } from '../services/chatSocket';
 import type { ChatMessage, ChatRecipient } from '../types/chat';
+import { getAuthenticatedUser, isMessageOutgoing } from '../utils/chatAuth';
 
 export interface ChatConversationDrawerProps {
   open: boolean;
@@ -148,6 +149,27 @@ export const ChatConversationDrawer: React.FC<ChatConversationDrawerProps> = ({
           if (prev.some((m) => m.id === incomingMsg.id)) {
             return prev.map((m) => (m.id === incomingMsg.id ? { ...m, ...incomingMsg } : m));
           }
+          const tempIdx = prev.findIndex(
+            (m) =>
+              m.id.startsWith('temp-') &&
+              (m.message === incomingMsg.message ||
+                m.content === incomingMsg.message ||
+                m.message === incomingMsg.content ||
+                m.content === incomingMsg.content),
+          );
+          if (tempIdx !== -1) {
+            return prev.map((m, idx) =>
+              idx === tempIdx
+                ? {
+                    ...m,
+                    ...incomingMsg,
+                    id: incomingMsg.id,
+                    is_outgoing: true,
+                    isOutgoing: true,
+                  }
+                : m,
+            );
+          }
           return [...prev, incomingMsg];
         });
 
@@ -209,21 +231,28 @@ export const ChatConversationDrawer: React.FC<ChatConversationDrawerProps> = ({
 
     setSending(true);
 
+    const authUser = getAuthenticatedUser();
+    const effectiveSenderId = currentUserId || authUser.id || authUser.tokenSub || 'me';
+
     const tempId = `temp-${Date.now()}`;
     const optimisticMessage: ChatMessage = {
       id: tempId,
       conversation_id: conversationId,
       conversationId,
-      sender_id: currentUserId || 'me',
-      senderId: currentUserId || 'me',
+      sender_id: effectiveSenderId,
+      senderId: effectiveSenderId,
       sender_role: currentUserRole,
       senderRole: currentUserRole,
+      recipient_id: recipient?.id,
+      recipientId: recipient?.id,
       message: trimmed,
       content: trimmed,
       status: 'SENT',
       created_at: new Date().toISOString(),
       sent_at: new Date().toISOString(),
-    };
+      is_outgoing: true,
+      isOutgoing: true,
+    } as any;
 
     setMessages((prev) => [...prev, optimisticMessage]);
     setInputText('');
@@ -241,7 +270,17 @@ export const ChatConversationDrawer: React.FC<ChatConversationDrawerProps> = ({
           const data = res?.data;
           if (res?.success && data) {
             setMessages((prev) =>
-              prev.map((m) => (m.id === tempId ? { ...m, ...data, id: data.id } : m)),
+              prev.map((m) =>
+                m.id === tempId
+                  ? {
+                      ...m,
+                      ...data,
+                      id: data.id,
+                      is_outgoing: true,
+                      isOutgoing: true,
+                    }
+                  : m,
+              ),
             );
           }
         },
@@ -264,19 +303,7 @@ export const ChatConversationDrawer: React.FC<ChatConversationDrawerProps> = ({
   if (!open || !recipient) return null;
 
   const isMe = (m: ChatMessage) => {
-    const sId = String(m.sender_id || m.senderId || '');
-    const myId = String(currentUserId || '');
-    if (myId && sId === myId) return true;
-    if (sId === 'me') return true;
-
-    // Check sender type vs user role
-    const sType = String(m.sender_type || m.senderType || '').toUpperCase();
-    const myRole = String(currentUserRole || '').toUpperCase();
-    if (myRole.includes('DOCTOR') && sType === 'DOCTOR') return true;
-    if (myRole.includes('PATIENT') && sType === 'PATIENT') return true;
-    if (myRole.includes('ADMIN') && (sType === 'ADMIN' || sType === 'STAFF')) return true;
-
-    return false;
+    return isMessageOutgoing(m, recipient, currentUserId, currentUserRole);
   };
 
   const renderStatusIcon = (status?: string) => {
