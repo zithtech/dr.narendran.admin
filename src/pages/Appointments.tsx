@@ -877,6 +877,16 @@ export default function Appointments() {
               gap: 8px;
               padding: 0 4px;
             }
+            /* The wrappers above clip (overflow: hidden) from 1025px up, so the
+               list page must shrink to their height for its card list / table to
+               scroll inside and keep pagination on screen, as on the Patients
+               page. (.ui-page alone never shrinks, which clipped the list.) */
+            @media (min-width: 1025px) {
+              .appointments-all-view > .ui-page {
+                flex: 1 1 0%;
+                min-height: 0;
+              }
+            }
             .appointments-all-view .ui-header {
               padding: 4px 6px;
             }

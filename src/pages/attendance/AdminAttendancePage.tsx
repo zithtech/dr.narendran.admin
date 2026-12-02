@@ -41,6 +41,7 @@ import { useSearchParams } from 'react-router';
 import api from '../../utils/api';
 import { CreateDrawer } from '../../components/ui/Drawer';
 import { CommonPageHeader, CommonPagination, StatusPill } from '../../components/ui/CommonTable';
+import { cardScrollLayout } from '../../components/ui/cardScrollLayout';
 import { ViewModeSwitcher } from '../../components/ui/ViewModeSwitcher';
 import './doctorAttendance.css';
 
@@ -970,11 +971,21 @@ export default function AdminAttendancePage({
     return records.reduce((acc, r) => acc + (r.total_working_minutes || 0), 0);
   }, [records]);
 
+  // Doctor Attendance "My Attendance Records" Card View scrolls like the Patients
+  // page; Table View, the other tabs and the admin attendance page are unchanged.
+  const historyCardScroll = cardScrollLayout(
+    isDoctorAttendancePage &&
+      activeTab === 'check-in' &&
+      historyViewMode === 'grid' &&
+      myHistory.length > 0,
+    { tallViewportOnly: true },
+  );
+
   return (
     <div
       className={`ui-page w-full space-y-3.5 sm:space-y-4 pb-8${
         isDoctorAttendancePage ? ' doctor-attendance-page min-w-0 max-w-full' : ''
-      }`}
+      } ${historyCardScroll.page}`}
     >
       {/* ======================================================== */}
       {/* 1. HEADER & HORIZONTAL TAB NAVIGATION (Compact Unified Group) */}
@@ -1071,7 +1082,7 @@ export default function AdminAttendancePage({
       {/* ======================================================== */}
       {/* 3. ACTIVE TAB CONTENT AREA                               */}
       {/* ======================================================== */}
-      <div className="w-full">
+      <div className={`w-full ${historyCardScroll.panel}`}>
         {/* ------------------------------------------------------ */}
         {/* VIEW A: MANAGE ATTENDANCE TAB (Image Style + Sessions) */}
         {/* ------------------------------------------------------ */}
@@ -2346,7 +2357,11 @@ export default function AdminAttendancePage({
         {/* VIEW C: CHECK IN / OUT TAB                             */}
         {/* ------------------------------------------------------ */}
         {activeTab === 'check-in' && (
-          <div className={`w-full space-y-3.5 sm:space-y-4${isDoctorAttendancePage ? ' min-w-0 max-w-full' : ''}`}>
+          <div
+            className={`w-full space-y-3.5 sm:space-y-4${isDoctorAttendancePage ? ' min-w-0 max-w-full' : ''} ${
+              historyCardScroll.panel
+            }`}
+          >
             {/* 1. Header Banner matching Dashboard & HMS Design */}
             <div
               className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl ${
@@ -2670,7 +2685,7 @@ export default function AdminAttendancePage({
             <div
               className={`bg-white rounded-2xl border border-slate-200/90 ${
                 isDoctorAttendancePage ? 'p-3.5 sm:p-4 min-w-0' : 'p-4'
-              } shadow-2xs space-y-3.5 w-full`}
+              } shadow-2xs space-y-3.5 w-full ${historyCardScroll.panel}`}
             >
               <div
                 className={
@@ -2846,7 +2861,9 @@ export default function AdminAttendancePage({
                 </div>
               ) : (
                 /* Grid / Cards View matching Web UI Card System */
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 w-full">
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 w-full content-start ${historyCardScroll.list}`}
+                >
                   {paginatedMyHistory.map((rec) => {
                     const isToday = dayjs(rec.date).isSame(dayjs(), 'day');
 
