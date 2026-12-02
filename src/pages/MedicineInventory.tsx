@@ -3,11 +3,14 @@ import {
   AlertTriangle,
   Boxes,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   Eye,
   FileSpreadsheet,
   History,
   Layers,
+  ListFilter,
   PackageMinus,
   PackagePlus,
   PackageX,
@@ -33,6 +36,7 @@ import { usePermission } from '../context/PermissionContext';
 import { CommonPagination } from '../components/ui/CommonTable';
 import { Alert, cx, StatusDot } from '../components/ui/primitives';
 import { SearchableSelect } from '../components/ui/SearchableSelect';
+import { ViewModeSwitcher } from '../components/ui/ViewModeSwitcher';
 import { timeAgo } from '../lib/format';
 import type { InventorySummary, MedicineStrength } from '../types/inventory';
 import type { Medicine } from '../types/pharmacy';
@@ -88,6 +92,7 @@ export default function MedicineInventory() {
   const [loading, setLoading] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
   const [search, setSearch] = useState(urlSearch);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -122,6 +127,7 @@ export default function MedicineInventory() {
   const [selectedDosage, setSelectedDosage] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [stockTab, setStockTab] = useState<'ALL' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'IN_STOCK'>('ALL');
+  const [isFilterAccordionOpen, setIsFilterAccordionOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(15);
   const [totalPages, setTotalPages] = useState(1);
@@ -231,6 +237,9 @@ export default function MedicineInventory() {
     loadVariants();
   };
 
+  const activeFilterCount =
+    (selectedDosage !== '' ? 1 : 0) + (selectedStatus !== 'ACTIVE' ? 1 : 0);
+
   const hasActiveFilters =
     search !== '' || selectedDosage !== '' || selectedStatus !== 'ACTIVE' || stockTab !== 'ALL';
 
@@ -274,33 +283,32 @@ export default function MedicineInventory() {
   return (
     <div className="ui-page space-y-3">
       {/* ── Compact Page Header Matching Patients Page ── */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
-        <div className="flex flex-col min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2.5 py-1 min-w-0 w-full">
+        <div className="flex flex-col min-w-0 flex-[1_1_280px] max-w-full">
+          <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
               Medicine Inventory
             </h1>
-            <span className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+            <span className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 whitespace-nowrap shrink-0">
               Single Pharmacy
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal leading-normal">
-            Manage strength variants, packaging, physical stock balances, dispensing, and movement
-            history.
+          <p className="text-xs text-slate-500 mt-1 font-normal leading-normal max-w-2xl break-words">
+            Manage strength variants, packaging, physical stock balances, dispensing, and movement history.
           </p>
         </div>
 
         {/* Right Header Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto justify-start sm:justify-end">
+        <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full justify-start sm:pt-0.5">
           {syncedLabel && (
-            <span className="text-[11px] text-slate-400 font-medium hidden md:inline-block mr-1">
+            <span className="text-[11px] text-slate-400 font-medium hidden lg:inline-block mr-1 whitespace-nowrap shrink-0">
               {syncedLabel}
             </span>
           )}
 
           <button
             type="button"
-            className="w-7.5 h-7.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
             onClick={reloadAll}
             disabled={loading || summaryLoading}
             title="Refresh inventory and summary"
@@ -309,9 +317,15 @@ export default function MedicineInventory() {
             <RefreshCw size={13} className={loading || summaryLoading ? 'animate-spin' : ''} />
           </button>
 
+          <ViewModeSwitcher
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            className="shrink-0"
+          />
+
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             onClick={() => navigate('/reduce-medicine')}
             title="Reduce Medicine & Dispense Tablets"
           >
@@ -321,7 +335,7 @@ export default function MedicineInventory() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             onClick={downloadSampleTemplate}
             title="Download multi-variant Excel template"
           >
@@ -332,7 +346,7 @@ export default function MedicineInventory() {
           {isInvCreatable && (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
               onClick={() => setIsImportModalOpen(true)}
               title="Bulk import medicines and strength variants from Excel"
             >
@@ -344,7 +358,7 @@ export default function MedicineInventory() {
           {isInvCreatable && (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
               onClick={() => {
                 setSelectedVariant(null);
                 setIsVariantModalOpen(true);
@@ -486,8 +500,8 @@ export default function MedicineInventory() {
               <Boxes size={12} />
             </div>
           </div>
-          <div className="mt-0.5 flex items-baseline gap-1.5 min-w-0 overflow-hidden">
-            <span className="text-lg font-bold text-slate-900 tracking-tight shrink-0">
+          <div className="mt-0.5 flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 min-w-0 overflow-hidden">
+            <span className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate max-w-full">
               {formatCurrency(summary.total_valuation)}
             </span>
             <span className="text-[10.5px] text-slate-400 truncate" title="Current stock valuation">
@@ -500,9 +514,9 @@ export default function MedicineInventory() {
       {/* ── Main Unified Container: Filters Toolbar + Table + Pagination (Matching SupportCenterPage & Patients Page Design) ── */}
       <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
         {/* ── Combined Filter Toolbar: Tabs on Left, Search & Dropdowns on Right ── */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-3.5 py-2.5 border-b border-slate-100 bg-white">
+        <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between px-3 sm:px-3.5 py-2.5 border-b border-slate-100 bg-white min-w-0">
           {/* Left: Quick stock filter tabs */}
-          <div className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100/90 p-1 overflow-x-auto scrollbar-none">
+          <div className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100/90 p-1 overflow-x-auto scrollbar-none max-w-full">
             {[
               { id: 'ALL', label: 'All Formulations' },
               { id: 'LOW_STOCK', label: 'Low Stock' },
@@ -528,87 +542,386 @@ export default function MedicineInventory() {
             ))}
           </div>
 
-          {/* Right: Search + Dosage Form + Status + Reset in a neat row */}
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-            {/* Search Input with ⌘K */}
-            <div className="relative flex items-center flex-1 sm:flex-initial min-w-[160px] sm:min-w-[220px]">
-              <Search size={13} className="absolute left-2.5 text-slate-400 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search medicine, code..."
-                className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
-                aria-label="Search medicines"
-              />
-              <span className="absolute right-2 text-[10px] text-slate-400 pointer-events-none select-none font-medium hidden sm:inline">
-                ⌘K
-              </span>
-            </div>
+          {/* Right: Search + Mobile Filters Toggle + Dosage Form + Status + Reset */}
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full xl:w-auto min-w-0">
+            {/* Top row on mobile / Left on desktop: Search Input with ⌘K + Mobile Filter Accordion Toggle */}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-64 md:w-72 sm:min-w-[200px] sm:max-w-xs shrink-0 min-w-0">
+              <div className="relative flex items-center flex-1 min-w-[min(100%,150px)] sm:min-w-0">
+                <Search size={13} className="absolute left-2.5 text-slate-400 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search medicine, code..."
+                  className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                  aria-label="Search medicines"
+                />
+                <span className="absolute right-2 text-[10px] text-slate-400 pointer-events-none select-none font-medium hidden sm:inline">
+                  ⌘K
+                </span>
+              </div>
 
-            {/* Dosage Form Select Dropdown */}
-            <div className="shrink-0">
-              <SearchableSelect
-                size="sm"
-                variant="default"
-                aria-label="Dosage Form"
-                value={selectedDosage}
-                onChange={(val) => {
-                  setSelectedDosage(val);
-                  setPage(1);
-                }}
-                placeholder="All Dosage Forms"
-                searchable={true}
-                searchPlaceholder="Filter dosage form..."
-                options={[
-                  { value: '', label: 'All Dosage Forms' },
-                  ...DOSAGE_FORMS.map((f) => ({ value: f, label: f })),
-                ]}
-              />
-            </div>
-
-            {/* Status Select Dropdown */}
-            <div className="shrink-0">
-              <SearchableSelect
-                size="sm"
-                variant="default"
-                aria-label="Status"
-                value={selectedStatus}
-                onChange={(val) => {
-                  setSelectedStatus((val as any) || 'ALL');
-                  setPage(1);
-                }}
-                placeholder="All Status"
-                searchable={false}
-                options={[
-                  { value: 'ACTIVE', label: 'Active only' },
-                  { value: 'INACTIVE', label: 'Inactive only' },
-                  { value: 'ALL', label: 'All status' },
-                ]}
-              />
-            </div>
-
-            {/* Reset Filters Button */}
-            {hasActiveFilters && (
+              {/* Mobile Filter Accordion Toggle Button (sm:hidden, matching Pharmacy / DataView) */}
               <button
                 type="button"
-                onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer shrink-0"
-                title="Reset all filters"
+                onClick={() => setIsFilterAccordionOpen((prev) => !prev)}
+                className={cx(
+                  'sm:hidden inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer shadow-2xs',
+                  isFilterAccordionOpen
+                    ? 'border-blue-300 bg-blue-50 text-blue-700'
+                    : activeFilterCount > 0
+                      ? 'border-blue-200 bg-blue-50/70 text-blue-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                )}
+                aria-expanded={isFilterAccordionOpen}
+                aria-label="Toggle filters"
+                data-testid="inventory-filter-accordion-toggle"
               >
-                <span>Reset</span>
-                <X size={12} className="text-slate-500" />
+                <ListFilter
+                  size={13}
+                  className={activeFilterCount > 0 ? 'text-blue-600' : 'text-slate-500'}
+                />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white leading-none">
+                    {activeFilterCount}
+                  </span>
+                )}
+                {isFilterAccordionOpen ? (
+                  <ChevronUp size={13} className="text-slate-500" />
+                ) : (
+                  <ChevronDown size={13} className="text-slate-500" />
+                )}
               </button>
-            )}
+            </div>
+
+            {/* Filter Dropdowns Container:
+                On desktop (sm+): Always visible inline via sm:contents
+                On mobile (<sm): Collapsible accordion (hidden when collapsed, flex-col when expanded)
+            */}
+            <div
+              className={cx(
+                'w-full sm:contents min-w-0',
+                isFilterAccordionOpen
+                  ? 'flex flex-col items-stretch gap-2 pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
+                  : 'hidden sm:contents',
+              )}
+              data-testid="inventory-filter-content"
+            >
+              {/* Dosage Form Select Dropdown */}
+              <div className="shrink-0 w-full sm:w-auto sm:min-w-[140px] max-w-full min-w-0">
+                <SearchableSelect
+                  size="sm"
+                  variant="default"
+                  aria-label="Dosage Form"
+                  value={selectedDosage}
+                  onChange={(val) => {
+                    setSelectedDosage(val);
+                    setPage(1);
+                  }}
+                  placeholder="All Dosage Forms"
+                  searchable={true}
+                  searchPlaceholder="Filter dosage form..."
+                  options={[
+                    { value: '', label: 'All Dosage Forms' },
+                    ...DOSAGE_FORMS.map((f) => ({ value: f, label: f })),
+                  ]}
+                />
+              </div>
+
+              {/* Status Select Dropdown */}
+              <div className="shrink-0 w-full sm:w-auto sm:min-w-[130px] max-w-full min-w-0">
+                <SearchableSelect
+                  size="sm"
+                  variant="default"
+                  aria-label="Status"
+                  value={selectedStatus}
+                  onChange={(val) => {
+                    setSelectedStatus((val as any) || 'ALL');
+                    setPage(1);
+                  }}
+                  placeholder="All Status"
+                  searchable={false}
+                  options={[
+                    { value: 'ACTIVE', label: 'Active only' },
+                    { value: 'INACTIVE', label: 'Inactive only' },
+                    { value: 'ALL', label: 'All status' },
+                  ]}
+                />
+              </div>
+
+              {/* Reset Filters Button */}
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer shrink-0 w-full sm:w-auto"
+                  title="Reset all filters"
+                  aria-label="Reset filters"
+                >
+                  <span>Reset</span>
+                  <X size={12} className="text-slate-500" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
+        {/* ── Card View Section ── */}
+        {viewMode === 'cards' && (
+          <div
+            className="p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-100 w-full min-w-0"
+            data-testid="inventory-cards-container"
+          >
+            {loading && variants.length === 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 w-full min-w-0">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="animate-pulse bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs space-y-2.5"
+                  >
+                    <div className="h-4 bg-slate-100 rounded w-36" />
+                    <div className="h-3 bg-slate-50 rounded w-28" />
+                    <div className="h-3 bg-slate-50 rounded w-44" />
+                  </div>
+                ))}
+              </div>
+            ) : variants.length === 0 ? (
+              <div className="py-12 text-center">
+                <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
+                  <div className="p-2.5 rounded-full bg-slate-50 text-slate-400">
+                    <SearchX size={22} />
+                  </div>
+                  <strong className="text-xs font-semibold text-slate-700">
+                    No strength variants found
+                  </strong>
+                  <span className="text-[11px] text-slate-500 max-w-sm">
+                    {hasActiveFilters
+                      ? 'Try clearing filters or search keywords.'
+                      : 'Add your first medicine strength variant to get started.'}
+                  </span>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="mt-1.5 inline-flex items-center gap-1.5 h-7 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      onClick={resetFilters}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 w-full min-w-0">
+                {variants.map((v) => {
+                  const hasStripPack = v.tablets_per_strip && v.tablets_per_strip > 0;
+                  return (
+                    <div
+                      key={v.id}
+                      data-testid={`inventory-card-${v.id}`}
+                      onClick={() => setViewingVariant(v)}
+                      className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs hover:border-slate-300 cursor-pointer group"
+                    >
+                      {/* Header: Medicine Name + Strength + Status */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setViewingVariant(v);
+                              }}
+                              className="font-semibold text-slate-900 group-hover:text-blue-600 transition-colors text-left cursor-pointer text-sm leading-snug break-words min-w-0"
+                            >
+                              {v.medicine_name}
+                            </button>
+                            <span className="shrink-0 inline-flex items-center rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 leading-tight">
+                              {v.strength} {v.strength_unit}
+                            </span>
+                          </div>
+                          {(v.generic_name || v.manufacturer) && (
+                            <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5 flex-wrap">
+                              {v.generic_name && <span className="break-words">{v.generic_name}</span>}
+                              {v.generic_name && v.manufacturer && <span>•</span>}
+                              {v.manufacturer && <span className="text-slate-400">({v.manufacturer})</span>}
+                            </div>
+                          )}
+                        </div>
+                        <div className="shrink-0">
+                          <StatusDot
+                            active={v.status === 'ACTIVE'}
+                            label={v.status === 'ACTIVE' ? 'Active' : 'Inactive'}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Dosage, Packaging & SKU */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-slate-100 text-[11.5px]">
+                        <div className="font-medium text-slate-800">
+                          {v.dosage_form}
+                          {hasStripPack && (
+                            <span className="ml-1 text-[10.5px] font-normal text-slate-500">
+                              ({v.tablets_per_strip}/pk)
+                            </span>
+                          )}
+                        </div>
+                        {v.variant_code && (
+                          <span className="text-[10.5px] text-slate-500 font-mono">
+                            SKU: {v.variant_code}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Available Stock & Breakdown */}
+                      <div className="bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 flex flex-col gap-1">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-semibold text-slate-900 text-xs">
+                            {v.available_quantity}{' '}
+                            <span className="font-normal text-[10.5px] text-slate-500">units</span>
+                          </span>
+                          {getStockStatusBadge(v)}
+                        </div>
+                        {hasStripPack && (
+                          <div className="text-[10.5px] text-slate-500">
+                            {v.strip_count} full strips{v.loose_tablets ? ` + ${v.loose_tablets} loose` : ''}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Discount & Pricing */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs pt-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {v.discount_type ? (
+                            <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 uppercase">
+                              {isPercentageDiscount(v.discount_type) ? 'Percentage' : 'Flat'}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">No discount</span>
+                          )}
+                          {v.discount_value !== null &&
+                            v.discount_value !== undefined &&
+                            Number(v.discount_value) > 0 && (
+                              <span className="font-medium text-emerald-600 text-[11.5px]">
+                                {isPercentageDiscount(v.discount_type)
+                                  ? `${v.discount_value}%`
+                                  : formatCurrency(v.discount_value)}
+                              </span>
+                            )}
+                        </div>
+                        <div className="text-right">
+                          <span className="font-semibold text-emerald-600 text-xs">
+                            {v.final_price !== null ? formatCurrency(v.final_price) : '—'}
+                          </span>
+                          {v.mrp !== null && v.mrp !== v.final_price && (
+                            <span className="ml-1.5 text-[10.5px] text-slate-400 line-through">
+                              MRP {formatCurrency(v.mrp)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Footer Actions */}
+                      <div
+                        className="mt-auto pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {isInvUpdatable && (
+                            <>
+                              <button
+                                type="button"
+                                className="inline-flex items-center gap-1 h-6 px-2 rounded border border-emerald-200 bg-emerald-50 text-[10.5px] font-semibold text-emerald-700 hover:bg-emerald-100/70 transition-colors shadow-2xs cursor-pointer"
+                                onClick={() => {
+                                  setSelectedVariant(v);
+                                  setIsStockInModalOpen(true);
+                                }}
+                                title="Receive Stock"
+                              >
+                                <PackagePlus size={11} />
+                                <span>Stock In</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="inline-flex items-center gap-1 h-6 px-2 rounded border border-slate-200 bg-white text-[10.5px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+                                onClick={() => {
+                                  setSelectedVariant(v);
+                                  setIsStockOutModalOpen(true);
+                                }}
+                                title="Issue / Dispense Stock"
+                              >
+                                <PackageMinus size={11} />
+                                <span>Stock Out</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="inline-flex items-center gap-1 h-6 px-2 rounded border border-slate-200 bg-white text-[10.5px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+                                onClick={() => {
+                                  setSelectedVariant(v);
+                                  setIsAdjustModalOpen(true);
+                                }}
+                                title="Reconcile Physical Count"
+                              >
+                                <Scale size={11} />
+                                <span>Adjust</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            onClick={() => setViewingVariant(v)}
+                            title="View Formulation Details"
+                            aria-label={`View ${v.medicine_name} details`}
+                          >
+                            <Eye size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            onClick={() => {
+                              setSelectedVariant(v);
+                              setIsHistoryModalOpen(true);
+                            }}
+                            title="Stock Movement Ledger"
+                            aria-label="Stock History"
+                          >
+                            <History size={13} />
+                          </button>
+                          {isInvUpdatable && (
+                            <button
+                              type="button"
+                              className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                              onClick={() => {
+                                setSelectedVariant(v);
+                                setIsVariantModalOpen(true);
+                              }}
+                              title="Edit Strength Configuration"
+                              aria-label="Edit Variant"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ── Table Section ── */}
-        <div className="overflow-x-auto min-h-[300px]">
+        {viewMode === 'table' && (
+        <div className="overflow-x-auto min-h-[300px]" data-testid="inventory-table-container">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200/90 bg-[#f8fafc] text-[10.5px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -911,6 +1224,7 @@ export default function MedicineInventory() {
             </tbody>
           </table>
         </div>
+        )}
 
         {/* ── Footer / Pagination (Matching SupportCenterPage & CommonTable) ── */}
         <CommonPagination

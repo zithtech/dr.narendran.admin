@@ -423,6 +423,11 @@ export const ReviewsManagementPage: React.FC = () => {
             />
           </button>
 
+          <ViewModeSwitcher
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+          />
+
           <button
             type="button"
             className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
@@ -692,12 +697,6 @@ export const ReviewsManagementPage: React.FC = () => {
                     <span>Reset</span>
                   </button>
                 )}
-
-                {/* View Mode Switcher */}
-                <ViewModeSwitcher
-                  viewMode={viewMode}
-                  onViewModeChange={setViewMode}
-                />
               </div>
             </div>
           </div>
@@ -842,7 +841,7 @@ export const ReviewsManagementPage: React.FC = () => {
                   <th className="px-3.5 py-2 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                     Status
                   </th>
-                  <th className="px-3.5 py-2 text-[11px] font-semibold text-slate-600 uppercase tracking-wider text-right">
+                  <th className="px-3.5 py-2 text-[11px] font-semibold text-slate-600 uppercase tracking-wider text-right whitespace-nowrap sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
                     Action
                   </th>
                 </tr>
@@ -871,7 +870,7 @@ export const ReviewsManagementPage: React.FC = () => {
                       <td className="px-3.5 py-2.5">
                         <div className="h-5 w-16 bg-slate-200 rounded-full" />
                       </td>
-                      <td className="px-3.5 py-2.5 text-right">
+                      <td className="px-3.5 py-2.5 text-right sticky right-0 z-10 bg-white shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
                         <div className="h-7 w-16 bg-slate-200 rounded-lg ml-auto" />
                       </td>
                     </tr>
@@ -966,7 +965,7 @@ export const ReviewsManagementPage: React.FC = () => {
 
                         {/* Action Button */}
                         <td
-                          className="px-3.5 py-2 text-right whitespace-nowrap"
+                          className="px-3.5 py-2 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button

@@ -369,6 +369,7 @@ export default function DoctorReviewsPage() {
       title: 'Actions',
       key: 'actions',
       width: 140,
+      fixed: 'right',
       render: (_, record) => (
         <Space size="small">
           <Tooltip title="View details & moderation history">
@@ -598,6 +599,7 @@ export default function DoctorReviewsPage() {
           dataSource={reviews}
           rowKey="id"
           loading={loading}
+          scroll={{ x: 'max-content' }}
           pagination={{
             current: page,
             pageSize: limit,

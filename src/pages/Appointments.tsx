@@ -30,6 +30,7 @@ import CreatePrescriptionModal from '../features/prescriptions/components/Create
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
 import { type Prescription, prescriptionsApi } from '../features/prescriptions/api/prescriptionsApi';
 import api from '../utils/api';
+import { resolveImageUrl } from '../utils/doctorAvatar';
 
 const FACETS: Facet<Appointment>[] = [
   {
@@ -510,6 +511,7 @@ export default function Appointments() {
     {
       id: 'purpose',
       header: 'Purpose / Reason',
+      hideBelow: 'lg',
       width: '20%',
       sort: (a) => a.purpose.toLowerCase(),
       cell: (a) => (
@@ -578,69 +580,105 @@ export default function Appointments() {
             onRowClick={(a) => openDetails(a)}
             activeId={viewingAppointment?.id ?? null}
             minTableWidth={800}
+            enableDesktopCardView
+            desktopViewModePlacement="header"
             renderMobileCard={(appt) => {
               const patientInitials = initials(appt.patientName || 'Patient');
+              const apptExtras = appt as Appointment & {
+                patientCode?: string;
+                patient_code?: string;
+                patientImageUrl?: string;
+                profile_image_url?: string;
+              };
+              const patientAvatarUrl = resolveImageUrl(
+                apptExtras.patientImageUrl || apptExtras.profile_image_url,
+              );
+              const patientCode = apptExtras.patientCode || apptExtras.patient_code;
+              const locationLabel = [appt.hospitalName, appt.branchName].filter(Boolean).join(' • ');
+              const reasonNote = appt.patientNote || appt.rescheduleReason || appt.cancellationReason;
+
               return (
                 <div
                   key={appt.id}
                   data-testid={`appointment-card-${appt.id}`}
-                  className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors"
+                  className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors flex flex-col justify-between w-full min-w-0"
                   onClick={() => openDetails(appt)}
                 >
-                  {/* Header: Patient, Token, Status */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs grid place-items-center shrink-0 border border-slate-200">
-                        {patientInitials}
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                          {appt.patientName}
-                        </h4>
-                        <div className="text-[11px] text-slate-500">
-                          {appt.patientPhone || 'No phone'} {appt.patientGender ? `• ${titleCase(appt.patientGender)}` : ''}
+                  <div className="space-y-3 min-w-0">
+                    {/* Header: Patient, Token, Status */}
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
+                          {patientAvatarUrl ? (
+                            <img
+                              src={patientAvatarUrl}
+                              alt={appt.patientName}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            patientInitials
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                            {appt.patientName}
+                            {patientCode && !appt.patientName.includes(patientCode) ? ` (${patientCode})` : ''}
+                          </h4>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {appt.patientPhone || appt.patientEmail || 'No contact info'}{' '}
+                            {appt.patientGender ? `• ${titleCase(appt.patientGender)}` : ''}
+                          </div>
                         </div>
                       </div>
+                      <div className="shrink-0 flex items-center gap-1.5 flex-wrap justify-end">
+                        <span className="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                          {appt.tokenNumber}
+                        </span>
+                        {renderStatus(appt.status)}
+                      </div>
                     </div>
-                    <div className="shrink-0 flex items-center gap-1.5">
-                      <span className="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                        {appt.tokenNumber}
-                      </span>
-                      {renderStatus(appt.status)}
-                    </div>
-                  </div>
 
-                  {/* Doctor & Schedule Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
-                    <div>
-                      <span className="text-slate-400 block text-[10px] font-semibold">Doctor & Specialty</span>
-                      <span className="font-semibold text-slate-800 truncate block">
-                        {appt.doctorName}
-                      </span>
-                      <span className="text-[10.5px] text-slate-500">
-                        {appt.doctorSpecialty || 'General Practitioner'} {appt.branchName ? `• ${appt.branchName}` : ''}
-                      </span>
+                    {/* Doctor & Schedule Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
+                      <div className="min-w-0">
+                        <span className="text-slate-400 block text-[10px] font-semibold">Doctor & Specialty</span>
+                        <span className="font-semibold text-slate-800 truncate block">
+                          {appt.doctorName}
+                        </span>
+                        <span className="text-[10.5px] text-slate-500 truncate block">
+                          {appt.doctorSpecialty || 'General Practitioner'}
+                          {locationLabel ? ` • ${locationLabel}` : ''}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-slate-400 block text-[10px] font-semibold">Date & Time</span>
+                        <span className="font-semibold text-slate-800 flex items-center gap-1">
+                          <Clock size={11} className="text-blue-600 shrink-0" />
+                          <span className="truncate">{appt.date} at {appt.time}</span>
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px] font-semibold">Date & Time</span>
-                      <span className="font-semibold text-slate-800 flex items-center gap-1">
-                        <Clock size={11} className="text-blue-600 shrink-0" />
-                        {appt.date} at {appt.time}
-                      </span>
-                    </div>
-                  </div>
 
-                  {/* Purpose / Remarks */}
-                  {appt.purpose && (
-                    <div className="text-[11px] text-slate-700 bg-white p-2 rounded border border-slate-100">
-                      <span className="font-semibold text-slate-500 text-[10px] block">Purpose</span>
-                      <p className="line-clamp-2">{appt.purpose}</p>
-                    </div>
-                  )}
+                    {/* Purpose / Remarks */}
+                    {(appt.purpose || reasonNote) && (
+                      <div className="text-[11px] text-slate-700 bg-white p-2 rounded border border-slate-100 min-w-0">
+                        <span className="font-semibold text-slate-500 text-[10px] block">Purpose / Reason</span>
+                        {appt.purpose && <p className="line-clamp-2 font-medium text-slate-800">{appt.purpose}</p>}
+                        {reasonNote && (
+                          <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2" title={reasonNote}>
+                            {reasonNote}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   {/* Actions */}
                   <div
-                    className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5"
+                    className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5 min-w-0"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center gap-1.5">

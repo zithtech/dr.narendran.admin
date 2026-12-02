@@ -1,9 +1,9 @@
 import { App } from 'antd';
-import { Copy, ExternalLink, Mail } from 'lucide-react';
+import { Calendar, Copy, ExternalLink, Mail, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { type Column, DataView, PrimaryCell } from '../components/ui/DataView';
-import { StatusDot } from '../components/ui/primitives';
+import { cx, StatusDot } from '../components/ui/primitives';
 import ClientPortalModal, { type ClientPortalUser } from '../components/ClientPortalModal';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
@@ -145,6 +145,7 @@ export default function ClientPortals() {
     {
       id: 'created',
       header: 'Created On',
+      hideBelow: 'lg',
       sort: (u) => new Date(u.created_at).getTime(),
       cell: (u) => formatDate(u.created_at),
     },
@@ -170,6 +171,106 @@ export default function ClientPortals() {
         onEdit={openEditor}
         onDelete={deletePortalUser}
         nameOf={(u) => u.email}
+        minTableWidth={760}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(u, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
+          const portalUrl = getPortalUrl(u);
+          return (
+            <div
+              key={u.id}
+              data-testid={`client-portal-card-${u.id}`}
+              className={cx(
+                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
+                isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
+              )}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  {showCheckCol && (
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5 shrink-0"
+                      checked={isSel}
+                      onChange={toggleRow}
+                      aria-label={`Select ${u.email}`}
+                    />
+                  )}
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+                    <Mail size={15} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditor(u)}
+                      className="font-semibold text-slate-900 hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-all min-w-0 block cursor-pointer"
+                    >
+                      {u.email}
+                    </button>
+                    {u.role && (
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium">
+                        {u.role}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <StatusDot active={u.status === 'ACTIVE'} />
+              </div>
+
+              {portalUrl && (
+                <div className="flex items-center justify-between gap-2 bg-slate-50/80 p-2 rounded-lg border border-slate-100 min-w-0">
+                  <span className="font-mono text-[11px] text-slate-600 truncate min-w-0 flex-1" title={portalUrl}>
+                    {portalUrl}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(portalUrl);
+                      void message.success('Portal URL copied');
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-[11px] font-medium shrink-0 cursor-pointer"
+                    title="Copy Portal URL"
+                    aria-label={`Copy portal URL for ${u.email}`}
+                  >
+                    <Copy size={11} />
+                    <span>Copy</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                  <Calendar size={12} className="text-slate-400 shrink-0" />
+                  <span>Created {formatDate(u.created_at)}</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {isUpdateAllowed && onEdit && (
+                    <button
+                      type="button"
+                      onClick={onEdit}
+                      aria-label={`Edit ${u.email}`}
+                      title="Edit Portal Access"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                  {isDeleteAllowed && onDelete && (
+                    <button
+                      type="button"
+                      onClick={onDelete}
+                      aria-label={`Delete ${u.email}`}
+                      title="Delete Portal Access"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        }}
       />
 
       <ClientPortalModal

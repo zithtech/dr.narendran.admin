@@ -371,32 +371,53 @@ export default function SettingsPage() {
   return (
     <div className="ui-page w-full space-y-4 pb-12">
       {/* Page Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
+      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-4 py-1 min-w-0">
         <div className="flex flex-col min-w-0 flex-1">
           <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
             Settings
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal leading-normal">
+          <p className="text-xs text-slate-500 mt-1 font-normal leading-normal max-w-2xl break-words">
             Configure hospital identity, brand logo, and crop/zoom adjustments.
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Header Actions: Save and Refresh buttons */}
+        <div className="flex items-center gap-2 flex-wrap shrink-0 w-full sm:w-auto justify-start sm:justify-end sm:pt-0.5">
           <button
             type="button"
-            className="inline-flex items-center justify-center w-7.5 h-7.5 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
             onClick={() => void fetchSettings()}
             aria-label="Refresh settings"
             title="Refresh"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
+
+          <button
+            type="submit"
+            form="settings-form"
+            disabled={saving}
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+            title="Save Changes"
+          >
+            {saving ? (
+              <>
+                <Spin size="small" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <>
+                <Save size={13} strokeWidth={2.2} />
+                <span>Save Changes</span>
+              </>
+            )}
+          </button>
         </div>
       </header>
 
       {/* Single Card Containing Everything */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-7 shadow-2xs">
-        <form onSubmit={handleSave} className="space-y-6">
+        <form id="settings-form" onSubmit={handleSave} className="space-y-6">
           {/* Top: First Name and Last Name */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
@@ -822,27 +843,6 @@ export default function SettingsPage() {
               </div>
             </div>
           )}
-
-          {/* Card Footer: Save Button */}
-          <div className="border-t border-slate-100 pt-5 flex justify-end">
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 h-9.5 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {saving ? (
-                <>
-                  <Spin size="small" />
-                  <span>Saving Changes...</span>
-                </>
-              ) : (
-                <>
-                  <Save size={14} />
-                  <span>Save Changes</span>
-                </>
-              )}
-            </button>
-          </div>
         </form>
       </div>
 

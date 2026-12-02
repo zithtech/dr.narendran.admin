@@ -425,11 +425,18 @@ body {
 /* ───────────────────────── Page header (Single-line layout) ───────────────────────── */
 
 .ui-page {
-  flex: 1;
+  /* Grow to fill .ui-main but never shrink below the content: the page scrolls
+     naturally inside .ui-main instead of overflowing a squeezed box (which
+     dropped the bottom padding and clipped the last rows). */
+  flex: 1 0 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-sizing: border-box;
 }
 
 .ui-header {
@@ -2704,7 +2711,10 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 .ui-app-layout {
   display: flex;
   height: 100vh;
-  width: 100vw;
+  /* dvh tracks the mobile browser chrome, so the bottom of the page is never hidden. */
+  height: 100dvh;
+  /* 100% (not 100vw) so a desktop scrollbar can never cause horizontal page scroll. */
+  width: 100%;
   overflow: hidden;
   background: #ffffff;
   box-sizing: border-box;
@@ -2716,7 +2726,7 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 
 .ui-sidebar {
   width: 204px;
-  height: 100vh;
+  height: 100%;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -2941,7 +2951,7 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  height: 100vh;
+  height: 100%;
   overflow: clip;
   background: #f8fafc;
 }
@@ -3280,10 +3290,14 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 
 /* Main Content Area */
 .ui-app-right-column .ui-main {
-  flex: 1;
+  /* Fills whatever the column leaves below the top bar - no calc(100vh - 52px),
+     which mis-measured on mobile browsers and cut off the bottom of pages. */
+  flex: 1 1 auto;
   min-width: 0;
-  height: calc(100vh - 52px);
+  min-height: 0;
+  height: auto;
   overflow-y: auto;
+  overflow-x: clip;
   background: #f8fafc;
   padding: 20px;
   box-sizing: border-box;
@@ -3295,7 +3309,7 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 .ui-app-right-column .ui-main:has(.patient-timeline-detail-page),
 .ui-app-right-column .ui-main.ui-main-seamless {
   padding: 0;
-  height: calc(100vh - 52px);
+  height: auto;
   overflow-y: auto;
   overflow-x: clip;
   display: block;
@@ -3309,8 +3323,27 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 /* Patient Detail Page: lock parent overflow so header stays fixed and only right pane scrolls */
 .ui-app-right-column .ui-main:has(.patient-page-container) {
   overflow: hidden !important;
-  height: calc(100vh - 52px);
+  height: auto;
   padding: 0;
+}
+
+/* Keep list pages readable on very wide screens: cap and centre the content. */
+.ui-app-right-column .ui-main > .ui-page {
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+/*
+ * List pages (DataView) on desktop: the page fills the viewport, the table/card
+ * area scrolls inside its own container (sticky header + sticky Actions column)
+ * and pagination stays pinned at the bottom - no dead space below the table.
+ * Below lg the page simply scrolls as a document.
+ */
+@media (min-width: 1024px) {
+  .ui-app-right-column .ui-main > .ui-page.ui-page--fill {
+    flex: 1 1 0%;
+    min-height: 480px;
+  }
 }
 
 .ui-app-right-column .ui-main::-webkit-scrollbar {
@@ -4018,7 +4051,15 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   border-color: #bfdbfe;
 }
 
-@media (max-width: 1024px) {
+/*
+ * Breakpoints (see src/shared/layout/breakpoints.ts):
+ *   sm 640 · md 768 · lg 1024 · xl 1280 · 2xl 1536
+ * Below-X rules use (max-width: X - 0.02px) so they never overlap Tailwind's `X:`.
+ */
+
+/* lg → xl (1024–1279): sidebar narrows; inactive top-nav categories collapse to
+   icons (name stays available as tooltip + accessible label) so nothing is cut off. */
+@media (max-width: 1279.98px) {
   .ui-sidebar {
     width: 188px;
   }
@@ -4031,11 +4072,33 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
     padding: 0 9px;
     font-size: 12.5px;
   }
+
+  .ui-top-category-btn:not(.is-active) {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .ui-top-category-btn:not(.is-active) .ui-top-category-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .ui-top-user-info {
+    display: none;
+  }
 }
 
-@media (max-width: 768px) {
+/* Below lg (< 1024): the sidebar becomes an overlay drawer opened from the hamburger,
+   and the category tabs become a single page dropdown. */
+@media (max-width: 1023.98px) {
   .ui-sidebar {
-    width: 176px;
+    display: none;
   }
 
   .ui-mobile-menu-btn {
@@ -4048,10 +4111,31 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 
   .ui-top-navbar-mobile-nav {
     display: flex !important;
+    min-width: 0;
+  }
+
+  .ui-top-mobile-dropdown-label {
+    max-width: 260px;
   }
 
   .ui-app-right-column .ui-main {
-    padding: 12px 14px;
+    padding: 16px;
+  }
+}
+
+/* Below md (< 768): phones and small tablets. */
+@media (max-width: 767.98px) {
+  .ui-app-right-column .ui-main {
+    padding: 12px;
+  }
+
+  .ui-top-navbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .ui-top-mobile-dropdown-label {
+    max-width: 130px;
   }
 
   /* Responsive Page Headers */
@@ -4090,13 +4174,10 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   }
 }
 
-@media (max-width: 640px) {
-  .ui-top-user-info {
-    display: none;
-  }
-
+@media (max-width: 639.98px) {
+  /* .ui-main already provides the outer gutter; doubling it wasted ~20px on phones. */
   .ui-page {
-    padding: 8px 10px;
+    padding: 0;
     gap: 10px;
   }
 
@@ -4107,18 +4188,85 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   }
 }
 
-@media (max-width: 560px) {
-  .ui-sidebar {
-    display: none;
+@media (min-width: 380px) and (max-width: 767.98px) {
+  .ui-top-mobile-dropdown-label {
+    max-width: 175px;
+  }
+}
+
+/* ── Touch targets ─────────────────────────────────────────────
+ * .ui-tap: icon/text buttons get a 40×40 minimum hit area on touch devices
+ * and on narrow viewports, without changing the compact desktop look. */
+@media (max-width: 767.98px), (pointer: coarse) {
+  .ui-tap,
+  .ui-mobile-menu-btn,
+  .ui-mobile-drawer-close {
+    min-width: 40px;
+    min-height: 40px;
   }
 
-  .ui-mobile-menu-btn {
-    display: inline-flex;
+  .ui-top-mobile-dropdown-btn {
+    min-height: 40px;
   }
 
-  .ui-top-navbar-categories {
-    gap: 4px;
+  /* Page-supplied header buttons (extraActions) match the shared ones. */
+  .ui-page-actions > :is(button, a) {
+    min-height: 40px;
   }
+
+  /* Buttons inside card lists (every page's card actions) and sortable headers. */
+  [data-card-list] button,
+  thead button,
+  .ui-dash-stat-menu-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* Row action icons: 40px hit area, spaced so neighbours can't be mis-tapped. */
+  .ui-row-actions {
+    gap: 6px;
+  }
+
+  .ui-row-actions :is(button, a) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Header action items never squash; the row scrolls sideways on phones instead. */
+.ui-page-actions > * {
+  flex-shrink: 0;
+}
+
+.ui-page-primary > :is(button, a) {
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .ui-page-primary > :is(button, a) {
+    width: auto;
+  }
+}
+
+/* Visible keyboard focus for the shared controls (mouse clicks stay clean). */
+.ui-tap:focus-visible,
+.ui-top-category-btn:focus-visible,
+.ui-mobile-menu-btn:focus-visible,
+.ui-sidebar-nav-item:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+/* Hide a horizontal scrollbar while keeping touch/trackpad scrolling (action rows). */
+.ui-scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ui-scroll-x::-webkit-scrollbar {
+  display: none;
 }
 
 /* ───────────────────────── Patient Drawer Unified Footer ───────────────────────── */

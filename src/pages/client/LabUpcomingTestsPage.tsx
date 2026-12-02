@@ -1128,7 +1128,7 @@ export default function LabUpcomingTestsPage() {
                   <th scope="col" className="py-2.5 px-3.5">
                     Status
                   </th>
-                  <th scope="col" className="py-2.5 px-3.5 text-right">
+                  <th scope="col" className="py-2.5 px-3.5 text-right whitespace-nowrap sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
                     Actions
                   </th>
                 </tr>
@@ -1254,7 +1254,7 @@ export default function LabUpcomingTestsPage() {
 
                       {/* Actions Cell */}
                       <td
-                        className="py-2.5 px-3.5 text-right whitespace-nowrap"
+                        className="py-2.5 px-3.5 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1 justify-end">

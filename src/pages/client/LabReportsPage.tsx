@@ -696,7 +696,7 @@ export default function LabReportsPage() {
                     <th className="px-3.5 py-2 w-56">Instructions</th>
                     <th className="px-3.5 py-2 text-center whitespace-nowrap w-36">Status</th>
                     <th className="px-3.5 py-2 whitespace-nowrap w-64">Uploaded Report File</th>
-                    <th className="px-3.5 py-2 text-right whitespace-nowrap font-semibold w-32">Action</th>
+                    <th className="px-3.5 py-2 text-right whitespace-nowrap font-semibold w-32 sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
@@ -705,7 +705,7 @@ export default function LabReportsPage() {
                     const uploadedReport = t.reports && t.reports.length > 0 ? t.reports[0] : null;
 
                     return (
-                      <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                      <tr key={t.id} className="group hover:bg-slate-50/70 transition-colors">
                         {/* Prescribed Lab Test */}
                         <td className="px-3.5 py-2.5 align-middle">
                           <div className="font-semibold text-slate-900 text-xs leading-snug">
@@ -804,7 +804,7 @@ export default function LabReportsPage() {
                         </td>
 
                         {/* Action: View & Upload Report */}
-                        <td className="px-3.5 py-2.5 align-middle text-right whitespace-nowrap">
+                        <td className="px-3.5 py-2.5 align-middle text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                           <div className="inline-flex items-center gap-1.5 justify-end">
                             <button
                               type="button"

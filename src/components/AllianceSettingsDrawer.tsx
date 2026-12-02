@@ -478,12 +478,12 @@ export default function AllianceSettingsDrawer({
                       <th className="py-2.5 px-3">Category Name</th>
                       <th className="py-2.5 px-3">Description</th>
                       <th className="py-2.5 px-3 w-20">Status</th>
-                      <th className="py-2.5 px-3 w-20 text-right">Actions</th>
+                      <th className="py-2.5 px-3 w-20 text-right sticky top-0 right-0 z-20 bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredCategories.map((cat) => (
-                      <tr key={cat.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={cat.id} className="group hover:bg-slate-50/80 transition-colors">
                         <td className="py-2.5 px-3">
                           <span className="font-semibold text-slate-800">{cat.name}</span>
                         </td>
@@ -495,7 +495,7 @@ export default function AllianceSettingsDrawer({
                             {cat.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                           </Badge>
                         </td>
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
@@ -534,12 +534,12 @@ export default function AllianceSettingsDrawer({
                       <th className="py-2.5 px-3">Specialization Name</th>
                       <th className="py-2.5 px-3">Description</th>
                       <th className="py-2.5 px-3 w-20">Status</th>
-                      <th className="py-2.5 px-3 w-20 text-right">Actions</th>
+                      <th className="py-2.5 px-3 w-20 text-right sticky top-0 right-0 z-20 bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredSpecializations.map((spec) => (
-                      <tr key={spec.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={spec.id} className="group hover:bg-slate-50/80 transition-colors">
                         <td className="py-2.5 px-3">
                           <span className="font-semibold text-slate-800">{spec.name}</span>
                         </td>
@@ -551,7 +551,7 @@ export default function AllianceSettingsDrawer({
                             {spec.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                           </Badge>
                         </td>
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"

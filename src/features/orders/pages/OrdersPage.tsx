@@ -1,5 +1,7 @@
 import {
+  Calendar,
   Eye,
+  MapPin,
   ShoppingBag,
   Truck,
 } from 'lucide-react';
@@ -8,6 +10,7 @@ import React, { useState } from 'react';
 import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
 import { addedFacet } from '../../../components/ui/facets';
 import { PrimaryAvatarCell } from '../../../components/ui/CommonTable';
+import { cx } from '../../../components/ui/primitives';
 import { useResource } from '../../../hooks/useResource';
 import { titleCase } from '../../../lib/format';
 import { OrderDetailsDrawer } from '../components/OrderDetailsDrawer';
@@ -108,6 +111,7 @@ export const OrdersPage: React.FC = () => {
     {
       id: 'date',
       header: 'Order Date',
+      hideBelow: 'lg',
       sort: (o) => new Date(o.created_at).getTime(),
       cell: (o) => (
         <div>
@@ -130,6 +134,7 @@ export const OrdersPage: React.FC = () => {
     {
       id: 'items',
       header: 'Items',
+      hideBelow: 'xl',
       sort: (o) => o.item_count,
       cell: (o) => (
         <span
@@ -185,6 +190,7 @@ export const OrdersPage: React.FC = () => {
     {
       id: 'delivery',
       header: 'Delivery',
+      hideBelow: 'lg',
       sort: (o) => o.delivery_address || '',
       cell: (o) => (
         <div style={{ minWidth: 0, maxWidth: 180 }}>
@@ -231,6 +237,94 @@ export const OrdersPage: React.FC = () => {
         nameOf={(o) => o.order_number}
         onRowClick={(o) => handleOpenDetails(o.id)}
         activeId={selectedOrderId}
+        minTableWidth={860}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(o) => (
+          <div
+            key={o.id}
+            data-testid={`order-card-${o.id}`}
+            onClick={() => handleOpenDetails(o.id)}
+            className={cx(
+              'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs cursor-pointer group',
+              selectedOrderId === o.id ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
+            )}
+          >
+            {/* Header: Order # + Patient + Status */}
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div className="min-w-0 flex-1">
+                <span className="font-mono text-[11px] font-semibold text-blue-600 block">
+                  {o.order_number}
+                </span>
+                <div className="font-semibold text-slate-900 group-hover:text-blue-600 text-sm leading-snug break-words mt-0.5">
+                  {o.patient?.name || 'Patient'}
+                </div>
+                {o.patient?.phone && (
+                  <div className="text-[11px] text-slate-500 mt-0.5">{o.patient.phone}</div>
+                )}
+              </div>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                <OrderStatusBadge status={o.status} />
+                <PaymentStatusBadge status={o.payment_status} />
+              </div>
+            </div>
+
+            {/* Medicines Preview & Delivery Address */}
+            {(o.medicines_preview || o.delivery_address) && (
+              <div className="bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 space-y-1.5 min-w-0">
+                {o.medicines_preview && (
+                  <div className="text-[11.5px] text-slate-700 font-medium break-words">
+                    {o.medicines_preview}
+                  </div>
+                )}
+                {o.delivery_address && (
+                  <div className="flex items-start gap-1.5 text-[11px] text-slate-500 min-w-0">
+                    <MapPin size={12} className="text-slate-400 shrink-0 mt-0.5" />
+                    <span className="break-words min-w-0 flex-1">{o.delivery_address}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Amount & Date */}
+            <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+              <div className="flex items-center gap-1 text-slate-500 text-[11px]">
+                <Calendar size={12} className="text-slate-400 shrink-0" />
+                <span>{new Date(o.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+              </div>
+              <span className="font-bold text-slate-900 tabular-nums text-sm">
+                {formatCurrency(o.total_amount)}
+              </span>
+            </div>
+
+            {/* Footer Actions */}
+            <div
+              className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5 flex-wrap"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="ui-btn ui-btn-xs inline-flex items-center gap-1"
+                onClick={() => handleOpenDetails(o.id)}
+                title="View Details"
+              >
+                <Eye size={12} />
+                <span>Details</span>
+              </button>
+              {o.status !== 'delivered' && o.status !== 'cancelled' && isOrderUpdatable && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-primary ui-btn-xs inline-flex items-center gap-1"
+                  onClick={() => setStatusModalOrder(o)}
+                  title="Update Status"
+                >
+                  <Truck size={12} />
+                  <span>Status</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         rowActions={(o) => (
           <div
             onClick={(e) => e.stopPropagation()}

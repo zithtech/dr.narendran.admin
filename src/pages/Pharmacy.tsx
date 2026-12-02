@@ -159,6 +159,7 @@ export default function Pharmacy() {
     {
       id: 'variants',
       header: 'Variants',
+      hideBelow: 'lg',
       cell: (m) => {
         const count = m.variants?.length ?? (m.strength ? 1 : 0);
         return (
@@ -171,6 +172,7 @@ export default function Pharmacy() {
     {
       id: 'prescription',
       header: 'Policy',
+      hideBelow: 'lg',
       cell: (m) =>
         m.prescription_required ? <Badge tone="red">Rx</Badge> : <Badge tone="green">OTC</Badge>,
     },
@@ -182,6 +184,7 @@ export default function Pharmacy() {
     {
       id: 'updated',
       header: 'Last Updated',
+      hideBelow: 'xl',
       cell: (m) => (
         <ActivityCell
           label={m.frequency ? `${m.frequency}` : 'Updated'}
@@ -227,6 +230,8 @@ export default function Pharmacy() {
         onRowClick={openDetails}
         nameOf={(m) => m.medicine_name}
         activeId={viewingId}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(m, { isSel, toggleRow, onEdit, isUpdateAllowed, showCheckCol }) => {
           const summary = formatDosageStrengthSummary(m.variants, m.dosage_form, m.strength);
           const variantCount = m.variants?.length ?? (m.strength ? 1 : 0);
@@ -235,9 +240,10 @@ export default function Pharmacy() {
           return (
             <div
               key={m.id}
+              data-testid={`medicine-card-${m.id}`}
               onClick={() => openDetails(m)}
               className={cx(
-                'group relative flex flex-col gap-3 rounded-xl border p-4 transition-all duration-200 cursor-pointer',
+                'group relative flex flex-col gap-3 rounded-xl border p-4 h-full transition-all duration-200 cursor-pointer min-w-0 w-full',
                 'bg-white hover:border-slate-300 hover:shadow-xs',
                 isSel ? 'border-purple-300 bg-purple-50/20' : 'border-slate-200/80',
               )}
@@ -354,7 +360,7 @@ export default function Pharmacy() {
               </div>
 
               {/* Card Footer: Timestamp and Touch Action Buttons */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                 <span className="text-[11px] text-slate-400">
                   {m.updated_at ? `Updated ${timeAgo(m.updated_at)}` : `Added ${timeAgo(m.created_at)}`}
                 </span>
@@ -402,10 +408,10 @@ export default function Pharmacy() {
           );
         }}
         extraActions={
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <>
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
               onClick={downloadSampleTemplate}
               title="Download standard Excel import template"
             >
@@ -415,7 +421,7 @@ export default function Pharmacy() {
             {isPharmCreatable && (
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 onClick={() => setIsImportModalOpen(true)}
                 title="Import medicine records from Excel"
               >
@@ -423,7 +429,7 @@ export default function Pharmacy() {
                 <span>Upload Excel</span>
               </button>
             )}
-          </div>
+          </>
         }
         rowActions={(m) => (
           <div className="flex items-center gap-1.5">

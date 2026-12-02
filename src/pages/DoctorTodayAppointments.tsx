@@ -667,12 +667,15 @@ export default function DoctorTodayAppointments() {
             overflow: visible !important;
             max-height: none !important;
             height: auto !important;
+            flex: 0 0 auto !important;
+            gap: 10px !important;
           }
           .dta-filters-panel {
             width: 100% !important;
-            flex: 1 1 auto;
-            min-width: 0;
-            max-width: none;
+            flex: 0 0 auto !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            height: auto !important;
           }
           .dta-filters-card {
             display: grid;
@@ -681,6 +684,16 @@ export default function DoctorTodayAppointments() {
             align-items: flex-start;
             max-height: none !important;
             overflow: visible !important;
+            height: auto !important;
+          }
+          .dta-filters-card:not(:has(.dta-filters-content-collapsible.is-open)) {
+            gap: 0 !important;
+            padding-top: 10px !important;
+            padding-bottom: 10px !important;
+          }
+          .dta-filters-card:not(:has(.dta-filters-content-collapsible.is-open)) .dta-filters-header {
+            border-bottom: none !important;
+            padding-bottom: 0 !important;
           }
           .dta-filters-header {
             grid-column: 1 / -1;
@@ -697,16 +710,9 @@ export default function DoctorTodayAppointments() {
           .dta-filters-footer {
             grid-column: 1 / -1;
           }
-        }
-        @media (min-width: 961px) {
-          .dta-filters-mobile-toggle {
-            display: none !important;
-          }
-          .dta-filters-content-collapsible {
-            display: contents !important;
-          }
-        }
           .dta-content-panel {
+            flex: 0 0 auto !important;
+            width: 100% !important;
             max-height: none !important;
             overflow: visible !important;
             height: auto !important;
@@ -716,6 +722,14 @@ export default function DoctorTodayAppointments() {
             overflow-y: visible !important;
             overflow-x: auto !important;
             -webkit-overflow-scrolling: touch !important;
+          }
+        }
+        @media (min-width: 961px) {
+          .dta-filters-mobile-toggle {
+            display: none !important;
+          }
+          .dta-filters-content-collapsible {
+            display: contents !important;
           }
         }
         @media (max-width: 600px) {
@@ -813,11 +827,6 @@ export default function DoctorTodayAppointments() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ViewModeSwitcher
-            viewMode={appointmentsViewMode}
-            onViewModeChange={setAppointmentsViewMode}
-          />
-
           <button
             type="button"
             className="ui-btn ui-btn-subtle"
@@ -829,6 +838,11 @@ export default function DoctorTodayAppointments() {
             <RefreshCw size={13} className={loading ? 'is-spinning' : ''} />
             <span>Refresh</span>
           </button>
+
+          <ViewModeSwitcher
+            viewMode={appointmentsViewMode}
+            onViewModeChange={setAppointmentsViewMode}
+          />
 
           {isApptCreatable && (
             <button
