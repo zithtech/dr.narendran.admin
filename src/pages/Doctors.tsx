@@ -8,6 +8,7 @@ import {
   MapPin,
   Pencil,
   Phone,
+  Settings,
   Stethoscope,
   Trash2,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { useNavigate } from 'react-router';
 import DoctorAvailabilityModal from '../components/DoctorAvailabilityModal';
 import DoctorDrawer from '../components/DoctorDrawer';
 import DoctorModal, { type Doctor } from '../components/DoctorModal';
+import DoctorSettingsDrawer from '../components/DoctorSettingsDrawer';
 import { DoctorQualificationTable } from '../components/DoctorQualificationBadge';
 import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
 import { Drawer } from '../components/ui/Drawer';
@@ -64,6 +66,7 @@ const FACETS: Facet<Doctor>[] = [
 
 export default function Doctors() {
   const navigate = useNavigate();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = useResource<Doctor>('doctors', 'doctors');
   const { message } = App.useApp();
   const { canView, canCreate, canUpdate, roleName, hasRole } = usePermission();
@@ -103,8 +106,22 @@ export default function Doctors() {
 
   const columns: Column<Doctor>[] = [
     {
+      id: 'doctor_code',
+      header: 'Doctor Code',
+      sort: (d) => (d.doctor_code || '').toLowerCase(),
+      cell: (d) => (
+        <span
+          className="font-mono text-xs font-bold text-blue-700 bg-blue-50/80 px-2.5 py-1 rounded-md border border-blue-200/70 inline-block cursor-pointer hover:bg-blue-100 transition-colors"
+          onClick={() => openDetails(d)}
+          title={`View details for ${d.doctor_code || d.name}`}
+        >
+          {d.doctor_code || '—'}
+        </span>
+      ),
+    },
+    {
       id: 'name',
-      header: 'Doctor',
+      header: 'Doctor Name',
       sort: (d) => d.name.toLowerCase(),
       cell: (d) => (
         <PrimaryCell
@@ -147,6 +164,33 @@ export default function Doctors() {
       ),
     },
     {
+      id: 'email',
+      header: 'Email',
+      sort: (d) => (d.email || '').toLowerCase(),
+      cell: (d) =>
+        d.email ? (
+          <span className="text-xs text-slate-700 font-medium truncate block max-w-[170px]" title={d.email}>
+            {d.email}
+          </span>
+        ) : (
+          <span className="ui-muted">—</span>
+        ),
+    },
+    {
+      id: 'phone',
+      header: 'Phone Number',
+      hideBelow: 'xl',
+      sort: (d) => (d.phone || '').toLowerCase(),
+      cell: (d) =>
+        d.phone ? (
+          <span className="text-xs text-slate-700 font-medium font-mono">
+            {d.phone}
+          </span>
+        ) : (
+          <span className="ui-muted">—</span>
+        ),
+    },
+    {
       id: 'experience',
       header: 'Experience',
       hideBelow: 'xl',
@@ -157,6 +201,26 @@ export default function Doctors() {
         ) : (
           <span className="ui-muted">—</span>
         ),
+    },
+    {
+      id: 'hospital',
+      header: 'Hospital',
+      sort: (d) => (d.hospital_name || '').toLowerCase(),
+      cell: (d) => (
+        <span className="text-xs font-medium text-slate-800">
+          {d.hospital_name || '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'branch',
+      header: 'Branch',
+      sort: (d) => (d.branch_name || '').toLowerCase(),
+      cell: (d) => (
+        <span className="text-xs text-slate-600">
+          {d.branch_name || 'No specific branch'}
+        </span>
+      ),
     },
     {
       id: 'status',
@@ -189,8 +253,9 @@ export default function Doctors() {
         noun="doctor"
         nounPlural="doctors"
         resource={resource}
-        searchPlaceholder="Search name, specialization, hospital…"
+        searchPlaceholder="Search name, Code, specialization, hospital…"
         searchFields={(d) => [
+          d.doctor_code,
           d.name,
           d.specialization,
           d.hospital_name,
@@ -221,12 +286,12 @@ export default function Doctors() {
         renderMobileCard={(d, helpers) => {
           const initials = d.name
             ? d.name
-                .replace(/^Dr\.\s*/i, '')
-                .split(' ')
-                .map((n) => n[0])
-                .join('')
-                .slice(0, 2)
-                .toUpperCase()
+              .replace(/^Dr\.\s*/i, '')
+              .split(' ')
+              .map((n) => n[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()
             : 'DR';
           const isActive = d.status === 'ACTIVE';
           const avatarUrl = resolveImageUrl(
@@ -270,6 +335,9 @@ export default function Doctors() {
                         {d.name}
                       </h4>
                       <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <span className="font-mono text-[11px] font-bold text-blue-700 bg-blue-50/80 px-2 py-0.5 rounded border border-blue-200/70">
+                          {d.doctor_code || '—'}
+                        </span>
                         <span className="text-[10.5px] font-mono font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80">
                           {d.medical_registration_number
                             ? `Reg: ${d.medical_registration_number}`
@@ -414,18 +482,30 @@ export default function Doctors() {
           );
         }}
         extraActions={
-          canView('AVAILABILITY') ? (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              className={headerButtonClass.secondary}
-              onClick={() => void navigate('/availability')}
-              title="Manage Doctor Availability & Appointment Slots"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              onClick={() => setIsSettingsOpen(true)}
+              title="Configure Doctor Code generation"
+              aria-label="Doctor Settings"
             >
-              <CalendarClock size={13} className="shrink-0 text-slate-500" aria-hidden="true" />
-              <span className="hidden sm:inline">Availability &amp; Slots</span>
-              <span className="sm:hidden">Availability</span>
+              <Settings size={13.5} className="text-slate-500" />
+              <span>Doctor Settings</span>
             </button>
-          ) : null
+            {canView('AVAILABILITY') ? (
+              <button
+                type="button"
+                className={headerButtonClass.secondary}
+                onClick={() => void navigate('/availability')}
+                title="Manage Doctor Availability & Appointment Slots"
+              >
+                <CalendarClock size={13} className="shrink-0 text-slate-500" aria-hidden="true" />
+                <span className="hidden sm:inline">Availability &amp; Slots</span>
+                <span className="sm:hidden">Availability</span>
+              </button>
+            ) : null}
+          </div>
         }
         keepDefaultActions
         rowActions={(d) => (
@@ -519,6 +599,12 @@ export default function Doctors() {
           scheduleVersion={scheduleVersion}
         />
       </ErrorBoundary>
+
+      <DoctorSettingsDrawer
+        open={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        onSettingsSaved={() => void resource.refresh()}
+      />
     </>
   );
 }

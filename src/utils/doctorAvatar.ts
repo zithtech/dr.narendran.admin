@@ -91,19 +91,26 @@ export function resolveImageUrl(url?: string | null): string | null {
   ) {
     return null;
   }
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return trimmed;
+  }
+  // Normalize absolute localhost backend URLs to relative /uploads or /api paths so dev server proxies them
+  const normalizedUrl = trimmed.replace(/^https?:\/\/localhost:\d+\/(uploads|api|branding)\//i, '/$1/');
+
   // If already proxied, ensure full API origin if relative
   if (
-    trimmed.startsWith('/api/proxy/image') ||
+    normalizedUrl.startsWith('/api/proxy/image') || normalizedUrl.startsWith('api/proxy/image') ||
     trimmed.startsWith('/api/patients/proxy-image')
   ) {
-    return toApiUrl(trimmed);
+    const normalized = normalizedUrl.startsWith('/') ? normalizedUrl : `/${normalizedUrl}`;
+    return toApiUrl(normalized);
   }
   // Convert legacy storage URLs to proxy endpoint
   if (
-    trimmed.startsWith('/api/medical-records/storage/') ||
-    trimmed.startsWith('/api/staff/storage/')
+    normalizedUrl.startsWith('/api/medical-records/storage/') ||
+    normalizedUrl.startsWith('/api/staff/storage/')
   ) {
-    const rawKey = trimmed.replace(/^\/api\/[a-z0-9_-]+\/storage\//i, '');
+    const rawKey = normalizedUrl.replace(/^\/api\/[a-z0-9_-]+\/storage\//i, '');
     return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(decodeURIComponent(rawKey))}`);
   }
   // Route Google Drive / Share links through backend proxy to bypass frame / CORS restrictions
@@ -120,16 +127,25 @@ export function resolveImageUrl(url?: string | null): string | null {
   }
   // Route unsigned S3 or Cloudflare R2 URLs through image proxy to avoid CORS or 403 AccessDenied
   if (
-    (trimmed.includes('amazonaws.com') || trimmed.includes('r2.cloudflarestorage.com')) &&
-    !trimmed.includes('X-Amz-Signature')
+    (normalizedUrl.includes('amazonaws.com') || trimmed.includes('r2.cloudflarestorage.com')) &&
+    !normalizedUrl.includes('X-Amz-Signature')
   ) {
-    return toApiUrl(`/api/proxy/image?url=${encodeURIComponent(trimmed)}`);
+    return toApiUrl(`/api/proxy/image?url=${encodeURIComponent(normalizedUrl)}`);
   }
-  // If starts with /api/ or /uploads/, resolve against API origin
-  if (trimmed.startsWith('/api/') || trimmed.startsWith('/uploads/')) {
-    return toApiUrl(trimmed);
+  // If starts with /api/, /uploads/, or /branding/, resolve against API origin
+  if (normalizedUrl.startsWith('/api/') || normalizedUrl.startsWith('/uploads/') || normalizedUrl.startsWith('/branding/')) {
+    return toApiUrl(normalizedUrl);
   }
-  return trimmed;
+  // Bare storage keys without leading slash (e.g. 'uploads/prescription_templates/...', 'branding/...', etc.)
+  if (
+    normalizedUrl.startsWith('uploads/') ||
+    normalizedUrl.startsWith('branding/') ||
+    normalizedUrl.startsWith('prescriptions/') ||
+    normalizedUrl.startsWith('doctors/')
+  ) {
+    return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(normalizedUrl)}`);
+  }
+  return normalizedUrl;
 }
 
 /**

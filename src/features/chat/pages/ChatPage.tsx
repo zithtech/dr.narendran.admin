@@ -23,6 +23,7 @@ import { ChatEmptyState } from '../components/ChatEmptyState';
 import { chatSocket } from '../services/chatSocket';
 import type { ChatConversation, ChatMessage, ChatRecipient } from '../types/chat';
 import { getAuthenticatedUser, resolveRecipientRole } from '../utils/chatAuth';
+import { stripFormatting } from '../utils/formattingUtils';
 
 export type ChatTabType = 'doctors' | 'patients' | 'others';
 
@@ -45,6 +46,37 @@ function formatConversationTime(dateString?: string | null): string {
   } catch {
     return '';
   }
+}
+
+function getMessagePreviewText(msg: any): string {
+  const isVoice =
+    msg.message_type === 'VOICE' ||
+    msg.messageType === 'VOICE' ||
+    (typeof msg.attachment_type === 'string' && msg.attachment_type.startsWith('audio/')) ||
+    (typeof msg.attachmentType === 'string' && msg.attachmentType.startsWith('audio/')) ||
+    msg.message === 'Voice message';
+
+  if (isVoice) {
+    return 'Voice message';
+  }
+
+  const hasAttachment = Boolean(
+    msg.attachment_url ||
+    msg.attachmentUrl ||
+    msg.file_name ||
+    msg.fileName ||
+    ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.message_type) ||
+    ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.messageType),
+  );
+  const text = msg.message || msg.content || '';
+  if (hasAttachment) {
+    const fileName = msg.file_name || msg.fileName || '';
+    if (!text || text === fileName) {
+      return `📎 ${fileName || 'Attachment'}`;
+    }
+    return `📎 ${stripFormatting(text)}`;
+  }
+  return stripFormatting(text);
 }
 
 function getInitials(name: string): string {
@@ -86,15 +118,21 @@ export function ChatPage() {
     return isSystemAdmin || canView('PATIENTS');
   }, [isSystemAdmin, canView]);
 
+  const authUser = useMemo(() => getAuthenticatedUser(), []);
+
   const currentUserId = useMemo(() => {
-    const auth = getAuthenticatedUser();
-    return auth.id || auth.tokenSub || auth.username || auth.email || '';
-  }, []);
+    return authUser.id || localStorage.getItem('adminUserId') || '';
+  }, [authUser]);
 
   const currentUsername = useMemo(() => {
-    const auth = getAuthenticatedUser();
-    return auth.username || auth.email || '';
-  }, []);
+    return (
+      authUser.username ||
+      localStorage.getItem('adminUsername') ||
+      localStorage.getItem('adminFullName') ||
+      authUser.email ||
+      ''
+    );
+  }, [authUser]);
 
   // Category Tabs
   const tabs = useMemo<{ key: ChatTabType; label: string; icon: React.ReactNode }[]>(() => {
@@ -198,7 +236,7 @@ export function ChatPage() {
       setConversations((prev) => {
         const index = prev.findIndex((c) => c.id === convId);
         const now = msg.sent_at || msg.sentAt || new Date().toISOString();
-        const msgText = msg.message || msg.content || '';
+        const msgText = getMessagePreviewText(msg);
 
         if (index !== -1) {
           const current = prev[index]!;
@@ -339,7 +377,7 @@ export function ChatPage() {
     setConversations((prev) => {
       const index = prev.findIndex((c) => c.id === convId);
       const now = msg.sent_at || msg.sentAt || new Date().toISOString();
-      const msgText = msg.message || msg.content || '';
+      const msgText = getMessagePreviewText(msg);
 
       if (index !== -1) {
         const current = prev[index]!;
@@ -463,8 +501,8 @@ export function ChatPage() {
                         type="button"
                         onClick={() => setActiveTab(tab.key)}
                         className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-all cursor-pointer ${isActive
-                            ? 'bg-white text-blue-600 shadow-2xs font-bold'
-                            : 'hover:text-slate-900 text-slate-500'
+                          ? 'bg-white text-blue-600 shadow-2xs font-bold'
+                          : 'hover:text-slate-900 text-slate-500'
                           }`}
                       >
                         {tab.icon}
@@ -517,8 +555,8 @@ export function ChatPage() {
                           key={user.id}
                           onClick={() => void handleSelectUser(user)}
                           className={`w-full text-left p-2 rounded-xl flex items-center justify-between gap-2.5 transition-all cursor-pointer group ${isSelected
-                              ? 'bg-blue-50 text-blue-900 border border-blue-200/80 shadow-2xs'
-                              : 'hover:bg-slate-100/90 text-slate-700'
+                            ? 'bg-blue-50 text-blue-900 border border-blue-200/80 shadow-2xs'
+                            : 'hover:bg-slate-100/90 text-slate-700'
                             }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
@@ -654,8 +692,8 @@ export function ChatPage() {
                         key={conv.id}
                         onClick={() => handleSelectConversation(conv)}
                         className={`w-full text-left p-2.5 rounded-xl flex items-center gap-2.5 transition-all cursor-pointer ${isSelected
-                            ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
-                            : 'hover:bg-slate-100 text-slate-700'
+                          ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
+                          : 'hover:bg-slate-100 text-slate-700'
                           }`}
                       >
                         {/* Avatar */}
@@ -691,7 +729,7 @@ export function ChatPage() {
                           </div>
                           <div className="flex items-center justify-between gap-1 mt-0.5">
                             <p className="text-[11px] text-slate-500 truncate">
-                              {conv.last_message || 'Start a conversation'}
+                              {stripFormatting(conv.last_message || '') || 'Start a conversation'}
                             </p>
                             {unread > 0 && (
                               <span className="shrink-0 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-blue-600 text-white">
