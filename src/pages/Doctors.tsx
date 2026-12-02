@@ -23,12 +23,14 @@ import { DoctorQualificationTable } from '../components/DoctorQualificationBadge
 import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
 import { Drawer } from '../components/ui/Drawer';
 import { addedFacet, statusFacet } from '../components/ui/facets';
-import { Badge, StatusDot } from '../components/ui/primitives';
-import { useResource } from '../hooks/useResource';
+import { headerButtonClass } from '../components/ui/PageHeader';
+import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { isDoctorRole, usePermission } from '../context/PermissionContext';
+import { useResource } from '../hooks/useResource';
 import { timeAgo } from '../lib/format';
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
 import api from '../utils/api';
+import { resolveImageUrl } from '../utils/doctorAvatar';
 
 const FACETS: Facet<Doctor>[] = [
   {
@@ -143,6 +145,25 @@ export default function Doctors() {
       cell: (d) => <Badge tone="green">{d.specialization || 'General'}</Badge>,
     },
     {
+      id: 'hospital',
+      header: 'Hospital & branch',
+      sort: (d) => (d.hospital_name ?? '').toLowerCase(),
+      cell: (d) => (
+        <div className="max-w-[9rem] xl:max-w-[14rem] min-w-0">
+          <div
+            className="truncate"
+            style={{ fontWeight: 500, color: 'var(--ui-text)' }}
+            title={d.hospital_name || 'Unknown'}
+          >
+            {d.hospital_name || 'Unknown'}
+          </div>
+          <div className="ui-cell-sub truncate" title={d.branch_name || 'No specific branch'}>
+            {d.branch_name || 'No specific branch'}
+          </div>
+        </div>
+      ),
+    },
+    {
       id: 'email',
       header: 'Email',
       sort: (d) => (d.email || '').toLowerCase(),
@@ -158,12 +179,25 @@ export default function Doctors() {
     {
       id: 'phone',
       header: 'Phone Number',
+      hideBelow: 'xl',
       sort: (d) => (d.phone || '').toLowerCase(),
       cell: (d) =>
         d.phone ? (
           <span className="text-xs text-slate-700 font-medium font-mono">
             {d.phone}
           </span>
+        ) : (
+          <span className="ui-muted">—</span>
+        ),
+    },
+    {
+      id: 'experience',
+      header: 'Experience',
+      hideBelow: 'xl',
+      sort: (d) => d.years_of_experience ?? -1,
+      cell: (d) =>
+        d.years_of_experience !== undefined && d.years_of_experience !== null ? (
+          `${d.years_of_experience} ${d.years_of_experience === 1 ? 'year' : 'years'}`
         ) : (
           <span className="ui-muted">—</span>
         ),
@@ -191,8 +225,21 @@ export default function Doctors() {
     {
       id: 'status',
       header: 'Status',
+      hideBelow: 'lg',
       sort: (d) => d.status,
       cell: (d) => <StatusDot active={d.status === 'ACTIVE'} />,
+    },
+    {
+      id: 'activity',
+      header: 'Last activity',
+      hideBelow: 'xl',
+      sort: (d) => new Date(d.updated_at || d.created_at).getTime(),
+      cell: (d) =>
+        d.updated_at && d.updated_at !== d.created_at ? (
+          <ActivityCell label="Profile updated" when={timeAgo(d.updated_at)} />
+        ) : (
+          <ActivityCell label="Doctor added" when={timeAgo(d.created_at)} />
+        ),
     },
   ];
 
@@ -234,115 +281,153 @@ export default function Doctors() {
         onRowClick={openDetails}
         activeId={viewingId}
         minTableWidth={800}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(d, helpers) => {
           const initials = d.name
             ? d.name
-                .replace(/^Dr\.\s*/i, '')
-                .split(' ')
-                .map((n) => n[0])
-                .join('')
-                .slice(0, 2)
-                .toUpperCase()
+              .replace(/^Dr\.\s*/i, '')
+              .split(' ')
+              .map((n) => n[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()
             : 'DR';
           const isActive = d.status === 'ACTIVE';
+          const avatarUrl = resolveImageUrl(
+            d.profile_image_url || (d as { profileImageUrl?: string }).profileImageUrl,
+          );
+          const experienceLabel =
+            d.years_of_experience !== undefined && d.years_of_experience !== null
+              ? `${d.years_of_experience} ${d.years_of_experience === 1 ? 'year' : 'years'}`
+              : '—';
 
           return (
             <div
               key={d.id}
               data-testid={`doctor-card-${d.id}`}
-              className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors"
+              className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors flex flex-col justify-between w-full min-w-0"
               onClick={() => openDetails(d)}
             >
-              {/* Header: Avatar, Name, Specialization & Status */}
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-linear-to-br from-indigo-500 to-purple-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                    {d.profile_image_url ? (
-                      <img
-                        src={d.profile_image_url}
-                        alt={d.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      initials
-                    )}
+              <div className="space-y-3 min-w-0">
+                {/* Header: Avatar, Name, Registration/ID, Specialization & Status */}
+                <div className="flex items-start justify-between gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-full bg-linear-to-br from-indigo-500 to-purple-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={d.name}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        initials
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4
+                        className="text-sm font-bold text-slate-900 truncate"
+                        title={d.name}
+                      >
+                        {d.name}
+                      </h4>
+                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <span className="font-mono text-[11px] font-bold text-blue-700 bg-blue-50/80 px-2 py-0.5 rounded border border-blue-200/70">
+                          {d.doctor_code || '—'}
+                        </span>
+                        <span className="text-[10.5px] font-mono font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80">
+                          {d.medical_registration_number
+                            ? `Reg: ${d.medical_registration_number}`
+                            : `#${d.id.slice(0, 8).toUpperCase()}`}
+                        </span>
+                        <Badge tone="green">{d.specialization || 'General'}</Badge>
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0">
+                    <StatusDot active={isActive} />
+                  </span>
+                </div>
+
+                {/* Qualification & App Login State */}
+                <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
+                  <div className="min-w-0">
+                    <DoctorQualificationTable qualification={d.qualification} maxVisible={2} />
+                  </div>
+                  <Badge tone={d.user_account_id ? 'blue' : 'neutral'}>
+                    {d.user_account_id ? 'Account linked' : 'No account'}
+                  </Badge>
+                </div>
+
+                {/* Hospital, Branch & Experience */}
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
+                  <div className="min-w-0">
+                    <span className="text-slate-400 block text-[10px]">Hospital & branch</span>
+                    <div className="flex items-center gap-1 font-medium text-slate-800 truncate">
+                      <Building2 size={11} className="text-slate-400 shrink-0" />
+                      <span className="truncate" title={d.hospital_name || 'Unknown'}>
+                        {d.hospital_name || 'Unknown'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] text-slate-400 truncate">
+                      <MapPin size={10} className="text-slate-400 shrink-0" />
+                      <span className="truncate" title={d.branch_name || 'No specific branch'}>
+                        {d.branch_name || 'No specific branch'}
+                      </span>
+                    </div>
                   </div>
                   <div className="min-w-0">
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                      {d.name}
-                    </h4>
-                    <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                      <span className="font-mono text-[11px] font-bold text-blue-700 bg-blue-50/80 px-2 py-0.5 rounded border border-blue-200/70">
-                        {d.doctor_code || '—'}
-                      </span>
-                      <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200/60">
-                        {d.specialization || 'General Specialist'}
-                      </span>
-                      {d.years_of_experience ? (
-                        <span className="text-[11px] text-slate-500">
-                          • {d.years_of_experience} yrs exp
-                        </span>
-                      ) : null}
-                    </div>
+                    <span className="text-slate-400 block text-[10px]">Experience</span>
+                    <span className="font-medium text-slate-800 block truncate">
+                      {experienceLabel}
+                    </span>
                   </div>
                 </div>
-                <StatusDot active={isActive} />
-              </div>
 
-              {/* Hospital & Branch */}
-              {(d.hospital_name || d.branch_name) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
-                  {d.hospital_name && (
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <Building2 size={12} className="text-slate-400 shrink-0" />
-                      <span className="truncate">{d.hospital_name}</span>
+                {/* Contact Details */}
+                <div className="flex flex-col gap-1 text-[11px] text-slate-600 min-w-0">
+                  {d.phone && (
+                    <div className="flex items-center gap-1.5">
+                      <Phone size={11} className="text-slate-400 shrink-0" />
+                      <span>{d.phone}</span>
                     </div>
                   )}
-                  {d.branch_name && (
+                  {d.email && (
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <MapPin size={12} className="text-slate-400 shrink-0" />
-                      <span className="truncate">{d.branch_name}</span>
+                      <Mail size={11} className="text-slate-400 shrink-0" />
+                      <span className="truncate" title={d.email}>
+                        {d.email}
+                      </span>
                     </div>
+                  )}
+                  {!d.phone && !d.email && (
+                    <span className="text-slate-400 text-[10.5px]">No contact info</span>
                   )}
                 </div>
-              )}
-
-              {/* Contact Details */}
-              <div className="flex flex-col gap-1 text-[11px] text-slate-600">
-                {d.phone && (
-                  <div className="flex items-center gap-1.5">
-                    <Phone size={11} className="text-slate-400 shrink-0" />
-                    <span>{d.phone}</span>
-                  </div>
-                )}
-                {d.email && (
-                  <div className="flex items-center gap-1.5 truncate">
-                    <Mail size={11} className="text-slate-400 shrink-0" />
-                    <span className="truncate">{d.email}</span>
-                  </div>
-                )}
-                {d.medical_registration_number && (
-                  <div className="text-[10.5px] text-slate-400 font-mono">
-                    Reg: {d.medical_registration_number}
-                  </div>
-                )}
               </div>
 
               {/* Footer: Activity & Row Actions */}
               <div
-                className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2"
+                className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[10.5px] text-slate-500 min-w-0 truncate">
                   {d.updated_at && d.updated_at !== d.created_at
                     ? `Updated ${timeAgo(d.updated_at)}`
                     : `Added ${timeAgo(d.created_at)}`}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div
+                  className="ui-row-actions flex items-center gap-1.5 ml-auto"
+                  role="group"
+                  aria-label={`Actions for ${d.name}`}
+                >
                   <button
                     type="button"
-                    className="p-1.5 min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 transition-colors cursor-pointer"
+                    className="ui-tap p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 transition-colors cursor-pointer"
                     onClick={() => openAvailability(d)}
                     title="Weekly Schedule"
                     aria-label={`Weekly Schedule for ${d.name}`}
@@ -352,7 +437,7 @@ export default function Doctors() {
                   {canView('AVAILABILITY') && (
                     <button
                       type="button"
-                      className="p-1.5 min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 border border-slate-200 transition-colors cursor-pointer"
+                      className="ui-tap p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 border border-slate-200 transition-colors cursor-pointer"
                       onClick={() => void navigate(`/availability?doctorId=${d.id}`)}
                       title="Availability & Slots"
                       aria-label={`Slots for ${d.name}`}
@@ -363,7 +448,7 @@ export default function Doctors() {
                   {helpers.isUpdateAllowed && (
                     <button
                       type="button"
-                      className="p-1.5 min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 transition-colors cursor-pointer"
+                      className="ui-tap p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 transition-colors cursor-pointer"
                       onClick={() => openEditor(d)}
                       title="Edit doctor"
                       aria-label={`Edit ${d.name}`}
@@ -374,7 +459,7 @@ export default function Doctors() {
                   {helpers.isDeleteAllowed && helpers.onDelete && (
                     <button
                       type="button"
-                      className="p-1.5 min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition-colors cursor-pointer"
+                      className="ui-tap p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition-colors cursor-pointer"
                       onClick={helpers.onDelete}
                       title="Delete doctor"
                       aria-label={`Delete ${d.name}`}
@@ -384,7 +469,7 @@ export default function Doctors() {
                   )}
                   <button
                     type="button"
-                    className="p-1.5 min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
+                    className="ui-tap p-1.5 min-w-[32px] min-h-[32px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
                     onClick={() => openDetails(d)}
                     title="View details"
                     aria-label={`View ${d.name}`}
@@ -411,11 +496,11 @@ export default function Doctors() {
             {canView('AVAILABILITY') ? (
               <button
                 type="button"
-                className="ui-btn ui-btn-pill ui-btn-soft text-xs"
+                className={headerButtonClass.secondary}
                 onClick={() => void navigate('/availability')}
                 title="Manage Doctor Availability & Appointment Slots"
               >
-                <CalendarClock size={15} className="shrink-0" />
+                <CalendarClock size={13} className="shrink-0 text-slate-500" aria-hidden="true" />
                 <span className="hidden sm:inline">Availability &amp; Slots</span>
                 <span className="sm:hidden">Availability</span>
               </button>
@@ -424,10 +509,10 @@ export default function Doctors() {
         }
         keepDefaultActions
         rowActions={(d) => (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <div className="inline-flex items-center gap-1.5">
             <button
               type="button"
-              className="p-1.5 min-w-[28px] min-h-[28px] sm:min-w-[24px] sm:min-h-[24px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+              className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
                 openAvailability(d);
@@ -440,7 +525,7 @@ export default function Doctors() {
             {canView('AVAILABILITY') && (
               <button
                 type="button"
-                className="p-1.5 min-w-[28px] min-h-[28px] sm:min-w-[24px] sm:min-h-[24px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
+                className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
                   void navigate(`/availability?doctorId=${d.id}`);

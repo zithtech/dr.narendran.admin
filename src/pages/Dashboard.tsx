@@ -57,6 +57,7 @@ export default function Dashboard() {
     {
       id: 'code',
       header: 'Code',
+      hideBelow: 'lg',
       sort: (h) => h.hospital_code,
       cell: (h) => (
         <Badge tone="green" mono>
@@ -93,6 +94,7 @@ export default function Dashboard() {
     {
       id: 'tenure',
       header: 'Member for',
+      hideBelow: 'xl',
       sort: (h) => -new Date(h.created_at).getTime(),
       cell: (h) => tenure(h.created_at, 'New hospital'),
     },
@@ -105,6 +107,7 @@ export default function Dashboard() {
     {
       id: 'activity',
       header: 'Last activity',
+      hideBelow: 'xl',
       sort: (h) => new Date(h.updated_at ?? h.created_at).getTime(),
       cell: (h) =>
         h.updated_at && h.updated_at !== h.created_at ? (
@@ -147,6 +150,8 @@ export default function Dashboard() {
         nameOf={(h) => h.name}
         deleteWarning="Branches, doctors and patients linked to it may be affected."
         minTableWidth={720}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(h, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
           const fullAddr =
             [h.address_line_1, h.address_line_2, h.city, h.state, h.pincode]
@@ -156,13 +161,13 @@ export default function Dashboard() {
             <div
               key={h.id}
               className={cx(
-                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 transition-all text-xs',
+                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
                 isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
               )}
               data-testid={`hospital-card-${h.id}`}
             >
               {/* Card Header: Checkbox + Icon + Name + Code + Status & Actions */}
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   {showCheckCol && (
                     <input
@@ -182,7 +187,7 @@ export default function Dashboard() {
                         type="button"
                         onClick={isUpdatable ? () => openEditor(h) : undefined}
                         className={cx(
-                          'font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug',
+                          'font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug break-words min-w-0',
                           isUpdatable ? 'hover:text-blue-600 cursor-pointer' : 'cursor-default',
                         )}
                       >
@@ -224,7 +229,20 @@ export default function Dashboard() {
               </div>
 
               {/* Contact Information */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-slate-600 border-t border-slate-100">
+              <div className="flex flex-col gap-1.5 pt-2 text-slate-600 border-t border-slate-100 min-w-0">
+                {h.email && (
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Mail size={13} className="text-slate-400 shrink-0" />
+                    <a
+                      href={`mailto:${h.email}`}
+                      className="text-slate-700 hover:text-blue-600 font-medium truncate"
+                      title={h.email}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {h.email}
+                    </a>
+                  </div>
+                )}
                 {h.phone && (
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Phone size={13} className="text-slate-400 shrink-0" />
@@ -237,33 +255,21 @@ export default function Dashboard() {
                     </a>
                   </div>
                 )}
-                {h.email && (
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Mail size={13} className="text-slate-400 shrink-0" />
-                    <a
-                      href={`mailto:${h.email}`}
-                      className="text-slate-700 hover:text-blue-600 font-medium break-all"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {h.email}
-                    </a>
-                  </div>
-                )}
                 {!h.phone && !h.email && (
                   <div className="text-slate-400 italic text-[11px]">No contact details provided</div>
                 )}
               </div>
 
               {/* Address */}
-              <div className="flex items-start gap-1.5 text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
+              <div className="flex items-start gap-1.5 text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100 min-w-0">
                 <MapPin size={13} className="text-slate-400 shrink-0 mt-0.5" />
-                <span className="text-[11.5px] leading-relaxed text-slate-700">
-                  {fullAddr || <span className="text-slate-400 italic">No address provided</span>}
+                <span className="text-[11.5px] leading-relaxed text-slate-700 break-words min-w-0 flex-1">
+                  {fullAddr ? fullAddr : <span className="text-slate-400 italic">No address provided</span>}
                 </span>
               </div>
 
               {/* Card Footer: Tenure & Activity */}
-              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100 flex-wrap gap-2">
+              <div className="mt-auto flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100 flex-wrap gap-2">
                 <div className="flex items-center gap-1 text-slate-500">
                   <Clock size={12} className="text-slate-400 shrink-0" />
                   <span>Member for {tenure(h.created_at, 'New hospital')}</span>

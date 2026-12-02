@@ -10,7 +10,11 @@ import { useEffect, useState } from 'react';
 
 import type { Branch } from '../../../components/BranchModal';
 import type { Hospital } from '../../../components/HospitalModal';
-import type { Patient } from '../../../components/PatientModal';
+import {
+  type Patient,
+  normalizePhoneNumber,
+  EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE,
+} from '../../../components/PatientModal';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
@@ -119,6 +123,44 @@ export function BasicDetailsStep({
     setError('');
 
     try {
+      if (phone.trim() && emergencyPhone.trim()) {
+        const normPat = normalizePhoneNumber(phone.trim());
+        const normEm = normalizePhoneNumber(emergencyPhone.trim());
+        if (normPat && normEm && normPat === normEm) {
+          setError(EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE);
+          setLoading(false);
+          return;
+        }
+      }
+
+      if (phone.trim()) {
+        try {
+          const checkRes = await api.get('patients/check-phone', {
+            params: {
+              phone: phone.trim(),
+              excludePatientId: initialPatient?.id || undefined,
+            },
+          });
+          if (checkRes.data?.isAvailable === false || checkRes.data?.exists === true) {
+            const msg =
+              checkRes.data?.message ||
+              'This mobile number is already registered. Please use a different mobile number.';
+            setError(msg);
+            setLoading(false);
+            return;
+          }
+        } catch (checkErr: any) {
+          if (
+            checkErr?.response?.status === 409 ||
+            checkErr?.response?.data?.message?.includes?.('already registered')
+          ) {
+            setError('This mobile number is already registered. Please use a different mobile number.');
+            setLoading(false);
+            return;
+          }
+        }
+      }
+
       const payload: Record<string, unknown> = {
         name: name.trim(),
         hospital_id: hospitalId,
@@ -159,7 +201,20 @@ export function BasicDetailsStep({
       message.success(initialPatient ? 'Patient details updated!' : 'Patient registered successfully!');
       onSaveSuccess(res.data);
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to save patient. Please check required fields.'));
+      const errMsg = getErrorMessage(err, 'Failed to save patient. Please check required fields.');
+      if (
+        errMsg.toLowerCase().includes('already registered') ||
+        (err as any)?.response?.status === 409
+      ) {
+        setError('This mobile number is already registered. Please use a different mobile number.');
+      } else if (
+        errMsg.includes('emergency contact mobile number must be different') ||
+        errMsg.toLowerCase().includes('emergency contact')
+      ) {
+        setError(EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE);
+      } else {
+        setError(errMsg);
+      }
     } finally {
       setLoading(false);
     }
@@ -293,7 +348,36 @@ export function BasicDetailsStep({
                 className="patient-form-input"
                 placeholder="e.g. +91 98765 43210"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (error === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
+                    const normPat = normalizePhoneNumber(e.target.value);
+                    const normEm = normalizePhoneNumber(emergencyPhone);
+                    if (!normPat || !normEm || normPat !== normEm) {
+                      setError('');
+                    }
+                  }
+                }}
+                onBlur={async () => {
+                  if (phone.trim() && emergencyPhone.trim()) {
+                    const normPat = normalizePhoneNumber(phone.trim());
+                    const normEm = normalizePhoneNumber(emergencyPhone.trim());
+                    if (normPat && normEm && normPat === normEm) {
+                      setError(EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE);
+                      return;
+                    }
+                  }
+                  if (phone.trim()) {
+                    try {
+                      const res = await api.get('patients/check-phone', {
+                        params: { phone: phone.trim(), excludePatientId: initialPatient?.id || undefined },
+                      });
+                      if (res.data?.isAvailable === false || res.data?.exists === true) {
+                        setError(res.data?.message || 'This mobile number is already registered. Please use a different mobile number.');
+                      }
+                    } catch {}
+                  }
+                }}
                 style={{ height: 38, fontSize: 13 }}
               />
             </div>
@@ -386,7 +470,25 @@ export function BasicDetailsStep({
                   className="patient-form-input"
                   placeholder="Emergency phone number"
                   value={emergencyPhone}
-                  onChange={(e) => setEmergencyPhone(e.target.value)}
+                  onChange={(e) => {
+                    setEmergencyPhone(e.target.value);
+                    if (error === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
+                      const normPat = normalizePhoneNumber(phone);
+                      const normEm = normalizePhoneNumber(e.target.value);
+                      if (!normPat || !normEm || normPat !== normEm) {
+                        setError('');
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    if (phone.trim() && emergencyPhone.trim()) {
+                      const normPat = normalizePhoneNumber(phone);
+                      const normEm = normalizePhoneNumber(emergencyPhone);
+                      if (normPat && normEm && normPat === normEm) {
+                        setError(EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE);
+                      }
+                    }
+                  }}
                   style={{ height: 38, fontSize: 13 }}
                 />
               </div>

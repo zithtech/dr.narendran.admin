@@ -225,9 +225,14 @@ export function TopNavbar({
                 className={cx('ui-top-category-btn', isCategoryActive && 'is-active')}
                 onClick={() => onSelectCategory(category)}
                 aria-current={isCategoryActive ? 'page' : undefined}
+                aria-label={category.name}
                 title={category.name}
               >
-                <CategoryIcon size={17} strokeWidth={isCategoryActive ? 2.2 : 1.8} />
+                <CategoryIcon
+                  size={17}
+                  strokeWidth={isCategoryActive ? 2.2 : 1.8}
+                  aria-hidden="true"
+                />
                 <span className="ui-top-category-label">{category.name}</span>
               </button>
             );

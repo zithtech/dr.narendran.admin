@@ -27,6 +27,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePermission } from '../../../context/PermissionContext';
 import { chatApi } from '../api/chatApi';
 import { chatSocket } from '../services/chatSocket';
+// import { isMessageOutgoing } from '../utils/chatAuth';
 import type { ChatMessage, ChatRecipient, StagedAttachment } from '../types/chat';
 import {
   ACCEPT_FILE_TYPES,
@@ -362,7 +363,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                   m.message_type === msg.message_type &&
                   Math.abs(
                     new Date(m.created_at || m.sent_at || '').getTime() -
-                      new Date(msg.created_at || msg.sent_at || '').getTime(),
+                    new Date(msg.created_at || msg.sent_at || '').getTime(),
                   ) < 6000)),
           );
           if (optimisticMatch) {
@@ -517,6 +518,9 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     setSending(true);
     setUploadError(null);
 
+    const authUser = getAuthenticatedUser();
+    const effectiveSenderId = currentUserId || authUser.id || 'me';
+
     let tempId = '';
 
     try {
@@ -538,8 +542,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
         id: tempId,
         conversation_id: conversationId,
         conversationId,
-        sender_id: resolvedCurrentUserId || 'me',
-        senderId: resolvedCurrentUserId || 'me',
+        sender_id: effectiveSenderId || resolvedCurrentUserId || 'me',
+        senderId: effectiveSenderId || resolvedCurrentUserId || 'me',
         sender_role: resolvedCurrentUserRole,
         senderRole: resolvedCurrentUserRole,
         message_type: 'VOICE',
@@ -746,12 +750,16 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       senderId: resolvedCurrentUserId || 'me',
       sender_role: resolvedCurrentUserRole,
       senderRole: resolvedCurrentUserRole,
+      recipient_id: recipient?.id,
+      recipientId: recipient?.id,
       message: formatted,
       content: formatted,
       status: 'SENT',
       created_at: new Date().toISOString(),
       sent_at: new Date().toISOString(),
-    };
+      is_outgoing: true,
+      isOutgoing: true,
+    } as any;
 
     setMessages((prev) => [...prev, optimisticMessage]);
     editorRef.current?.clear();
@@ -781,7 +789,17 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           const data = res?.data;
           if (res?.success && data) {
             setMessages((prev) =>
-              prev.map((m) => (m.id === tempId ? { ...m, ...data, id: data.id } : m)),
+              prev.map((m) =>
+                m.id === tempId
+                  ? {
+                    ...m,
+                    ...data,
+                    id: data.id,
+                    is_outgoing: true,
+                    isOutgoing: true,
+                  }
+                  : m,
+              ),
             );
           }
         },
@@ -991,9 +1009,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative flex-1 h-full flex flex-col bg-white overflow-hidden select-text transition-colors ${
-        isDragOver ? 'ring-2 ring-blue-500/50 ring-inset bg-blue-50/20' : ''
-      }`}
+      className={`relative flex-1 h-full flex flex-col bg-white overflow-hidden select-text transition-colors ${isDragOver ? 'ring-2 ring-blue-500/50 ring-inset bg-blue-50/20' : ''
+        }`}
     >
       {/* Hidden File Input for Paperclip */}
       <input
@@ -1121,11 +1138,10 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
             title={isSearchOpen ? 'Close search' : 'Search conversation'}
             aria-label="Search conversation"
             aria-expanded={isSearchOpen}
-            className={`p-2 rounded-lg transition-colors cursor-pointer ${
-              isSearchOpen
-                ? 'text-blue-600 bg-blue-50 ring-1 ring-blue-200'
-                : 'text-slate-500 hover:text-blue-600 hover:bg-slate-100'
-            }`}
+            className={`p-2 rounded-lg transition-colors cursor-pointer ${isSearchOpen
+              ? 'text-blue-600 bg-blue-50 ring-1 ring-blue-200'
+              : 'text-slate-500 hover:text-blue-600 hover:bg-slate-100'
+              }`}
           >
             <Search size={17} />
           </button>
@@ -1146,11 +1162,10 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
               aria-label="More options"
               aria-haspopup="menu"
               aria-expanded={isMoreMenuOpen}
-              className={`p-2 rounded-lg transition-colors cursor-pointer ${
-                isMoreMenuOpen
-                  ? 'text-blue-600 bg-blue-50 ring-1 ring-blue-200'
-                  : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
-              }`}
+              className={`p-2 rounded-lg transition-colors cursor-pointer ${isMoreMenuOpen
+                ? 'text-blue-600 bg-blue-50 ring-1 ring-blue-200'
+                : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+                }`}
             >
               <MoreVertical size={17} />
             </button>
@@ -1183,13 +1198,12 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           className="absolute top-16 left-1/2 -translate-x-1/2 z-40 animate-in fade-in slide-in-from-top-2 duration-150 pointer-events-none"
         >
           <div
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl shadow-lg border text-xs font-semibold backdrop-blur-sm ${
-              toast.type === 'success'
-                ? 'bg-emerald-600/95 text-white border-emerald-500'
-                : toast.type === 'error'
-                  ? 'bg-rose-600/95 text-white border-rose-500'
-                  : 'bg-slate-800/95 text-white border-slate-700'
-            }`}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl shadow-lg border text-xs font-semibold backdrop-blur-sm ${toast.type === 'success'
+              ? 'bg-emerald-600/95 text-white border-emerald-500'
+              : toast.type === 'error'
+                ? 'bg-rose-600/95 text-white border-rose-500'
+                : 'bg-slate-800/95 text-white border-slate-700'
+              }`}
           >
             {toast.type === 'success' ? (
               <Check size={14} className="text-emerald-200" />
@@ -1272,18 +1286,16 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                   <div
                     key={m.id}
                     id={`chat-msg-${m.id}`}
-                    className={`flex flex-col ${mine ? 'items-end' : 'items-start'} transition-all duration-300 ${
-                      highlightedMessageId === m.id
-                        ? 'p-1.5 -m-1.5 rounded-2xl bg-amber-100/70 ring-2 ring-amber-400 ring-offset-2'
-                        : ''
-                    }`}
+                    className={`flex flex-col ${mine ? 'items-end' : 'items-start'} transition-all duration-300 ${highlightedMessageId === m.id
+                      ? 'p-1.5 -m-1.5 rounded-2xl bg-amber-100/70 ring-2 ring-amber-400 ring-offset-2'
+                      : ''
+                      }`}
                   >
                     <div
-                      className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs break-words ${
-                        mine
-                          ? 'bg-blue-600 text-white rounded-br-xs'
-                          : 'bg-white border border-slate-200/90 text-slate-800 rounded-bl-xs'
-                      }`}
+                      className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs break-words ${mine
+                        ? 'bg-blue-600 text-white rounded-br-xs'
+                        : 'bg-white border border-slate-200/90 text-slate-800 rounded-bl-xs'
+                        }`}
                     >
                       {!mine && (
                         <span className="block text-[11px] font-semibold text-blue-600 mb-0.5">
@@ -1308,9 +1320,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                       )}
 
                       <div
-                        className={`flex items-center justify-end gap-1 text-[10px] mt-1 ${
-                          mine ? 'text-blue-100' : 'text-slate-400'
-                        }`}
+                        className={`flex items-center justify-end gap-1 text-[10px] mt-1 ${mine ? 'text-blue-100' : 'text-slate-400'
+                          }`}
                       >
                         <span>{time}</span>
                         {mine && renderStatusIcon(m.status)}
@@ -1382,11 +1393,10 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                 disabled={!canSend || sending || loading}
                 title={activeStyles.bold ? 'Bold (Active)' : 'Bold'}
                 aria-pressed={activeStyles.bold}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${
-                  activeStyles.bold
-                    ? 'text-blue-700 bg-blue-100 font-bold shadow-xs'
-                    : 'hover:text-slate-800 hover:bg-slate-100'
-                }`}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${activeStyles.bold
+                  ? 'text-blue-700 bg-blue-100 font-bold shadow-xs'
+                  : 'hover:text-slate-800 hover:bg-slate-100'
+                  }`}
               >
                 <Bold size={15} />
               </button>
@@ -1397,11 +1407,10 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                 disabled={!canSend || sending || loading}
                 title={activeStyles.italic ? 'Italic (Active)' : 'Italic'}
                 aria-pressed={activeStyles.italic}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${
-                  activeStyles.italic
-                    ? 'text-blue-700 bg-blue-100 font-bold shadow-xs'
-                    : 'hover:text-slate-800 hover:bg-slate-100'
-                }`}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${activeStyles.italic
+                  ? 'text-blue-700 bg-blue-100 font-bold shadow-xs'
+                  : 'hover:text-slate-800 hover:bg-slate-100'
+                  }`}
               >
                 <Italic size={15} />
               </button>
@@ -1412,11 +1421,10 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                 disabled={!canSend || sending || loading}
                 title={activeStyles.strikethrough ? 'Strikethrough (Active)' : 'Strikethrough'}
                 aria-pressed={activeStyles.strikethrough}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${
-                  activeStyles.strikethrough
-                    ? 'text-blue-700 bg-blue-100 font-bold shadow-xs'
-                    : 'hover:text-slate-800 hover:bg-slate-100'
-                }`}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${activeStyles.strikethrough
+                  ? 'text-blue-700 bg-blue-100 font-bold shadow-xs'
+                  : 'hover:text-slate-800 hover:bg-slate-100'
+                  }`}
               >
                 <Strikethrough size={15} />
               </button>
@@ -1450,11 +1458,10 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                 onClick={handleMicClick}
                 disabled={!canSend || sending || loading}
                 title={isRecording ? 'Stop recording' : 'Record voice note'}
-                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${
-                  isRecording
-                    ? 'text-rose-600 bg-rose-50'
-                    : 'hover:text-blue-600 hover:bg-slate-100 text-slate-600'
-                }`}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer disabled:opacity-40 ${isRecording
+                  ? 'text-rose-600 bg-rose-50'
+                  : 'hover:text-blue-600 hover:bg-slate-100 text-slate-600'
+                  }`}
               >
                 <Mic size={15} />
               </button>

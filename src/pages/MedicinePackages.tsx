@@ -1,11 +1,11 @@
-import { Package, Stethoscope } from 'lucide-react';
+import { Eye, Package, Pencil, Stethoscope, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { medicinePackagesApi } from '../api/medicinePackagesApi';
 import CreateEditPackageModal from '../components/CreateEditPackageModal';
 import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
 import { addedFacet } from '../components/ui/facets';
-import { ActivityCell, Badge } from '../components/ui/primitives';
+import { ActivityCell, Badge, cx } from '../components/ui/primitives';
 import ViewPackageModal from '../components/ViewPackageModal';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
@@ -107,6 +107,7 @@ export default function MedicinePackages() {
     {
       id: 'description',
       header: 'Description',
+      hideBelow: 'lg',
       sort: (p) => (p.description ?? '').toLowerCase(),
       cell: (p) =>
         p.description ? (
@@ -181,6 +182,7 @@ export default function MedicinePackages() {
     {
       id: 'activity',
       header: 'Last activity',
+      hideBelow: 'xl',
       sort: (p) => new Date(p.updated_at || p.created_at).getTime(),
       cell: (p) =>
         p.updated_at && p.updated_at !== p.created_at ? (
@@ -225,6 +227,128 @@ export default function MedicinePackages() {
         nameOf={(p) => p.name}
         onRowClick={openDetails}
         activeId={viewingId}
+        minTableWidth={760}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(p, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
+          const medCount = p.medicines?.length ?? 0;
+          const totalValue = packageEstimatedValue(p);
+
+          return (
+            <div
+              key={p.id}
+              data-testid={`package-card-${p.id}`}
+              onClick={() => openDetails(p)}
+              className={cx(
+                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs cursor-pointer group',
+                isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
+              )}
+            >
+              {/* Header: Checkbox + Package Icon + Name + Medicine Count */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  {showCheckCol && (
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5 shrink-0"
+                      checked={isSel}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        toggleRow();
+                      }}
+                      aria-label={`Select ${p.name}`}
+                    />
+                  )}
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+                    <Package size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDetails(p);
+                      }}
+                      className="font-semibold text-slate-900 group-hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-words min-w-0 block cursor-pointer"
+                    >
+                      {p.name}
+                    </button>
+                    {p.description && (
+                      <p className="text-[11.5px] text-slate-500 mt-0.5 line-clamp-2 break-words m-0">
+                        {p.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <Badge tone="blue">{medCount} {medCount === 1 ? 'medicine' : 'medicines'}</Badge>
+              </div>
+
+              {/* Doctor & Est. Value */}
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Stethoscope size={12} className="text-slate-400 shrink-0" />
+                  {p.doctor_name ? (
+                    <span className="font-medium text-slate-800 truncate">
+                      Dr. {p.doctor_name.replace(/^Dr\.\s*/i, '')}
+                    </span>
+                  ) : (
+                    <Badge tone="neutral">Clinic-wide</Badge>
+                  )}
+                </div>
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {totalValue > 0 ? `₹${totalValue.toFixed(2)}` : '—'}
+                </span>
+              </div>
+
+              {/* Footer: Last activity & Actions */}
+              <div
+                className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="text-[11px] text-slate-400">
+                  {p.updated_at && p.updated_at !== p.created_at ? (
+                    <ActivityCell label="Package updated" when={timeAgo(p.updated_at)} />
+                  ) : (
+                    <ActivityCell label="Package added" when={timeAgo(p.created_at)} />
+                  )}
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openDetails(p)}
+                    aria-label={`View ${p.name}`}
+                    title="View Package"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                  >
+                    <Eye size={13} />
+                  </button>
+                  {isUpdateAllowed && onEdit && (
+                    <button
+                      type="button"
+                      onClick={onEdit}
+                      aria-label={`Edit ${p.name}`}
+                      title="Edit Package"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                  {isDeleteAllowed && onDelete && (
+                    <button
+                      type="button"
+                      onClick={onDelete}
+                      aria-label={`Delete ${p.name}`}
+                      title="Delete Package"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        }}
       />
 
       {/* View Package Drawer */}

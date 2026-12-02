@@ -22,8 +22,8 @@ import { ChatConversationView } from '../components/ChatConversationView';
 import { ChatEmptyState } from '../components/ChatEmptyState';
 import { chatSocket } from '../services/chatSocket';
 import type { ChatConversation, ChatMessage, ChatRecipient } from '../types/chat';
+import { getAuthenticatedUser, resolveRecipientRole } from '../utils/chatAuth';
 import { stripFormatting } from '../utils/formattingUtils';
-import { getAuthenticatedUser } from '../utils/userUtils';
 
 export type ChatTabType = 'doctors' | 'patients' | 'others';
 
@@ -62,11 +62,11 @@ function getMessagePreviewText(msg: any): string {
 
   const hasAttachment = Boolean(
     msg.attachment_url ||
-      msg.attachmentUrl ||
-      msg.file_name ||
-      msg.fileName ||
-      ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.message_type) ||
-      ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.messageType),
+    msg.attachmentUrl ||
+    msg.file_name ||
+    msg.fileName ||
+    ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.message_type) ||
+    ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.messageType),
   );
   const text = msg.message || msg.content || '';
   if (hasAttachment) {
@@ -348,13 +348,8 @@ export function ChatPage() {
       conv.patient_id ||
       conv.id;
 
-    const role =
-      conv.role ||
-      (conv.doctor_name && conv.doctor_name === recipientName
-        ? 'DOCTOR'
-        : conv.patient_name === recipientName
-          ? 'PATIENT'
-          : 'ADMIN');
+    const allDirectoryRecipients = [...doctors, ...patients, ...otherUsers];
+    const role = resolveRecipientRole(conv, recipientName, recipientId, allDirectoryRecipients);
 
     const recipient: ChatRecipient = {
       id: recipientId,
@@ -506,8 +501,8 @@ export function ChatPage() {
                         type="button"
                         onClick={() => setActiveTab(tab.key)}
                         className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-all cursor-pointer ${isActive
-                            ? 'bg-white text-blue-600 shadow-2xs font-bold'
-                            : 'hover:text-slate-900 text-slate-500'
+                          ? 'bg-white text-blue-600 shadow-2xs font-bold'
+                          : 'hover:text-slate-900 text-slate-500'
                           }`}
                       >
                         {tab.icon}
@@ -560,8 +555,8 @@ export function ChatPage() {
                           key={user.id}
                           onClick={() => void handleSelectUser(user)}
                           className={`w-full text-left p-2 rounded-xl flex items-center justify-between gap-2.5 transition-all cursor-pointer group ${isSelected
-                              ? 'bg-blue-50 text-blue-900 border border-blue-200/80 shadow-2xs'
-                              : 'hover:bg-slate-100/90 text-slate-700'
+                            ? 'bg-blue-50 text-blue-900 border border-blue-200/80 shadow-2xs'
+                            : 'hover:bg-slate-100/90 text-slate-700'
                             }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
@@ -697,8 +692,8 @@ export function ChatPage() {
                         key={conv.id}
                         onClick={() => handleSelectConversation(conv)}
                         className={`w-full text-left p-2.5 rounded-xl flex items-center gap-2.5 transition-all cursor-pointer ${isSelected
-                            ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
-                            : 'hover:bg-slate-100 text-slate-700'
+                          ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
+                          : 'hover:bg-slate-100 text-slate-700'
                           }`}
                       >
                         {/* Avatar */}

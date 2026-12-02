@@ -379,12 +379,12 @@ export const PrescriptionTemplatesPage: React.FC = () => {
               <span className="font-bold text-slate-800 block">
                 {activeTemplate.updated_at
                   ? new Date(activeTemplate.updated_at).toLocaleDateString('en-GB', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
                   : 'System Default'}
               </span>
             </div>
@@ -469,13 +469,12 @@ export const PrescriptionTemplatesPage: React.FC = () => {
 
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            isActive
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${isActive
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : tpl.status === 'DRAFT'
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
                         >
                           {isActive && <CheckCircle2 size={10} />}
                           {tpl.status}

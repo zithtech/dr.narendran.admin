@@ -393,6 +393,8 @@ export function SearchableSelect({
         position: 'relative',
         display: isPill ? 'inline-block' : 'block',
         width: width || (isPill ? 'auto' : '100%'),
+        minWidth: 0,
+        maxWidth: '100%',
         fontFamily: 'inherit',
         ...style,
       }}

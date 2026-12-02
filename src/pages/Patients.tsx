@@ -19,6 +19,7 @@ import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { useResource } from '../hooks/useResource';
 import { ageFrom, formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
+import { resolveImageUrl } from '../utils/doctorAvatar';
 
 const FACETS: Facet<Patient>[] = [
   {
@@ -120,6 +121,7 @@ export default function Patients() {
     {
       id: 'profile',
       header: 'Age & gender',
+      hideBelow: 'lg',
       sort: (p) => ageFrom(p.date_of_birth) ?? -1,
       cell: (p) => {
         const ageDisplay = formatPatientAge(p.date_of_birth);
@@ -144,6 +146,7 @@ export default function Patients() {
     {
       id: 'blood',
       header: 'Blood',
+      hideBelow: 'lg',
       sort: (p) => p.blood_group ?? '',
       cell: (p) =>
         p.blood_group ? (
@@ -161,6 +164,7 @@ export default function Patients() {
     {
       id: 'activity',
       header: 'Last activity',
+      hideBelow: 'xl',
       sort: (p) => new Date(p.updated_at || p.created_at).getTime(),
       cell: (p) =>
         p.updated_at && p.updated_at !== p.created_at ? (
@@ -220,6 +224,8 @@ export default function Patients() {
         nameOf={(p) => formatPatientDisplayName(p.name, p.patient_id)}
         onRowClick={openDetails}
         minTableWidth={720}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(p, helpers) => {
           const initials = p.name
             ? p.name
@@ -236,18 +242,22 @@ export default function Patients() {
             <div
               key={p.id}
               data-testid={`patient-card-${p.id}`}
-              className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors"
+              className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors flex flex-col justify-between w-full min-w-0"
               onClick={() => openDetails(p)}
             >
+              <div className="space-y-3 min-w-0">
               {/* Header: Avatar, Name, MRN, Status */}
-              <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-start justify-between gap-2.5 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-10 h-10 rounded-full bg-linear-to-br from-emerald-500 to-teal-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                    {p.profile_image_url ? (
+                    {resolveImageUrl(p.profile_image_url) ? (
                       <img
-                        src={p.profile_image_url}
+                        src={resolveImageUrl(p.profile_image_url)!}
                         alt={p.name}
                         className="w-full h-full object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLElement).style.display = 'none';
+                        }}
                       />
                     ) : (
                       initials
@@ -277,22 +287,28 @@ export default function Patients() {
 
               {/* Demographics & Hospital */}
               <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
-                <div>
+                <div className="min-w-0">
                   <span className="text-slate-400 block text-[10px]">Age & Gender</span>
-                  <span className="font-medium text-slate-800">
+                  <span className="font-medium text-slate-800 block truncate">
                     {ageDisplay || 'Age N/A'} {p.gender ? `• ${titleCase(p.gender)}` : ''}
                   </span>
+                  <span className="text-[10px] text-slate-400 block truncate">
+                    {p.date_of_birth ? `Born ${formatDate(p.date_of_birth)}` : 'DOB not set'}
+                  </span>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Hospital</span>
+                <div className="min-w-0">
+                  <span className="text-slate-400 block text-[10px]">Hospital & branch</span>
                   <span className="font-medium text-slate-800 truncate block">
-                    {p.hospital_name || 'Hospital Profile'}
+                    {p.hospital_name || 'Unknown'}
+                  </span>
+                  <span className="text-[10px] text-slate-400 truncate block">
+                    {p.branch_name || 'No specific branch'}
                   </span>
                 </div>
               </div>
 
               {/* Contact Details */}
-              <div className="flex flex-col gap-1 text-[11px] text-slate-600">
+              <div className="flex flex-col gap-1 text-[11px] text-slate-600 min-w-0">
                 {p.phone && (
                   <div className="flex items-center gap-1.5">
                     <Phone size={11} className="text-slate-400 shrink-0" />
@@ -305,15 +321,23 @@ export default function Patients() {
                     <span className="truncate">{p.email}</span>
                   </div>
                 )}
+                {!p.phone && !p.email && (
+                  <span className="text-slate-400 text-[10.5px]">No contact info</span>
+                )}
+              </div>
               </div>
 
               {/* Footer: Timeline Link & Actions */}
               <div
-                className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2"
+                className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 min-w-0"
                 onClick={(e) => e.stopPropagation()}
               >
                 <span className="text-[10px] text-slate-400">
-                  {p.created_at ? `Registered ${formatDate(p.created_at)}` : ''}
+                  {p.updated_at && p.updated_at !== p.created_at
+                    ? `Updated ${timeAgo(p.updated_at)}`
+                    : p.created_at
+                      ? `Registered ${timeAgo(p.created_at)}`
+                      : ''}
                 </span>
 
                 <div className="flex items-center gap-1">

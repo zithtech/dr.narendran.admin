@@ -126,6 +126,7 @@ export default function LinkedMedicals() {
     {
       id: 'added',
       header: 'Added on',
+      hideBelow: 'lg',
       sort: (m) => new Date(m.created_at).getTime(),
       cell: (m) => <span className="text-gray-500">{formatDate(m.created_at)}</span>,
     },
@@ -152,6 +153,8 @@ export default function LinkedMedicals() {
         onEdit={openEditor}
         onDelete={deleteMedical}
         nameOf={(m) => m.name}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(m, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
           const fullAddr = [m.address_line_1, m.address_line_2, m.city, m.state, m.pincode]
             .filter(Boolean)
@@ -160,8 +163,9 @@ export default function LinkedMedicals() {
           return (
             <div
               key={m.id}
+              data-testid={`medical-card-${m.id}`}
               className={cx(
-                'group relative flex flex-col gap-3 rounded-xl border p-4 transition-all duration-200',
+                'group relative flex flex-col gap-3 rounded-xl border p-3.5 sm:p-4 h-full min-w-0 transition-all duration-200',
                 'bg-white hover:border-slate-300 hover:shadow-xs',
                 isSel ? 'border-purple-300 bg-purple-50/20' : 'border-slate-200/80',
               )}
@@ -185,7 +189,7 @@ export default function LinkedMedicals() {
                         onClick={() => openEditor(m)}
                         disabled={!isUpdatable}
                         className={cx(
-                          'text-[15px] font-bold text-left leading-snug truncate tracking-tight',
+                          'text-[15px] font-bold text-left leading-snug break-words min-w-0 tracking-tight',
                           isUpdatable
                             ? 'text-slate-900 hover:text-purple-600 cursor-pointer'
                             : 'text-slate-900 cursor-default',
@@ -231,7 +235,7 @@ export default function LinkedMedicals() {
               </div>
 
               {/* Contact Links: Phone and Email */}
-              <div className="flex flex-col gap-1.5 text-xs">
+              <div className="flex flex-col gap-1.5 text-xs min-w-0">
                 {m.phone ? (
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Phone size={12} className="text-purple-600 shrink-0" />
@@ -255,6 +259,7 @@ export default function LinkedMedicals() {
                     <a
                       href={`mailto:${m.email}`}
                       className="text-slate-700 hover:text-purple-600 font-medium truncate"
+                      title={m.email}
                       onClick={(e) => e.stopPropagation()}
                     >
                       {m.email}
@@ -264,11 +269,11 @@ export default function LinkedMedicals() {
               </div>
 
               {/* Physical Address & Google Maps Link */}
-              <div className="flex items-start justify-between gap-2 text-slate-600 bg-slate-50/80 p-2.5 rounded-lg border border-slate-100">
+              <div className="flex items-start justify-between gap-2 text-slate-600 bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 min-w-0">
                 <div className="flex items-start gap-1.5 min-w-0 flex-1">
                   <MapPin size={13} className="text-slate-400 shrink-0 mt-0.5" />
-                  <span className="text-[11.5px] leading-relaxed text-slate-700">
-                    {fullAddr || <span className="text-slate-400 italic">No address provided</span>}
+                  <span className="text-[11.5px] leading-relaxed text-slate-700 break-words min-w-0 flex-1">
+                    {fullAddr.trim() ? fullAddr : <span className="text-slate-400 italic">No address provided</span>}
                   </span>
                 </div>
                 {m.map_link && (
@@ -287,8 +292,8 @@ export default function LinkedMedicals() {
               </div>
 
               {/* Card Footer: Added Tenure and Touch Actions */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-                <div className="flex items-center gap-2 text-slate-500 text-[11px]">
+              <div className="mt-auto flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs flex-wrap">
+                <div className="flex items-center gap-2 text-slate-500 text-[11px] flex-wrap">
                   <span>Added {formatDate(m.created_at)}</span>
                   {m.updated_at && m.updated_at !== m.created_at && (
                     <>
@@ -304,6 +309,7 @@ export default function LinkedMedicals() {
                       type="button"
                       onClick={onEdit}
                       aria-label={`Edit ${m.name}`}
+                      title="Edit Linked Medical"
                       className="p-1.5 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-50 transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
                     >
                       <Pencil size={14} />
@@ -314,6 +320,7 @@ export default function LinkedMedicals() {
                       type="button"
                       onClick={onDelete}
                       aria-label={`Delete ${m.name}`}
+                      title="Delete Linked Medical"
                       className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
                     >
                       <Trash2 size={14} />

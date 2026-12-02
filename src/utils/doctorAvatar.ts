@@ -4,6 +4,8 @@ import api from './api';
 
 export { femaleImg, maleImg };
 
+export const DEFAULT_PATIENT_AVATAR = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><rect width="320" height="200" fill="%23ffffff"/><circle cx="160" cy="78" r="44" fill="%23cbd5e1"/><path d="M72 200c0-48.6 39.4-88 88-88s88 39.4 88 88z" fill="%2394a3b8"/></svg>`;
+
 /**
  * Determines whether a doctor is female based on gender field, titles, or name patterns.
  */
@@ -76,7 +78,17 @@ export function toApiUrl(path: string): string {
 export function resolveImageUrl(url?: string | null): string | null {
   if (!url || typeof url !== 'string' || !url.trim()) return null;
   const trimmed = url.trim();
-  if (trimmed === 'null' || trimmed === 'undefined' || trimmed.includes('@')) {
+  if (trimmed === 'null' || trimmed === 'undefined') {
+    return null;
+  }
+  // Bare email address without URL scheme or path is not an image
+  if (
+    trimmed.includes('@') &&
+    !trimmed.startsWith('http://') &&
+    !trimmed.startsWith('https://') &&
+    !trimmed.startsWith('/') &&
+    !trimmed.startsWith('data:')
+  ) {
     return null;
   }
   if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
@@ -86,17 +98,38 @@ export function resolveImageUrl(url?: string | null): string | null {
   const normalizedUrl = trimmed.replace(/^https?:\/\/localhost:\d+\/(uploads|api|branding)\//i, '/$1/');
 
   // If already proxied, ensure full API origin if relative
-  if (normalizedUrl.startsWith('/api/proxy/image') || normalizedUrl.startsWith('api/proxy/image')) {
+  if (
+    normalizedUrl.startsWith('/api/proxy/image') || normalizedUrl.startsWith('api/proxy/image') ||
+    trimmed.startsWith('/api/patients/proxy-image')
+  ) {
     const normalized = normalizedUrl.startsWith('/') ? normalizedUrl : `/${normalizedUrl}`;
     return toApiUrl(normalized);
   }
   // Convert legacy storage URLs to proxy endpoint
-  if (normalizedUrl.startsWith('/api/medical-records/storage/') || normalizedUrl.startsWith('/api/staff/storage/')) {
+  if (
+    normalizedUrl.startsWith('/api/medical-records/storage/') ||
+    normalizedUrl.startsWith('/api/staff/storage/')
+  ) {
     const rawKey = normalizedUrl.replace(/^\/api\/[a-z0-9_-]+\/storage\//i, '');
     return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(decodeURIComponent(rawKey))}`);
   }
-  // Route unsigned S3 URLs through image proxy to avoid CORS or 403 AccessDenied
-  if (normalizedUrl.includes('amazonaws.com') && !normalizedUrl.includes('X-Amz-Signature')) {
+  // Route Google Drive / Share links through backend proxy to bypass frame / CORS restrictions
+  if (trimmed.includes('share.google') || trimmed.includes('drive.google.com')) {
+    return toApiUrl(`/api/patients/proxy-image?url=${encodeURIComponent(trimmed)}`);
+  }
+  // Direct S3 / Cloudflare storage keys (e.g. uploads/patient-profiles/... or avatars/...)
+  if (
+    trimmed.startsWith('uploads/') ||
+    trimmed.startsWith('patient-profiles/') ||
+    trimmed.startsWith('avatars/')
+  ) {
+    return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(trimmed)}`);
+  }
+  // Route unsigned S3 or Cloudflare R2 URLs through image proxy to avoid CORS or 403 AccessDenied
+  if (
+    (normalizedUrl.includes('amazonaws.com') || trimmed.includes('r2.cloudflarestorage.com')) &&
+    !normalizedUrl.includes('X-Amz-Signature')
+  ) {
     return toApiUrl(`/api/proxy/image?url=${encodeURIComponent(normalizedUrl)}`);
   }
   // If starts with /api/, /uploads/, or /branding/, resolve against API origin
