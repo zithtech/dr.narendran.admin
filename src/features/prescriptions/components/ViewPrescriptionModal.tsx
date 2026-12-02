@@ -9,7 +9,7 @@ import {
   Stethoscope,
   User,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { StatusPill } from '../../../components/ui/CommonTable';
 import { titleCase } from '../../../lib/format';
@@ -212,12 +212,10 @@ function buildDataContext(
   };
 }
 
-export default function ViewPrescriptionModal({
-  prescription,
-  open,
-  onClose,
-  onEdit,
-}: ViewPrescriptionModalProps) {
+export function usePrescriptionDocumentPreview(
+  prescription: Prescription | null,
+  open: boolean,
+) {
   const { message } = App.useApp();
   const [rxData, setRxData] = useState<Prescription | null>(prescription);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -454,6 +452,111 @@ export default function ViewPrescriptionModal({
     }
   };
 
+  return {
+    activeRx,
+    renderedHtml,
+    downloadingPdf,
+    iframeHeight,
+    iframeRef,
+    handleDownloadPdf,
+    handlePrint,
+    handleIframeLoad,
+  };
+}
+
+export function PrescriptionLetterheadPreview({
+  renderedHtml,
+  downloadingPdf,
+  iframeHeight,
+  iframeRef,
+  onPrint,
+  onDownloadPdf,
+  onIframeLoad,
+}: {
+  renderedHtml: string;
+  downloadingPdf: boolean;
+  iframeHeight: number;
+  iframeRef: RefObject<HTMLIFrameElement | null>;
+  onPrint: () => void;
+  onDownloadPdf: () => Promise<void> | void;
+  onIframeLoad: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-start w-full">
+      {/* Paper Container Header Ribbon */}
+      <div className="w-full max-w-[820px] mb-3 flex items-center justify-between px-1">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
+            <FileCheck size={13} className="text-blue-600" />
+            Official A4 Letterhead Preview
+          </span>
+          <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
+            Exact replica of downloaded PDF
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onPrint}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
+            title="Print letterhead"
+          >
+            <Printer size={12} />
+            <span>Print</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void onDownloadPdf();
+            }}
+            disabled={downloadingPdf}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
+            title="Download PDF"
+          >
+            <Download size={12} />
+            <span>{downloadingPdf ? 'Downloading...' : 'PDF'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Realistic A4 Document Paper Canvas */}
+      <div className="w-full flex justify-center items-start">
+        <div className="w-full max-w-[820px] bg-white rounded-lg shadow-xl border border-slate-300/80 overflow-hidden transition-all duration-200">
+          <iframe
+            ref={iframeRef}
+            title="Prescription PDF Preview"
+            srcDoc={renderedHtml}
+            className="w-full border-none block"
+            style={{
+              width: '100%',
+              height: `${iframeHeight}px`,
+              minHeight: '1150px',
+            }}
+            onLoad={onIframeLoad}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function ViewPrescriptionModal({
+  prescription,
+  open,
+  onClose,
+  onEdit,
+}: ViewPrescriptionModalProps) {
+  const {
+    activeRx,
+    renderedHtml,
+    downloadingPdf,
+    iframeHeight,
+    iframeRef,
+    handleDownloadPdf,
+    handlePrint,
+    handleIframeLoad,
+  } = usePrescriptionDocumentPreview(prescription, open);
+
   if (!activeRx) return null;
 
   return (
@@ -578,61 +681,15 @@ export default function ViewPrescriptionModal({
         </div>
       }
     >
-      <div className="flex flex-col items-center justify-start w-full">
-        {/* Paper Container Header Ribbon */}
-        <div className="w-full max-w-[820px] mb-3 flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
-              <FileCheck size={13} className="text-blue-600" />
-              Official A4 Letterhead Preview
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
-              Exact replica of downloaded PDF
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
-              title="Print letterhead"
-            >
-              <Printer size={12} />
-              <span>Print</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                void handleDownloadPdf();
-              }}
-              disabled={downloadingPdf}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
-              title="Download PDF"
-            >
-              <Download size={12} />
-              <span>{downloadingPdf ? 'Downloading...' : 'PDF'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Realistic A4 Document Paper Canvas */}
-        <div className="w-full flex justify-center items-start">
-          <div className="w-full max-w-[820px] bg-white rounded-lg shadow-xl border border-slate-300/80 overflow-hidden transition-all duration-200">
-            <iframe
-              ref={iframeRef}
-              title="Prescription PDF Preview"
-              srcDoc={renderedHtml}
-              className="w-full border-none block"
-              style={{
-                width: '100%',
-                height: `${iframeHeight}px`,
-                minHeight: '1150px',
-              }}
-              onLoad={handleIframeLoad}
-            />
-          </div>
-        </div>
-      </div>
+      <PrescriptionLetterheadPreview
+        renderedHtml={renderedHtml}
+        downloadingPdf={downloadingPdf}
+        iframeHeight={iframeHeight}
+        iframeRef={iframeRef}
+        onPrint={handlePrint}
+        onDownloadPdf={handleDownloadPdf}
+        onIframeLoad={handleIframeLoad}
+      />
     </Drawer>
   );
 }
