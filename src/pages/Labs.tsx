@@ -79,6 +79,7 @@ export default function Labs() {
     {
       id: 'services',
       header: 'Services',
+      hideBelow: 'lg',
       sort: (l) => l.services?.length || 0,
       cell: (l) => {
         if (!l.services || l.services.length === 0) return <span className="ui-muted">—</span>;
@@ -96,6 +97,7 @@ export default function Labs() {
     {
       id: 'tenure',
       header: 'Added',
+      hideBelow: 'xl',
       sort: (l) => -new Date(l.created_at).getTime(),
       cell: (l) => tenure(l.created_at, 'New lab'),
     },
@@ -108,6 +110,7 @@ export default function Labs() {
     {
       id: 'portal',
       header: 'Client Portal',
+      hideBelow: 'lg',
       cell: (l: any) => {
         if (l.portal_account) {
           return (
@@ -150,6 +153,7 @@ export default function Labs() {
     {
       id: 'activity',
       header: 'Last activity',
+      hideBelow: 'xl',
       sort: (l) => new Date(l.updated_at || l.created_at).getTime(),
       cell: (l) =>
         l.updated_at && l.updated_at !== l.created_at ? (
@@ -181,6 +185,8 @@ export default function Labs() {
         onDelete={(l) => api.delete(`labs/${l.id}`)}
         nameOf={(l) => l.name}
         minTableWidth={820}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(l, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
           const fullAddr = [l.address_line_1, l.address_line_2, l.city, l.state, l.pincode].filter(Boolean).join(', ');
           const servicesList = l.services || [];
@@ -188,13 +194,13 @@ export default function Labs() {
             <div
               key={l.id}
               className={cx(
-                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 transition-all text-xs',
+                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
                 isSel ? 'border-purple-400 bg-purple-50/20 ring-1 ring-purple-300' : 'hover:border-slate-300',
               )}
               data-testid={`lab-card-${l.id}`}
             >
               {/* Card Header: Checkbox + Flask Icon + Lab Name + Status Dot + Quick Actions */}
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   {showCheckCol && (
                     <input
@@ -214,7 +220,7 @@ export default function Labs() {
                         type="button"
                         onClick={isUpdatable ? () => openEditor(l) : undefined}
                         className={cx(
-                          'font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug',
+                          'font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug break-words min-w-0',
                           isUpdatable ? 'hover:text-purple-600 cursor-pointer' : 'cursor-default',
                         )}
                       >
@@ -268,7 +274,7 @@ export default function Labs() {
               </div>
 
               {/* Contact Details (Phone & Email) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-100 text-slate-600">
+              <div className="flex flex-col gap-1.5 pt-2 border-t border-slate-100 text-slate-600 min-w-0">
                 {l.phone ? (
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Phone size={12} className="text-slate-400 shrink-0" />
@@ -292,6 +298,7 @@ export default function Labs() {
                     <a
                       href={`mailto:${l.email}`}
                       className="text-slate-700 hover:text-purple-600 font-medium truncate"
+                      title={l.email}
                       onClick={(e) => e.stopPropagation()}
                     >
                       {l.email}
@@ -301,11 +308,11 @@ export default function Labs() {
               </div>
 
               {/* Address & Navigation Link */}
-              <div className="flex items-start justify-between gap-2 text-slate-600 bg-slate-50/80 p-2.5 rounded-lg border border-slate-100">
+              <div className="flex items-start justify-between gap-2 text-slate-600 bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 min-w-0">
                 <div className="flex items-start gap-1.5 min-w-0 flex-1">
                   <MapPin size={13} className="text-slate-400 shrink-0 mt-0.5" />
-                  <span className="text-[11.5px] leading-relaxed text-slate-700">
-                    {fullAddr || <span className="text-slate-400 italic">No address provided</span>}
+                  <span className="text-[11.5px] leading-relaxed text-slate-700 break-words min-w-0 flex-1">
+                    {fullAddr.trim() ? fullAddr : <span className="text-slate-400 italic">No address provided</span>}
                   </span>
                 </div>
                 {l.map_link && (
@@ -324,81 +331,87 @@ export default function Labs() {
               </div>
 
               {/* Services offered badges */}
-              {servicesList.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  <span className="text-[10.5px] font-semibold text-slate-500 uppercase tracking-wider">
-                    Diagnostic Services ({servicesList.length})
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {servicesList.slice(0, 3).map((s: any) => (
-                      <span
-                        key={s.id}
-                        className="text-[10.5px] px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md border border-slate-200/80 font-medium"
-                      >
-                        {s.name}
+              <div className="flex flex-col gap-1 min-w-0">
+                {servicesList.length > 0 ? (
+                  <>
+                    <span className="text-[10.5px] font-semibold text-slate-500 uppercase tracking-wider">
+                      Diagnostic Services ({servicesList.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {servicesList.slice(0, 3).map((s: any) => (
+                        <span
+                          key={s.id}
+                          className="text-[10.5px] px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md border border-slate-200/80 font-medium"
+                        >
+                          {s.name}
+                        </span>
+                      ))}
+                      {servicesList.length > 3 && (
+                        <span className="text-[10.5px] px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded-md border border-purple-200 font-semibold">
+                          +{servicesList.length - 3} more
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-[11px] text-slate-400 italic">No diagnostic services listed</span>
+                )}
+              </div>
+
+              <div className="mt-auto space-y-2.5">
+                {/* Client Portal Integration Row */}
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-slate-500">Client Portal:</span>
+                    {l.portal_account ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Portal Active
                       </span>
-                    ))}
-                    {servicesList.length > 3 && (
-                      <span className="text-[10.5px] px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded-md border border-purple-200 font-semibold">
-                        +{servicesList.length - 3} more
-                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-400 italic">Not Provisioned</span>
                     )}
                   </div>
-                </div>
-              )}
-
-              {/* Client Portal Integration Row */}
-              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 flex-wrap">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-slate-500">Client Portal:</span>
                   {l.portal_account ? (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Portal Active
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-slate-400 italic">Not Provisioned</span>
-                  )}
-                </div>
-                {l.portal_account ? (
-                  canUpdatePortal && (
+                    canUpdatePortal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalLab(l);
+                          setIsPortalModalOpen(true);
+                        }}
+                        className="ui-btn ui-btn-sm text-xs py-1 px-2.5 h-7 font-medium cursor-pointer"
+                        title="Manage Portal Details"
+                      >
+                        Manage
+                      </button>
+                    )
+                  ) : canCreatePortal ? (
                     <button
                       type="button"
                       onClick={() => {
                         setPortalLab(l);
                         setIsPortalModalOpen(true);
                       }}
-                      className="ui-btn ui-btn-sm text-xs py-1 px-2.5 h-7 font-medium cursor-pointer"
-                      title="Manage Portal Details"
+                      className="ui-btn ui-btn-sm text-xs py-1 px-2.5 h-7 text-sky-700 border-sky-300 hover:bg-sky-50 font-medium whitespace-nowrap cursor-pointer"
                     >
-                      Manage Portal
+                      Create Client Portal
                     </button>
-                  )
-                ) : canCreatePortal ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPortalLab(l);
-                      setIsPortalModalOpen(true);
-                    }}
-                    className="ui-btn ui-btn-sm text-xs py-1 px-2.5 h-7 text-sky-700 border-sky-300 hover:bg-sky-50 font-medium whitespace-nowrap cursor-pointer"
-                  >
-                    Create Portal
-                  </button>
-                ) : null}
-              </div>
-
-              {/* Card Footer: Tenure & Activity */}
-              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100 flex-wrap gap-2">
-                <div className="flex items-center gap-1 text-slate-500">
-                  <Clock size={12} className="text-slate-400 shrink-0" />
-                  <span>Member for {tenure(l.created_at, 'New lab')}</span>
+                  ) : null}
                 </div>
-                <div>
-                  {l.updated_at && l.updated_at !== l.created_at ? (
-                    <span className="text-slate-400">Updated {timeAgo(l.updated_at)}</span>
-                  ) : (
-                    <span className="text-slate-400">Added {timeAgo(l.created_at)}</span>
-                  )}
+
+                {/* Card Footer: Tenure & Activity */}
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100 flex-wrap gap-2">
+                  <div className="flex items-center gap-1 text-slate-500">
+                    <Clock size={12} className="text-slate-400 shrink-0" />
+                    <span>Member for {tenure(l.created_at, 'New lab')}</span>
+                  </div>
+                  <div className="text-slate-400">
+                    {l.updated_at && l.updated_at !== l.created_at ? (
+                      <ActivityCell label="Lab updated" when={timeAgo(l.updated_at)} />
+                    ) : (
+                      <ActivityCell label="Lab added" when={timeAgo(l.created_at)} />
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

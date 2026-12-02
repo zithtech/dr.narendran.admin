@@ -1,10 +1,8 @@
 import {
   ArrowDown,
   ArrowUp,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   FileSpreadsheet,
   ListFilter,
   type LucideIcon,
@@ -15,11 +13,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 
+import { useIsBelow } from '../../shared/layout/breakpoints';
+import { resolveImageUrl, toApiUrl } from '../../utils/doctorAvatar';
+import { FilterSheet } from './FilterSheet';
+import { headerButtonClass, PageHeader } from './PageHeader';
 import { cx } from './primitives';
 import { SearchableSelect } from './SearchableSelect';
-import { resolveImageUrl, toApiUrl } from '../../utils/doctorAvatar';
 
 /* ─────────────────────────────────────────────────────────────
  * Common Page Header (Matching Image Header)
@@ -44,7 +45,7 @@ export function CommonPageHeader({
   overline,
   title,
   subtitle,
-  icon: Icon,
+  icon,
   syncedLabel,
   loading,
   onRefresh,
@@ -54,77 +55,55 @@ export function CommonPageHeader({
   createLabel = 'Add',
   extraActions,
 }: CommonPageHeaderProps) {
+  const hasSecondary = [onRefresh, extraActions, onExport].some(Boolean);
   return (
-    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-4 py-1 mb-0 min-w-0">
-      {/* Left: Overline, Title, Subtitle */}
-      <div className="flex flex-col min-w-0 flex-1">
-        {overline && (
-          <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase mb-0.5 truncate">
-            {overline}
-          </span>
-        )}
-        <div className="flex items-center gap-2">
-          {Icon && (
-            <span className="p-1 rounded-md bg-blue-50 text-blue-600 inline-flex items-center justify-center shrink-0">
-              <Icon size={16} strokeWidth={2.2} />
-            </span>
-          )}
-          <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
-            {title}
-          </h1>
-        </div>
-        {subtitle && (
-          <p className="text-xs text-slate-500 mt-1 font-normal max-w-2xl leading-normal break-words">
-            {subtitle}
-          </p>
-        )}
-      </div>
+    <PageHeader
+      overline={overline}
+      title={title}
+      subtitle={subtitle}
+      icon={icon}
+      meta={syncedLabel}
+      actions={
+        hasSecondary ? (
+          <>
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                aria-label="Refresh"
+                title="Refresh"
+                className={headerButtonClass.icon}
+              >
+                <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+              </button>
+            )}
 
-      {/* Right: Actions */}
-      <div className="flex items-center gap-2 flex-wrap shrink-0 w-full sm:w-auto justify-start sm:justify-end sm:pt-0.5">
-        {syncedLabel && (
-          <span className="text-[11px] text-slate-400 font-medium hidden sm:inline-block mr-1 whitespace-nowrap shrink-0">
-            {syncedLabel}
-          </span>
-        )}
+            {extraActions}
 
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            aria-label="Refresh"
-            title="Refresh"
-            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          </button>
-        )}
-
-        {extraActions}
-
-        {onExport && (
-          <button
-            type="button"
-            onClick={onExport}
-            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <FileSpreadsheet size={13} className="text-slate-500" />
-            <span>{exportLabel}</span>
-          </button>
-        )}
-
-        {onCreate && (
-          <button
-            type="button"
-            onClick={onCreate}
-            className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Plus size={13} strokeWidth={2.4} />
+            {onExport && (
+              <button
+                type="button"
+                onClick={onExport}
+                aria-label={exportLabel}
+                title={exportLabel}
+                className={headerButtonClass.secondary}
+              >
+                <FileSpreadsheet size={13} className="text-slate-500" aria-hidden="true" />
+                <span className="hidden sm:inline">{exportLabel}</span>
+              </button>
+            )}
+          </>
+        ) : undefined
+      }
+      primaryAction={
+        onCreate ? (
+          <button type="button" onClick={onCreate} className={headerButtonClass.primary}>
+            <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
             <span>{createLabel}</span>
           </button>
-        )}
-      </div>
-    </div>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -183,30 +162,158 @@ export function CommonFilterBar({
   hasActiveFilters = false,
   className = '',
 }: CommonFilterBarProps) {
-  const [isAccordionOpen, setIsAccordionOpen] = useState(false);
+  const [sheetRequested, setIsSheetOpen] = useState(false);
+  const isBelowMd = useIsBelow('md');
+  const sheetId = useId();
+  // The sheet is a phone-only affordance: it never shows once the viewport reaches md.
+  const isSheetOpen = sheetRequested && isBelowMd;
 
   const activeDropdownCount =
     dropdowns.filter((d) => Boolean(d.value)).length +
     (dateFilter?.preset && dateFilter.preset !== 'any' ? 1 : 0) +
     (dateFilter?.from || dateFilter?.to ? 1 : 0);
+  const hasFilterControls = dropdowns.length > 0 || Boolean(dateFilter);
+  const resetEnabled = hasActiveFilters || activeDropdownCount > 0;
+  const badgeCount = activeDropdownCount || (hasActiveFilters ? 1 : 0);
+
+  /** Dropdowns + date controls; inline from md up, stacked inside the sheet below. */
+  const renderControls = (inSheet: boolean) => {
+    const field = (key: string, label: string, control: ReactNode) =>
+      inSheet ? (
+        <div key={key} className="flex flex-col gap-1.5 min-w-0">
+          <span className="text-[11px] font-semibold text-slate-600" aria-hidden="true">
+            {label}
+          </span>
+          {control}
+        </div>
+      ) : (
+        <div key={key} className="shrink-0 w-auto min-w-[150px] max-w-full">
+          {control}
+        </div>
+      );
+    const dateInputClass = inSheet
+      ? 'h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer'
+      : 'bg-transparent text-xs text-slate-700 outline-none w-28 min-w-0 cursor-pointer';
+
+    return (
+      <>
+        {dropdowns.map((d) =>
+          field(
+            d.id,
+            d.label,
+            <SearchableSelect
+              size={inSheet ? 'lg' : 'sm'}
+              variant="default"
+              value={d.value}
+              onChange={d.onChange}
+              placeholder={d.allLabel}
+              searchPlaceholder={`Filter ${d.label.toLowerCase()}...`}
+              aria-label={d.label}
+              options={[
+                { value: '', label: d.allLabel },
+                ...d.options.map((o) => ({
+                  value: o.value,
+                  label: o.count !== undefined ? `${o.label} (${o.count})` : o.label,
+                })),
+              ]}
+            />,
+          ),
+        )}
+
+        {dateFilter?.presets &&
+          dateFilter.onPresetChange &&
+          field(
+            '__time',
+            'Time range',
+            <SearchableSelect
+              size={inSheet ? 'lg' : 'sm'}
+              variant="default"
+              aria-label="Time range"
+              value={dateFilter.preset ?? 'any'}
+              onChange={dateFilter.onPresetChange}
+              placeholder="Time range"
+              searchable={false}
+              options={dateFilter.presets}
+            />,
+          )}
+
+        {dateFilter?.onFromChange &&
+          dateFilter.onToChange &&
+          (inSheet ? (
+            <fieldset key="__range" className="flex flex-col min-w-0 border-0 p-0 m-0">
+              <legend className="text-[11px] font-semibold text-slate-600 mb-1.5">
+                {dateFilter.dateLabel ?? 'Date'} between
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={dateFilter.from ?? ''}
+                  max={dateFilter.to || undefined}
+                  onChange={(e) => dateFilter.onFromChange?.(e.target.value)}
+                  aria-label={`${dateFilter.dateLabel ?? 'Date'} from`}
+                  className={dateInputClass}
+                />
+                <input
+                  type="date"
+                  value={dateFilter.to ?? ''}
+                  min={dateFilter.from || undefined}
+                  onChange={(e) => dateFilter.onToChange?.(e.target.value)}
+                  aria-label={`${dateFilter.dateLabel ?? 'Date'} to`}
+                  className={dateInputClass}
+                />
+              </div>
+            </fieldset>
+          ) : (
+            <div
+              key="__range"
+              className="ui-daterange flex items-center gap-1 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 shadow-2xs shrink-0 max-w-full min-w-0"
+            >
+              <span className="text-slate-500 font-medium text-[11px] select-none shrink-0">
+                {dateFilter.dateLabel ?? 'Date'}
+              </span>
+              <input
+                type="date"
+                value={dateFilter.from ?? ''}
+                max={dateFilter.to || undefined}
+                onChange={(e) => dateFilter.onFromChange?.(e.target.value)}
+                aria-label={`${dateFilter.dateLabel ?? 'Date'} from`}
+                className={dateInputClass}
+              />
+              <span className="text-slate-400 text-xs shrink-0" aria-hidden="true">
+                →
+              </span>
+              <input
+                type="date"
+                value={dateFilter.to ?? ''}
+                min={dateFilter.from || undefined}
+                onChange={(e) => dateFilter.onToChange?.(e.target.value)}
+                aria-label={`${dateFilter.dateLabel ?? 'Date'} to`}
+                className={dateInputClass}
+              />
+            </div>
+          ))}
+      </>
+    );
+  };
 
   return (
     <div
       className={cx(
-        'flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 bg-white border-b border-slate-100 min-w-0',
+        'flex flex-wrap items-center gap-2.5 px-3 sm:px-3.5 py-2.5 bg-white border-b border-slate-100 min-w-0',
         className,
       )}
     >
       {/* Optional Filter Tabs (if provided) */}
       {tabs.length > 0 && (
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0 scrollbar-none w-full lg:w-auto shrink-0">
+        <div className="ui-scroll-x flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0 scrollbar-none w-full lg:w-auto shrink-0 max-w-full">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={tab.onClick}
+              aria-pressed={tab.active}
               className={cx(
-                'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer',
+                'ui-tap inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
                 tab.active
                   ? 'bg-blue-50 text-blue-700 font-semibold'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50',
@@ -228,147 +335,96 @@ export function CommonFilterBar({
         </div>
       )}
 
-      {/* Search Input & Mobile Filter Toggle Button */}
-      <div className="flex items-center gap-2 w-full sm:w-auto sm:w-64 md:w-72 sm:min-w-[200px] sm:max-w-xs shrink-0">
+      {/* Search (always visible) + phone-only Filters button */}
+      <div className="flex items-center gap-2 w-full md:w-64 lg:w-72 md:max-w-xs shrink-0 min-w-0">
         {onSearchChange !== undefined && (
-          <div className="relative flex-1">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <div className="relative flex-1 min-w-0">
+            <Search
+              size={13}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="search"
               value={search ?? ''}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+              aria-label={searchPlaceholder}
+              className="w-full h-10 md:h-8 pl-8 pr-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
             />
           </div>
         )}
 
-        {(dropdowns.length > 0 || dateFilter) && (
+        {hasFilterControls && (
           <button
             type="button"
-            onClick={() => setIsAccordionOpen((prev) => !prev)}
+            onClick={() => setIsSheetOpen(true)}
             className={cx(
-              'sm:hidden inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer shadow-2xs',
-              isAccordionOpen
-                ? 'border-blue-300 bg-blue-50 text-blue-700'
-                : activeDropdownCount > 0 || hasActiveFilters
-                  ? 'border-blue-200 bg-blue-50/70 text-blue-800'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+              'md:hidden inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border text-xs font-semibold transition-colors shrink-0 cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+              onSearchChange === undefined && 'ml-auto',
+              badgeCount > 0
+                ? 'border-blue-200 bg-blue-50/70 text-blue-800'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
             )}
-            aria-expanded={isAccordionOpen}
+            aria-expanded={isSheetOpen}
+            aria-controls={sheetId}
+            aria-haspopup="dialog"
             aria-label="Toggle filters"
             data-testid="common-filter-accordion-toggle"
           >
             <ListFilter
-              size={13}
-              className={activeDropdownCount > 0 || hasActiveFilters ? 'text-blue-600' : 'text-slate-500'}
+              size={14}
+              className={badgeCount > 0 ? 'text-blue-600' : 'text-slate-500'}
+              aria-hidden="true"
             />
             <span>Filters</span>
-            {(activeDropdownCount > 0 || hasActiveFilters) && (
+            {badgeCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white leading-none">
-                {activeDropdownCount || 1}
+                {badgeCount}
               </span>
             )}
-            {isAccordionOpen ? (
-              <ChevronUp size={13} className="text-slate-500" />
-            ) : (
-              <ChevronDown size={13} className="text-slate-500" />
-            )}
           </button>
         )}
       </div>
 
-      {/* Dropdowns, Date Range & Reset Button */}
-      <div
-        className={cx(
-          'w-full sm:contents',
-          isAccordionOpen
-            ? 'flex flex-col items-stretch gap-2 pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
-            : 'hidden sm:contents',
-        )}
-        data-testid="common-filter-content"
-      >
-        {dropdowns.map((d) => (
-          <div key={d.id} className="shrink-0 w-full sm:w-auto">
-            <SearchableSelect
-              size="sm"
-              variant="default"
-              value={d.value}
-              onChange={d.onChange}
-              placeholder={d.allLabel}
-              searchPlaceholder={`Filter ${d.label.toLowerCase()}...`}
-              aria-label={d.label}
-              options={[
-                { value: '', label: d.allLabel },
-                ...d.options.map((o) => ({
-                  value: o.value,
-                  label: o.count !== undefined ? `${o.label} (${o.count})` : o.label,
-                })),
-              ]}
-            />
-          </div>
-        ))}
+      {/* md+: dropdowns, date range and Reset inline, equal height */}
+      {!isBelowMd && (
+        <div className="max-md:hidden contents" data-testid="common-filter-content">
+          {renderControls(false)}
 
-        {/* Date Filter */}
-        {dateFilter && (
-          <>
-            {dateFilter.presets && dateFilter.onPresetChange && (
-              <div className="shrink-0 w-full sm:w-auto">
-                <SearchableSelect
-                  size="sm"
-                  variant="default"
-                  aria-label="Time range"
-                  value={dateFilter.preset ?? 'any'}
-                  onChange={dateFilter.onPresetChange}
-                  placeholder="Time range"
-                  searchable={false}
-                  options={dateFilter.presets}
-                />
-              </div>
-            )}
-            {dateFilter.onFromChange && dateFilter.onToChange && (
-              <div className="ui-daterange flex items-center justify-between sm:justify-start gap-1 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 shadow-2xs shrink-0 max-w-full overflow-x-auto">
-                <span className="text-slate-400 font-medium text-[11px] select-none">
-                  {dateFilter.dateLabel ?? 'Date'}
-                </span>
-                <input
-                  type="date"
-                  value={dateFilter.from ?? ''}
-                  max={dateFilter.to || undefined}
-                  onChange={(e) => dateFilter.onFromChange?.(e.target.value)}
-                  className="bg-transparent text-xs text-slate-700 outline-none w-20 cursor-pointer"
-                />
-                <span className="text-slate-400 text-xs">→</span>
-                <input
-                  type="date"
-                  value={dateFilter.to ?? ''}
-                  min={dateFilter.from || undefined}
-                  onChange={(e) => dateFilter.onToChange?.(e.target.value)}
-                  className="bg-transparent text-xs text-slate-700 outline-none w-20 cursor-pointer"
-                />
-              </div>
-            )}
-          </>
-        )}
+          {onReset && (
+            <button
+              type="button"
+              onClick={onReset}
+              disabled={!resetEnabled}
+              className={cx(
+                'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors shadow-2xs cursor-pointer shrink-0',
+                resetEnabled
+                  ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                  : 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-60',
+              )}
+              title="Reset all filters"
+            >
+              <span>Reset</span>
+              <X size={12} className="text-slate-500" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
-        {onReset && (
-          <button
-            type="button"
-            onClick={onReset}
-            disabled={!hasActiveFilters && activeDropdownCount === 0}
-            className={cx(
-              'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors shadow-2xs cursor-pointer shrink-0 w-full sm:w-auto',
-              hasActiveFilters || activeDropdownCount > 0
-                ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-                : 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-60',
-            )}
-            title="Reset all filters"
-          >
-            <span>Reset</span>
-            <X size={12} className="text-slate-500" />
-          </button>
-        )}
-      </div>
+      {hasFilterControls && (
+        <FilterSheet
+          id={sheetId}
+          open={isSheetOpen}
+          onClose={() => setIsSheetOpen(false)}
+          activeCount={badgeCount}
+          {...(onReset ? { onReset } : {})}
+          resetDisabled={!resetEnabled}
+          applyLabel="Show results"
+        >
+          {renderControls(true)}
+        </FilterSheet>
+      )}
     </div>
   );
 }
@@ -484,7 +540,7 @@ export function PrimaryAvatarCell({
   const firstLetter = (name || '').trim().charAt(0).toUpperCase() || '?';
 
   return (
-    <div className="flex items-center gap-2.5 min-w-[160px] text-left">
+    <div className="flex items-center gap-2.5 min-w-0 text-left">
       {showImage ? (
         <img
           src={currentSrc!}
@@ -504,19 +560,30 @@ export function PrimaryAvatarCell({
           {firstLetter}
         </span>
       )}
-      <div className="flex flex-col min-w-0">
+      {/* Capped width: long names/emails end in an ellipsis, full text on hover. */}
+      <div className="flex flex-col min-w-0 max-w-[10rem] xl:max-w-[15rem]">
         {onOpen ? (
           <button
             type="button"
             onClick={onOpen}
-            className="text-left font-semibold text-xs text-slate-900 hover:text-blue-600 transition-colors truncate cursor-pointer leading-tight"
+            title={name}
+            className="max-w-full text-left font-semibold text-xs text-slate-900 hover:text-blue-600 transition-colors truncate cursor-pointer leading-tight rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
           >
             {name}
           </button>
         ) : (
-          <span className="font-semibold text-xs text-slate-900 truncate leading-tight">{name}</span>
+          <span className="font-semibold text-xs text-slate-900 truncate leading-tight" title={name}>
+            {name}
+          </span>
         )}
-        {sub && <span className="text-[11px] text-slate-500 truncate mt-0.5 leading-none">{sub}</span>}
+        {sub && (
+          <span
+            className="text-[11px] text-slate-500 truncate mt-0.5 leading-none"
+            title={typeof sub === 'string' ? sub : undefined}
+          >
+            {sub}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -532,7 +599,17 @@ export interface CommonTableColumn<T> {
   cell: (item: T) => ReactNode;
   sort?: (item: T) => string | number;
   width?: number | string;
+  /** Hide this column on viewports narrower than the breakpoint (see DataView Column). */
+  hideBelow?: 'md' | 'lg' | 'xl';
 }
+
+const COLUMN_HIDE_CLASS = {
+  md: 'hidden md:table-cell',
+  lg: 'hidden lg:table-cell',
+  xl: 'hidden xl:table-cell',
+} as const;
+const colHide = (c: { hideBelow?: 'md' | 'lg' | 'xl' | undefined }) =>
+  c.hideBelow ? COLUMN_HIDE_CLASS[c.hideBelow] : undefined;
 
 export interface CommonTableProps<T extends { id: string }> {
   columns: CommonTableColumn<T>[];
@@ -569,7 +646,15 @@ export function CommonTable<T extends { id: string }>({
   const someSelected = data.some((d) => selected.has(d.id));
 
   return (
-    <div className="overflow-auto min-h-[300px] max-h-[calc(100vh-270px)] bg-white border border-slate-200/90 rounded-lg shadow-2xs no-scrollbar">
+    // Only this box scrolls sideways (never the page); the Actions column stays pinned right.
+    // Focusable so keyboard users can scroll it (axe: scrollable-region-focusable).
+     
+    <div
+      className="overflow-x-auto overscroll-x-contain bg-white border border-slate-200/90 rounded-lg shadow-2xs no-scrollbar min-w-0 max-w-full"
+      role="region"
+      aria-label="Table"
+      tabIndex={0}
+    >
       <table className="w-full text-left border-collapse">
         <thead className="sticky top-0 z-20 bg-[#f8fafc]">
           <tr className="border-b border-slate-200/90 bg-[#f8fafc] text-[11px] font-semibold text-slate-600">
@@ -594,7 +679,7 @@ export function CommonTable<T extends { id: string }>({
                 <th
                   key={c.id}
                   style={c.width !== undefined ? { width: c.width } : undefined}
-                  className="px-3.5 py-2 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]"
+                  className={cx('px-3.5 py-2 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]', colHide(c))}
                 >
                   {c.sort && onSortChange ? (
                     <button
@@ -628,7 +713,7 @@ export function CommonTable<T extends { id: string }>({
                   </td>
                 )}
                 {columns.map((c, ci) => (
-                  <td key={c.id} className="px-3.5 py-2">
+                  <td key={c.id} className={cx('px-3.5 py-2', colHide(c))}>
                     {ci === 0 ? (
                       <div className="flex items-center gap-2.5">
                         <div className="w-7 h-7 rounded-full bg-slate-100 shrink-0" />
@@ -685,7 +770,7 @@ export function CommonTable<T extends { id: string }>({
                     </td>
                   )}
                   {columns.map((c) => (
-                    <td key={c.id} className="px-3.5 py-2 align-middle whitespace-nowrap">
+                    <td key={c.id} className={cx('px-3.5 py-2 align-middle whitespace-nowrap', colHide(c))}>
                       {c.cell(item)}
                     </td>
                   ))}
@@ -695,32 +780,34 @@ export function CommonTable<T extends { id: string }>({
                       isSel ? 'bg-blue-50/90 group-hover:bg-blue-100/70' : 'bg-white group-hover:bg-slate-50',
                     )}
                   >
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="ui-row-actions flex items-center justify-end gap-1.5">
                       {rowActions?.(item)}
                       {!rowActions && onEdit && (
                         <button
                           type="button"
-                          className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                          className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                           onClick={(e) => {
                             e.stopPropagation();
                             onEdit(item);
                           }}
                           title="Edit"
+                          aria-label="Edit"
                         >
-                          <Pencil size={13} />
+                          <Pencil size={14} aria-hidden="true" />
                         </button>
                       )}
                       {!rowActions && onDelete && (
                         <button
                           type="button"
-                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                           onClick={(e) => {
                             e.stopPropagation();
                             onDelete(item);
                           }}
                           title="Delete"
+                          aria-label="Delete"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       )}
                     </div>
@@ -762,6 +849,8 @@ export function CommonPagination({
   onPageChange,
   onPerPageChange,
 }: CommonPaginationProps) {
+  const compact = useIsBelow('sm');
+
   // Generate page numbers to display
   const effectivePageCount = Math.max(1, pageCount || 1);
   const pages: (number | string)[] = [];
@@ -777,51 +866,108 @@ export function CommonPagination({
     pages.push(effectivePageCount);
   }
 
+  const showing =
+    total === 0 ? (
+      'No results'
+    ) : (
+      <>
+        Showing{' '}
+        <span className="font-semibold text-slate-700">
+          {startIdx}–{endIdx}
+        </span>{' '}
+        of <span className="font-semibold text-slate-700">{total}</span> {nounPlural}
+      </>
+    );
+
+  const perPageControl = onPerPageChange && (
+    <label className="flex items-center gap-1.5 shrink-0">
+      <span className="text-slate-500">Per page</span>
+      <select
+        value={perPage}
+        onChange={(e) => onPerPageChange(Number(e.target.value))}
+        className="ui-tap h-7 px-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-100 cursor-pointer"
+      >
+        {[10, 25, 50, 100].map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  const navBtn =
+    'ui-tap h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500';
+
+  /* Phones: "Showing x–y of n" on its own line, then a compact Prev / page / Next row. */
+  if (compact) {
+    return (
+      <nav
+        aria-label="Pagination"
+        className="flex flex-col gap-2.5 px-3 py-3 bg-white border-t border-slate-100 text-xs text-slate-500 w-full"
+      >
+        <div className="text-center" aria-live="polite">
+          {showing}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          {perPageControl}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onPageChange(page - 1)}
+              disabled={page <= 1}
+              aria-label="Previous page"
+              className={cx(navBtn, 'gap-1 px-2.5 font-semibold')}
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+              <span>Prev</span>
+            </button>
+            <span
+              className="min-w-10 text-center font-semibold text-slate-800 tabular-nums"
+              aria-current="page"
+            >
+              {page}
+              <span className="text-slate-400 font-medium"> / {effectivePageCount}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onPageChange(page + 1)}
+              disabled={page >= effectivePageCount}
+              aria-label="Next page"
+              className={cx(navBtn, 'gap-1 px-2.5 font-semibold')}
+            >
+              <span>Next</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </nav>
+    );
+  }
+
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-3 sm:px-5 py-3 sm:py-3.5 bg-white border-t border-slate-100 text-xs text-slate-500 w-full">
+    <nav
+      aria-label="Pagination"
+      className="flex flex-row flex-wrap items-center justify-between gap-3 px-3 sm:px-5 py-3 sm:py-3.5 bg-white border-t border-slate-100 text-xs text-slate-500 w-full"
+    >
       {/* Left: Showing count */}
-      <div className="text-center sm:text-left w-full sm:w-auto">
-        {total === 0 ? (
-          'No results'
-        ) : (
-          <>
-            Showing{' '}
-            <span className="font-semibold text-slate-700">
-              {startIdx}–{endIdx}
-            </span>{' '}
-            of <span className="font-semibold text-slate-700">{total}</span> {nounPlural}
-          </>
-        )}
+      <div className="text-left" aria-live="polite">
+        {showing}
       </div>
 
       {/* Right: Controls */}
-      <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto">
-        {onPerPageChange && (
-          <div className="flex items-center gap-1.5 mr-1 sm:mr-2 shrink-0">
-            <span className="text-slate-500">Per page</span>
-            <select
-              value={perPage}
-              onChange={(e) => onPerPageChange(Number(e.target.value))}
-              className="h-7 px-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:border-blue-500 cursor-pointer"
-            >
-              {[10, 25, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+      <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+        {perPageControl && <div className="mr-1 sm:mr-2">{perPageControl}</div>}
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => onPageChange(page - 1)}
             disabled={page <= 1}
             aria-label="Previous page"
-            className="w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-2xs"
+            className={cx(navBtn, 'w-8')}
           >
-            <ChevronLeft size={14} />
+            <ChevronLeft size={14} aria-hidden="true" />
           </button>
 
           {pages.map((p, idx) =>
@@ -830,8 +976,9 @@ export function CommonPagination({
                 key={p}
                 type="button"
                 onClick={() => onPageChange(p)}
+                aria-current={page === p ? 'page' : undefined}
                 className={cx(
-                  'w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer shadow-2xs',
+                  'ui-tap w-8 h-8 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
                   page === p
                     ? 'border border-slate-200 bg-slate-50 text-slate-900 font-bold'
                     : 'border border-transparent bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-200',
@@ -840,7 +987,7 @@ export function CommonPagination({
                 {p}
               </button>
             ) : (
-              <span key={`dots-${idx}`} className="px-1 text-slate-400 select-none">
+              <span key={`dots-${idx}`} className="px-1 text-slate-400 select-none" aria-hidden="true">
                 ...
               </span>
             ),
@@ -851,13 +998,13 @@ export function CommonPagination({
             onClick={() => onPageChange(page + 1)}
             disabled={page >= effectivePageCount}
             aria-label="Next page"
-            className="w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-2xs"
+            className={cx(navBtn, 'w-8')}
           >
-            <ChevronRight size={14} />
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
         </div>
       </div>
-    </div>
+    </nav>
   );
 }
 

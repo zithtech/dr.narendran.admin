@@ -7,10 +7,13 @@ import {
   Calendar,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Clock,
   LayoutDashboard,
   LayoutGrid,
   List,
+  ListFilter,
   Maximize2,
   Minimize2,
   MinusCircle,
@@ -39,6 +42,7 @@ import api from '../../utils/api';
 import { CreateDrawer } from '../../components/ui/Drawer';
 import { CommonPageHeader, CommonPagination, StatusPill } from '../../components/ui/CommonTable';
 import { ViewModeSwitcher } from '../../components/ui/ViewModeSwitcher';
+import './doctorAttendance.css';
 
 interface DeptStyle {
   bar: string;
@@ -336,6 +340,7 @@ export default function AdminAttendancePage({
   forcedRole,
 }: AdminAttendancePageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const isDoctorAttendancePage = forcedRole === 'DOCTOR';
 
   // 1. Role Identification
   const [userRole, setUserRole] = useState<UserRoleCategory>(() => {
@@ -521,6 +526,7 @@ export default function AdminAttendancePage({
   const [userTypeFilter, setUserTypeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isFilterAccordionOpen, setIsFilterAccordionOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -965,7 +971,11 @@ export default function AdminAttendancePage({
   }, [records]);
 
   return (
-    <div className="ui-page w-full space-y-3.5 sm:space-y-4 pb-8">
+    <div
+      className={`ui-page w-full space-y-3.5 sm:space-y-4 pb-8${
+        isDoctorAttendancePage ? ' doctor-attendance-page min-w-0 max-w-full' : ''
+      }`}
+    >
       {/* ======================================================== */}
       {/* 1. HEADER & HORIZONTAL TAB NAVIGATION (Compact Unified Group) */}
       {/* ======================================================== */}
@@ -1170,59 +1180,109 @@ export default function AdminAttendancePage({
             {/* 2. Unified Controls, Filters & Adherence Bar */}
             <div className="bg-white rounded-lg border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
-                  {/* Live Tracker Indicator */}
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Live Tracker</span>
-                  </span>
+                {(() => {
+                  const activeFilterCount =
+                    (userTypeFilter !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
 
-                  {/* Search */}
-                  <div className="relative w-full sm:w-64 md:w-72 sm:min-w-[200px] shrink-0">
-                    <Search size={14} className="absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
-                    <input
-                      type="text"
-                      placeholder="Search member name or department..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && void fetchAdminRecords()}
-                      className="w-full pl-8 pr-3 h-8.5 rounded-lg border border-slate-200 text-xs focus:outline-blue-500 bg-white"
-                      aria-label="Search members"
-                    />
-                  </div>
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto min-w-0">
+                      {/* Live Tracker Indicator */}
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>Live Tracker</span>
+                      </span>
 
-                  {/* Role Filter */}
-                  <Select
-                    value={userTypeFilter}
-                    onChange={(val) => setUserTypeFilter(val)}
-                    className="w-full sm:w-28 h-8.5 min-w-[110px]"
-                    aria-label="Role Filter"
-                    options={[
-                      { label: 'All Roles', value: 'ALL' },
-                      { label: 'Admins', value: 'ADMIN' },
-                      { label: 'Doctors', value: 'DOCTOR' },
-                      { label: 'Staff', value: 'STAFF' },
-                    ]}
-                  />
+                      {/* Search + Mobile Filter Accordion Toggle */}
+                      <div className="flex items-center gap-2 w-full sm:w-64 md:w-72 sm:min-w-[200px] shrink-0 min-w-0">
+                        <div className="relative flex-1 min-w-0">
+                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
+                          <input
+                            type="text"
+                            placeholder="Search member name or department..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && void fetchAdminRecords()}
+                            className="w-full pl-8 pr-3 h-8.5 rounded-lg border border-slate-200 text-xs focus:outline-blue-500 bg-white"
+                            aria-label="Search members"
+                          />
+                        </div>
 
-                  {/* Status Filter */}
-                  <Select
-                    value={statusFilter}
-                    onChange={(val) => setStatusFilter(val)}
-                    className="w-full sm:w-32 h-8.5 min-w-[120px]"
-                    aria-label="Status Filter"
-                    options={[
-                      { label: 'All Statuses', value: 'ALL' },
-                      { label: 'Present', value: 'PRESENT' },
-                      { label: 'Late', value: 'LATE' },
-                      { label: 'Half-Day', value: 'HALF_DAY' },
-                      { label: 'Absent', value: 'ABSENT' },
-                    ]}
-                  />
-                </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsFilterAccordionOpen((prev) => !prev)}
+                          className={`sm:hidden inline-flex items-center gap-1.5 h-8.5 px-2.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer shadow-2xs ${
+                            isFilterAccordionOpen
+                              ? 'border-blue-300 bg-blue-50 text-blue-700'
+                              : activeFilterCount > 0
+                                ? 'border-blue-200 bg-blue-50/70 text-blue-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                          aria-expanded={isFilterAccordionOpen}
+                          aria-label="Toggle filters"
+                          data-testid="attendance-filter-accordion-toggle"
+                        >
+                          <ListFilter
+                            size={13}
+                            className={activeFilterCount > 0 ? 'text-blue-600' : 'text-slate-500'}
+                          />
+                          <span>Filters</span>
+                          {activeFilterCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white leading-none">
+                              {activeFilterCount}
+                            </span>
+                          )}
+                          {isFilterAccordionOpen ? (
+                            <ChevronUp size={13} className="text-slate-500" />
+                          ) : (
+                            <ChevronDown size={13} className="text-slate-500" />
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Collapsible Filter Controls */}
+                      <div
+                        className={`w-full sm:contents min-w-0 ${
+                          isFilterAccordionOpen
+                            ? 'flex flex-col items-stretch gap-2 pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
+                            : 'hidden sm:contents'
+                        }`}
+                        data-testid="attendance-filter-content"
+                      >
+                        {/* Role Filter */}
+                        <Select
+                          value={userTypeFilter}
+                          onChange={(val) => setUserTypeFilter(val)}
+                          className="w-full sm:w-28 h-8.5 min-w-[110px]"
+                          aria-label="Role Filter"
+                          options={[
+                            { label: 'All Roles', value: 'ALL' },
+                            { label: 'Admins', value: 'ADMIN' },
+                            { label: 'Doctors', value: 'DOCTOR' },
+                            { label: 'Staff', value: 'STAFF' },
+                          ]}
+                        />
+
+                        {/* Status Filter */}
+                        <Select
+                          value={statusFilter}
+                          onChange={(val) => setStatusFilter(val)}
+                          className="w-full sm:w-32 h-8.5 min-w-[120px]"
+                          aria-label="Status Filter"
+                          options={[
+                            { label: 'All Statuses', value: 'ALL' },
+                            { label: 'Present', value: 'PRESENT' },
+                            { label: 'Late', value: 'LATE' },
+                            { label: 'Half-Day', value: 'HALF_DAY' },
+                            { label: 'Absent', value: 'ABSENT' },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Right Controls: Expand All Toggle, View Switcher & Refresh */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-w-full">
                   <button
                     type="button"
                     onClick={toggleExpandAll}
@@ -1236,11 +1296,6 @@ export default function AdminAttendancePage({
                     )}
                   </button>
 
-                  <ViewModeSwitcher
-                    viewMode={viewMode}
-                    onViewModeChange={setViewMode}
-                  />
-
                   <button
                     type="button"
                     onClick={() => {
@@ -1252,6 +1307,11 @@ export default function AdminAttendancePage({
                   >
                     <RefreshCw size={14} className={adminLoading ? 'animate-spin' : ''} />
                   </button>
+
+                  <ViewModeSwitcher
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                  />
 
                   <button
                     type="button"
@@ -2204,22 +2264,38 @@ export default function AdminAttendancePage({
                   </div>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
+                <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3 min-w-0">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'flex flex-wrap items-start sm:items-center justify-between gap-2 pb-2 border-b border-slate-100'
+                        : 'flex items-center justify-between pb-2 border-b border-slate-100'
+                    }
+                  >
+                    <div className={isDoctorAttendancePage ? 'flex items-start sm:items-center gap-2 min-w-0 flex-1' : 'flex items-center gap-2'}>
                       <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
                         <Clock size={15} />
                       </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900 m-0">Personal Duty &amp; Attendance Logs</h3>
+                      <div className={isDoctorAttendancePage ? 'min-w-0' : ''}>
+                        <h3 className="text-sm font-bold text-slate-900 m-0 leading-tight">Personal Duty &amp; Attendance Logs</h3>
                         <p className="text-[11.5px] text-slate-500 m-0">Attendance history and recorded hours for the last 30 days</p>
                       </div>
                     </div>
-                    <span className="text-xs text-slate-400 font-medium">Last 30 Days</span>
+                    <span className="text-xs text-slate-400 font-medium shrink-0 whitespace-nowrap">Last 30 Days</span>
                   </div>
 
-                  <div className="overflow-x-auto rounded-lg border border-slate-200/90">
-                    <table className="w-full text-left text-xs text-slate-700 border-collapse">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'doctor-attendance-records-table-wrap rounded-lg border border-slate-200/90'
+                        : 'overflow-x-auto rounded-lg border border-slate-200/90'
+                    }
+                  >
+                    <table
+                      className={`${
+                        isDoctorAttendancePage ? 'min-w-[580px] ' : ''
+                      }w-full text-left text-xs text-slate-700 border-collapse`}
+                    >
                       <thead className="bg-[#f8fafc] border-b border-slate-200/90 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                         <tr>
                           <th className="py-2.5 px-3">Date</th>
@@ -2270,19 +2346,23 @@ export default function AdminAttendancePage({
         {/* VIEW C: CHECK IN / OUT TAB                             */}
         {/* ------------------------------------------------------ */}
         {activeTab === 'check-in' && (
-          <div className="w-full space-y-3.5 sm:space-y-4">
+          <div className={`w-full space-y-3.5 sm:space-y-4${isDoctorAttendancePage ? ' min-w-0 max-w-full' : ''}`}>
             {/* 1. Header Banner matching Dashboard & HMS Design */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
-              <div className="flex items-center gap-3">
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl ${
+                isDoctorAttendancePage ? 'p-3.5 sm:p-4 min-w-0' : 'p-4'
+              } shadow-2xs`}
+            >
+              <div className={isDoctorAttendancePage ? 'flex items-start sm:items-center gap-3 min-w-0 flex-1' : 'flex items-center gap-3'}>
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
                   <Clock size={20} className="stroke-[2.2]" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className={isDoctorAttendancePage ? 'min-w-0 flex-1' : ''}>
+                  <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-2'}>
                     <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-tight m-0">
                       Clock In / Out Duty Dashboard
                     </h2>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0 whitespace-nowrap">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                       Live Duty Tracker
                     </span>
@@ -2293,7 +2373,26 @@ export default function AdminAttendancePage({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 self-start sm:self-auto">
+              <div
+                className={
+                  isDoctorAttendancePage
+                    ? 'flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0'
+                    : 'flex items-center gap-2 self-start sm:self-auto'
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    void fetchTodayStatus();
+                    void fetchMyHistory();
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  title="Refresh status"
+                >
+                  <RefreshCw size={13} className={punching ? 'animate-spin' : ''} />
+                  <span>Refresh</span>
+                </button>
+
                 <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
                   <button
                     type="button"
@@ -2320,19 +2419,6 @@ export default function AdminAttendancePage({
                     <List size={15} />
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    void fetchTodayStatus();
-                    void fetchMyHistory();
-                  }}
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                  title="Refresh status"
-                >
-                  <RefreshCw size={13} className={punching ? 'animate-spin' : ''} />
-                  <span>Refresh</span>
-                </button>
               </div>
             </div>
 
@@ -2422,10 +2508,14 @@ export default function AdminAttendancePage({
             </div>
 
             {/* 3. CURRENT SHIFT & Action Bar Card */}
-            <div className="bg-white rounded-lg border border-slate-200/90 p-4 sm:p-5 shadow-2xs w-full">
+            <div
+              className={`bg-white rounded-lg border border-slate-200/90 ${
+                isDoctorAttendancePage ? 'p-3.5 sm:p-5 min-w-0' : 'p-4 sm:p-5'
+              } shadow-2xs w-full`}
+            >
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 {/* Current Shift Info */}
-                <div className="space-y-1 min-w-[170px]">
+                <div className={isDoctorAttendancePage ? 'space-y-1 min-w-0 w-full lg:w-auto lg:min-w-[170px]' : 'space-y-1 min-w-[170px]'}>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                       CURRENT DUTY SHIFT
@@ -2443,13 +2533,15 @@ export default function AdminAttendancePage({
                 </div>
 
                 {/* Punch Action Buttons */}
-                <div className="flex items-center gap-2.5">
+                <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2.5 w-full lg:w-auto' : 'flex items-center gap-2.5'}>
                   {!todayStatus?.isCheckedIn ? (
                     <button
                       type="button"
                       disabled={punching}
                       onClick={() => void handlePunch('IN')}
-                      className="h-9 sm:h-9.5 px-4.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                      className={`h-9 sm:h-9.5 px-4.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60${
+                        isDoctorAttendancePage ? ' w-full sm:w-auto' : ''
+                      }`}
                     >
                       <Play size={15} />
                       <span>{punching ? 'Clocking in...' : 'Start Working Day'}</span>
@@ -2460,7 +2552,9 @@ export default function AdminAttendancePage({
                         type="button"
                         disabled={punching}
                         onClick={() => void handlePunch(todayStatus?.isOnBreak ? 'BREAK_END' : 'BREAK_START')}
-                        className="h-9 sm:h-9.5 px-3.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100/70 text-amber-700 font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer shadow-2xs disabled:opacity-60"
+                        className={`h-9 sm:h-9.5 px-3.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100/70 text-amber-700 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs disabled:opacity-60${
+                          isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
+                        }`}
                       >
                         {todayStatus?.isOnBreak ? <PlayCircle size={15} /> : <PauseCircle size={15} />}
                         <span>{todayStatus?.isOnBreak ? 'Resume Duty' : 'Pause / Break'}</span>
@@ -2470,7 +2564,9 @@ export default function AdminAttendancePage({
                         type="button"
                         disabled={punching}
                         onClick={() => void handlePunch('OUT')}
-                        className="h-9 sm:h-9.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+                        className={`h-9 sm:h-9.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60${
+                          isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
+                        }`}
                       >
                         <CheckSquare size={15} />
                         <span>{punching ? 'Completing...' : 'Day Complete'}</span>
@@ -2480,9 +2576,21 @@ export default function AdminAttendancePage({
                 </div>
 
                 {/* Metrics Columns */}
-                <div className="flex items-center justify-between lg:justify-end gap-3 sm:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                <div
+                  className={
+                    isDoctorAttendancePage
+                      ? 'doctor-attendance-shift-metrics grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center sm:justify-between lg:justify-end gap-2.5 sm:gap-5 lg:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 w-full lg:w-auto min-w-0'
+                      : 'flex items-center justify-between lg:justify-end gap-3 sm:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100'
+                  }
+                >
                   <div className="hidden sm:block h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[70px]">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[70px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[70px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       TODAY'S HOURS
                     </span>
@@ -2491,8 +2599,14 @@ export default function AdminAttendancePage({
                     </span>
                   </div>
 
-                  <div className="h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[65px]">
+                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[65px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[65px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       STATUS
                     </span>
@@ -2517,8 +2631,14 @@ export default function AdminAttendancePage({
                     </span>
                   </div>
 
-                  <div className="h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[55px]">
+                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[55px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       SESSIONS
                     </span>
@@ -2527,8 +2647,14 @@ export default function AdminAttendancePage({
                     </span>
                   </div>
 
-                  <div className="h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[55px]">
+                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[55px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       BREAK
                     </span>
@@ -2541,33 +2667,57 @@ export default function AdminAttendancePage({
             </div>
 
             {/* 4. Month My Attendance Section */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-3.5 w-full">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <div className="flex items-center gap-2">
+            <div
+              className={`bg-white rounded-2xl border border-slate-200/90 ${
+                isDoctorAttendancePage ? 'p-3.5 sm:p-4 min-w-0' : 'p-4'
+              } shadow-2xs space-y-3.5 w-full`}
+            >
+              <div
+                className={
+                  isDoctorAttendancePage
+                    ? 'flex flex-wrap items-start sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100'
+                    : 'flex items-center justify-between pb-2 border-b border-slate-100'
+                }
+              >
+                <div className={isDoctorAttendancePage ? 'flex items-start sm:items-center gap-2 min-w-0 flex-1' : 'flex items-center gap-2'}>
                   <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
                     <Calendar size={15} />
                   </div>
-                  <div>
+                  <div className={isDoctorAttendancePage ? 'min-w-0 flex-1' : ''}>
                     <h3 className="text-sm font-bold text-slate-900 m-0 leading-tight">
                       {dayjs().format('MMMM YYYY')} · My Attendance Records
                     </h3>
                     <p className="text-[11.5px] text-slate-500 m-0">Personal clock in, clock out, and session logs</p>
                   </div>
                 </div>
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                <span
+                  className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600 border border-slate-200${
+                    isDoctorAttendancePage ? ' shrink-0 whitespace-nowrap self-start sm:self-center' : ''
+                  }`}
+                >
                   {myHistory.length} records
                 </span>
               </div>
 
               {myHistory.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 text-xs">
+                <div className="py-10 sm:py-12 text-center text-slate-400 text-xs">
                   No attendance history recorded for this month.
                 </div>
               ) : historyViewMode === 'table' ? (
                 /* Table View matching Manage Attendance & Web UI */
                 <div className="rounded-xl border border-slate-200/90 overflow-hidden w-full">
-                  <div className="overflow-x-auto w-full">
-                    <table className="w-full text-left text-xs text-slate-700 border-collapse">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'doctor-attendance-records-table-wrap w-full'
+                        : 'overflow-x-auto w-full'
+                    }
+                  >
+                    <table
+                      className={`${
+                        isDoctorAttendancePage ? 'min-w-[580px] ' : ''
+                      }w-full text-left text-xs text-slate-700 border-collapse`}
+                    >
                       <thead className="bg-[#f8fafc] border-b border-slate-200/90 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                         <tr>
                           <th className="w-10 py-2.5 px-3 text-center"></th>
@@ -2649,9 +2799,11 @@ export default function AdminAttendancePage({
                                           return (
                                             <div
                                               key={sess.id}
-                                              className="flex items-center justify-between text-xs py-1 hover:bg-white/80 rounded px-2 transition-colors"
+                                              className={`flex items-center justify-between text-xs py-1 hover:bg-white/80 rounded px-2 transition-colors${
+                                                isDoctorAttendancePage ? ' flex-wrap gap-2' : ''
+                                              }`}
                                             >
-                                              <div className="flex items-center gap-4">
+                                              <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2 sm:gap-4' : 'flex items-center gap-4'}>
                                                 <div className="flex items-center gap-2">
                                                   <span
                                                     className={`w-2 h-2 rounded-full ${
@@ -2703,12 +2855,18 @@ export default function AdminAttendancePage({
                         key={rec.id}
                         className="bg-slate-50/60 rounded-xl border border-slate-200/90 p-4 space-y-3 shadow-2xs hover:shadow-xs hover:bg-white transition-all"
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
+                        <div
+                          className={
+                            isDoctorAttendancePage
+                              ? 'flex flex-wrap items-start justify-between gap-2'
+                              : 'flex items-center justify-between'
+                          }
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                               <Calendar size={16} />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <span className="font-bold text-xs sm:text-sm text-slate-900 block leading-tight">
                                 {dayjs(rec.date).format('ddd, MMM D, YYYY')}
                               </span>
@@ -2721,21 +2879,27 @@ export default function AdminAttendancePage({
                         </div>
 
                         {/* Bottom stats row */}
-                        <div className="border-t border-slate-200/60 pt-2.5 flex items-center justify-between text-xs text-slate-500 font-medium">
+                        <div
+                          className={
+                            isDoctorAttendancePage
+                              ? 'border-t border-slate-200/60 pt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs text-slate-500 font-medium'
+                              : 'border-t border-slate-200/60 pt-2.5 flex items-center justify-between text-xs text-slate-500 font-medium'
+                          }
+                        >
                           <div className="flex items-center gap-1">
                             <span className="text-slate-400">In:</span>
                             <span className="font-semibold text-slate-700">
                               {formatClockTime(rec.check_in_time)}
                             </span>
                           </div>
-                          <span className="text-slate-200">|</span>
+                          <span className={isDoctorAttendancePage ? 'hidden sm:inline text-slate-200' : 'text-slate-200'}>|</span>
                           <div className="flex items-center gap-1">
                             <span className="text-slate-400">Out:</span>
                             <span className="font-semibold text-slate-700">
                               {formatClockTime(rec.check_out_time)}
                             </span>
                           </div>
-                          <span className="text-slate-200">|</span>
+                          <span className={isDoctorAttendancePage ? 'hidden sm:inline text-slate-200' : 'text-slate-200'}>|</span>
                           <div className="flex items-center gap-1">
                             <span className="text-slate-400">Work:</span>
                             <span className="font-semibold text-slate-700">
@@ -2757,7 +2921,13 @@ export default function AdminAttendancePage({
                     {Math.min(historyPage * historyPageSize, myHistory.length)} of {myHistory.length} entries
                   </span>
 
-                  <div className="flex items-center gap-2">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'flex flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto'
+                        : 'flex items-center gap-2'
+                    }
+                  >
                     <Select
                       value={historyPageSize}
                       onChange={(val) => {

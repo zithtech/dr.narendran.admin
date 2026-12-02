@@ -1,9 +1,10 @@
 import { App } from 'antd';
-import { Shield } from 'lucide-react';
+import { Pencil, Shield, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import RoleModal, { type Role } from '../components/RoleModal';
 import { type Column, DataView, PrimaryCell } from '../components/ui/DataView';
+import { cx } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
 import api from '../utils/api';
@@ -120,6 +121,103 @@ export default function Roles() {
         onEdit={openEditor}
         onDelete={deleteRole}
         nameOf={(r) => r.name}
+        minTableWidth={680}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(r, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
+          const isFullSystem = r.is_system_role && (!r.permissions || r.permissions.length === 0);
+          const accessibleCount =
+            r.permissions?.filter(
+              (p) =>
+                p.can_manage || p.can_read || p.can_create || p.can_update || p.can_delete || p.can_write,
+            ).length ?? 0;
+
+          return (
+            <div
+              key={r.id}
+              data-testid={`role-card-${r.id}`}
+              className={cx(
+                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
+                isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
+              )}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  {showCheckCol && (
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5 shrink-0"
+                      checked={isSel}
+                      onChange={toggleRow}
+                      aria-label={`Select ${r.name}`}
+                    />
+                  )}
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+                    <Shield size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditor(r)}
+                      className="font-semibold text-slate-900 hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-words min-w-0 block cursor-pointer"
+                    >
+                      {r.name}
+                    </button>
+                    {r.description && (
+                      <p className="text-[11.5px] text-slate-500 mt-0.5 line-clamp-2 break-words m-0">
+                        {r.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-full shrink-0 ${
+                    r.is_system_role ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800'
+                  }`}
+                >
+                  {r.is_system_role ? 'System' : 'Custom'}
+                </span>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100">
+                {isFullSystem ? (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold rounded-md bg-purple-50 text-purple-700 border border-purple-200">
+                    Full System Access (All Modules)
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-600 font-medium">
+                    {accessibleCount} module{accessibleCount === 1 ? '' : 's'} accessible
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-end gap-1">
+                {isUpdateAllowed && onEdit && (
+                  <button
+                    type="button"
+                    onClick={onEdit}
+                    aria-label={`Edit ${r.name}`}
+                    title="Edit Role"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                )}
+                {isDeleteAllowed && onDelete && (
+                  <button
+                    type="button"
+                    onClick={onDelete}
+                    aria-label={`Delete ${r.name}`}
+                    title="Delete Role"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        }}
       />
 
       <RoleModal

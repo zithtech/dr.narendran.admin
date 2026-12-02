@@ -24,7 +24,9 @@ import {
   StatusPill,
 } from '../../../components/ui/CommonTable';
 import { ActivityCell, Badge, cx } from '../../../components/ui/primitives';
+import { ViewModeSwitcher } from '../../../components/ui/ViewModeSwitcher';
 import { timeAgo } from '../../../lib/format';
+import { useIsBelow } from '../../../shared/layout/breakpoints';
 import { getErrorMessage } from '../../../utils/errors';
 import { adminSupportApi } from '../api/adminSupportApi';
 import { SupportTicketDrawer } from '../components/SupportTicketDrawer';
@@ -76,6 +78,11 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
 }) => {
   const { message } = App.useApp();
   const [activeTab, setActiveTab] = useState<'tickets' | 'kb'>('tickets');
+  // null = follow the viewport (Cards below md, Table from md up) until the user picks one.
+  const [viewModeChoice, setViewModeChoice] = useState<'cards' | 'table' | null>(null);
+  const isBelowMd = useIsBelow('md');
+  const viewMode: 'cards' | 'table' = viewModeChoice ?? (isBelowMd ? 'cards' : 'table');
+  const setViewMode = (mode: 'cards' | 'table') => setViewModeChoice(mode);
   const [userTypeFilter, setUserTypeFilter] = useState<'PATIENT' | 'DOCTOR' | 'ALL'>(defaultUserType);
   const [metrics, setMetrics] = useState<SupportMetrics | null>(null);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
@@ -342,6 +349,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
     {
       id: 'priority',
       header: 'Priority',
+      hideBelow: 'lg',
       sort: (t) => t.priority || '',
       width: 100,
       cell: (t) => {
@@ -371,6 +379,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
     {
       id: 'assigned_to',
       header: 'Assigned Agent',
+      hideBelow: 'lg',
       width: 160,
       cell: (t) => (
         <div
@@ -397,6 +406,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
     {
       id: 'updated_at',
       header: 'Last Activity',
+      hideBelow: 'xl',
       sort: (t) => new Date(t.updated_at || t.created_at).getTime(),
       width: 140,
       cell: (t) => (
@@ -550,7 +560,15 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
           void fetchTickets();
         }}
         extraActions={
-          <div className="flex items-center gap-1.5 flex-wrap">
+          // display:contents lets these join the header's action row (one scrollable row on phones).
+          <div className="contents">
+            {activeTab === 'tickets' && (
+              <ViewModeSwitcher
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                className="shrink-0"
+              />
+            )}
             <button
               type="button"
               onClick={() => {
@@ -558,7 +576,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 setPage(1);
               }}
               className={cx(
-                'inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer border',
+                'ui-tap inline-flex shrink-0 items-center justify-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border',
                 userTypeFilter === 'DOCTOR'
                   ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-2xs font-bold'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900',
@@ -574,7 +592,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 setPage(1);
               }}
               className={cx(
-                'inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer border',
+                'ui-tap inline-flex shrink-0 items-center justify-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border',
                 userTypeFilter === 'PATIENT'
                   ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-2xs font-bold'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900',
@@ -590,7 +608,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 setPage(1);
               }}
               className={cx(
-                'inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer border',
+                'ui-tap inline-flex shrink-0 items-center justify-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border',
                 userTypeFilter === 'ALL'
                   ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-2xs font-bold'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900',
@@ -603,12 +621,12 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
       />
 
       {/* 2. Section Navigation Tabs: Tickets Queue vs Knowledge Base */}
-      <div className="flex items-center gap-2 border-b border-slate-200 shrink-0">
+      <div className="ui-scroll-x flex items-center gap-2 border-b border-slate-200 shrink-0">
         <button
           type="button"
           onClick={() => setActiveTab('tickets')}
           className={cx(
-            'inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer',
+            'ui-tap inline-flex shrink-0 items-center gap-2 px-3.5 py-2 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer',
             activeTab === 'tickets'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800',
@@ -630,7 +648,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
           type="button"
           onClick={() => setActiveTab('kb')}
           className={cx(
-            'inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer',
+            'ui-tap inline-flex shrink-0 items-center gap-2 px-3.5 py-2 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer',
             activeTab === 'kb'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800',
@@ -835,25 +853,157 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
             </div>
           </div>
 
-          {/* Common Table matching Doctor page */}
+          {/* Common Table / Card View */}
           <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
-            <CommonFilterBar
-              tabs={statusTabs}
-              search={search}
-              onSearchChange={(val) => {
-                setSearch(val);
-                setPage(1);
-              }}
-              searchPlaceholder={
-                isDoctorView
-                  ? 'Search ticket #, doctor name, subject...'
-                  : 'Search ticket #, patient name, doctor, subject...'
-              }
-              dropdowns={filterDropdowns}
-              onReset={handleResetFilters}
-              hasActiveFilters={hasActiveFilters}
-            />
+              <CommonFilterBar
+                tabs={statusTabs}
+                search={search}
+                onSearchChange={(val) => {
+                  setSearch(val);
+                  setPage(1);
+                }}
+                searchPlaceholder={
+                  isDoctorView
+                    ? 'Search ticket #, doctor name, subject...'
+                    : 'Search ticket #, patient name, doctor, subject...'
+                }
+                dropdowns={filterDropdowns}
+                onReset={handleResetFilters}
+                hasActiveFilters={hasActiveFilters}
+              />
 
+            {viewMode === 'cards' ? (
+              <div
+                className="p-3 sm:p-4 bg-slate-50/50 min-h-[280px]"
+                data-testid="support-cards-container"
+                data-card-list=""
+              >
+                {loading && sortedTickets.length === 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {Array.from({ length: 6 }).map((_, idx) => (
+                      <div key={idx} className="animate-pulse bg-white p-4 rounded-xl border border-slate-200/80 space-y-2.5">
+                        <div className="h-4 bg-slate-100 rounded w-32" />
+                        <div className="h-3 bg-slate-50 rounded w-48" />
+                        <div className="h-3 bg-slate-50 rounded w-40" />
+                      </div>
+                    ))}
+                  </div>
+                ) : sortedTickets.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center mb-3">
+                      <LifeBuoy size={24} />
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-800">No support tickets found</h4>
+                    <p className="text-xs text-slate-500 max-w-sm mt-1 mb-4">
+                      {hasActiveFilters
+                        ? 'No tickets match your active filter criteria. Try resetting filters or adjusting search.'
+                        : `No ${isDoctorView ? 'doctor' : isPatientView ? 'patient' : ''} support tickets currently open.`}
+                    </p>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-2xs"
+                      >
+                        Reset all filters
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 w-full min-w-0">
+                    {sortedTickets.map((t) => {
+                      const isDoc = t.user_type?.toUpperCase() === 'DOCTOR';
+                      const displayNum = t.ticket_number || (isDoc ? 'DOC-XXXX' : 'TKT-XXXX');
+                      const requesterName = isDoc
+                        ? t.doctor_name || t.user_name || 'Doctor'
+                        : t.patient_name || t.user_name || 'Patient';
+                      const priorityTone =
+                        t.priority === 'URGENT' || t.priority === 'HIGH'
+                          ? 'red'
+                          : t.priority === 'MEDIUM'
+                            ? 'amber'
+                            : 'neutral';
+                      const statusTone =
+                        t.status === 'RESOLVED' || t.status === 'CLOSED'
+                          ? 'green'
+                          : t.status === 'IN_PROGRESS'
+                            ? 'blue'
+                            : 'amber';
+
+                      return (
+                        <div
+                          key={t.id}
+                          data-testid={`support-card-${t.id}`}
+                          onClick={() => handleOpenTicket(t.id)}
+                          className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs hover:border-slate-300 cursor-pointer group"
+                        >
+                          {/* Header: Ticket # + Priority & Status */}
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono text-xs font-bold text-blue-600">
+                                #{displayNum.replace(/^#/, '')}
+                              </span>
+                              <Badge tone={priorityTone}>{t.priority}</Badge>
+                            </div>
+                            <StatusPill
+                              label={t.status.replace(/_/g, ' ')}
+                              tone={statusTone}
+                            />
+                          </div>
+
+                          {/* Subject & Category */}
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 group-hover:text-blue-600 text-sm leading-snug break-words">
+                              {t.subject}
+                            </div>
+                            {t.category && (
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10.5px] font-medium">
+                                {t.category.replace(/_/g, ' ')}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Requester Info & Assigned Agent */}
+                          <div className="bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 space-y-1 min-w-0">
+                            <div className="flex items-center gap-1.5 font-medium text-slate-800 truncate">
+                              {isDoc ? (
+                                <Stethoscope size={12} className="text-blue-500 shrink-0" />
+                              ) : (
+                                <UserCheck size={12} className="text-sky-500 shrink-0" />
+                              )}
+                              <span className="truncate">{requesterName}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              Agent: {t.assigned_agent_name || 'Unassigned'}
+                            </div>
+                          </div>
+
+                          {/* Footer: Updated time & Open action */}
+                          <div
+                            className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span className="text-[11px] text-slate-400">
+                              {timeAgo(t.updated_at || t.created_at)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTicket(t.id)}
+                              className="ui-tap inline-flex items-center justify-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:border-blue-300 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                              title="Open Ticket Workspace"
+                            >
+                              <MessageSquare size={12} className="text-blue-600" />
+                              <span>Open</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div data-testid="support-table-container">
             <CommonTable
               columns={columns}
               data={sortedTickets}
@@ -868,7 +1018,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                     e.stopPropagation();
                     handleOpenTicket(t.id);
                   }}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:border-blue-300 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  className="ui-tap inline-flex items-center justify-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:border-blue-300 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                   title="Open Ticket Workspace"
                 >
                   <MessageSquare size={12} className="text-blue-600" />
@@ -898,6 +1048,8 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 </div>
               }
             />
+              </div>
+            )}
 
             <CommonPagination
               total={totalTickets}

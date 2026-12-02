@@ -103,27 +103,27 @@ export const PrescriptionTemplatesPage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-3 w-full">
+    <div className="flex flex-col gap-3 w-full min-w-0">
       {/* Compact Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-200/80">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5 pb-2.5 border-b border-slate-200/80 min-w-0 w-full">
+        <div className="min-w-0 flex-[1_1_280px] max-w-full">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-base font-bold text-slate-900 tracking-tight m-0">
               Prescription Templates
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
               Database Architecture
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">
               A4 Standard Layout
             </span>
             {template.version && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap shrink-0">
                 v{template.version}
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-500 mt-0.5 m-0 truncate">
+          <p className="text-xs text-slate-500 mt-1 m-0 leading-normal break-words">
             Single source of truth in{' '}
             <code className="text-blue-600 font-mono font-semibold">
               prescription_templates
@@ -132,12 +132,12 @@ export const PrescriptionTemplatesPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0 max-w-full justify-start">
           <button
             type="button"
             onClick={() => void fetchActiveTemplate()}
             disabled={loading}
-            className="h-7.5 px-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             title="Refresh from Database"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin text-blue-600' : ''} />
@@ -147,7 +147,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowVariablesGuide(true)}
-            className="h-7.5 px-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <HelpCircle size={13} />
             <span>Placeholders</span>
@@ -160,7 +160,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
                 setEditHtml(template.html_content);
                 setIsEditing(true);
               }}
-              className="h-7.5 px-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Edit3 size={13} />
               <span>Edit HTML Template</span>
@@ -170,7 +170,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsPreviewOpen(true)}
-            className="h-7.5 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Eye size={13} />
             <span>Preview Design</span>
@@ -220,8 +220,8 @@ export const PrescriptionTemplatesPage: React.FC = () => {
       {/* Compact Active Template Card */}
       <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
         <div className="p-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100 min-w-0">
+            <div className="flex items-center gap-3 min-w-0 flex-[1_1_240px]">
               <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
                 <FileText size={20} />
               </div>
@@ -230,23 +230,23 @@ export const PrescriptionTemplatesPage: React.FC = () => {
                   <h3 className="text-sm font-bold text-slate-900 m-0">
                     {template.name}
                   </h3>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
                     <CheckCircle2 size={11} className="text-emerald-500" />
                     {template.status}
                   </span>
                   {template.version && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap shrink-0">
                       Version {template.version}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5 m-0 truncate">
+                <p className="text-xs text-slate-500 mt-0.5 m-0 leading-normal break-words">
                   {template.description}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
               {isTemplateUpdatable && (
                 <button
                   type="button"
@@ -254,7 +254,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
                     setEditHtml(template.html_content);
                     setIsEditing(true);
                   }}
-                  className="h-8 px-3 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Edit3 size={13} />
                   <span>Edit Template</span>
@@ -263,7 +263,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsPreviewOpen(true)}
-                className="h-8 px-3 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-3 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Eye size={13} />
                 <span>Preview</span>
@@ -305,7 +305,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
         </div>
 
         {/* Card Footer */}
-        <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+        <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>Used automatically when doctors generate prescriptions.</span>
           <span className="font-mono text-slate-400">ID: {template.id}</span>
         </div>

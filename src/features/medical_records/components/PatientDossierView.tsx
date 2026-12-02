@@ -231,7 +231,7 @@ export const PatientDossierView: React.FC<PatientDossierViewProps> = ({
                   <th className="px-3.5 py-2 whitespace-nowrap">Record / Test Name</th>
                   <th className="px-3.5 py-2 text-center whitespace-nowrap w-36">Category</th>
                   <th className="px-3.5 py-2 whitespace-nowrap w-32">Uploaded By</th>
-                  <th className="px-3.5 py-2 text-right whitespace-nowrap font-semibold w-28">Actions</th>
+                  <th className="px-3.5 py-2 text-right whitespace-nowrap font-semibold w-28 sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
@@ -262,7 +262,7 @@ export const PatientDossierView: React.FC<PatientDossierViewProps> = ({
                   </tr>
                 ) : (
                   records.map((rec) => (
-                    <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={rec.id} className="group hover:bg-slate-50/70 transition-colors">
                       {/* Report Date */}
                       <td className="px-3.5 py-2 whitespace-nowrap">
                         <div className="flex items-center gap-1.5 text-slate-700 font-medium">
@@ -310,7 +310,7 @@ export const PatientDossierView: React.FC<PatientDossierViewProps> = ({
                       </td>
 
                       {/* Actions */}
-                      <td className="px-3.5 py-2 text-right whitespace-nowrap">
+                      <td className="px-3.5 py-2 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -372,7 +372,7 @@ export const PatientDossierView: React.FC<PatientDossierViewProps> = ({
                   <th className="px-3.5 py-2 whitespace-nowrap w-36">Prescription Date</th>
                   <th className="px-3.5 py-2 whitespace-nowrap w-44">Prescribing Doctor</th>
                   <th className="px-3.5 py-2 text-center whitespace-nowrap w-36">Status</th>
-                  <th className="px-3.5 py-2 text-right whitespace-nowrap font-semibold w-32">Action</th>
+                  <th className="px-3.5 py-2 text-right whitespace-nowrap font-semibold w-32 sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
@@ -394,7 +394,7 @@ export const PatientDossierView: React.FC<PatientDossierViewProps> = ({
                   </tr>
                 ) : (
                   pendingPrescribedTests.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={item.id} className="group hover:bg-slate-50/70 transition-colors">
                       {/* Test Name & Instructions */}
                       <td className="px-3.5 py-2">
                         <div className="font-semibold text-slate-900">{item.testName}</div>
@@ -439,7 +439,7 @@ export const PatientDossierView: React.FC<PatientDossierViewProps> = ({
                       </td>
 
                       {/* Action */}
-                      <td className="px-3.5 py-2 text-right whitespace-nowrap">
+                      <td className="px-3.5 py-2 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                         {isRecordCreatable && (
                           <button
                             type="button"

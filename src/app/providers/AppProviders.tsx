@@ -2,9 +2,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp, ConfigProvider } from 'antd';
 import { type ReactNode, useState } from 'react';
 
+import { PermissionProvider } from '@/context/PermissionContext';
 import { createQueryClient } from '@/shared/api/queryClient';
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
-import { PermissionProvider } from '@/context/PermissionContext';
+import { ANTD_SCREEN_TOKENS } from '@/shared/layout/breakpoints';
 
 interface Props {
   children: ReactNode;
@@ -34,6 +35,8 @@ export function AppProviders({ children }: Props) {
               colorPrimary: '#1f63e0',
               fontFamily: "'Inter', system-ui, sans-serif",
               borderRadius: 8,
+              // Same breakpoints as Tailwind (src/shared/layout/breakpoints.ts).
+              ...ANTD_SCREEN_TOKENS,
             },
           }}
         >
