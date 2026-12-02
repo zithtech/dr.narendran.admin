@@ -214,22 +214,32 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       }
 
       // If the role is a Patient role and permissions dictionary is empty or unconfigured,
-      // fallback to default patient support and chat permissions
+      // fallback to default patient portal permissions (active doctors, availability, booking, support)
       if (isPatientRole(upperRole) && Object.keys(permMap).length === 0) {
-        const defaultPatientSlugs = [
-          'CHAT',
-          'SUPPORT',
-          'PATIENT_SUPPORT',
-          'REVIEWS',
+        const defaultPatientConfigs: Array<{
+          slug: string;
+          can_create: boolean;
+          can_update: boolean;
+          can_write: boolean;
+        }> = [
+          { slug: 'DOCTORS', can_create: false, can_update: false, can_write: false },
+          { slug: 'AVAILABILITY', can_create: false, can_update: false, can_write: false },
+          { slug: 'LOCATIONS', can_create: false, can_update: false, can_write: false },
+          { slug: 'APPOINTMENTS', can_create: true, can_update: true, can_write: true },
+          { slug: 'PRESCRIPTIONS', can_create: false, can_update: false, can_write: false },
+          { slug: 'CHAT', can_create: true, can_update: true, can_write: true },
+          { slug: 'SUPPORT', can_create: true, can_update: true, can_write: true },
+          { slug: 'PATIENT_SUPPORT', can_create: true, can_update: true, can_write: true },
+          { slug: 'REVIEWS', can_create: true, can_update: false, can_write: true },
         ];
-        defaultPatientSlugs.forEach((slug) => {
-          permMap[slug] = {
-            module_slug: slug,
+        defaultPatientConfigs.forEach((cfg) => {
+          permMap[cfg.slug] = {
+            module_slug: cfg.slug,
             can_read: true,
-            can_write: true,
+            can_write: cfg.can_write,
             can_delete: false,
-            can_create: true,
-            can_update: true,
+            can_create: cfg.can_create,
+            can_update: cfg.can_update,
             can_manage: false,
           };
         });

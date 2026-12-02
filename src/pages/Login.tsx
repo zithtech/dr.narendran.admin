@@ -12,6 +12,7 @@ import brandLogoImg from '../assets/brand-logo.png';
 import loginDoctorImg from '../assets/login-doctor-illustration.png';
 import { Alert } from '../components/ui/primitives';
 import { chatSocket } from '../features/chat/services/chatSocket';
+import { isPatientRole } from '../context/PermissionContext';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
@@ -59,7 +60,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
     // Attempt to load public branding for unauthenticated login screen
     api
       .get('settings/public-branding')
-      .then((res) => {
+      ?.then((res) => {
         if (res.data) {
           if (res.data.logoUrl) {
             setBrandLogoUrl(res.data.logoUrl);
@@ -171,6 +172,8 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
       const roleUpper = (data.role || '').toUpperCase();
       if (roleUpper === 'DOCTOR') {
         void navigate('/doctor/profile');
+      } else if (isPatientRole(data.role)) {
+        void navigate('/patient/dashboard');
       } else {
         void navigate('/');
       }
