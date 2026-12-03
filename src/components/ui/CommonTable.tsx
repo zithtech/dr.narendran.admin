@@ -1012,6 +1012,28 @@ export function CommonPagination({
  * Clean CSV Export Helper
  * ───────────────────────────────────────────────────────────── */
 
+/**
+ * One quoted CSV field. Line breaks and tabs inside a value (e.g. a multi-line
+ * address) are flattened to single spaces so every record stays on one row in any
+ * spreadsheet viewer, and text that a spreadsheet would read as a formula
+ * (e.g. a "+91 …" phone number, "=…") is kept as text.
+ */
+export function csvCell(value: unknown): string {
+  // Only primitives have meaningful flat text; never write "[object Object]".
+  let str =
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint'
+      ? String(value)
+      : '';
+  str = str.replace(/[\r\n\t]+/g, ' ').trim();
+  if (/^[=+\-@]/.test(str) && !/^[+-]?\d+(\.\d+)?$/.test(str)) {
+    str = `\t${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
 export function exportToCSV<T>(
   filename: string,
   rows: T[],
@@ -1019,21 +1041,22 @@ export function exportToCSV<T>(
 ) {
   if (!rows || rows.length === 0) return;
 
-  const headerRow = columns.map((c) => `"${c.header.replace(/"/g, '""')}"`).join(',');
+  const headerRow = columns.map((c) => csvCell(c.header)).join(',');
   const dataRows = rows.map((row) =>
     columns
-      .map((col) => {
-        const val =
+      .map((col) =>
+        csvCell(
           typeof col.key === 'function'
             ? col.key(row)
-            : (row as Record<string, unknown>)[col.key as string];
-        const str = val === null || val === undefined ? '' : String(val);
-        return `"${str.replace(/"/g, '""')}"`;
-      })
+            : (row as Record<string, unknown>)[col.key as string],
+        ),
+      )
       .join(','),
   );
 
-  const csvContent = [headerRow, ...dataRows].join('\n');
+  // CRLF rows (RFC 4180) and a UTF-8 BOM so Excel splits rows/columns correctly and
+  // decodes non-ASCII text (names, "—", "•") instead of showing mojibake.
+  const csvContent = '﻿' + [headerRow, ...dataRows].join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

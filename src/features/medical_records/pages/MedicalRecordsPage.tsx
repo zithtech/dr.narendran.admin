@@ -21,6 +21,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
+import { cardScrollLayout } from '../../../components/ui/cardScrollLayout';
 import { CommonPagination, exportToCSV } from '../../../components/ui/CommonTable';
 import { ConfirmDialog } from '../../../components/ui/Modal';
 import { Badge, cx } from '../../../components/ui/primitives';
@@ -290,8 +291,12 @@ export default function MedicalRecordsPage() {
     message.success(`Exported ${records.length} medical records to CSV`);
   };
 
+  // Card View of the records list scrolls like the Patients page; Table View and
+  // the patient dossier view are unchanged.
+  const cardScroll = cardScrollLayout(viewMode === 'cards' && !selectedPatientId);
+
   return (
-    <div className="ui-page space-y-3">
+    <div className={`ui-page space-y-3 ${cardScroll.page}`}>
       {/* ── Compact Page Header Matching Patients Page ── */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
         <div className="flex flex-col min-w-0 flex-1">
@@ -395,7 +400,7 @@ export default function MedicalRecordsPage() {
         />
       ) : (
         /* ── Main Unified Container: Filters Toolbar + Table + Pagination (Matching Patients Page Design) ── */
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
+        <div className={`bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col ${cardScroll.panel}`}>
           {/* ── Filter Bar Section ── */}
           {(() => {
             const activeFilterCount =
@@ -559,7 +564,7 @@ export default function MedicalRecordsPage() {
 
           {/* ── Cards View Section ── */}
           {viewMode === 'cards' && (
-            <div className="p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200">
+            <div className={`p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200 ${cardScroll.list}`}>
               {loading && records.length === 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {SKELETON_ROWS.map((i) => (

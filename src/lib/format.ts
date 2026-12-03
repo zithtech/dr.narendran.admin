@@ -42,6 +42,20 @@ export function formatDate(value: string | null | undefined): string {
   return date.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+/**
+ * Locale-independent date for file exports: "2026-12-02", or "2026-12-02 14:05"
+ * with `withTime`. Spreadsheets recognise it as a date and it never goes stale
+ * the way "3 days ago" does. Empty string when missing or invalid.
+ */
+export function formatExportDate(value: string | null | undefined, withTime = false): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return withTime ? `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
+}
+
 export function ageFrom(value: string | null | undefined): number | null {
   if (!value) return null;
   const match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value.trim());

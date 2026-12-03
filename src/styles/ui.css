@@ -3346,6 +3346,18 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   }
 }
 
+/*
+ * .ui-page--fill-tall: for pages with a tall block (dashboard cards) above the
+ * list. On viewports too short to leave a usable scroll area for the list, the
+ * page scrolls as a document instead, so there are never two scrollbars.
+ */
+@media (min-width: 1024px) and (max-height: 1049.98px) {
+  .ui-app-right-column .ui-main > .ui-page.ui-page--fill.ui-page--fill-tall {
+    flex: 1 0 auto;
+    min-height: 0;
+  }
+}
+
 .ui-app-right-column .ui-main::-webkit-scrollbar {
   width: 6px;
   height: 6px;

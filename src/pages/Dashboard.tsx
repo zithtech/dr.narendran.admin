@@ -8,7 +8,7 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { tenure, timeAgo } from '../lib/format';
+import { formatExportDate, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 
 const FACETS: Facet<Hospital>[] = [
@@ -59,6 +59,7 @@ export default function Dashboard() {
       header: 'Code',
       hideBelow: 'lg',
       sort: (h) => h.hospital_code,
+      exportValue: (h) => h.hospital_code,
       cell: (h) => (
         <Badge tone="green" mono>
           {h.hospital_code}
@@ -68,6 +69,9 @@ export default function Dashboard() {
     {
       id: 'address',
       header: 'Address',
+      exportValue: (h) =>
+        [h.address_line_1, h.address_line_2, h.city, h.state, h.pincode].filter(Boolean).join(', ') ||
+        h.address,
       cell: (h) => {
         const fullAddr =
           [h.address_line_1, h.address_line_2, h.city, h.state, h.pincode]
@@ -96,12 +100,14 @@ export default function Dashboard() {
       header: 'Member for',
       hideBelow: 'xl',
       sort: (h) => -new Date(h.created_at).getTime(),
+      exportValue: (h) => tenure(h.created_at, 'New hospital'),
       cell: (h) => tenure(h.created_at, 'New hospital'),
     },
     {
       id: 'status',
       header: 'Status',
       sort: (h) => h.status,
+      exportValue: (h) => (h.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (h) => <StatusDot active={h.status === 'ACTIVE'} />,
     },
     {
@@ -109,6 +115,10 @@ export default function Dashboard() {
       header: 'Last activity',
       hideBelow: 'xl',
       sort: (h) => new Date(h.updated_at ?? h.created_at).getTime(),
+      exportValue: (h) =>
+        h.updated_at && h.updated_at !== h.created_at
+          ? `Profile updated ${formatExportDate(h.updated_at, true)}`
+          : `Hospital added ${formatExportDate(h.created_at, true)}`,
       cell: (h) =>
         h.updated_at && h.updated_at !== h.created_at ? (
           <ActivityCell label="Profile updated" when={timeAgo(h.updated_at)} />
