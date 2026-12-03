@@ -33,6 +33,7 @@ import StockHistoryModal from '../components/StockHistoryModal';
 import StockInModal from '../components/StockInModal';
 import StockOutModal from '../components/StockOutModal';
 import { usePermission } from '../context/PermissionContext';
+import { cardScrollLayout } from '../components/ui/cardScrollLayout';
 import { CommonPagination } from '../components/ui/CommonTable';
 import { Alert, cx, StatusDot } from '../components/ui/primitives';
 import { SearchableSelect } from '../components/ui/SearchableSelect';
@@ -280,8 +281,10 @@ export default function MedicineInventory() {
   const startIdx = (page - 1) * limit;
   const endIdx = Math.min(startIdx + variants.length, totalVariants);
 
+  const cardScroll = cardScrollLayout(viewMode === 'cards');
+
   return (
-    <div className="ui-page space-y-3">
+    <div className={`ui-page space-y-3 ${cardScroll.page}`}>
       {/* ── Compact Page Header Matching Patients Page ── */}
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2.5 py-1 min-w-0 w-full">
         <div className="flex flex-col min-w-0 flex-[1_1_280px] max-w-full">
@@ -512,7 +515,7 @@ export default function MedicineInventory() {
       </div>
 
       {/* ── Main Unified Container: Filters Toolbar + Table + Pagination (Matching SupportCenterPage & Patients Page Design) ── */}
-      <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
+      <div className={`bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col ${cardScroll.panel}`}>
         {/* ── Combined Filter Toolbar: Tabs on Left, Search & Dropdowns on Right ── */}
         <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between px-3 sm:px-3.5 py-2.5 border-b border-slate-100 bg-white min-w-0">
           {/* Left: Quick stock filter tabs */}
@@ -674,7 +677,7 @@ export default function MedicineInventory() {
         {/* ── Card View Section ── */}
         {viewMode === 'cards' && (
           <div
-            className="p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-100 w-full min-w-0"
+            className={`p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-100 w-full min-w-0 ${cardScroll.list}`}
             data-testid="inventory-cards-container"
           >
             {loading && variants.length === 0 ? (

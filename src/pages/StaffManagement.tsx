@@ -1000,6 +1000,15 @@ export default function StaffManagement() {
           flex-direction: column;
           width: 100%;
         }
+        /* Card View: same fill rule as .ui-main > .ui-page--fill (ui.css), so the
+           cards scroll inside the list panel like the Patients page. This wrapper
+           sits between .ui-main and the page, so the shared rule cannot reach it. */
+        @media (min-width: 1024px) {
+          .staff-management-view:has([data-testid="data-view-cards"]) > .ui-page.ui-page--fill {
+            flex: 1 1 0%;
+            min-height: 480px;
+          }
+        }
         .staff-management-view .ui-table-card {
           border: 1px solid #e2e8f0;
           border-radius: 12px;
