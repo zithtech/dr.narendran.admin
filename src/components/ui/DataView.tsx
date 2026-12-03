@@ -58,6 +58,10 @@ export interface Column<T> {
    * away on tablets instead of squeezing the important ones.
    */
   hideBelow?: 'md' | 'lg' | 'xl';
+  /** CSV export value, for columns whose value is not a field of the row. Defaults to `item[id]`. */
+  exportValue?: (item: T) => string | number;
+  /** Set false to leave the column (e.g. an action button) out of the CSV export. */
+  export?: false;
 }
 
 /** Tailwind classes per breakpoint (literal strings so Tailwind generates them). */
@@ -433,9 +437,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       return;
     }
     // Default CSV export of current filtered rows
-    const colsToExport = columns.map((c) => ({
+    const colsToExport = columns.filter((c) => c.export !== false).map((c) => ({
       header: c.header,
       key: (item: T) => {
+        if (c.exportValue) return String(c.exportValue(item));
         const val = (item as Record<string, unknown>)[c.id];
         return val !== undefined && val !== null ? String(val) : '';
       },
