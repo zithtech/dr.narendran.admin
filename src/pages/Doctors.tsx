@@ -26,6 +26,9 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { isDoctorRole, usePermission } from '../context/PermissionContext';
+import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
+import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
+import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
 import { useResource } from '../hooks/useResource';
 import { timeAgo } from '../lib/format';
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
@@ -68,6 +71,7 @@ export default function Doctors() {
   const navigate = useNavigate();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = useResource<Doctor>('doctors', 'doctors');
+  const onboardingStatus = useOnboardingEmailStatus('doctors', resource.syncedAt);
   const { message } = App.useApp();
   const { canView, canCreate, canUpdate, roleName, hasRole } = usePermission();
   const isDoctorUser = isDoctorRole(roleName) || hasRole('DOCTOR', 'Doctor');
@@ -229,6 +233,10 @@ export default function Doctors() {
       sort: (d) => d.status,
       cell: (d) => <StatusDot active={d.status === 'ACTIVE'} />,
     },
+    ...onboardingEmailColumns<Doctor>(onboardingStatus, {
+      canSend: canUpdate('DOCTORS'),
+      nameOf: (d) => d.name,
+    }),
     {
       id: 'activity',
       header: 'Last activity',
@@ -483,6 +491,7 @@ export default function Doctors() {
         }}
         extraActions={
           <div className="flex items-center gap-2">
+            <SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />
             <button
               type="button"
               className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"

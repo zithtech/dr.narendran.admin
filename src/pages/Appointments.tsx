@@ -31,6 +31,7 @@ import ViewPrescriptionModal from '../features/prescriptions/components/ViewPres
 import { type Prescription, prescriptionsApi } from '../features/prescriptions/api/prescriptionsApi';
 import api from '../utils/api';
 import { resolveImageUrl } from '../utils/doctorAvatar';
+import { ProfilePhoto } from '../components/ui/ProfilePhoto';
 
 const FACETS: Facet<Appointment>[] = [
   {
@@ -609,18 +610,12 @@ export default function Appointments() {
                     <div className="flex items-start justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                          {patientAvatarUrl ? (
-                            <img
-                              src={patientAvatarUrl}
-                              alt={appt.patientName}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLElement).style.display = 'none';
-                              }}
-                            />
-                          ) : (
-                            patientInitials
-                          )}
+                          <ProfilePhoto
+                            src={patientAvatarUrl}
+                            alt={appt.patientName}
+                            className="w-full h-full object-cover"
+                            fallback={patientInitials}
+                          />
                         </div>
                         <div className="min-w-0">
                           <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">

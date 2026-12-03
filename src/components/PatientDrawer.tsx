@@ -21,6 +21,7 @@ import { type Prescription, prescriptionsApi } from '../features/prescriptions/a
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
 import { formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
+import { ProfilePhoto } from './ui/ProfilePhoto';
 import { type Patient } from './PatientModal';
 import { usePermission } from '../context/PermissionContext';
 import { Drawer } from './ui/Drawer';
@@ -112,39 +113,38 @@ export default function PatientDrawer({ patient, onClose, onEdit }: PatientDrawe
       }}
     >
       <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-        {patient.profile_image_url ? (
-          <img
-            src={patient.profile_image_url}
-            alt={patient.name}
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: '50%',
-              objectFit: 'cover',
-              border: '2px solid #ffffff',
-              boxShadow: '0 2px 8px rgba(37, 99, 235, 0.18)',
-              flexShrink: 0,
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-              color: '#ffffff',
-              display: 'grid',
-              placeItems: 'center',
-              fontWeight: 700,
-              fontSize: 18,
-              boxShadow: '0 3px 8px rgba(37, 99, 235, 0.25)',
-              flexShrink: 0,
-            }}
-          >
-            {patient.name.slice(0, 2).toUpperCase()}
-          </div>
-        )}
+        <ProfilePhoto
+          src={patient.profile_image_url}
+          alt={patient.name}
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: '50%',
+            objectFit: 'cover',
+            border: '2px solid #ffffff',
+            boxShadow: '0 2px 8px rgba(37, 99, 235, 0.18)',
+            flexShrink: 0,
+          }}
+          fallback={
+            <div
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                color: '#ffffff',
+                display: 'grid',
+                placeItems: 'center',
+                fontWeight: 700,
+                fontSize: 18,
+                boxShadow: '0 3px 8px rgba(37, 99, 235, 0.25)',
+                flexShrink: 0,
+              }}
+            >
+              {patient.name.slice(0, 2).toUpperCase()}
+            </div>
+          }
+        />
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <h2
