@@ -1,3 +1,4 @@
+import { ageFrom } from '../../../lib/format';
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import { DEFAULT_ANNAAMALAI_LOGO_BASE64 } from '../templates/defaultLogo';
 import type {
@@ -213,6 +214,26 @@ export function renderVitalsHtml(pat?: LetterPadPatientData): string {
 /**
  * Centralized template placeholder resolver
  */
+/**
+ * The patient's age as shown on a prescription, worked out from the date of
+ * birth as of today ("45 Years"); '-' when the date of birth is missing,
+ * invalid or in the future. Patients have no stored age, and none is made up.
+ */
+export function patientAgeText(dateOfBirth?: string | null): string {
+  const years = ageFrom(dateOfBirth);
+  if (years === null) return '-';
+  return years === 1 ? '1 Year' : `${years} Years`;
+}
+
+/**
+ * The appointment as shown on a prescription: its appointment_id as the API
+ * returned it, or '-' when it is null, missing or blank. Never a made-up id.
+ */
+export function formatAppointmentRef(id?: unknown): string {
+  const value = typeof id === 'string' ? id.trim().replace(/^#/, '') : '';
+  return value || '-';
+}
+
 export function resolvePrescriptionTemplate(
   templateHtml: string,
   context: LetterPadDataContext
@@ -315,7 +336,7 @@ export function resolvePrescriptionTemplate(
 
     patient_name: pat.name || 'BHARATHI M',
     patient_id: pat.patient_id || 'HMS-2026-0456',
-    patient_age: pat.age || '28 Years',
+    patient_age: patientAgeText(pat.date_of_birth),
     patient_gender: pat.gender || 'Female',
     patient_date_of_birth: pat.date_of_birth || '',
     patient_phone: pat.phone || '',
@@ -337,7 +358,7 @@ export function resolvePrescriptionTemplate(
 
     prescription_id: rx.prescription_id || rx.id || 'PRS-2026-00123',
     prescription_date: rx.prescription_date ? formatDate(rx.prescription_date) : formatDate(new Date().toISOString()),
-    appointment_id: rx.appointment_id || 'APT-2026-0789',
+    appointment_id: formatAppointmentRef(rx.appointment_id),
     diagnosis: rx.diagnosis || 'General checkup. Follow up as advised.',
     symptoms: rx.symptoms || '',
     clinical_notes: rx.clinical_notes || '',
@@ -351,7 +372,7 @@ export function resolvePrescriptionTemplate(
     // Backward-compatibility aliases for uppercase & alternate conventions
     PATIENT_NAME: pat.name || 'BHARATHI M',
     PATIENT_ID: pat.patient_id || 'HMS-2026-0456',
-    PATIENT_AGE: pat.age || '28 Years',
+    PATIENT_AGE: patientAgeText(pat.date_of_birth),
     PATIENT_GENDER: pat.gender || 'Female',
     PATIENT_DATE: rx.prescription_date ? formatDate(rx.prescription_date) : formatDate(new Date().toISOString()),
     DIAGNOSIS: rx.diagnosis || '',
@@ -376,10 +397,10 @@ export function resolvePrescriptionTemplate(
 
     ...(pat.custom_vitals && Array.isArray(pat.custom_vitals)
       ? Object.fromEntries(
-          pat.custom_vitals
-            .filter((c) => c && c.label && c.value)
-            .map((c) => [c.label.toLowerCase().replace(/[^a-z0-9_]+/g, '_'), String(c.value)])
-        )
+        pat.custom_vitals
+          .filter((c) => c && c.label && c.value)
+          .map((c) => [c.label.toLowerCase().replace(/[^a-z0-9_]+/g, '_'), String(c.value)])
+      )
       : {}),
     ...(pat.custom_vitals && !Array.isArray(pat.custom_vitals) && typeof pat.custom_vitals === 'object'
       ? pat.custom_vitals
@@ -456,6 +477,26 @@ export function resolvePrescriptionTemplate(
     unresolvedPlaceholders,
     missingRequiredFields: [],
   };
+}
+
+/**
+ * Points every <img> at a loadable source (storage keys and private S3 URLs go
+ * through the image proxy) without touching any {{placeholder}} text. Used by
+ * the builder's Raw Placeholders view, which must keep placeholders visible.
+ */
+export function resolveTemplateImageSources(html: string): string {
+  if (!html) return '';
+  return html.replace(
+    /(<img\b[^>]*?\ssrc=)(["'])([^"']*)\2/gi,
+    (full, prefix: string, quote: string, src: string) => {
+      const raw = src.trim().replace(/&amp;/g, '&');
+      if (!raw || raw.includes('{{') || raw.startsWith('data:') || raw.startsWith('blob:')) {
+        return full;
+      }
+      const resolved = resolveImageUrl(raw);
+      return resolved ? `${prefix}${quote}${escapeHtml(resolved)}${quote}` : full;
+    },
+  );
 }
 
 /**

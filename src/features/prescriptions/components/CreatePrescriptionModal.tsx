@@ -35,7 +35,8 @@ import {
   type Prescription,
   prescriptionsApi,
 } from '../api/prescriptionsApi';
-import type { LetterPadDataContext } from '../types/template';
+import { prescriptionTemplatesApi } from '../services/prescriptionTemplatesApi';
+import type { LetterPadDataContext, PrescriptionTemplate } from '../types/template';
 import { PrescriptionPreviewModal } from './PrescriptionPreviewModal';
 import { formatPatientDisplayName } from '../../../lib/format';
 
@@ -164,6 +165,9 @@ const COMMON_DIAGNOSES = [
   'Dyslipidemia',
 ];
 
+/** Controls a blocked Save / Preview can move focus to (not hidden native selects). */
+const FOCUSABLE_CONTROL = 'input:not([disabled]):not([tabindex="-1"]), button:not([disabled]), [tabindex="0"]';
+
 const COMMON_FREQUENCIES = [
   { label: '1-0-1 (Twice daily)', value: '1-0-1' },
   { label: '1-0-0 (Morning)', value: '1-0-0' },
@@ -262,6 +266,13 @@ export default function CreatePrescriptionModal({
   });
   const [vitalsLoading, setVitalsLoading] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  // Which action last checked the required fields: null until Save or Preview is clicked.
+  const [validationScope, setValidationScope] = useState<'save' | 'preview' | null>(null);
+  // Blocks a second save while one is in flight (set before React re-renders the button).
+  const submittingRef = useRef(false);
+  // The hospital's active letterhead template, loaded the first time Preview opens.
+  const [activeTemplate, setActiveTemplate] = useState<PrescriptionTemplate | null>(null);
+  const activeTemplateRequested = useRef(false);
 
   const handleAddCustomVital = () => {
     setPatientVitals((prev) => ({
@@ -323,6 +334,7 @@ export default function CreatePrescriptionModal({
   ]);
 
   const [labTests, setLabTests] = useState<LabRow[]>([]);
+  const [profileDob, setProfileDob] = useState<{ patientId: string; dob?: string | undefined } | null>(null);
 
   // Available medicine packages for quick application
   const [availablePackages, setAvailablePackages] = useState<MedicinePackage[]>([]);
@@ -511,6 +523,10 @@ export default function CreatePrescriptionModal({
         if (!active) return;
         const p = res?.data?.data || res?.data;
         if (p) {
+          // The patient's date of birth, for the age on the prescription when
+          // the caller did not pass it (e.g. opened from an appointment).
+          const { date_of_birth: dob } = p as { date_of_birth?: unknown };
+          setProfileDob({ patientId: selectedPatientId, dob: typeof dob === 'string' ? dob : undefined });
           const rawCustom = p.custom_vitals;
           let loadedCustom: Array<{ id: string; label: string; value: string }> = [];
           if (Array.isArray(rawCustom)) {
@@ -550,6 +566,88 @@ export default function CreatePrescriptionModal({
     };
   }, [selectedPatientId, patients, selectedPatient]);
 
+  // Required-field errors, recomputed from the current values so each message
+  // disappears as soon as its field is filled in.
+  const hasPrescribedItems =
+    medicines.some((m) => m.name.trim()) || labTests.some((l) => l.testName.trim());
+  const requiresDoctor = !editingPrescription;
+  // The one set of required-field rules, used both to block Save / Preview
+  // and to show the inline messages. Preview needs only patient and doctor.
+  const requiredFieldErrors = (scope: 'save' | 'preview') => ({
+    patient: !selectedPatientId ? 'Please select a patient.' : undefined,
+    doctor: requiresDoctor && !selectedDoctorId ? 'Please select the prescribing doctor.' : undefined,
+    items: scope === 'save' && !hasPrescribedItems ? 'Add at least one medicine or lab test.' : undefined,
+    // Keyed by medicine row: a named medicine must have its frequency chosen.
+    frequency:
+      scope === 'save'
+        ? Object.fromEntries(
+            medicines
+              .filter((m) => m.name.trim() && !m.frequency.trim())
+              .map((m) => [m.key, 'Please select a frequency.']),
+          )
+        : {},
+  });
+  const hasRequiredFieldErrors = (errors: ReturnType<typeof requiredFieldErrors>) =>
+    [errors.patient, errors.doctor, errors.items].some(Boolean) || Object.keys(errors.frequency).length > 0;
+  const fieldErrors: Partial<ReturnType<typeof requiredFieldErrors>> = validationScope
+    ? requiredFieldErrors(validationScope)
+    : {};
+
+  // After a blocked Save / Preview, bring the first invalid field into view
+  // and focus it. Each inline error is marked data-rx-invalid; its control is
+  // the element just before it, or the one its data-rx-focus selector names.
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    if (!focusRequest) return;
+    const error = document.querySelector<HTMLElement>('.rx-drawer [data-rx-invalid]');
+    if (!error) return;
+    const selector = error.getAttribute('data-rx-focus');
+    const control =
+      (selector ? document.querySelector<HTMLElement>(`.rx-drawer ${selector}`) : null) ??
+      (error.previousElementSibling as HTMLElement | null) ??
+      error;
+    control.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    const focusable = control.matches(FOCUSABLE_CONTROL)
+      ? control
+      : control.querySelector<HTMLElement>(FOCUSABLE_CONTROL);
+    focusable?.focus({ preventScroll: true });
+  }, [focusRequest]);
+  /** Shows the inline errors for `scope`; true when the form may go ahead. */
+  const validateRequiredFields = (scope: 'save' | 'preview') => {
+    if (!hasRequiredFieldErrors(requiredFieldErrors(scope))) return true;
+    setValidationScope((prev) => (scope === 'save' ? 'save' : (prev ?? 'preview')));
+    setFocusRequest((n) => n + 1);
+    return false;
+  };
+
+  // Closing the drawer clears the error messages and any open preview.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) {
+      setValidationScope(null);
+      setIsPreviewOpen(false);
+    }
+  }
+
+  const handleOpenPreview = () => {
+    if (isPreviewOpen) return;
+    if (!validateRequiredFields('preview')) return;
+    setIsPreviewOpen(true);
+    if (!activeTemplateRequested.current) {
+      activeTemplateRequested.current = true;
+      prescriptionTemplatesApi
+        .getActiveTemplate()
+        .then((t) => {
+          if (t?.html_content) setActiveTemplate(t);
+        })
+        .catch(() => {
+          // No active template: the preview keeps the built-in letterhead.
+          activeTemplateRequested.current = false;
+        });
+    }
+  };
+
   const previewDataContext = useMemo<LetterPadDataContext>(() => {
     const doc = doctors.find((d) => d.id === selectedDoctorId);
     const h = parseFloat(patientVitals.heightCm);
@@ -567,7 +665,11 @@ export default function CreatePrescriptionModal({
         patient_id: selectedPatient?.patient_id || (selectedPatient?.id ? String(selectedPatient.id).slice(0, 8).toUpperCase() : 'HMS-2026-0456'),
         phone: selectedPatient?.phone || '',
         gender: selectedPatient?.gender || '',
-        date_of_birth: selectedPatient?.date_of_birth || '',
+        date_of_birth: selectedPatient?.date_of_birth?.trim()
+          ? selectedPatient.date_of_birth
+          : profileDob?.patientId === selectedPatientId
+            ? profileDob.dob
+            : undefined,
         blood_pressure: patientVitals.bloodPressure || null,
         blood_sugar: patientVitals.bloodSugar || null,
         body_temperature: patientVitals.bodyTemperature || null,
@@ -579,7 +681,9 @@ export default function CreatePrescriptionModal({
       },
       prescription: {
         prescription_date: new Date().toISOString(),
-        appointment_id: appointmentId ? String(appointmentId).slice(0, 8).toUpperCase() : undefined,
+        // The appointment being prescribed for, or, when editing, the one the
+        // prescription already belongs to.
+        appointment_id: appointmentId?.trim() ? appointmentId : editingPrescription?.appointment_id,
         diagnosis: diagnosis.trim() || 'General Consultation',
         additional_notes: generalInstructions.trim() || '',
         follow_up_date: followUpDate || '',
@@ -607,8 +711,10 @@ export default function CreatePrescriptionModal({
     selectedDoctorId,
     selectedPatient,
     selectedPatientId,
+    profileDob,
     patientVitals,
     appointmentId,
+    editingPrescription?.appointment_id,
     diagnosis,
     generalInstructions,
     followUpDate,
@@ -1171,10 +1277,10 @@ export default function CreatePrescriptionModal({
   };
 
   const handleSubmit = async () => {
-    if (!selectedPatientId) {
-      message.error('Please select a patient');
-      return;
-    }
+    if (submittingRef.current) return;
+    setValidationScope('save');
+    // Nothing reaches the API until every required field is valid.
+    if (!validateRequiredFields('save')) return;
 
     const validMedicines = medicines
       .filter((m) => m.name.trim().length > 0)
@@ -1199,18 +1305,7 @@ export default function CreatePrescriptionModal({
         labId: l.labId,
       }));
 
-    if (validMedicines.length === 0 && validLabs.length === 0) {
-      message.error('Please add at least one medicine or lab test');
-      return;
-    }
-
-    // Ensure the doctor has manually selected the frequency for each prescribed medicine
-    const medicineMissingFreq = medicines.find((m) => m.name.trim() && !m.frequency.trim());
-    if (medicineMissingFreq) {
-      message.error(`Please select the frequency for "${medicineMissingFreq.name}"`);
-      return;
-    }
-
+    submittingRef.current = true;
     setLoading(true);
     try {
       const vitalsPayload = {
@@ -1262,6 +1357,7 @@ export default function CreatePrescriptionModal({
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to save prescription'));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -1272,8 +1368,8 @@ export default function CreatePrescriptionModal({
       open={open}
       onClose={onClose}
       zIndex={zIndex ?? 1100}
-      keyboard={!isAddMedicineModalOpen}
-      focusable={{ trap: !isAddMedicineModalOpen }}
+      keyboard={!isAddMedicineModalOpen && !isPreviewOpen}
+      focusable={{ trap: !isAddMedicineModalOpen && !isPreviewOpen }}
       width="min(1150px, 95vw)"
       destroyOnHidden
       className="rx-drawer"
@@ -1339,8 +1435,8 @@ export default function CreatePrescriptionModal({
             <button
               type="button"
               className="ui-btn ui-btn-neutral"
-              onClick={() => setIsPreviewOpen(true)}
-              disabled={!selectedPatientId || loading}
+              onClick={handleOpenPreview}
+              disabled={loading}
               style={{
                 height: 38,
                 padding: '0 16px',
@@ -1434,6 +1530,12 @@ export default function CreatePrescriptionModal({
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
+        }
+        .rx-field-error {
+          margin-top: 5px;
+          font-size: 11.5px;
+          font-weight: 500;
+          color: #dc2626;
         }
         .rx-label {
           font-size: 11.5px;
@@ -1668,7 +1770,14 @@ export default function CreatePrescriptionModal({
                   }
                   width="100%"
                   searchable={true}
+                  className={fieldErrors.patient ? 'has-error' : ''}
+                  aria-label="Patient"
                 />
+              )}
+              {fieldErrors.patient && (
+                <div className="rx-field-error" role="alert" data-rx-invalid="patient">
+                  {fieldErrors.patient}
+                </div>
               )}
             </div>
 
@@ -1685,12 +1794,19 @@ export default function CreatePrescriptionModal({
                 value={selectedDoctorId || undefined}
                 onChange={(val) => setSelectedDoctorId(val ?? '')}
                 placeholder="Select Doctor"
+                status={fieldErrors.doctor ? 'error' : ''}
+                aria-invalid={Boolean(fieldErrors.doctor)}
                 style={{ width: '100%', height: 38 }}
                 options={doctors.map((d) => ({
                   value: d.id,
                   label: `${d.name} (${d.specialization || 'General Medicine'})`,
                 }))}
               />
+              {fieldErrors.doctor && (
+                <div className="rx-field-error" role="alert" data-rx-invalid="doctor">
+                  {fieldErrors.doctor}
+                </div>
+              )}
             </div>
           </div>
 
@@ -2207,6 +2323,18 @@ export default function CreatePrescriptionModal({
             </div>
           </div>
 
+          {fieldErrors.items && (
+            <div
+              className="rx-field-error"
+              role="alert"
+              style={{ marginTop: 0 }}
+              data-rx-invalid="items"
+              data-rx-focus="[data-rx-medicine-list] input"
+            >
+              {fieldErrors.items}
+            </div>
+          )}
+
           {/* Quick Apply Package Chips Bar */}
           {availablePackages.length > 0 && (
             <div
@@ -2290,7 +2418,7 @@ export default function CreatePrescriptionModal({
             </div>
           )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-rx-medicine-list>
             {medicines.map((med, index) => {
               const isCatalogLinked = Boolean(med.medicineId);
               return (
@@ -2581,11 +2709,22 @@ export default function CreatePrescriptionModal({
                         className="rx-select-compact"
                         value={med.frequency || undefined}
                         placeholder="Select frequency *"
-                        status={!med.frequency && med.name.trim() ? 'warning' : ''}
+                        status={
+                          !med.frequency && med.name.trim()
+                            ? fieldErrors.frequency?.[med.key]
+                              ? 'error'
+                              : 'warning'
+                            : ''
+                        }
                         onChange={(val) => handleUpdateMedicine(index, 'frequency', val)}
                         style={{ width: '100%' }}
                         options={COMMON_FREQUENCIES}
                       />
+                      {fieldErrors.frequency?.[med.key] && (
+                        <div className="rx-field-error" role="alert" data-rx-invalid="frequency">
+                          {fieldErrors.frequency[med.key]}
+                        </div>
+                      )}
                     </div>
 
                     {/* Meal Timing */}
@@ -3081,6 +3220,8 @@ export default function CreatePrescriptionModal({
       isOpen={isPreviewOpen}
       onClose={() => setIsPreviewOpen(false)}
       customData={previewDataContext}
+      template={activeTemplate}
+      zIndex={(zIndex ?? 1100) + 50}
     />
     </>
   );

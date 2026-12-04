@@ -21,6 +21,15 @@ import { ageFrom, formatDate, formatPatientAge, formatPatientDisplayName, timeAg
 import api from '../utils/api';
 import { resolveImageUrl } from '../utils/doctorAvatar';
 
+/**
+ * Gender is stored as Male / MALE / male etc. Group and filter on one
+ * upper-case key (shown title-cased), and treat empty or blank values as
+ * not specified.
+ */
+export function genderFacetValue(p: { gender?: string | null | undefined }): string {
+  return p.gender?.trim().toUpperCase() || 'UNSPECIFIED';
+}
+
 const FACETS: Facet<Patient>[] = [
   {
     id: 'hospital',
@@ -39,7 +48,7 @@ const FACETS: Facet<Patient>[] = [
     id: 'gender',
     label: 'Gender',
     allLabel: 'All genders',
-    value: (p) => p.gender || 'UNSPECIFIED',
+    value: genderFacetValue,
     optionLabel: (v) => (v === 'UNSPECIFIED' ? 'Not specified' : titleCase(v)),
     order: ['MALE', 'FEMALE', 'OTHER', 'UNSPECIFIED'],
   },

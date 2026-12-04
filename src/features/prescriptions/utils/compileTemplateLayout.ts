@@ -152,6 +152,31 @@ export const DEFAULT_LAYOUT_CONFIG: TemplateLayoutConfig = {
   sections: DEFAULT_SECTION_BLOCKS,
 };
 
+/**
+ * Text fields the user can edit directly on the canvas, with the text each
+ * shows until edited. Letterhead lines default to exactly the placeholders the
+ * letterhead always had, so an untouched template renders as before.
+ */
+export const SECTION_FIELD_DEFAULTS: Partial<Record<string, Record<string, string>>> = {
+  HEADER_LETTERHEAD: {
+    logoText: '{{hospital_logo}}',
+    doctorNameText: 'Dr. {{doctor_name}}',
+    qualificationText: '{{doctor_qualification}}',
+    specializationText: '{{doctor_specialization}}',
+    regNumberText: '{{doctor_registration_number}}',
+  },
+  HEADING: { text: 'Prescription Heading' },
+  PARAGRAPH: { content: 'Enter clinical notes or instructions here.' },
+  PLACEHOLDER_BLOCK: { token: '{{patient_name}}' },
+};
+
+/** A section field's current text: its saved value, or the text it shows by default. */
+export function sectionFieldText(sec: TemplateSectionBlock, field: string): string {
+  const saved: unknown = sec.props?.[field];
+  if (typeof saved === 'string') return saved;
+  return SECTION_FIELD_DEFAULTS[sec.type]?.[field] ?? '';
+}
+
 export const BLANK_LAYOUT_CONFIG: TemplateLayoutConfig = {
   theme: DEFAULT_THEME_CONFIG,
   sections: [],
@@ -182,9 +207,15 @@ export function compileLayoutToHtml(config?: TemplateLayoutConfig | null): strin
         case 'HEADER_LETTERHEAD': {
           const showTagline = sec.props?.showTagline ?? theme.showTagline ?? true;
           const taglineText = sec.props?.taglineText || theme.customTagline || 'QUALITY OF LIFE – LIFE AFTER CANCER – HELP YOU TO LIVE BETTER BEYOND CANCER';
+          // Each text line is an inline-editable field (data-inline-edit): its
+          // placeholders can be selected, replaced or deleted whole on the canvas.
+          // The edited text is kept in the section's props; escaped, so typed
+          // text stays text.
+          const field = (name: string) => escapeHtml(sectionFieldText(sec, name));
+          const editable = (name: string) => `data-section-id="${sec.id}" data-field="${name}" data-inline-edit`;
           const logoHtml = sec.props?.customLogoUrl
             ? `<img class="rx-logo-img" src="${sec.props.customLogoUrl}" alt="${sec.props?.logoAlt || 'Hospital Logo'}" onerror="this.removeAttribute('onerror'); this.src='${DEFAULT_ANNAAMALAI_LOGO_BASE64}';" style="width: ${sec.props?.logoWidth || '77mm'}; max-height: ${sec.props?.logoHeight || '32mm'}; object-fit: ${sec.props?.logoFit || 'contain'}; object-position: ${sec.props?.logoAlign || 'left'} center; display: block;" />`
-            : `{{hospital_logo}}`;
+            : `<div class="rx-logo-text" ${editable('logoText')}>${field('logoText')}</div>`;
 
           return `
     <!-- HEADER -->
@@ -194,11 +225,11 @@ export function compileLayoutToHtml(config?: TemplateLayoutConfig | null): strin
           ${logoHtml}
         </div>
         <div class="rx-header-right">
-          <div class="rx-doctor-name">Dr. {{doctor_name}}</div>
-          <div class="rx-doctor-qualification">{{doctor_qualification}}</div>
-          <div class="rx-doctor-specialization">{{doctor_specialization}}</div>
+          <div class="rx-doctor-name" ${editable('doctorNameText')}>${field('doctorNameText')}</div>
+          <div class="rx-doctor-qualification" ${editable('qualificationText')}>${field('qualificationText')}</div>
+          <div class="rx-doctor-specialization" ${editable('specializationText')}>${field('specializationText')}</div>
           <div class="rx-reg">
-            Reg. No: <span class="rx-reg-number">{{doctor_registration_number}}</span>
+            Reg. No: <span class="rx-reg-number" ${editable('regNumberText')}>${field('regNumberText')}</span>
           </div>
         </div>
       </div>
@@ -379,7 +410,7 @@ export function compileLayoutToHtml(config?: TemplateLayoutConfig | null): strin
         }
 
         case 'PLACEHOLDER_BLOCK': {
-          const token = sec.props?.token || '{{patient_name}}';
+          const token = escapeHtml(sectionFieldText(sec, 'token') || '{{patient_name}}');
           const prefix = sec.props?.prefix !== undefined ? sec.props.prefix : 'Patient Name: ';
           const align = sec.props?.alignment || 'left';
           const plColor = sec.props?.color || textColor;
@@ -390,7 +421,7 @@ export function compileLayoutToHtml(config?: TemplateLayoutConfig | null): strin
       <!-- Placeholder Block -->
       <div data-section-id="${sec.id}" data-field="token" class="rx-placeholder-block" style="text-align: ${align}; color: ${plColor}; font-size: ${plSize}; margin: 1.5mm 0;">
         ${prefix ? `<span class="rx-pl-label" style="font-weight: 600;">${prefix}</span>` : ''}
-        <span class="rx-pl-val" style="font-weight: ${boldValue ? '700' : '500'};">${token}</span>
+        <span class="rx-pl-val" data-section-id="${sec.id}" data-field="token" data-inline-edit style="font-weight: ${boldValue ? '700' : '500'};">${token}</span>
       </div>`.trim();
         }
 
@@ -411,29 +442,46 @@ export function compileLayoutToHtml(config?: TemplateLayoutConfig | null): strin
       </div>`.trim();
         }
 
-        case 'PATIENT_DETAILS':
+        case 'PATIENT_DETAILS': {
+          // Demographics Field Visibility: a field switched off is left out
+          // entirely (label and value). The visible fields keep their order and
+          // fill the grid two per row, so nothing leaves an empty gap; with
+          // every field on, the grid is the same as before.
+          const visible = (flag: unknown) => flag !== false;
+          const p = sec.props ?? {};
+          const fields: { label: string; value: string }[] = [
+            { label: 'Patient Name:', value: '{{patient_name}}' },
+            ...(visible(p.showDate) ? [{ label: 'Date:', value: '{{prescription_date}}' }] : []),
+            { label: 'Patient ID:', value: '{{patient_id}}' },
+            ...(visible(p.showAppointmentId) ? [{ label: 'Appointment ID:', value: '{{appointment_id}}' }] : []),
+            ...(visible(p.showAgeGender)
+              ? [{ label: 'Age / Gender:', value: '{{patient_age}} / {{patient_gender}}' }]
+              : []),
+            ...(visible(p.showBranch) ? [{ label: 'Branch:', value: '{{branch_name}}' }] : []),
+          ];
+          const rows: string[] = [];
+          for (let i = 0; i < fields.length; i += 2) {
+            const left = fields[i]!;
+            const right = fields[i + 1];
+            rows.push(`        <tr>
+          <td class="rx-lbl">${left.label}</td>
+          <td class="rx-val">${left.value}</td>${
+            right
+              ? `
+          <td class="rx-lbl rx-right">${right.label}</td>
+          <td class="rx-val rx-right-val">${right.value}</td>`
+              : `
+          <td class="rx-lbl rx-right"></td>
+          <td class="rx-val rx-right-val"></td>`
+          }
+        </tr>`);
+          }
           return `
       <!-- Patient details -->
       <table data-section-id="${sec.id}" class="rx-patient-table">
-        <tr>
-          <td class="rx-lbl">Patient Name:</td>
-          <td class="rx-val">{{patient_name}}</td>
-          <td class="rx-lbl rx-right">Date:</td>
-          <td class="rx-val rx-right-val">{{prescription_date}}</td>
-        </tr>
-        <tr>
-          <td class="rx-lbl">Patient ID:</td>
-          <td class="rx-val">{{patient_id}}</td>
-          <td class="rx-lbl rx-right">Appointment ID:</td>
-          <td class="rx-val rx-right-val">{{appointment_id}}</td>
-        </tr>
-        <tr>
-          <td class="rx-lbl">Age / Gender:</td>
-          <td class="rx-val">{{patient_age}} / {{patient_gender}}</td>
-          <td class="rx-lbl rx-right">Branch:</td>
-          <td class="rx-val rx-right-val">{{branch_name}}</td>
-        </tr>
+${rows.join('\n')}
       </table>`.trim();
+        }
 
         case 'VITALS_BLOCK': {
           const vitalsConfig = sec.props as VitalsBlockProps | undefined;

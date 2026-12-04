@@ -1012,14 +1012,56 @@ export function CommonPagination({
  * Clean CSV Export Helper
  * ───────────────────────────────────────────────────────────── */
 
-export function exportToCSV<T>(
-  filename: string,
+/** A value a CSV cell may be given before it is formatted. */
+export type CsvValue = string | number | boolean | Date | null | undefined;
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Turns one value into the text of a CSV cell: empty for null/undefined/NaN,
+ * JSON for plain objects,
+ * Yes/No for booleans, `YYYY-MM-DD HH:mm` (local time) for dates, and the
+ * string itself otherwise. Line breaks are normalised to \n; quoting happens
+ * in {@link csvCell}.
+ */
+export function formatCsvValue(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())} ${pad2(
+      value.getHours(),
+    )}:${pad2(value.getMinutes())}`;
+  }
+  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/\r\n?/g, '\n');
+}
+
+/** Formats a stored timestamp for export, or '' when it is missing or invalid. */
+export function csvDate(value: string | null | undefined): string {
+  return value ? formatCsvValue(new Date(value)) : '';
+}
+
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/**
+ * Quotes one cell. Quotes are doubled, and text a spreadsheet would run as a
+ * formula (starting with = + - @, tab or CR) gets a leading apostrophe, unless
+ * it is a plain number such as -12.5.
+ */
+export function csvCell(text: string): string {
+  const safe = /^[=+\-@\t\r]/.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Builds the CSV text: UTF-8 BOM (so Excel reads non-ASCII), header row, CRLF line ends. */
+export function buildCSV<T>(
   rows: T[],
   columns: { header: string; key: keyof T | ((item: T) => unknown) }[],
-) {
-  if (!rows || rows.length === 0) return;
-
-  const headerRow = columns.map((c) => `"${c.header.replace(/"/g, '""')}"`).join(',');
+): string {
+  const headerRow = columns.map((c) => csvCell(c.header)).join(',');
   const dataRows = rows.map((row) =>
     columns
       .map((col) => {
@@ -1027,13 +1069,21 @@ export function exportToCSV<T>(
           typeof col.key === 'function'
             ? col.key(row)
             : (row as Record<string, unknown>)[col.key as string];
-        const str = val === null || val === undefined ? '' : String(val);
-        return `"${str.replace(/"/g, '""')}"`;
+        return csvCell(formatCsvValue(val));
       })
       .join(','),
   );
+  return `\uFEFF${[headerRow, ...dataRows].join('\r\n')}\r\n`;
+}
 
-  const csvContent = [headerRow, ...dataRows].join('\n');
+export function exportToCSV<T>(
+  filename: string,
+  rows: T[],
+  columns: { header: string; key: keyof T | ((item: T) => unknown) }[],
+) {
+  if (!rows || rows.length === 0) return;
+
+  const csvContent = buildCSV(rows, columns);
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

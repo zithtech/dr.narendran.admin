@@ -9,7 +9,7 @@ import {
   Phone,
   ShieldCheck,
 } from 'lucide-react';
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
@@ -147,6 +147,9 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [loading, setLoading] = useState(false);
+  // Set synchronously, so a double click or Enter + click cannot send a
+  // second request before the disabled button re-renders.
+  const submittingRef = useRef(false);
   const [error, setError] = useState('');
 
   // Validation state
@@ -252,6 +255,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
 
     const nameErr = validateHospitalName(name);
     const emailErr = validateHospitalEmail(email);
@@ -290,6 +294,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setError('');
 
@@ -321,6 +326,8 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save hospital.'));
     } finally {
+      // Released after success or failure, so a failed save can be retried.
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -513,6 +520,12 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
               padding: 12px 16px !important;
             }
           }
+          /* Small phones: city / state / pincode one per row, not cramped pairs. */
+          @media (max-width: 400px) {
+            .hosp-grid-compact {
+              grid-template-columns: 1fr !important;
+            }
+          }
           @media (max-width: 480px) {
             .hospital-drawer-modal .ui-modal-foot {
               flex-direction: column-reverse !important;
@@ -614,6 +627,8 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 6,
                   padding: '9px 12px',
                   borderRadius: 8,
                   background: '#f8fafc',
@@ -638,6 +653,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                         padding: '2px 8px',
                         borderRadius: 6,
                         border: '1px solid #dbeafe',
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       Auto-generated (e.g. HSP-001)
@@ -763,8 +779,11 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                     value={email}
                     onChange={handleEmailChange}
                     onBlur={() => {
+                      // Show the value that will be saved: surrounding spaces removed.
+                      const trimmed = email.trim();
+                      if (trimmed !== email) setEmail(trimmed);
                       setTouched((prev) => ({ ...prev, email: true }));
-                      setErrors((prev) => ({ ...prev, email: validateHospitalEmail(email) }));
+                      setErrors((prev) => ({ ...prev, email: validateHospitalEmail(trimmed) }));
                     }}
                     style={{
                       paddingLeft: 34,
@@ -927,6 +946,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                 </div>
 
                 <div
+                  className="hosp-grid-compact"
                   style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))',

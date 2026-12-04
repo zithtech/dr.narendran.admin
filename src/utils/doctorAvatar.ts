@@ -97,6 +97,11 @@ export function resolveImageUrl(url?: string | null): string | null {
   // Normalize absolute localhost backend URLs to relative /uploads or /api paths so dev server proxies them
   const normalizedUrl = trimmed.replace(/^https?:\/\/localhost:\d+\/(uploads|api|branding)\//i, '/$1/');
 
+  // Already an absolute proxy URL (production API origin): use it as is. Its
+  // query string can contain "amazonaws.com", which must not wrap it again.
+  if (/^https?:\/\/[^/?#]+\/api\/(?:proxy\/image|patients\/proxy-image)(?:[?#]|$)/i.test(normalizedUrl)) {
+    return normalizedUrl;
+  }
   // If already proxied, ensure full API origin if relative
   if (
     normalizedUrl.startsWith('/api/proxy/image') || normalizedUrl.startsWith('api/proxy/image') ||
