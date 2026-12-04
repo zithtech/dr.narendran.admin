@@ -18,10 +18,11 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'rea
 
 import { usePermission } from '../../context/PermissionContext';
 import type { Resource } from '../../hooks/useResource';
+import type { ServerListQuery, ServerPaging } from '../../hooks/useServerResource';
 import { timeAgo } from '../../lib/format';
 import { useIsBelow } from '../../shared/layout/breakpoints';
 import { getErrorMessage } from '../../utils/errors';
-import { CommonPagination, exportToCSV, PrimaryAvatarCell } from './CommonTable';
+import { CommonPagination, type CsvValue, exportToCSV, PrimaryAvatarCell } from './CommonTable';
 import { FilterSheet } from './FilterSheet';
 import { ConfirmDialog } from './Modal';
 import { headerButtonClass, PageHeader } from './PageHeader';
@@ -58,6 +59,14 @@ export interface Column<T> {
    * away on tablets instead of squeezing the important ones.
    */
   hideBelow?: 'md' | 'lg' | 'xl';
+  /**
+   * Value written to the CSV export for this column. Without it the export
+   * uses the record field named by `id`, or, when there is none, the plain
+   * text the cell shows. Set `exportable: false` for columns
+   * that hold only controls.
+   */
+  exportValue?: (item: T) => CsvValue;
+  exportable?: boolean;
 }
 
 /** Tailwind classes per breakpoint (literal strings so Tailwind generates them). */
@@ -80,7 +89,12 @@ export interface DataViewProps<T extends { id: string }> {
   icon: LucideIcon;
   noun: string;
   nounPlural: string;
-  resource: Resource<T>;
+  /**
+   * The rows. A resource from useServerResource (with `server`) is paged by the
+   * API: `items` is then the current page, and DataView sends page, search,
+   * filters and sort to the server instead of applying them itself.
+   */
+  resource: Resource<T> & { server?: ServerPaging<T> };
   searchPlaceholder: string;
   searchFields: (item: T) => (string | null | undefined)[];
   facets: Facet<T>[];
@@ -151,6 +165,8 @@ const TIME_PRESETS: { value: TimePreset; label: string }[] = [
   { value: 'custom', label: 'Custom range…' },
 ];
 const SKELETON_ROWS = Array.from({ length: 7 }, (_, i) => i);
+/** Shared empty selection; never mutated (updates always build a new Set). */
+const NO_SELECTION = new Set<string>();
 
 function presetStart(preset: TimePreset): number | null {
   const now = new Date();
@@ -211,6 +227,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     renderMobileCard,
   } = props;
   const { items, loading, error, syncedAt, refresh } = resource;
+  // Server mode: the API filters, sorts and pages; `items` is the current page.
+  const server = resource.server;
+  const isServer = Boolean(server);
+  const setServerQuery = server?.setQuery;
   const { message } = App.useApp();
 
   const { canCreate: permCanCreate, canUpdate: permCanUpdate, canDelete: permCanDelete } = usePermission();
@@ -244,7 +264,15 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  // The selection belongs to one view of the list: in server mode, changing
+  // page, search, filters or sort starts a new, empty selection (rows of other
+  // pages are not loaded, so they cannot stay selected).
+  const [selection, setSelection] = useState<{ key: string; ids: Set<string> }>(() => ({
+    key: '',
+    ids: new Set(),
+  }));
+  // Search text sent to the server, updated once typing pauses.
+  const [serverSearch, setServerSearch] = useState('');
   const [pendingDelete, setPendingDelete] = useState<T[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [filterSheetRequested, setIsFilterSheetOpen] = useState(false);
@@ -283,13 +311,27 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
   /* ── Filtering ─────────────────────────────────────────── */
 
+  useEffect(() => {
+    if (!isServer) return;
+    const t = window.setTimeout(() => setServerSearch(search.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [isServer, search]);
+
+  const serverFacetCounts = server?.facetCounts;
   const facetOptions = useMemo(
     () =>
       facets.map((facet) => {
         const counts = new Map<string, number>();
-        for (const item of items) {
-          const v = facet.value(item);
-          if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+        if (isServer) {
+          // Counts over every row come from the API; the page holds only some.
+          for (const [v, n] of Object.entries(serverFacetCounts?.[facet.id] ?? {})) {
+            if (v && n > 0) counts.set(v, n);
+          }
+        } else {
+          for (const item of items) {
+            const v = facet.value(item);
+            if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+          }
         }
         let options = [...counts.entries()].map(([value, count]) => ({
           value,
@@ -307,10 +349,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         const total = options.reduce((sum, o) => sum + o.count, 0);
         return { facet, options, total };
       }),
-    [facets, items],
+    [facets, items, isServer, serverFacetCounts],
   );
 
   const filtered = useMemo(() => {
+    // In server mode the API already filtered and sorted the page.
+    if (isServer) return items;
     const q = search.trim().toLowerCase();
     const start = presetStart(preset);
     const fromTime = from ? new Date(`${from}T00:00:00`).getTime() : null;
@@ -348,7 +392,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       });
     }
     return rows;
-  }, [items, search, filters, facets, preset, from, to, dateOf, searchFields, sort, columns, tabFilter, activeTab]);
+  }, [isServer, items, search, filters, facets, preset, from, to, dateOf, searchFields, sort, columns, tabFilter, activeTab]);
 
   const activeRules =
     Object.values(filters).filter(Boolean).length +
@@ -357,10 +401,47 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     (search.trim() ? 1 : 0) +
     (activeTab && activeTab !== 'ALL' && activeTab !== 'all' ? 1 : 0);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / perPage));
+  // Rows matching the search and filters, across all pages.
+  const matchCount = server ? server.total : filtered.length;
+  const pageCount = Math.max(1, Math.ceil(matchCount / perPage));
+  // Past the last page (e.g. after deleting its rows) shows the last page, which
+  // in server mode also requests it.
   const current = Math.min(page, pageCount);
   const startIdx = (current - 1) * perPage;
-  const pageRows = filtered.slice(startIdx, startIdx + perPage);
+  const pageRows = isServer ? items : filtered.slice(startIdx, startIdx + perPage);
+
+  const serverQuery = useMemo<ServerListQuery | null>(() => {
+    if (!isServer) return null;
+    const start = presetStart(preset);
+    const fromTime = from ? new Date(`${from}T00:00:00`).getTime() : null;
+    const toTime = to ? new Date(`${to}T23:59:59.999`).getTime() : null;
+    const lower = start !== null && fromTime !== null ? Math.max(start, fromTime) : (start ?? fromTime);
+    const selectedFilters: Record<string, string> = {};
+    for (const [id, value] of Object.entries(filters)) if (value) selectedFilters[id] = value;
+    return {
+      page: current,
+      perPage,
+      search: serverSearch,
+      filters: selectedFilters,
+      from: lower !== null ? new Date(lower).toISOString() : null,
+      to: toTime !== null ? new Date(toTime).toISOString() : null,
+      sort,
+      tab: activeTab,
+    };
+  }, [isServer, preset, from, to, filters, current, perPage, serverSearch, sort, activeTab]);
+
+  useEffect(() => {
+    if (serverQuery && setServerQuery) setServerQuery(serverQuery);
+  }, [serverQuery, setServerQuery]);
+
+  const selectionKey = serverQuery ? JSON.stringify(serverQuery) : '';
+  const selected = selection.key === selectionKey ? selection.ids : NO_SELECTION;
+  const setSelected = (update: Set<string> | ((prev: Set<string>) => Set<string>)) => {
+    setSelection((prev) => {
+      const ids = prev.key === selectionKey ? prev.ids : NO_SELECTION;
+      return { key: selectionKey, ids: typeof update === 'function' ? update(ids) : update };
+    });
+  };
 
   const clearAll = () => {
     setFilters({});
@@ -427,21 +508,56 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     await refresh();
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (onExport) {
       onExport();
       return;
     }
-    // Default CSV export of current filtered rows
-    const colsToExport = columns.map((c) => ({
+    // Default CSV export of the current filtered (and sorted) rows: the table's
+    // columns in table order, each header with that column's own value.
+    const exportCols = columns.filter((c) => c.exportable !== false && c.header.trim() !== '');
+    const needsCellText = exportCols.some((c) => !c.exportValue);
+    let toText: ((node: ReactNode) => string) | null = null;
+    if (needsCellText) {
+      try {
+        const { renderToStaticMarkup } = await import('react-dom/server');
+        toText = (node) => markupToText(renderToStaticMarkup(<>{node}</>));
+      } catch {
+        toText = null;
+      }
+    }
+    const colsToExport = exportCols.map((c) => ({
       header: c.header,
-      key: (item: T) => {
-        const val = (item as Record<string, unknown>)[c.id];
-        return val !== undefined && val !== null ? String(val) : '';
+      key: (item: T): CsvValue => {
+        if (c.exportValue) return c.exportValue(item);
+        // A column whose id names a plain field keeps exporting that field, as
+        // before. Only columns that have no such field fall back to the cell text.
+        const raw = (item as Record<string, unknown>)[c.id];
+        if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
+          return raw;
+        }
+        if (!toText) return '';
+        try {
+          const text = toText(c.cell(item));
+          // A lone dash is the table's "no value" placeholder.
+          return /^[—–-]$/.test(text) ? '' : text;
+        } catch {
+          return '';
+        }
       },
     }));
-    exportToCSV(nounPlural, filtered, colsToExport);
-    void message.success(`Exported ${filtered.length} ${nounPlural} to CSV`);
+    // Server mode exports every matching row, not only the page on screen.
+    let rows = filtered;
+    if (server && serverQuery) {
+      try {
+        rows = await server.fetchAll(serverQuery);
+      } catch (err: unknown) {
+        void message.error(getErrorMessage(err, `Failed to export ${nounPlural}.`));
+        return;
+      }
+    }
+    exportToCSV(nounPlural, rows, colsToExport);
+    void message.success(`Exported ${rows.length} ${nounPlural} to CSV`);
   };
 
   /* ── Render ────────────────────────────────────────────── */
@@ -449,7 +565,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const syncedLabel = syncedAt
     ? `Last synced ${timeAgo(new Date(syncedAt).toISOString(), now)}`
     : 'Syncing…';
-  const hasData = items.length > 0;
+  // Whether any row exists at all (vs. none matching the search and filters).
+  const hasData = server ? server.overall > 0 || items.length > 0 : items.length > 0;
   const showCheckCol = isDeleteAllowed && Boolean(onDelete);
   const showActionsCol =
     Boolean(rowActions) ||
@@ -468,7 +585,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const someColumnsHidden = columns.some((c) => c.hideBelow && belowBreakpoint[c.hideBelow]);
   const tableMinWidth = someColumnsHidden ? undefined : minTableWidth;
   const hideClass = (c: Column<T>) => (c.hideBelow ? HIDE_BELOW_CLASS[c.hideBelow] : undefined);
-  const resultsLabel = `Show ${filtered.length} ${filtered.length === 1 ? noun : nounPlural}`;
+  const resultsLabel = `Show ${matchCount} ${matchCount === 1 ? noun : nounPlural}`;
 
   /** Facets + time range + date range. Inline grid from md up, bottom sheet below. */
   const renderFilterControls = (inSheet: boolean) => {
@@ -678,7 +795,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             <button
               type="button"
               className={headerButtonClass.secondary}
-              onClick={handleExport}
+              onClick={() => {
+                void handleExport();
+              }}
               aria-label={exportLabel}
               title={exportLabel}
             >
@@ -1185,8 +1304,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {/* ── Footer / Pagination ── */}
         <div className="shrink-0">
           <CommonPagination
-            total={filtered.length}
-            startIdx={filtered.length === 0 ? 0 : startIdx + 1}
+            total={matchCount}
+            startIdx={matchCount === 0 ? 0 : startIdx + 1}
             endIdx={startIdx + pageRows.length}
             nounPlural={nounPlural}
             page={current}
@@ -1265,6 +1384,23 @@ export function PrimaryCell({
       {...(onOpen !== undefined ? { onOpen } : {})}
     />
   );
+}
+
+/**
+ * Visible text of rendered cell markup. Parsed with DOMParser, which loads no
+ * images and runs no scripts; text from separate elements is joined with a
+ * space and runs of whitespace are collapsed.
+ */
+export function markupToText(html: string): string {
+  if (!html) return '';
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const parts: string[] = [];
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const t = n.textContent?.trim();
+    if (t) parts.push(t);
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function capitalize(s: string) {

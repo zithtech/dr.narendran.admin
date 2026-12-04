@@ -220,23 +220,25 @@ export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> =
     } catch (err: unknown) {
       const errObj = err as {
         errorFields?: unknown;
-        response?: { status?: number; data?: { code?: string; message?: string } };
+        response?: { status?: number; data?: { code?: string; message?: string; error?: string } };
       };
       if (errObj?.errorFields) return;
       const response = errObj?.response;
+      // The API sends its reason in `error` ({ error, code }); older responses used `message`.
+      const serverMessage = response?.data?.error ?? response?.data?.message;
       const isConflict =
         response?.status === 409 ||
         response?.data?.code === 'CONFLICT' ||
-        String(response?.data?.message ?? '').toLowerCase().includes('duplicate');
+        String(serverMessage ?? '').toLowerCase().includes('duplicate');
 
       if (isConflict) {
         setDuplicateWarning(
-          response?.data?.message ??
+          serverMessage ??
           'Duplicate record detected: A document with the same file or test name already exists for this patient.'
         );
         return;
       }
-      void message.error(response?.data?.message ?? 'Failed to upload medical record');
+      void message.error(serverMessage ?? 'Failed to upload medical record');
     } finally {
       setUploading(false);
     }

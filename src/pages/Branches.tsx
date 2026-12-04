@@ -3,6 +3,7 @@ import { Building2, Clock, GitBranch, MapPin, Pencil, Phone, Trash2 } from 'luci
 import { useState } from 'react';
 
 import BranchModal, { type Branch } from '../components/BranchModal';
+import { csvDate } from '../components/ui/CommonTable';
 import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, cx, StatusDot } from '../components/ui/primitives';
@@ -42,6 +43,7 @@ export default function Branches() {
       id: 'name',
       header: 'Branch',
       sort: (b) => b.name.toLowerCase(),
+      exportValue: (b) => b.name,
       cell: (b) => (
         <PrimaryCell
           name={b.name}
@@ -54,6 +56,7 @@ export default function Branches() {
       id: 'hospital',
       header: 'Hospital',
       sort: (b) => (b.hospital_name ?? '').toLowerCase(),
+      exportValue: (b) => b.hospital_name ?? '',
       cell: (b) => (
         <span style={{ fontWeight: 500, color: 'var(--ui-text)' }}>
           {b.hospital_name || 'Unknown'}
@@ -65,6 +68,7 @@ export default function Branches() {
       header: 'Code',
       hideBelow: 'lg',
       sort: (b) => b.branch_code,
+      exportValue: (b) => b.branch_code,
       cell: (b) => (
         <Badge tone="green" mono>
           {b.branch_code}
@@ -82,6 +86,7 @@ export default function Branches() {
       id: 'status',
       header: 'Status',
       sort: (b) => b.status,
+      exportValue: (b) => (b.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (b) => <StatusDot active={b.status === 'ACTIVE'} />,
     },
     {
@@ -89,6 +94,7 @@ export default function Branches() {
       header: 'Last activity',
       hideBelow: 'xl',
       sort: (b) => new Date(b.updated_at || b.created_at).getTime(),
+      exportValue: (b) => csvDate(b.updated_at || b.created_at),
       cell: (b) =>
         b.updated_at && b.updated_at !== b.created_at ? (
           <ActivityCell label="Branch updated" when={timeAgo(b.updated_at)} />

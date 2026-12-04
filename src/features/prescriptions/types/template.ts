@@ -290,7 +290,7 @@ export interface LetterPadPrescriptionData {
   id?: string | undefined;
   prescription_id?: string | undefined;
   prescription_date?: string | undefined;
-  appointment_id?: string | undefined;
+  appointment_id?: string | null | undefined;
   diagnosis?: string | undefined;
   symptoms?: string | undefined;
   clinical_notes?: string | undefined;
