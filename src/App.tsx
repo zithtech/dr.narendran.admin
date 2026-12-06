@@ -54,13 +54,37 @@ import SettingsPage from './pages/SettingsPage';
 import AdminAttendancePage from './pages/attendance/AdminAttendancePage';
 import DoctorAttendancePage from './pages/attendance/DoctorAttendancePage';
 import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
-import { ModuleRouteGuard } from './context/PermissionContext';
+import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
+import PatientPortalLayout from './components/PatientPortalLayout';
+import PatientDashboardPage from './pages/patient/PatientDashboardPage';
+import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
+import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
+import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
+import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
+import PatientPrescriptionViewPage from './pages/patient/PatientPrescriptionViewPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('adminToken');
   if (!token) {
     return <Navigate to="/login" replace />;
+  }
+  const role = localStorage.getItem('adminRole');
+  if (isPatientRole(role)) {
+    return <Navigate to="/patient/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
+
+/** Guard for Patient Portal routes (requires valid session with Patient role) */
+function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('adminToken');
+  if (!token) {
+    return <Navigate to="/login" replace />;
+  }
+  const role = localStorage.getItem('adminRole');
+  if (!isPatientRole(role)) {
+    return <Navigate to={isDoctorRole(role) ? '/doctor/profile' : '/'} replace />;
   }
   return <>{children}</>;
 }
@@ -128,6 +152,66 @@ function App() {
           <Route path="services" element={<LabServicesPage />} />
           <Route path="account" element={<LabAccountPage />} />
           <Route path="change-password" element={<LabChangePasswordPage />} />
+        </Route>
+
+        {/* Dedicated Patient Portal Routes */}
+        <Route
+          path="/patient"
+          element={
+            <PatientProtectedRoute>
+              <PatientPortalLayout />
+            </PatientProtectedRoute>
+          }
+        >
+          <Route index element={<Navigate to="/patient/dashboard" replace />} />
+          <Route
+            path="dashboard"
+            element={
+              <ModuleRouteGuard module="DASHBOARD" title="Patient Dashboard" fallbackSlugs={['APPOINTMENTS', 'DOCTORS']}>
+                <PatientDashboardPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="doctors"
+            element={
+              <ModuleRouteGuard module="DOCTORS" title="Doctors" fallbackSlugs={['APPOINTMENTS']}>
+                <PatientDoctorsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="doctors/:doctorId"
+            element={
+              <ModuleRouteGuard module="AVAILABILITY" title="Availability & Slots" fallbackSlugs={['DOCTORS', 'APPOINTMENTS']}>
+                <PatientBookAppointmentPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="appointments"
+            element={
+              <ModuleRouteGuard module="APPOINTMENTS" title="My Appointments">
+                <PatientAppointmentsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="prescriptions"
+            element={
+              <ModuleRouteGuard module="PRESCRIPTIONS" title="My Prescriptions" fallbackSlugs={['APPOINTMENTS']}>
+                <PatientPrescriptionsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="prescriptions/:prescriptionId"
+            element={
+              <ModuleRouteGuard module="PRESCRIPTIONS" title="Prescription Preview" fallbackSlugs={['APPOINTMENTS']}>
+                <PatientPrescriptionViewPage />
+              </ModuleRouteGuard>
+            }
+          />
         </Route>
 
         {/* Protected Admin Portal routes wrapped in Top Navigation Layout */}
