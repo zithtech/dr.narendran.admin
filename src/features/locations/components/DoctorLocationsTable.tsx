@@ -14,6 +14,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { cardScrollLayout } from '../../../components/ui/cardScrollLayout';
 import { CommonPagination } from '../../../components/ui/CommonTable';
 import { Badge, cx, StatusDot } from '../../../components/ui/primitives';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
@@ -144,8 +145,11 @@ export const DoctorLocationsTable: React.FC = () => {
     ? `Last synced ${timeAgo(new Date(syncedAt).toISOString(), now)}`
     : null;
 
+  // Card View scrolls like the Patients page; Table View is unchanged.
+  const cardScroll = cardScrollLayout(viewMode === 'cards');
+
   return (
-    <div className="ui-page location-management-page w-full min-w-0 max-w-full space-y-3">
+    <div className={`ui-page location-management-page w-full min-w-0 max-w-full space-y-3 ${cardScroll.page}`}>
       {/* ── Compact Page Header Matching Patients Page ── */}
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2.5 py-1 w-full min-w-0 max-w-full">
         <div className="flex flex-col min-w-0 flex-[1_1_240px] max-w-full">
@@ -185,7 +189,7 @@ export const DoctorLocationsTable: React.FC = () => {
       </header>
 
       {/* ── Main Unified Container: Filters Toolbar + Table + Pagination (Matching Patients Page Design) ── */}
-      <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col w-full min-w-0 max-w-full">
+      <div className={`bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col w-full min-w-0 max-w-full ${cardScroll.panel}`}>
         {/* ── Filter Bar Section ── */}
         {(() => {
           const activeFilterCount =
@@ -317,7 +321,7 @@ export const DoctorLocationsTable: React.FC = () => {
 
         {/* ── Cards View Section ── */}
         {viewMode === 'cards' && (
-          <div className="p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200 w-full min-w-0 max-w-full">
+          <div className={`p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200 w-full min-w-0 max-w-full ${cardScroll.list}`}>
             {loading && doctors.length === 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 w-full min-w-0">
                 {SKELETON_ROWS.map((i) => (

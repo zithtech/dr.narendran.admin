@@ -18,7 +18,7 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { tenure, timeAgo } from '../lib/format';
+import { formatExportDate, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 
 const FACETS: Facet<Lab>[] = [
@@ -64,10 +64,17 @@ export default function Labs() {
       id: 'location',
       header: 'Location',
       sort: (l) => (l.city ?? '').toLowerCase(),
+      exportValue: (l) =>
+        [l.address_line_1, l.address_line_2, l.city, l.state, l.pincode].filter(Boolean).join(', '),
       cell: (l) => {
         const addressParts = [l.city, l.state].filter(Boolean).join(', ');
+        // Table cells are nowrap by default; a long address must wrap inside a bounded
+        // width (breaking unspaced runs too) instead of stretching the row sideways.
         return (
-          <div>
+          <div
+            className="min-w-[10rem] max-w-[16rem] whitespace-normal wrap-anywhere py-1 leading-snug xl:max-w-[20rem]"
+            data-testid={`lab-location-${l.id}`}
+          >
             <div style={{ color: 'var(--ui-text)' }}>
               {l.address_line_1 || <span className="ui-muted">No address provided</span>}
             </div>
@@ -99,18 +106,21 @@ export default function Labs() {
       header: 'Added',
       hideBelow: 'xl',
       sort: (l) => -new Date(l.created_at).getTime(),
+      exportValue: (l) => formatExportDate(l.created_at),
       cell: (l) => tenure(l.created_at, 'New lab'),
     },
     {
       id: 'status',
       header: 'Status',
       sort: (l) => l.status,
+      exportValue: (l) => (l.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (l) => <StatusDot active={l.status === 'ACTIVE'} />,
     },
     {
       id: 'portal',
       header: 'Client Portal',
       hideBelow: 'lg',
+      exportValue: (l) => (l.portal_account ? 'Portal Active' : 'Not Provisioned'),
       cell: (l: any) => {
         if (l.portal_account) {
           return (
@@ -155,6 +165,10 @@ export default function Labs() {
       header: 'Last activity',
       hideBelow: 'xl',
       sort: (l) => new Date(l.updated_at || l.created_at).getTime(),
+      exportValue: (l) =>
+        l.updated_at && l.updated_at !== l.created_at
+          ? `Lab updated ${formatExportDate(l.updated_at, true)}`
+          : `Lab added ${formatExportDate(l.created_at, true)}`,
       cell: (l) =>
         l.updated_at && l.updated_at !== l.created_at ? (
           <ActivityCell label="Lab updated" when={timeAgo(l.updated_at)} />

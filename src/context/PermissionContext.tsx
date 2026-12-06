@@ -142,31 +142,22 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       permsList.forEach((p: any) => {
         if (p?.module_slug) {
           const slug = String(p.module_slug).trim().toUpperCase();
+          // can_write is only a summary (create OR update). It stands in for the granular
+          // flags solely on legacy rows that never set either of them; otherwise a
+          // Create-only grant would also unlock Edit. Mirrors normalizePermissionRow in
+          // the backend rbac.service.ts.
+          const isLegacyWriteRow = Boolean(p.can_write) && !p.can_create && !p.can_update;
+          const createRaw = Boolean(p.can_create) || isLegacyWriteRow;
+          const updateRaw = Boolean(p.can_update) || isLegacyWriteRow;
           const canManageRaw =
             p.can_manage !== undefined && p.can_manage !== null
               ? Boolean(p.can_manage)
-              : Boolean(
-                  p.can_read &&
-                    (p.can_create !== undefined && p.can_create !== null ? p.can_create : p.can_write) &&
-                    (p.can_update !== undefined && p.can_update !== null ? p.can_update : p.can_write) &&
-                    p.can_delete,
-                );
-          const canWriteLegacy = Boolean(p.can_write || canManageRaw);
-          const canCreateVal = Boolean(
-            canManageRaw ||
-            (p.can_create !== undefined && p.can_create !== null
-              ? p.can_create
-              : canWriteLegacy)
-          );
-          const canUpdateVal = Boolean(
-            canManageRaw ||
-            (p.can_update !== undefined && p.can_update !== null
-              ? p.can_update
-              : canWriteLegacy)
-          );
+              : Boolean(p.can_read && createRaw && updateRaw && p.can_delete);
+          const canCreateVal = Boolean(canManageRaw || createRaw);
+          const canUpdateVal = Boolean(canManageRaw || updateRaw);
           const canDeleteVal = Boolean(canManageRaw || p.can_delete);
           const canReadVal = Boolean(canManageRaw || p.can_read);
-          const canWrite = Boolean(canManageRaw || p.can_write || canCreateVal || canUpdateVal);
+          const canWrite = Boolean(canManageRaw || canCreateVal || canUpdateVal);
 
           permMap[slug] = {
             module_slug: slug,
