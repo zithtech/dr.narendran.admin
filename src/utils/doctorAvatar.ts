@@ -57,6 +57,31 @@ export function getApiOrigin(): string {
   return '';
 }
 
+function getActiveAuthToken(): string {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return '';
+  const isClientContext =
+    window.location.pathname.startsWith('/portal') ||
+    window.location.pathname.startsWith('/client');
+  const clientToken =
+    localStorage.getItem('labClientToken') || localStorage.getItem('clientPortalToken') || '';
+  const adminToken = localStorage.getItem('adminToken') || '';
+  return isClientContext ? (clientToken || adminToken) : (adminToken || clientToken);
+}
+
+function appendTokenToProxyUrl(url: string): string {
+  if (
+    !/\/api\/(?:proxy\/image|patients\/proxy-image|profile\/media-proxy|[a-z0-9_-]+\/storage\/)/i.test(
+      url,
+    )
+  ) {
+    return url;
+  }
+  if (/[?&]token=/i.test(url)) return url;
+  const token = getActiveAuthToken();
+  if (!token) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+}
+
 /**
  * Ensures an API endpoint path (like /api/proxy/image) resolves against the absolute
  * API host origin when running in production/live environments.
@@ -64,11 +89,12 @@ export function getApiOrigin(): string {
 export function toApiUrl(path: string): string {
   if (!path) return '';
   if (/^https?:\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) {
-    return path;
+    return appendTokenToProxyUrl(path);
   }
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   const origin = getApiOrigin();
-  return origin ? `${origin}${cleanPath}` : cleanPath;
+  const full = origin ? `${origin}${cleanPath}` : cleanPath;
+  return appendTokenToProxyUrl(full);
 }
 
 /**
@@ -113,9 +139,9 @@ export function resolveImageUrl(url?: string | null): string | null {
     const rawKey = normalizedUrl.replace(/^\/api\/[a-z0-9_-]+\/storage\//i, '');
     return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(decodeURIComponent(rawKey))}`);
   }
-  // Route Google Drive / Share links through backend proxy to bypass frame / CORS restrictions
+  // External share links are not fetched through backend SSRF proxy
   if (trimmed.includes('share.google') || trimmed.includes('drive.google.com')) {
-    return toApiUrl(`/api/patients/proxy-image?url=${encodeURIComponent(trimmed)}`);
+    return trimmed;
   }
   // Direct S3 / Cloudflare storage keys (e.g. uploads/patient-profiles/... or avatars/...)
   if (
