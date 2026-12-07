@@ -8,7 +8,7 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { tenure, timeAgo } from '../lib/format';
+import { formatExportDate, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 
 const FACETS: Facet<Branch>[] = [
@@ -54,6 +54,7 @@ export default function Branches() {
       id: 'hospital',
       header: 'Hospital',
       sort: (b) => (b.hospital_name ?? '').toLowerCase(),
+      exportValue: (b) => b.hospital_name || 'Unknown',
       cell: (b) => (
         <span style={{ fontWeight: 500, color: 'var(--ui-text)' }}>
           {b.hospital_name || 'Unknown'}
@@ -65,6 +66,7 @@ export default function Branches() {
       header: 'Code',
       hideBelow: 'lg',
       sort: (b) => b.branch_code,
+      exportValue: (b) => b.branch_code,
       cell: (b) => (
         <Badge tone="green" mono>
           {b.branch_code}
@@ -76,12 +78,14 @@ export default function Branches() {
       header: 'Member for',
       hideBelow: 'xl',
       sort: (b) => -new Date(b.created_at).getTime(),
+      exportValue: (b) => tenure(b.created_at, 'New branch'),
       cell: (b) => tenure(b.created_at, 'New branch'),
     },
     {
       id: 'status',
       header: 'Status',
       sort: (b) => b.status,
+      exportValue: (b) => (b.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (b) => <StatusDot active={b.status === 'ACTIVE'} />,
     },
     {
@@ -89,6 +93,10 @@ export default function Branches() {
       header: 'Last activity',
       hideBelow: 'xl',
       sort: (b) => new Date(b.updated_at || b.created_at).getTime(),
+      exportValue: (b) =>
+        b.updated_at && b.updated_at !== b.created_at
+          ? `Branch updated ${formatExportDate(b.updated_at, true)}`
+          : `Branch added ${formatExportDate(b.created_at, true)}`,
       cell: (b) =>
         b.updated_at && b.updated_at !== b.created_at ? (
           <ActivityCell label="Branch updated" when={timeAgo(b.updated_at)} />
