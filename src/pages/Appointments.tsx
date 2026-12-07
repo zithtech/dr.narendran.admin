@@ -11,7 +11,7 @@ import {
   Phone,
   Stethoscope,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import AppointmentDrawer from '../components/AppointmentDrawer';
@@ -57,9 +57,12 @@ const FACETS: Facet<Appointment>[] = [
   },
   addedFacet<Appointment>(),
 ];
+// Doctors only ever get their own appointments (enforced by the API), so a
+// doctor filter has nothing to choose between.
+const DOCTOR_FACETS = FACETS.filter((f) => f.id !== 'doctor');
 
 export default function Appointments() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const currentTab = searchParams.get('tab') === 'today' ? 'today' : 'all';
 
   const resource = useResource<Appointment>('appointments', 'appointments');
@@ -279,6 +282,30 @@ export default function Appointments() {
   const openDetails = (appt: Appointment) => {
     setViewingAppointment(appt);
   };
+
+  // Deep link from a notification: /appointments?appointmentId=<id> opens that appointment once the list is loaded.
+  const linkedAppointmentId = searchParams.get('appointmentId');
+  const [handledLink, setHandledLink] = useState<{ id: string; found: boolean } | null>(null);
+  if (linkedAppointmentId && !resource.loading && handledLink?.id !== linkedAppointmentId) {
+    const match = resource.items.find((a) => a.id === linkedAppointmentId);
+    setHandledLink({ id: linkedAppointmentId, found: Boolean(match) });
+    if (match) setViewingAppointment(match);
+  } else if (!linkedAppointmentId && handledLink) {
+    // Link consumed: forget it so the same link opens again next time.
+    setHandledLink(null);
+  }
+  useEffect(() => {
+    if (!handledLink) return;
+    if (!handledLink.found) void message.info('That appointment is not in your current list.');
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('appointmentId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [handledLink, message, setSearchParams]);
 
   const openEdit = (appt: Appointment) => {
     if (!isApptUpdatable) return;
@@ -570,7 +597,7 @@ export default function Appointments() {
             resource={resource}
             searchPlaceholder="Search by patient name, phone, doctor, token..."
             searchFields={(a) => [a.patientName, a.patientPhone, a.doctorName, a.tokenNumber, a.purpose]}
-            facets={FACETS}
+            facets={isDoctorUser ? DOCTOR_FACETS : FACETS}
             dateOf={(a) => a.scheduledStart}
             dateLabel="Date"
             columns={columns}

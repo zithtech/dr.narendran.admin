@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Compass, Menu } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { cx } from '../ui/primitives';
@@ -17,6 +17,8 @@ interface TopNavbarProps {
   onLogout?: () => void;
   isMobileMenuOpen?: boolean;
   onToggleMobileMenu?: () => void;
+  /** Rendered at the start of the right-hand area (the notification bell). */
+  trailingActions?: ReactNode;
 }
 
 export function TopNavbar({
@@ -31,6 +33,7 @@ export function TopNavbar({
   onLogout,
   isMobileMenuOpen,
   onToggleMobileMenu,
+  trailingActions,
 }: TopNavbarProps) {
   let navigate: ReturnType<typeof useNavigate> | null = null;
   try {
@@ -242,6 +245,8 @@ export function TopNavbar({
 
       {/* Right container: Mail & Avatar at Top Nav */}
       <div className="ui-top-navbar-right">
+        {trailingActions}
+
         {currentUsername && (
           <div
             className="ui-top-user-card"

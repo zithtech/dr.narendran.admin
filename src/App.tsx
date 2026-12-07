@@ -51,6 +51,7 @@ import SupportCenterPage from './features/support/pages/SupportCenterPage';
 import ChatPage from './pages/ChatPage';
 import { ReviewsManagementPage } from './features/reviews/pages/ReviewsManagementPage';
 import SettingsPage from './pages/SettingsPage';
+import NotificationsPage from './features/notifications/pages/NotificationsPage';
 import AdminAttendancePage from './pages/attendance/AdminAttendancePage';
 import DoctorAttendancePage from './pages/attendance/DoctorAttendancePage';
 import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
@@ -557,6 +558,9 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+
+          {/* Everyone signed in sees their own notifications; no module permission needed. */}
+          <Route path="/notifications" element={<NotificationsPage />} />
 
           {/* Support Modules */}
           <Route

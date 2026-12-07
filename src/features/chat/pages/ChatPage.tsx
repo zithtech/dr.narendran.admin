@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { usePermission } from '../../../context/PermissionContext';
 import { chatApi } from '../api/chatApi';
@@ -367,6 +368,35 @@ export function ChatPage() {
       prev.map((c) => (c.id === conv.id ? { ...c, unread_count: 0 } : c)),
     );
   };
+
+  // Deep link from a notification: /chat?conversationId=<id> opens that conversation once the list is loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedConversationId = searchParams.get('conversationId');
+  const [handledConversationLink, setHandledConversationLink] = useState<string | null>(null);
+  if (
+    linkedConversationId &&
+    !loadingConversations &&
+    conversations.length > 0 &&
+    handledConversationLink !== linkedConversationId
+  ) {
+    setHandledConversationLink(linkedConversationId);
+    const match = conversations.find((c) => c.id === linkedConversationId);
+    if (match) handleSelectConversation(match);
+  } else if (!linkedConversationId && handledConversationLink) {
+    // Link consumed: forget it so the same link opens again next time.
+    setHandledConversationLink(null);
+  }
+  useEffect(() => {
+    if (!handledConversationLink) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('conversationId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [handledConversationLink, setSearchParams]);
 
   // When a message is sent from ChatConversationView:
   // Move or add this conversation to the top of Direct Messages!
