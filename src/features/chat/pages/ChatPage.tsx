@@ -352,9 +352,9 @@ export function ChatPage() {
             last_message_type: meta.messageType,
             last_message_at: meta.sentAt,
             unread_count:
-              fromPatient && activeConversationId !== meta.conversationId
-                ? (current.unread_count ?? 0) + 1
-                : current.unread_count,
+              activeConversationId === meta.conversationId
+                ? 0
+                : (current.unread_count ?? 0) + (fromPatient ? 1 : 0),
           };
           return [updated, ...prev.filter((_, i) => i !== index)];
         });
@@ -448,6 +448,17 @@ export function ChatPage() {
     });
   }, [activeTab, doctors, patients, myPatients, otherUsers, effectiveRole, currentUserId, currentUsername, searchQuery]);
 
+  // A conversation was opened (and so read): clear its badge in Direct
+  // Messages and in My Patients alike.
+  const clearUnread = useCallback((conversationId: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conversationId && c.unread_count ? { ...c, unread_count: 0 } : c)),
+    );
+    setMyPatients((prev) =>
+      prev.map((p) => (p.conversation_id === conversationId && p.unread_count ? { ...p, unread_count: 0 } : p)),
+    );
+  }, []);
+
   // Handle clicking a user from Category Tabs
   const handleSelectUser = async (user: ChatRecipient) => {
     setSelectedRecipient(user);
@@ -457,11 +468,10 @@ export function ChatPage() {
     // patients can share a name.
     if (user.conversation_id !== undefined) {
       setActiveConversationId(user.conversation_id);
-      setMyPatients((prev) => prev.map((p) => (p.id === user.id ? { ...p, unread_count: 0 } : p)));
       if (user.conversation_id) {
-        setConversations((prev) =>
-          prev.map((c) => (c.id === user.conversation_id ? { ...c, unread_count: 0 } : c)),
-        );
+        clearUnread(user.conversation_id);
+      } else {
+        setMyPatients((prev) => prev.map((p) => (p.id === user.id ? { ...p, unread_count: 0 } : p)));
       }
       return;
     }
@@ -512,10 +522,7 @@ export function ChatPage() {
 
     setSelectedRecipient(recipient);
 
-    // Reset unread count locally
-    setConversations((prev) =>
-      prev.map((c) => (c.id === conv.id ? { ...c, unread_count: 0 } : c)),
-    );
+    clearUnread(conv.id);
   };
 
   // Deep link from a notification: /chat?conversationId=<id> opens that conversation once the list is loaded.
