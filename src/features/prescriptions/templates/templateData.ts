@@ -43,7 +43,7 @@ export const SAMPLE_ADMIN_PREVIEW_DATA: LetterPadDataContext = {
   "patient": {
     "name": "BHARATHI M",
     "patient_id": "HMS-2026-0456",
-    "age": "28 Years",
+    "date_of_birth": "1998-03-14",
     "gender": "Female",
     "blood_pressure": "120/80 mmHg",
     "blood_sugar": "110 mg/dL",

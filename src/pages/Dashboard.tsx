@@ -7,7 +7,7 @@ import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { type ServerListQuery, type ServerPage, useServerResource } from '../hooks/useServerResource';
 import { formatExportDate, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 
@@ -26,8 +26,64 @@ const FACETS: Facet<Hospital>[] = [
   addedFacet<Hospital>(),
 ];
 
+interface HospitalListResponse {
+  data: Hospital[];
+  meta: {
+    total: number;
+    overall: number;
+    facets: Record<'status' | 'contact' | 'added', Record<string, number>>;
+  };
+}
+
+/** API sort for each sortable column: tenure sorts newest first when ascending. */
+const SORT_PARAMS: Record<string, (dir: 'asc' | 'desc') => { sortBy: string; sortOrder: 'asc' | 'desc' }> = {
+  name: (dir) => ({ sortBy: 'name', sortOrder: dir }),
+  code: (dir) => ({ sortBy: 'hospital_code', sortOrder: dir }),
+  status: (dir) => ({ sortBy: 'status', sortOrder: dir }),
+  tenure: (dir) => ({ sortBy: 'created_at', sortOrder: dir === 'asc' ? 'desc' : 'asc' }),
+  activity: (dir) => ({ sortBy: 'updated_at', sortOrder: dir }),
+};
+
+/** The later of two ISO times (null = unbounded), or the earlier when `pick` is 'min'. */
+function bound(a: string | null, b: string | null, pick: 'max' | 'min'): string | null {
+  if (!a || !b) return a ?? b;
+  return (pick === 'max' ? a > b : a < b) ? a : b;
+}
+
+/** One page of hospitals from `GET /hospitals`, filtered and sorted by the API. */
+export async function fetchHospitalPage(q: ServerListQuery): Promise<ServerPage<Hospital>> {
+  let { from, to } = q;
+  // "Added" month (YYYY-MM, in the viewer's time zone) becomes a created_at range.
+  const month = /^(\d{4})-(\d{2})$/.exec(q.filters.added ?? '');
+  if (month) {
+    const y = Number(month[1]);
+    const m = Number(month[2]);
+    from = bound(from, new Date(y, m - 1, 1).toISOString(), 'max');
+    to = bound(to, new Date(new Date(y, m, 1).getTime() - 1).toISOString(), 'min');
+  }
+  const sort = q.sort ? SORT_PARAMS[q.sort.id]?.(q.sort.dir) : undefined;
+  const params: Record<string, string | number> = {
+    page: q.page,
+    limit: q.perPage,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...(q.search ? { search: q.search } : {}),
+    ...(q.filters.status ? { status: q.filters.status } : {}),
+    ...(q.filters.contact ? { contact: q.filters.contact } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    ...(sort ?? {}),
+  };
+  const { data } = await api.get<HospitalListResponse>('hospitals', { params });
+  return {
+    items: data.data,
+    total: data.meta.total,
+    overall: data.meta.overall,
+    facetCounts: data.meta.facets,
+  };
+}
+
 export default function Dashboard() {
-  const resource = useResource<Hospital>('hospitals', 'hospitals');
+  const resource = useServerResource<Hospital>(fetchHospitalPage, 'hospitals');
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
   const isCreatable = canCreate('HOSPITALS');
@@ -46,6 +102,7 @@ export default function Dashboard() {
       id: 'name',
       header: 'Hospital',
       sort: (h) => h.name.toLowerCase(),
+      exportValue: (h) => h.name,
       cell: (h) => (
         <PrimaryCell
           name={h.name}
@@ -69,9 +126,12 @@ export default function Dashboard() {
     {
       id: 'address',
       header: 'Address',
-      exportValue: (h) =>
-        [h.address_line_1, h.address_line_2, h.city, h.state, h.pincode].filter(Boolean).join(', ') ||
-        h.address,
+      exportValue: (h) => {
+        const parts = [h.address_line_1, h.address_line_2, h.city, h.state, h.pincode]
+          .filter(Boolean)
+          .join(', ');
+        return parts !== '' ? parts : (h.address ?? '');
+      },
       cell: (h) => {
         const fullAddr =
           [h.address_line_1, h.address_line_2, h.city, h.state, h.pincode]
@@ -178,7 +238,7 @@ export default function Dashboard() {
             >
               {/* Card Header: Checkbox + Icon + Name + Code + Status & Actions */}
               <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <div className="flex items-start gap-2.5 min-w-[11rem] sm:min-w-0 flex-1">
                   {showCheckCol && (
                     <input
                       type="checkbox"

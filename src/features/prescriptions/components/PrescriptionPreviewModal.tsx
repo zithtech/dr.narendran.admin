@@ -1,5 +1,6 @@
 import { CheckCircle2, Eye, Printer, X } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useEffect, useId, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 
 import {
   SAMPLE_ADMIN_PREVIEW_DATA,
@@ -13,6 +14,8 @@ interface PrescriptionPreviewModalProps {
   onClose: () => void;
   template?: PrescriptionTemplate | null;
   customData?: LetterPadDataContext;
+  /** Stacking order; pass one above the drawer or modal that opens the preview. */
+  zIndex?: number;
 }
 
 export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> = ({
@@ -20,13 +23,27 @@ export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> =
   onClose,
   template,
   customData,
+  zIndex = 1150,
 }) => {
+  const titleId = useId();
   const dataToUse = customData || SAMPLE_ADMIN_PREVIEW_DATA;
   const templateHtml = template?.html_content || STANDARD_PRESCRIPTION_TEMPLATE_HTML;
 
   const resolved = useMemo(() => {
     return resolvePrescriptionTemplate(templateHtml, dataToUse);
   }, [templateHtml, dataToUse]);
+
+  // Escape closes only the preview, never the form underneath it.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -44,9 +61,17 @@ export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> =
     };
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+  return createPortal(
+    <div
+      className="fixed inset-0 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-fadeIn"
+      style={{ zIndex }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden border border-slate-200"
+      >
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-3">
@@ -54,11 +79,13 @@ export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> =
               <Eye size={18} />
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-900">
+              <h3 id={titleId} className="font-bold text-base text-slate-900">
                 Prescription Template Preview
               </h3>
               <p className="text-xs text-slate-500">
-                Rendering static HTML design with sample dummy data (Read-only preview)
+                {customData
+                  ? 'Rendering the details entered in this prescription (Read-only preview)'
+                  : 'Rendering static HTML design with sample dummy data (Read-only preview)'}
               </p>
             </div>
           </div>
@@ -104,7 +131,11 @@ export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> =
         {/* Modal Footer */}
         <div className="px-6 py-3 border-t border-slate-200 flex items-center justify-between bg-slate-50 shrink-0 text-xs text-slate-500">
           <div>
-            Design is predefined in <code className="font-mono bg-slate-200 px-1 py-0.5 rounded text-slate-800">src/templates/prescription/StandardPrescription_Annaamalai.html</code>
+            {template?.html_content ? (
+              <>Design: <span className="font-semibold text-slate-700">{template.name || 'Active prescription template'}</span></>
+            ) : (
+              <>Design is predefined in <code className="font-mono bg-slate-200 px-1 py-0.5 rounded text-slate-800">src/templates/prescription/StandardPrescription_Annaamalai.html</code></>
+            )}
           </div>
           <button
             type="button"
@@ -115,6 +146,7 @@ export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> =
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

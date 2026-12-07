@@ -37,6 +37,7 @@ import {
   type TemplateThemeConfig,
   type VitalFieldConfig,
 } from '../../types/template';
+import { atomicPlaceholderFieldProps, replaceSelectedPlaceholder } from './atomicPlaceholderInput';
 
 export interface SectionPropertyInspectorProps {
   layoutConfig: TemplateLayoutConfig;
@@ -801,9 +802,10 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                   <input
                     type="text"
                     value={selectedSection.props?.text ?? 'PRESCRIPTION SUMMARY'}
-                    onChange={(e) =>
-                      onChangeSectionProps(selectedSection.id, { text: e.target.value })
-                    }
+                    {...atomicPlaceholderFieldProps<HTMLInputElement>(
+                      String(selectedSection.props?.text ?? 'PRESCRIPTION SUMMARY'),
+                      (text) => onChangeSectionProps(selectedSection.id, { text }),
+                    )}
                     onDragOver={(e) => {
                       e.preventDefault();
                       e.dataTransfer.dropEffect = 'copy';
@@ -813,8 +815,10 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                       const token = e.dataTransfer.getData('application/x-token') || e.dataTransfer.getData('text/plain');
                       if (token) {
                         const current = selectedSection.props?.text ?? '';
+                        // Dropped onto a selected placeholder: replace it.
+                        const replaced = replaceSelectedPlaceholder(e.currentTarget, String(current), token);
                         onChangeSectionProps(selectedSection.id, {
-                          text: current ? `${current} ${token}` : token,
+                          text: replaced ?? (current ? `${current} ${token}` : token),
                         });
                       }
                     }}
@@ -973,9 +977,10 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                   <textarea
                     rows={4}
                     value={selectedSection.props?.content ?? ''}
-                    onChange={(e) =>
-                      onChangeSectionProps(selectedSection.id, { content: e.target.value })
-                    }
+                    {...atomicPlaceholderFieldProps<HTMLTextAreaElement>(
+                      String(selectedSection.props?.content ?? ''),
+                      (content) => onChangeSectionProps(selectedSection.id, { content }),
+                    )}
                     onDragOver={(e) => {
                       e.preventDefault();
                       e.dataTransfer.dropEffect = 'copy';
@@ -985,8 +990,10 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                       const token = e.dataTransfer.getData('application/x-token') || e.dataTransfer.getData('text/plain');
                       if (token) {
                         const current = selectedSection.props?.content ?? '';
+                        // Dropped onto a selected placeholder: replace it.
+                        const replaced = replaceSelectedPlaceholder(e.currentTarget, String(current), token);
                         onChangeSectionProps(selectedSection.id, {
-                          content: current ? `${current} ${token}` : token,
+                          content: replaced ?? (current ? `${current} ${token}` : token),
                         });
                       }
                     }}
@@ -1688,17 +1695,17 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                                       onFocus={() => {
                                         onSelectCell?.({ sectionId: selectedSection.id, row: r, col: c });
                                       }}
-                                      onChange={(e) => {
+                                      {...atomicPlaceholderFieldProps<HTMLInputElement>(cellValue, (next) => {
                                         const updatedData = [...currentData];
                                         while (updatedData.length < currentRows) {
                                           updatedData.push(Array.from({ length: cols }, () => ''));
                                         }
                                         const updatedRow = [...(updatedData[r] || Array.from({ length: cols }, () => ''))];
                                         while (updatedRow.length < cols) updatedRow.push('');
-                                        updatedRow[c] = e.target.value;
+                                        updatedRow[c] = next;
                                         updatedData[r] = updatedRow;
                                         onChangeSectionProps(selectedSection.id, { data: updatedData });
-                                      }}
+                                      })}
                                       onDragOver={(e) => {
                                         e.preventDefault();
                                         e.dataTransfer.dropEffect = 'copy';
@@ -1714,7 +1721,10 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                                           const updatedRow = [...(updatedData[r] || Array.from({ length: cols }, () => ''))];
                                           while (updatedRow.length < cols) updatedRow.push('');
                                           const cur = updatedRow[c] || '';
-                                          updatedRow[c] = cur ? `${cur} ${token}` : token;
+                                          // Dropped onto a selected placeholder: replace it.
+                                          updatedRow[c] =
+                                            replaceSelectedPlaceholder(e.currentTarget, cur, token) ??
+                                            (cur ? `${cur} ${token}` : token);
                                           updatedData[r] = updatedRow;
                                           onChangeSectionProps(selectedSection.id, { data: updatedData });
                                           onSelectCell?.({ sectionId: selectedSection.id, row: r, col: c });

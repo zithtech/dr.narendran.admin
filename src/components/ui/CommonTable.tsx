@@ -648,7 +648,7 @@ export function CommonTable<T extends { id: string }>({
   return (
     // Only this box scrolls sideways (never the page); the Actions column stays pinned right.
     // Focusable so keyboard users can scroll it (axe: scrollable-region-focusable).
-     
+
     <div
       className="overflow-x-auto overscroll-x-contain bg-white border border-slate-200/90 rounded-lg shadow-2xs no-scrollbar min-w-0 max-w-full"
       role="region"
@@ -1012,26 +1012,68 @@ export function CommonPagination({
  * Clean CSV Export Helper
  * ───────────────────────────────────────────────────────────── */
 
+/** A value a CSV cell may be given before it is formatted. */
+export type CsvValue = string | number | boolean | Date | null | undefined;
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
 /**
- * One quoted CSV field. Line breaks and tabs inside a value (e.g. a multi-line
- * address) are flattened to single spaces so every record stays on one row in any
- * spreadsheet viewer, and text that a spreadsheet would read as a formula
- * (e.g. a "+91 …" phone number, "=…") is kept as text.
+ * Turns one value into the text of a CSV cell: empty for null/undefined/NaN,
+ * JSON for plain objects,
+ * Yes/No for booleans, `YYYY-MM-DD HH:mm` (local time) for dates, and the
+ * string itself otherwise. Line breaks are normalised to \n; quoting happens
+ * in {@link csvCell}.
  */
-export function csvCell(value: unknown): string {
-  // Only primitives have meaningful flat text; never write "[object Object]".
-  let str =
-    typeof value === 'string' ||
-    typeof value === 'number' ||
-    typeof value === 'boolean' ||
-    typeof value === 'bigint'
-      ? String(value)
-      : '';
-  str = str.replace(/[\r\n\t]+/g, ' ').trim();
-  if (/^[=+\-@]/.test(str) && !/^[+-]?\d+(\.\d+)?$/.test(str)) {
-    str = `\t${str}`;
+export function formatCsvValue(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())} ${pad2(
+      value.getHours(),
+    )}:${pad2(value.getMinutes())}`;
   }
-  return `"${str.replace(/"/g, '""')}"`;
+  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/\r\n?/g, '\n');
+}
+
+/** Formats a stored timestamp for export, or '' when it is missing or invalid. */
+export function csvDate(value: string | null | undefined): string {
+  return value ? formatCsvValue(new Date(value)) : '';
+}
+
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/**
+ * Quotes one cell. Quotes are doubled, and text a spreadsheet would run as a
+ * formula (starting with = + - @, tab or CR) gets a leading apostrophe, unless
+ * it is a plain number such as -12.5.
+ */
+export function csvCell(text: string): string {
+  const safe = /^[=+\-@\t\r]/.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Builds the CSV text: UTF-8 BOM (so Excel reads non-ASCII), header row, CRLF line ends. */
+export function buildCSV<T>(
+  rows: T[],
+  columns: { header: string; key: keyof T | ((item: T) => unknown) }[],
+): string {
+  const headerRow = columns.map((c) => csvCell(c.header)).join(',');
+  const dataRows = rows.map((row) =>
+    columns
+      .map((col) => {
+        const val =
+          typeof col.key === 'function'
+            ? col.key(row)
+            : (row as Record<string, unknown>)[col.key as string];
+        return csvCell(formatCsvValue(val));
+      })
+      .join(','),
+  );
+  return `\uFEFF${[headerRow, ...dataRows].join('\r\n')}\r\n`;
 }
 
 export function exportToCSV<T>(
@@ -1041,22 +1083,7 @@ export function exportToCSV<T>(
 ) {
   if (!rows || rows.length === 0) return;
 
-  const headerRow = columns.map((c) => csvCell(c.header)).join(',');
-  const dataRows = rows.map((row) =>
-    columns
-      .map((col) =>
-        csvCell(
-          typeof col.key === 'function'
-            ? col.key(row)
-            : (row as Record<string, unknown>)[col.key as string],
-        ),
-      )
-      .join(','),
-  );
-
-  // CRLF rows (RFC 4180) and a UTF-8 BOM so Excel splits rows/columns correctly and
-  // decodes non-ASCII text (names, "—", "•") instead of showing mojibake.
-  const csvContent = '﻿' + [headerRow, ...dataRows].join('\r\n');
+  const csvContent = buildCSV(rows, columns);
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

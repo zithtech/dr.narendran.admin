@@ -20,9 +20,11 @@ import {
   BLANK_LAYOUT_CONFIG,
   compileLayoutToHtml,
   DEFAULT_LAYOUT_CONFIG,
+  sectionFieldText,
   validateTemplatePlaceholders,
 } from '../../utils/compileTemplateLayout';
-import { CanvasA4Preview } from './CanvasA4Preview';
+import { replaceNthPlaceholder } from '../../utils/atomicPlaceholders';
+import { CanvasA4Preview, type CanvasPlaceholderSelection } from './CanvasA4Preview';
 import { InsertElementsPalette, type InsertableElementDefinition } from './InsertElementsPalette';
 import { PlaceholderPickerPanel } from './PlaceholderPickerPanel';
 import { SectionPaletteDrawer } from './SectionPaletteDrawer';
@@ -87,6 +89,8 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>('sec_header');
   const [activeCellTarget, setActiveCellTarget] = useState<{ sectionId: string; row: number; col: number } | null>(null);
   const [rawHtml, setRawHtml] = useState<string>('');
+  // A placeholder selected on the canvas: inserting a placeholder replaces it.
+  const [canvasPlaceholder, setCanvasPlaceholder] = useState<CanvasPlaceholderSelection | null>(null);
 
   // Initial load or prop change
   useEffect(() => {
@@ -284,7 +288,37 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
     handleSectionPropsChange(sectionId, { [field]: value });
   };
 
+  /** Replace the placeholder selected on the canvas with `token`. False if it is gone. */
+  const replaceCanvasPlaceholder = (sel: CanvasPlaceholderSelection, token: string): boolean => {
+    const section = layoutConfig.sections.find((s) => s.id === sel.sectionId);
+    if (!section) return false;
+    if (sel.row !== undefined && sel.col !== undefined) {
+      const data: unknown = section.props?.data;
+      const rowData: unknown = Array.isArray(data) ? data[sel.row] : undefined;
+      const value: unknown = Array.isArray(rowData) ? rowData[sel.col] : undefined;
+      const cell = typeof value === 'string' ? value : '';
+      const next = replaceNthPlaceholder(cell, sel.token, sel.occurrence, token);
+      if (next === null) return false;
+      handleUpdateTableCell(sel.sectionId, sel.row, sel.col, next);
+    } else if (sel.field) {
+      // The field's text as shown, including a letterhead line still at its default.
+      const current = sectionFieldText(section, sel.field);
+      const next = replaceNthPlaceholder(current, sel.token, sel.occurrence, token);
+      if (next === null) return false;
+      handleSectionPropsChange(sel.sectionId, { [sel.field]: next });
+    } else {
+      return false;
+    }
+    message.success(`Replaced ${sel.token} with ${token}`);
+    return true;
+  };
+
   const handleInsertToken = (token: string) => {
+    if (canvasPlaceholder) {
+      const sel = canvasPlaceholder;
+      setCanvasPlaceholder(null);
+      if (replaceCanvasPlaceholder(sel, token)) return;
+    }
     const currentSec = layoutConfig.sections.find((s) => s.id === selectedSectionId);
 
     if (currentSec?.type === 'TABLE') {
@@ -368,7 +402,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
       setSelectedSectionId(target.sectionId);
       const section = layoutConfig.sections.find((s) => s.id === target.sectionId);
       if (section) {
-        const cur = section.props?.[target.field] || '';
+        const cur = sectionFieldText(section, target.field);
         handleSectionPropsChange(target.sectionId, {
           [target.field]: cur ? `${cur} ${token}` : token,
         });
@@ -637,6 +671,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                   onUpdateTableCell={handleUpdateTableCell}
                   onUpdateSectionField={handleUpdateSectionField}
                   onDropToken={handleDropToken}
+                  onPlaceholderSelect={setCanvasPlaceholder}
                 />
               </main>
 

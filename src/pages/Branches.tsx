@@ -42,6 +42,7 @@ export default function Branches() {
       id: 'name',
       header: 'Branch',
       sort: (b) => b.name.toLowerCase(),
+      exportValue: (b) => b.name,
       cell: (b) => (
         <PrimaryCell
           name={b.name}
