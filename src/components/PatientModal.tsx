@@ -394,8 +394,24 @@ export function validatePatientEmergencyRelation(val: string): string | undefine
   return undefined;
 }
 
-export function validatePatientImageUrl(val: string): string | undefined {
+/**
+ * The API returns presigned S3 URLs for display. The stored reference is the
+ * URL without the signature, so drop it before validating or saving.
+ */
+function stripPresignedQuery(val: string): string {
   const trimmed = val.trim();
+  if (
+    /^https?:\/\//i.test(trimmed) &&
+    (trimmed.includes('amazonaws.com/') || trimmed.includes('r2.cloudflarestorage.com/')) &&
+    /[?&]X-Amz-/i.test(trimmed)
+  ) {
+    return trimmed.split('?')[0] ?? trimmed;
+  }
+  return trimmed;
+}
+
+export function validatePatientImageUrl(val: string): string | undefined {
+  const trimmed = stripPresignedQuery(val);
   if (!trimmed) return undefined;
   if (trimmed.length > 500) {
     return 'Profile image URL cannot exceed 500 characters.';
@@ -757,6 +773,23 @@ export default function PatientModal({
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [emergencyRelation, setEmergencyRelation] = useState('');
   const [profileImageUrl, setProfileImageUrl] = useState('');
+  // Photos uploaded while this form is open. Any that no patient ends up
+  // referencing (form closed, save abandoned, photo replaced) are removed from
+  // S3 on close; the backend refuses to delete one that a patient still uses.
+  const uploadedImageKeysRef = useRef<Set<string>>(new Set());
+  const discardUnsavedUploads = useCallback(() => {
+    const keys = Array.from(uploadedImageKeysRef.current);
+    uploadedImageKeysRef.current.clear();
+    keys.forEach((key) => {
+      api.delete('/patients/upload-image', { data: { key } }).catch(() => {
+        // Best effort: an unreferenced upload left behind is harmless.
+      });
+    });
+  }, []);
+  useEffect(() => {
+    if (!isOpen) discardUnsavedUploads();
+  }, [isOpen, discardUnsavedUploads]);
+  useEffect(() => discardUnsavedUploads, [discardUnsavedUploads]);
   const [isActive, setIsActive] = useState<boolean>(true);
 
   const initialVitalsMemo = useMemo(
@@ -1127,7 +1160,7 @@ export default function PatientModal({
 
   const buildPatientPayload = () => {
     const normalizeUrl = (val: string) => {
-      const trimmed = val.trim();
+      const trimmed = stripPresignedQuery(val);
       if (!trimmed) return null;
       if (
         trimmed.startsWith('uploads/') ||
@@ -2601,6 +2634,8 @@ export default function PatientModal({
                 }}
                 name={name || 'Patient'}
                 folder="patient-profiles"
+                uploadEndpoint="/patients/upload-image"
+                onUploaded={({ key }) => uploadedImageKeysRef.current.add(key)}
                 error={errors.profileImageUrl}
                 helperText="Upload patient photo (JPG, PNG, WEBP up to 10MB)"
               />

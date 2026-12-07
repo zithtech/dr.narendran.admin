@@ -115,28 +115,10 @@ function getHospitalInfo(
   };
 }
 
-function computeAge(dobStr?: string): string {
-  if (!dobStr) return '';
-  try {
-    const dob = new Date(dobStr);
-    if (isNaN(dob.getTime())) return '';
-    const now = new Date();
-    let age = now.getFullYear() - dob.getFullYear();
-    const m = now.getMonth() - dob.getMonth();
-    if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) {
-      age--;
-    }
-    return age > 0 ? `${age} Years` : '1 Year';
-  } catch {
-    return '';
-  }
-}
-
 function buildDataContext(
   rx: Prescription,
   settings?: HospitalSettingsData | null,
 ): LetterPadDataContext {
-  const patientAge = computeAge(rx.patient_dob);
 
   const vitals = rx.vitals || {
     blood_pressure: rx.patient_blood_pressure,
@@ -172,7 +154,6 @@ function buildDataContext(
       phone: rx.patient_phone || '',
       gender: rx.patient_gender || '',
       date_of_birth: rx.patient_dob || '',
-      age: patientAge || '—',
       blood_group: vitals.blood_group || rx.patient_blood_group || '',
       blood_pressure: vitals.blood_pressure || rx.patient_blood_pressure || '',
       blood_sugar: vitals.blood_sugar || rx.patient_blood_sugar || '',
@@ -184,9 +165,7 @@ function buildDataContext(
     prescription: {
       prescription_id: rx.prescription_number || (rx.id ? String(rx.id).slice(0, 8).toUpperCase() : ''),
       prescription_date: rx.prescription_date,
-      ...(rx.appointment_id
-        ? { appointment_id: String(rx.appointment_id).slice(0, 8).toUpperCase() }
-        : {}),
+      ...(rx.appointment_id ? { appointment_id: rx.appointment_id } : {}),
       diagnosis: rx.diagnosis || rx.additional_notes || '',
       additional_notes: rx.additional_notes || '',
       ...(rx.follow_up_days !== null && rx.follow_up_days !== undefined

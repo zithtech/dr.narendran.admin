@@ -10,7 +10,57 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { prescriptionTemplatesApi } from '../../services/prescriptionTemplatesApi';
 import { SAMPLE_ADMIN_PREVIEW_DATA } from '../../templates/templateData';
 import type { LetterPadDataContext } from '../../types/template';
-import { resolvePrescriptionTemplate } from '../../utils/resolvePrescriptionTemplate';
+import {
+  chipNextToCaret,
+  chipOccurrence,
+  chipsInRange,
+  insertTextAt,
+  PLACEHOLDER_CHIP_CLASS,
+  protectPlaceholders,
+  serializeEditableText,
+  widenRangeToChips,
+} from '../../utils/atomicPlaceholders';
+import {
+  resolvePrescriptionTemplate,
+  resolveTemplateImageSources,
+} from '../../utils/resolvePrescriptionTemplate';
+
+/** An editable text on the canvas: a table cell, or a heading/paragraph field. */
+export interface CanvasTextTarget {
+  sectionId: string;
+  field?: string;
+  row?: number;
+  col?: number;
+}
+
+/** A placeholder selected on the canvas, by occurrence among identical ones in its text. */
+export interface CanvasPlaceholderSelection extends CanvasTextTarget {
+  token: string;
+  occurrence: number;
+}
+
+/** Where an editable canvas element's text is stored. */
+function targetOf(host: HTMLElement): CanvasTextTarget {
+  const sectionId = host.getAttribute('data-section-id') ?? '';
+  if (host.hasAttribute('data-cell-row')) {
+    return {
+      sectionId,
+      row: parseInt(host.getAttribute('data-cell-row') ?? '0', 10),
+      col: parseInt(host.getAttribute('data-cell-col') ?? '0', 10),
+    };
+  }
+  return { sectionId, field: host.getAttribute('data-field') ?? '' };
+}
+
+function editableHostOf(target: EventTarget | Node | null): HTMLElement | null {
+  // Not `instanceof Node`: the canvas nodes belong to the iframe's window.
+  const node = target && typeof (target as Node).nodeType === 'number' ? (target as Node) : null;
+  const el = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
+  return (el?.closest('[contenteditable="true"]') as HTMLElement | null) ?? null;
+}
+
+/** Documents whose editing listeners are installed (each iframe load is a new document). */
+const wiredDocuments = new WeakSet<Document>();
 
 export interface CanvasA4PreviewProps {
   htmlContent: string;
@@ -22,6 +72,8 @@ export interface CanvasA4PreviewProps {
   onUpdateTableCell?: (sectionId: string, row: number, col: number, value: string) => void;
   onUpdateSectionField?: (sectionId: string, field: string, value: string) => void;
   onDropToken?: (token: string, target: { sectionId: string; field?: string; row?: number; col?: number }) => void;
+  /** The placeholder selected on the canvas (null when none), so the picker can replace it. */
+  onPlaceholderSelect?: (selection: CanvasPlaceholderSelection | null) => void;
 }
 
 export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
@@ -34,6 +86,7 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
   onUpdateTableCell,
   onUpdateSectionField,
   onDropToken,
+  onPlaceholderSelect,
 }) => {
   const [zoomLevel, setZoomLevel] = useState<number>(0.75);
   const [useSampleData, setUseSampleData] = useState<boolean>(true);
@@ -41,6 +94,16 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const latestHandlers = useRef<{
+    click?: (e: MouseEvent) => void;
+    dragover?: (e: DragEvent) => void;
+    drop?: (e: DragEvent) => void;
+    beforeinput?: (e: InputEvent) => void;
+    paste?: (e: ClipboardEvent) => void;
+    mousedown?: (e: MouseEvent) => void;
+    selectionchange?: () => void;
+    onPlaceholderSelect?: ((selection: CanvasPlaceholderSelection | null) => void) | undefined;
+  }>({});
 
   // Compile final HTML for display in iframe
   const compiledHtml = useMemo(() => {
@@ -49,7 +112,8 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
       const result = resolvePrescriptionTemplate(htmlContent, customData);
       return result.renderedHtml;
     }
-    return htmlContent;
+    // Raw Placeholders: keep {{tokens}} as typed, but load uploaded images.
+    return resolveTemplateImageSources(htmlContent);
   }, [htmlContent, useSampleData, customData]);
 
   // Wire up interactive selection, live inline editing and drag-and-drop in iframe
@@ -82,6 +146,21 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
               outline-offset: 2px;
             }`
           : ''
+      }
+      [contenteditable="true"] .${PLACEHOLDER_CHIP_CLASS} {
+        display: inline;
+        padding: 0 1px;
+        border-radius: 3px;
+        background-color: rgba(124, 58, 237, 0.1);
+        color: #6d28d9;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: all;
+        -webkit-user-select: all;
+      }
+      [contenteditable="true"] .${PLACEHOLDER_CHIP_CLASS}.is-selected {
+        background-color: rgba(37, 99, 235, 0.22);
+        outline: 1px solid #2563eb;
       }
       .rx-table-cell {
         cursor: text;
@@ -137,6 +216,17 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
       if (!token) return;
 
       const target = e.target as HTMLElement;
+
+      // Dropped onto a placeholder in editable text: replace that placeholder.
+      const chip = target?.closest?.<HTMLElement>(`.${PLACEHOLDER_CHIP_CLASS}`) ?? null;
+      const chipHost = chip ? editableHostOf(chip) : null;
+      if (chip && chipHost) {
+        chip.replaceWith(doc.createTextNode(token));
+        protectPlaceholders(chipHost);
+        saveEditable(chipHost);
+        return;
+      }
+
       const cellEl = target?.closest('[data-cell-row]') as HTMLElement;
       if (cellEl) {
         const secId = cellEl.getAttribute('data-section-id') || '';
@@ -159,51 +249,194 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
       onDropToken?.(token, { sectionId: secId });
     };
 
-    // Attach listeners
-    doc.removeEventListener('click', handleClick);
-    doc.addEventListener('click', handleClick);
+    /** Save an editable element's text (placeholders kept as {{tokens}}). */
+    const saveEditable = (host: HTMLElement) => {
+      const target = targetOf(host);
+      const text = serializeEditableText(host);
+      if (target.row !== undefined && target.col !== undefined) {
+        onUpdateTableCell?.(target.sectionId, target.row, target.col, text);
+      } else if (target.field) {
+        onUpdateSectionField?.(target.sectionId, target.field, text);
+      }
+    };
 
-    doc.removeEventListener('dragover', handleDragOver);
-    doc.addEventListener('dragover', handleDragOver);
+    /* ── Atomic placeholders in editable text ──────────────────────────── */
 
-    doc.removeEventListener('drop', handleDrop);
-    doc.addEventListener('drop', handleDrop);
+    // Edits that touch a placeholder remove or replace all of it.
+    const handleBeforeInput = (e: InputEvent) => {
+      const host = editableHostOf(e.target);
+      const sel = doc.getSelection();
+      if (!host || !sel || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0).cloneRange();
+      const type = e.inputType;
 
-    // If in Raw Placeholders mode, make table cells directly editable on canvas
+      if (range.collapsed) {
+        if (!type.startsWith('delete')) return;
+        const chip = chipNextToCaret(range, type.includes('Backward') ? 'backward' : 'forward');
+        if (!chip) return;
+        e.preventDefault();
+        const caret = doc.createRange();
+        caret.setStartBefore(chip);
+        caret.collapse(true);
+        chip.remove();
+        sel.removeAllRanges();
+        sel.addRange(caret);
+        return;
+      }
+
+      if (chipsInRange(host, range).length === 0) return;
+      let text: string | null = null;
+      if (type === 'insertText' || type === 'insertReplacementText') {
+        text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+      } else if (type === 'insertParagraph' || type === 'insertLineBreak') {
+        text = '\n';
+      } else if (type.startsWith('delete')) {
+        text = '';
+      }
+      if (text === null) return; // Formatting and other commands keep their default.
+      e.preventDefault();
+      widenRangeToChips(range);
+      range.deleteContents();
+      if (text === '\n') {
+        const br = doc.createElement('br');
+        range.insertNode(br);
+        range.setStartAfter(br);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } else if (text) {
+        insertTextAt(host, range, text);
+      } else {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    };
+
+    // Paste as plain text: replaces a selected placeholder whole, and pasted
+    // {{placeholders}} become protected placeholders too.
+    const handlePaste = (e: ClipboardEvent) => {
+      const host = editableHostOf(e.target);
+      const sel = doc.getSelection();
+      if (!host || !sel || sel.rangeCount === 0) return;
+      e.preventDefault();
+      const range = sel.getRangeAt(0).cloneRange();
+      widenRangeToChips(range);
+      range.deleteContents();
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (text) insertTextAt(host, range, text);
+    };
+
+    // Clicking a placeholder selects all of it.
+    const handleMouseDown = (e: MouseEvent) => {
+      const chip = (e.target as Element | null)?.closest?.<HTMLElement>(`.${PLACEHOLDER_CHIP_CLASS}`) ?? null;
+      const host = chip ? editableHostOf(chip) : null;
+      if (!chip || !host) return;
+      e.preventDefault();
+      host.focus({ preventScroll: true });
+      const range = doc.createRange();
+      range.selectNode(chip);
+      const sel = doc.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    };
+
+    // Keep selections off placeholder interiors; report a selected placeholder.
+    let reported = '';
+    const handleSelectionChange = () => {
+      const sel = doc.getSelection();
+      const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+      const host = range ? editableHostOf(range.commonAncestorContainer) : null;
+      let selected: HTMLElement | null = null;
+
+      if (range && host) {
+        const anchorChip = (range.startContainer.parentElement ?? null)?.closest(`.${PLACEHOLDER_CHIP_CLASS}`);
+        const focusChip = (range.endContainer.parentElement ?? null)?.closest(`.${PLACEHOLDER_CHIP_CLASS}`);
+        if (anchorChip || focusChip) {
+          const widened = range.cloneRange();
+          widenRangeToChips(widened);
+          sel!.removeAllRanges();
+          sel!.addRange(widened);
+          return; // Fires again for the widened selection.
+        }
+        const chips = chipsInRange(host, range).filter((c) => range.intersectsNode(c));
+        if (!range.collapsed && chips.length === 1 && range.toString().replaceAll('\u200B', '').trim() === chips[0]!.textContent) {
+          selected = chips[0]!;
+        }
+      }
+
+      for (const chip of doc.querySelectorAll(`.${PLACEHOLDER_CHIP_CLASS}.is-selected`)) {
+        if (chip !== selected) chip.classList.remove('is-selected');
+      }
+      selected?.classList.add('is-selected');
+      const next =
+        selected && host ? { ...targetOf(host), ...chipOccurrence(host, selected) } : null;
+      const key = JSON.stringify(next);
+      if (key !== reported) {
+        reported = key;
+        latestHandlers.current.onPlaceholderSelect?.(next);
+      }
+    };
+
+    // The listeners are installed once per document and call the latest
+    // handlers, so re-running this setup never stacks duplicate listeners.
+    latestHandlers.current = {
+      click: handleClick,
+      dragover: handleDragOver,
+      drop: handleDrop,
+      beforeinput: handleBeforeInput,
+      paste: handlePaste,
+      mousedown: handleMouseDown,
+      selectionchange: handleSelectionChange,
+      onPlaceholderSelect,
+    };
+    if (!wiredDocuments.has(doc)) {
+      wiredDocuments.add(doc);
+      const h = latestHandlers;
+      doc.addEventListener('click', (e) => h.current.click?.(e));
+      doc.addEventListener('dragover', (e) => h.current.dragover?.(e));
+      doc.addEventListener('drop', (e) => h.current.drop?.(e));
+      doc.addEventListener('beforeinput', (e) => h.current.beforeinput?.(e));
+      doc.addEventListener('paste', (e) => h.current.paste?.(e));
+      doc.addEventListener('mousedown', (e) => h.current.mousedown?.(e));
+      doc.addEventListener('selectionchange', () => h.current.selectionchange?.());
+    }
+
+    // If in Raw Placeholders mode, make table cells directly editable on canvas.
+    // Placeholders inside them become atomic, non-editable chips.
     if (!useSampleData) {
       const cells = doc.querySelectorAll<HTMLElement>('.rx-table-cell');
       cells.forEach((cell) => {
         cell.contentEditable = 'true';
         cell.spellcheck = false;
-
-        cell.onblur = () => {
-          const secId = cell.getAttribute('data-section-id') || '';
-          const row = parseInt(cell.getAttribute('data-cell-row') || '0', 10);
-          const col = parseInt(cell.getAttribute('data-cell-col') || '0', 10);
-          const text = cell.innerText.trim();
-          onUpdateTableCell?.(secId, row, col, text);
-        };
+        protectPlaceholders(cell);
+        cell.onblur = () => saveEditable(cell);
       });
 
       const heading = doc.querySelector<HTMLElement>('.rx-heading');
       if (heading) {
         heading.contentEditable = 'true';
         heading.spellcheck = false;
-        heading.onblur = () => {
-          const secId = heading.getAttribute('data-section-id') || '';
-          onUpdateSectionField?.(secId, 'text', heading.innerText.trim());
-        };
+        protectPlaceholders(heading);
+        heading.onblur = () => saveEditable(heading);
       }
 
       const paragraph = doc.querySelector<HTMLElement>('.rx-paragraph');
       if (paragraph) {
         paragraph.contentEditable = 'true';
         paragraph.spellcheck = false;
-        paragraph.onblur = () => {
-          const secId = paragraph.getAttribute('data-section-id') || '';
-          onUpdateSectionField?.(secId, 'content', paragraph.innerText.trim());
-        };
+        protectPlaceholders(paragraph);
+        paragraph.onblur = () => saveEditable(paragraph);
       }
+
+      // Text fields such as the letterhead's doctor name, qualification,
+      // specialization, registration number and logo placeholder, and a
+      // placeholder block's value.
+      doc.querySelectorAll<HTMLElement>('[data-inline-edit]').forEach((field) => {
+        field.contentEditable = 'true';
+        field.spellcheck = false;
+        protectPlaceholders(field);
+        field.onblur = () => saveEditable(field);
+      });
     }
   };
 

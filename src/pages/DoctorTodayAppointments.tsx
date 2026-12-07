@@ -1155,7 +1155,8 @@ export default function DoctorTodayAppointments() {
               </div>
             </div>
 
-            {/* Doctor Filter Dropdown */}
+            {/* Doctor Filter Dropdown (not for doctors: they only get their own schedule) */}
+            {!isDoctorUser && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <label
                 htmlFor="doctor-filter-select"
@@ -1192,6 +1193,7 @@ export default function DoctorTodayAppointments() {
                 ]}
               />
             </div>
+            )}
 
             {/* Status Filter (Styled like Sidebar Nav Items) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

@@ -15,12 +15,24 @@ import PatientSettingsDrawer from '../components/PatientSettingsDrawer';
 import { type Patient } from '../components/PatientModal';
 import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
-import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
+import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
+import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
+import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
+import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { useResource } from '../hooks/useResource';
 import { ageFrom, formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
-import { resolveImageUrl } from '../utils/doctorAvatar';
+import { ProfilePhoto } from '../components/ui/ProfilePhoto';
+
+/**
+ * Gender is stored as Male / MALE / male etc. Group and filter on one
+ * upper-case key (shown title-cased), and treat empty or blank values as
+ * not specified.
+ */
+export function genderFacetValue(p: { gender?: string | null | undefined }): string {
+  return p.gender?.trim().toUpperCase() || 'UNSPECIFIED';
+}
 
 const FACETS: Facet<Patient>[] = [
   {
@@ -40,7 +52,7 @@ const FACETS: Facet<Patient>[] = [
     id: 'gender',
     label: 'Gender',
     allLabel: 'All genders',
-    value: (p) => p.gender || 'UNSPECIFIED',
+    value: genderFacetValue,
     optionLabel: (v) => (v === 'UNSPECIFIED' ? 'Not specified' : titleCase(v)),
     order: ['MALE', 'FEMALE', 'OTHER', 'UNSPECIFIED'],
   },
@@ -61,6 +73,7 @@ export default function Patients() {
   const isPatientManageable = canManage('PATIENTS');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = useResource<Patient>('patients', 'patients');
+  const onboardingStatus = useOnboardingEmailStatus('patients', resource.syncedAt);
   const openDetails = (patient: Patient) => {
     navigate(`/patients/${patient.id}`);
   };
@@ -165,6 +178,10 @@ export default function Patients() {
       sort: (p) => p.status,
       cell: (p) => <StatusDot active={p.status === 'ACTIVE'} />,
     },
+    ...onboardingEmailColumns<Patient>(onboardingStatus, {
+      canSend: canUpdate('PATIENTS'),
+      nameOf: (p) => formatPatientDisplayName(p.name, p.patient_id),
+    }),
     {
       id: 'activity',
       header: 'Last activity',
@@ -211,18 +228,21 @@ export default function Patients() {
         columns={columns}
         createLabel="New patient"
         extraActions={
-          isPatientManageable ? (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              onClick={() => setIsSettingsOpen(true)}
-              title="Configure Patient Code generation"
-              aria-label="Patient Settings"
-            >
-              <Settings size={13.5} className="text-slate-500" />
-              <span>Patient Settings</span>
-            </button>
-          ) : undefined
+          <>
+            <SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />
+            {isPatientManageable ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                onClick={() => setIsSettingsOpen(true)}
+                title="Configure Patient Code generation"
+                aria-label="Patient Settings"
+              >
+                <Settings size={13.5} className="text-slate-500" />
+                <span>Patient Settings</span>
+              </button>
+            ) : null}
+          </>
         }
         onCreate={() => openEditor(null)}
         onEdit={(p) => openEditor(p)}
@@ -256,18 +276,12 @@ export default function Patients() {
               <div className="flex items-start justify-between gap-2.5 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-10 h-10 rounded-full bg-linear-to-br from-emerald-500 to-teal-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                    {resolveImageUrl(p.profile_image_url) ? (
-                      <img
-                        src={resolveImageUrl(p.profile_image_url)!}
-                        alt={p.name}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLElement).style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      initials
-                    )}
+                    <ProfilePhoto
+                      src={p.profile_image_url}
+                      alt={p.name}
+                      className="w-full h-full object-cover"
+                      fallback={initials}
+                    />
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">

@@ -26,6 +26,9 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
+import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
+import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
+import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
 import { useResource } from '../hooks/useResource';
 import { timeAgo } from '../lib/format';
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
@@ -68,6 +71,7 @@ export default function Doctors() {
   const navigate = useNavigate();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = useResource<Doctor>('doctors', 'doctors');
+  const onboardingStatus = useOnboardingEmailStatus('doctors', resource.syncedAt);
   const { message } = App.useApp();
   const { canView, canCreate, canUpdate, canManage } = usePermission();
   const isDoctorManageable = canManage('DOCTORS');
@@ -230,6 +234,10 @@ export default function Doctors() {
       sort: (d) => d.status,
       cell: (d) => <StatusDot active={d.status === 'ACTIVE'} />,
     },
+    ...onboardingEmailColumns<Doctor>(onboardingStatus, {
+      canSend: canUpdate('DOCTORS'),
+      nameOf: (d) => d.name,
+    }),
     {
       id: 'activity',
       header: 'Last activity',
@@ -484,6 +492,7 @@ export default function Doctors() {
         }}
         extraActions={
           <div className="flex items-center gap-2">
+            <SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />
             {isDoctorManageable ? (
               <button
                 type="button"

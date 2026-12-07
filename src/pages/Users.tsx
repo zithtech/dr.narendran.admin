@@ -7,6 +7,9 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, type BadgeTone, cx, StatusDot } from '../components/ui/primitives';
 import UserModal, { type UserAccount } from '../components/UserModal';
 import { usePermission } from '../context/PermissionContext';
+import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
+import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
+import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
 import { useResource } from '../hooks/useResource';
 import { formatDate, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
@@ -37,6 +40,7 @@ const FACETS: Facet<UserAccount>[] = [
 
 export default function Users() {
   const resource = useResource<UserAccount>('user-accounts', 'user accounts');
+  const onboardingStatus = useOnboardingEmailStatus('user-accounts', resource.syncedAt);
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
   const isCreatable = canCreate('USERS');
@@ -82,6 +86,10 @@ export default function Users() {
       sort: (u) => new Date(u.created_at).getTime(),
       cell: (u) => formatDate(u.created_at),
     },
+    ...onboardingEmailColumns<UserAccount>(onboardingStatus, {
+      canSend: isUpdatable,
+      nameOf: (u) => u.username,
+    }),
     {
       id: 'activity',
       header: 'Last activity',
@@ -113,6 +121,7 @@ export default function Users() {
         dateLabel="Created"
         columns={columns}
         createLabel="Add User Account"
+        extraActions={<SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />}
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={(u) => api.delete(`user-accounts/${u.id}`)}

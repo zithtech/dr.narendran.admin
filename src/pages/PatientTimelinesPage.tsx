@@ -24,6 +24,7 @@ import { SearchableSelect } from '../components/ui/SearchableSelect';
 import { ViewModeSwitcher } from '../components/ui/ViewModeSwitcher';
 import { usePermission } from '../context/PermissionContext';
 import { patientTimelinesApi } from '../features/timelines/services/patientTimelinesApi';
+import { ProfilePhoto } from '../components/ui/ProfilePhoto';
 import type { AdminPatientListItem } from '../features/timelines/types/patientTimelines';
 import { formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 
@@ -468,15 +469,12 @@ export default function PatientTimelinesPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-9 h-9 rounded-full bg-linear-to-br from-indigo-500 to-purple-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                              {patient.profile_image_url ? (
-                                <img
-                                  src={patient.profile_image_url}
-                                  alt={patient.name}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                (patient.name || 'PT').slice(0, 2).toUpperCase()
-                              )}
+                              <ProfilePhoto
+                                src={patient.profile_image_url}
+                                alt={patient.name}
+                                className="w-full h-full object-cover"
+                                fallback={(patient.name || 'PT').slice(0, 2).toUpperCase()}
+                              />
                             </div>
                             <div className="min-w-0">
                               <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">

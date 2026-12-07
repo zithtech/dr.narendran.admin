@@ -6,7 +6,6 @@ import type { ChatMessage, SendMessagePayload } from '../types/chat';
 class ChatSocketService {
   private socket: Socket | null = null;
   private currentToken: string | null = null;
-  private isConnecting: boolean = false;
   private activeConversationId: string | null = null;
   private eventHandlers: Map<string, Set<(...args: any[]) => void>> = new Map();
 
@@ -22,16 +21,13 @@ class ChatSocketService {
       if (this.socket) {
         this.disconnect();
       }
-      this.isConnecting = false;
       return null;
     }
 
-    // Reuse existing socket only if already connected and token has NOT changed
-    if (this.socket?.connected && this.currentToken === token) {
-      return this.socket;
-    }
-
-    if (this.isConnecting && this.socket && this.currentToken === token) {
+    // Same session: reuse the socket while it is connected or still retrying
+    // (`active`), and restart it if it gave up - never open a second one.
+    if (this.socket && this.currentToken === token) {
+      if (!this.socket.active) this.socket.connect();
       return this.socket;
     }
 
@@ -41,7 +37,6 @@ class ChatSocketService {
     }
 
     try {
-      this.isConnecting = true;
       this.currentToken = token;
 
       const socketUrl = getSocketUrl();
@@ -51,10 +46,12 @@ class ChatSocketService {
           token: token,
         },
         transports: ['polling', 'websocket'],
+        // Keep retrying (with backoff) for as long as the session lasts, so a
+        // backend restart or network drop doesn't silence this tab until reload.
         reconnection: true,
-        reconnectionAttempts: 5,
+        reconnectionAttempts: Infinity,
         reconnectionDelay: 1000,
-        reconnectionDelayMax: 5000,
+        reconnectionDelayMax: 10000,
         timeout: 20000,
       });
 
@@ -62,12 +59,16 @@ class ChatSocketService {
         if (this.activeConversationId) {
           this.joinConversation(this.activeConversationId);
         }
-        for (const [event, handlers] of this.eventHandlers.entries()) {
-          for (const handler of handlers) {
-            this.socket?.on(event, handler);
-          }
-        }
       });
+
+      // Handlers registered before this socket existed. Listeners survive
+      // socket.io's automatic reconnects, so they are attached once here and
+      // not again on every 'connect' (which used to stack duplicates).
+      for (const [event, handlers] of this.eventHandlers.entries()) {
+        for (const handler of handlers) {
+          this.socket.on(event, handler);
+        }
+      }
 
       this.socket.on('disconnect', () => {
         // Disconnected
@@ -91,10 +92,8 @@ class ChatSocketService {
         // Safely consume socket-level error
       });
 
-      this.isConnecting = false;
       return this.socket;
     } catch {
-      this.isConnecting = false;
       return null;
     }
   }
@@ -107,7 +106,6 @@ class ChatSocketService {
     }
     this.currentToken = null;
     this.activeConversationId = null;
-    this.isConnecting = false;
   }
 
   public isConnected(): boolean {
@@ -184,4 +182,3 @@ class ChatSocketService {
 }
 
 export const chatSocket = new ChatSocketService();
-
