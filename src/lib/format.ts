@@ -43,6 +43,20 @@ export function formatDate(value: string | null | undefined): string {
 }
 
 /**
+ * Locale-independent date for file exports: "2026-12-02", or "2026-12-02 14:05"
+ * with `withTime`. Spreadsheets recognise it as a date and it never goes stale
+ * the way "3 days ago" does. Empty string when missing or invalid.
+ */
+export function formatExportDate(value: string | null | undefined, withTime = false): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return withTime ? `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
+}
+
+/**
  * Completed years of age on `referenceDate` (today by default) for a date of
  * birth. A date-only value (YYYY-MM-DD) is read as a calendar date, so the
  * result does not shift with the time zone; the year only counts once the

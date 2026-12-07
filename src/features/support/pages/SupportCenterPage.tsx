@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { cardScrollLayout } from '../../../components/ui/cardScrollLayout';
 import {
   CommonFilterBar,
   CommonPageHeader,
@@ -535,8 +536,10 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
   const startIdx = totalTickets > 0 ? (page - 1) * limit + 1 : 0;
   const endIdx = Math.min(totalTickets, page * limit);
 
+  const cardScroll = cardScrollLayout(activeTab === 'tickets' && viewMode === 'cards');
+
   return (
-    <div className="ui-page space-y-3">
+    <div className={`ui-page space-y-3 ${cardScroll.page}`}>
       {/* 1. Common Page Header matching Doctor page layout */}
       <CommonPageHeader
         title={
@@ -661,7 +664,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
 
       {/* 3. Tab Content */}
       {activeTab === 'tickets' ? (
-        <div className="flex flex-col gap-3">
+        <div className={`flex flex-col gap-3 ${cardScroll.panel}`}>
           {/* KPI Metric Cards following Dashboard design & layout */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {/* Open Tickets */}
@@ -854,7 +857,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
           </div>
 
           {/* Common Table / Card View */}
-          <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
+          <div className={`bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col ${cardScroll.panel}`}>
               <CommonFilterBar
                 tabs={statusTabs}
                 search={search}
@@ -874,7 +877,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
 
             {viewMode === 'cards' ? (
               <div
-                className="p-3 sm:p-4 bg-slate-50/50 min-h-[280px]"
+                className={`p-3 sm:p-4 bg-slate-50/50 min-h-[280px] ${cardScroll.list}`}
                 data-testid="support-cards-container"
                 data-card-list=""
               >

@@ -483,7 +483,7 @@ export default function DoctorTodayAppointments() {
   };
 
   return (
-    <div className="dta-page-container" style={{ padding: '6px 12px 14px 12px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, flex: 1, minHeight: 0 }}>
+    <div className={`dta-page-container${appointmentsViewMode === 'cards' ? ' is-cards' : ''}`} style={{ padding: '6px 12px 14px 12px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, flex: 1, minHeight: 0 }}>
       <style>{`
         .dta-layout {
           display: flex;
@@ -529,6 +529,34 @@ export default function DoctorTodayAppointments() {
         }
         .dta-filters-card::-webkit-scrollbar-thumb:hover {
           background: #94a3b8;
+        }
+        /*
+         * Card View: the same scrolling as the Patients page (see
+         * src/components/ui/cardScrollLayout.ts). Below lg (1024px) the page
+         * scrolls as a document; from lg up the page fills the viewport and the
+         * appointment cards scroll inside the content panel, which takes all the
+         * height left, instead of a fixed calc(100vh - 120px). Table View keeps
+         * its existing rules.
+         */
+        @media (max-width: 1023.98px) {
+          .dta-page-container.is-cards {
+            flex: 1 0 auto !important;
+            min-height: auto !important;
+          }
+          .dta-page-container.is-cards .dta-content-panel {
+            max-height: none !important;
+            overflow: visible !important;
+          }
+        }
+        @media (min-width: 1024px) {
+          .dta-page-container.is-cards {
+            min-height: 480px !important;
+          }
+          .dta-page-container.is-cards .dta-content-panel {
+            align-self: stretch;
+            max-height: none;
+            min-height: 0;
+          }
         }
         .dta-content-panel {
           flex: 1 1 0%;
@@ -1130,7 +1158,8 @@ export default function DoctorTodayAppointments() {
               </div>
             </div>
 
-            {/* Doctor Filter Dropdown */}
+            {/* Doctor Filter Dropdown (not for doctors: they only get their own schedule) */}
+            {!isDoctorUser && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <label
                 htmlFor="doctor-filter-select"
@@ -1167,6 +1196,7 @@ export default function DoctorTodayAppointments() {
                 ]}
               />
             </div>
+            )}
 
             {/* Status Filter (Styled like Sidebar Nav Items) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

@@ -85,6 +85,7 @@ function normalizeModulePermission(
 const MODULE_NOUNS: Record<string, { singular: string; plural: string }> = {
   HOSPITALS: { singular: 'hospital', plural: 'hospitals' },
   BRANCHES: { singular: 'branch', plural: 'branches' },
+  REFERRALS: { singular: 'referral', plural: 'referrals' },
   DOCTORS: { singular: 'doctor', plural: 'doctors' },
   AVAILABILITY: { singular: 'availability slot', plural: 'availability slots' },
   APPOINTMENTS: { singular: 'appointment', plural: 'appointments' },
@@ -145,6 +146,7 @@ interface RoleModalProps {
 const DEFAULT_CATEGORIES: Record<string, string> = {
   HOSPITALS: 'Facility Management',
   BRANCHES: 'Facility Management',
+  REFERRALS: 'Network',
   DOCTORS: 'Clinical & Consultations',
   AVAILABILITY: 'Clinical & Consultations',
   APPOINTMENTS: 'Clinical & Consultations',
@@ -175,6 +177,7 @@ const DEFAULT_CATEGORIES: Record<string, string> = {
 export const INITIAL_MODULES: ModuleDef[] = [
   { slug: 'HOSPITALS', name: 'Hospitals', category: 'Facility Management', description: 'Manage hospitals and facilities' },
   { slug: 'BRANCHES', name: 'Hospital Branches', category: 'Facility Management', description: 'Manage hospital branch locations' },
+  { slug: 'REFERRALS', name: 'Referrals', category: 'Network', description: 'Referral partners and medical directory' },
   { slug: 'DOCTORS', name: 'Doctors', category: 'Clinical & Consultations', description: 'Manage doctor profiles and specialties' },
   { slug: 'AVAILABILITY', name: 'Availability & Slots', category: 'Clinical & Consultations', description: 'Configure weekly consultation hours and slots' },
   { slug: 'APPOINTMENTS', name: 'Appointments', category: 'Clinical & Consultations', description: 'Schedule and manage appointments' },

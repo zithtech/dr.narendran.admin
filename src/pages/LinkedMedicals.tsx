@@ -17,7 +17,7 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { formatDate, timeAgo } from '../lib/format';
+import { formatDate, formatExportDate, timeAgo } from '../lib/format';
 import api from '../utils/api';
 
 const FACETS: Facet<LinkedMedical>[] = [
@@ -82,6 +82,8 @@ export default function LinkedMedicals() {
     {
       id: 'contact',
       header: 'Contact details',
+      exportValue: (m) =>
+        [m.phone, [m.city, m.state].filter(Boolean).join(', ')].filter(Boolean).join(' | '),
       cell: (m) => (
         <div className="flex flex-col gap-1 text-sm text-gray-500">
           {m.phone && (
@@ -121,6 +123,7 @@ export default function LinkedMedicals() {
       id: 'status',
       header: 'Status',
       sort: (m) => m.status,
+      exportValue: (m) => (m.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (m) => <StatusDot active={m.status === 'ACTIVE'} />,
     },
     {
@@ -128,6 +131,7 @@ export default function LinkedMedicals() {
       header: 'Added on',
       hideBelow: 'lg',
       sort: (m) => new Date(m.created_at).getTime(),
+      exportValue: (m) => formatExportDate(m.created_at),
       cell: (m) => <span className="text-gray-500">{formatDate(m.created_at)}</span>,
     },
   ];

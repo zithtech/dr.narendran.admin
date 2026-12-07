@@ -3,13 +3,12 @@ import { Building2, Clock, Mail, MapPin, Pencil, Phone, Trash2 } from 'lucide-re
 import { useState } from 'react';
 
 import HospitalModal, { type Hospital } from '../components/HospitalModal';
-import { csvDate } from '../components/ui/CommonTable';
 import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { type ServerListQuery, type ServerPage, useServerResource } from '../hooks/useServerResource';
-import { tenure, timeAgo } from '../lib/format';
+import { formatExportDate, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 
 const FACETS: Facet<Hospital>[] = [
@@ -161,6 +160,7 @@ export default function Dashboard() {
       header: 'Member for',
       hideBelow: 'xl',
       sort: (h) => -new Date(h.created_at).getTime(),
+      exportValue: (h) => tenure(h.created_at, 'New hospital'),
       cell: (h) => tenure(h.created_at, 'New hospital'),
     },
     {
@@ -175,7 +175,10 @@ export default function Dashboard() {
       header: 'Last activity',
       hideBelow: 'xl',
       sort: (h) => new Date(h.updated_at ?? h.created_at).getTime(),
-      exportValue: (h) => csvDate(h.updated_at ?? h.created_at),
+      exportValue: (h) =>
+        h.updated_at && h.updated_at !== h.created_at
+          ? `Profile updated ${formatExportDate(h.updated_at, true)}`
+          : `Hospital added ${formatExportDate(h.created_at, true)}`,
       cell: (h) =>
         h.updated_at && h.updated_at !== h.created_at ? (
           <ActivityCell label="Profile updated" when={timeAgo(h.updated_at)} />

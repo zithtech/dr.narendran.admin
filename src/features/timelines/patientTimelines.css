@@ -1,6 +1,9 @@
-/* Scoped vertical scrolling and layout rules for Patient Timelines page only */
+/* Scoped vertical scrolling and layout rules for Patient Timelines page only.
+ * In Card View the page carries .ui-page--fill and scrolls like the Patients
+ * page (src/components/ui/cardScrollLayout.ts), so these whole-page-scroll
+ * rules apply to Table View only. */
 
-.ui-page.patient-timelines-page {
+.ui-page.patient-timelines-page:not(.ui-page--fill) {
   flex: 0 0 auto;
   height: auto;
   min-height: 100%;
@@ -11,14 +14,14 @@
   box-sizing: border-box;
 }
 
-.patient-timelines-page .patient-timelines-shell {
+.patient-timelines-page:not(.ui-page--fill) .patient-timelines-shell {
   flex: 0 0 auto;
   width: 100%;
   max-width: 100%;
   min-width: 0;
 }
 
-.patient-timelines-page .patient-timelines-cards-container {
+.patient-timelines-page:not(.ui-page--fill) .patient-timelines-cards-container {
   flex: 0 0 auto;
   height: auto;
   overflow: visible;

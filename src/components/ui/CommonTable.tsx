@@ -648,7 +648,7 @@ export function CommonTable<T extends { id: string }>({
   return (
     // Only this box scrolls sideways (never the page); the Actions column stays pinned right.
     // Focusable so keyboard users can scroll it (axe: scrollable-region-focusable).
-     
+
     <div
       className="overflow-x-auto overscroll-x-contain bg-white border border-slate-200/90 rounded-lg shadow-2xs no-scrollbar min-w-0 max-w-full"
       role="region"

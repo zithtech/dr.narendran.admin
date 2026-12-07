@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { cardScrollLayout } from '../../../components/ui/cardScrollLayout';
 import {
   CommonFilterBar,
   CommonPageHeader,
@@ -286,18 +287,27 @@ export default function PrescriptionsPage() {
     });
   };
 
+  /* Card View follows the Patients page (shared CARD_SCROLL); Table View and
+     the Templates tab keep this page's own fixed-height layout. */
+  const isCardList = activeTab === 'list' && viewMode === 'cards';
+  const cardScroll = cardScrollLayout(isCardList);
+
   return (
     <div
-      className="ui-page prescriptions-page"
-      style={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        boxSizing: 'border-box',
-        gap: 12,
-        overflow: 'hidden',
-      }}
+      className={`ui-page prescriptions-page ${cardScroll.page}`}
+      style={
+        isCardList
+          ? { display: 'flex', flexDirection: 'column', boxSizing: 'border-box', gap: 12 }
+          : {
+              height: '100%',
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              boxSizing: 'border-box',
+              gap: 12,
+              overflow: 'hidden',
+            }
+      }
     >
       <style>{`
         @media (max-width: 768px), (max-height: 680px) {
@@ -377,7 +387,13 @@ export default function PrescriptionsPage() {
 
       {/* Tab Content */}
       {activeTab === 'list' ? (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col flex-1 min-h-0">
+        <div
+          className={
+            isCardList
+              ? `bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col ${cardScroll.panel}`
+              : 'bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col flex-1 min-h-0'
+          }
+        >
           {/* Common Search & Filter Bar + View Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 shrink-0">
             <CommonFilterBar
@@ -434,7 +450,7 @@ export default function PrescriptionsPage() {
 
           {viewMode === 'cards' ? (
             <div
-              className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 bg-slate-50/50"
+              className={`p-3 sm:p-4 bg-slate-50/50 ${cardScroll.list}`}
               data-testid="prescriptions-cards-container"
             >
               {loading && pageRows.length === 0 ? (

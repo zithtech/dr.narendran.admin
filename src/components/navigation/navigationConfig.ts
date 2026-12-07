@@ -199,7 +199,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/referrals',
         icon: UserCheck,
         slug: 'REFERRALS',
-        fallbackSlugs: ['HOSPITALS', 'DOCTORS'],
         description: 'Referral partners, specialists, and medical directory',
         aliases: ['/referral'],
       },
