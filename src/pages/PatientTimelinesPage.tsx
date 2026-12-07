@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { cardScrollLayout } from '../components/ui/cardScrollLayout';
 import { CommonPagination, exportToCSV } from '../components/ui/CommonTable';
 import { PrimaryCell } from '../components/ui/DataView';
 import { Alert, cx, StatusDot } from '../components/ui/primitives';
@@ -23,6 +24,7 @@ import { SearchableSelect } from '../components/ui/SearchableSelect';
 import { ViewModeSwitcher } from '../components/ui/ViewModeSwitcher';
 import { usePermission } from '../context/PermissionContext';
 import { patientTimelinesApi } from '../features/timelines/services/patientTimelinesApi';
+import { ProfilePhoto } from '../components/ui/ProfilePhoto';
 import type { AdminPatientListItem } from '../features/timelines/types/patientTimelines';
 import { formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 
@@ -170,8 +172,11 @@ export default function PatientTimelinesPage() {
     void message.success(`Exported ${patients.length} patient records to CSV`);
   };
 
+  // Card View scrolls like the Patients page; Table View is unchanged.
+  const cardScroll = cardScrollLayout(viewMode === 'cards');
+
   return (
-    <div className="ui-page patient-timelines-page w-full min-w-0 max-w-full space-y-3">
+    <div className={`ui-page patient-timelines-page w-full min-w-0 max-w-full space-y-3 ${cardScroll.page}`}>
       {/* ── Compact Page Header Matching Patients Page ── */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
         <div className="flex flex-col min-w-0 flex-1">
@@ -222,7 +227,7 @@ export default function PatientTimelinesPage() {
       {error && <Alert>{error}</Alert>}
 
       {/* ── Main Unified Container: Filters + Table + Pagination (Matching Patients DataView) ── */}
-      <div className="patient-timelines-shell bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col w-full min-w-0 max-w-full">
+      <div className={`patient-timelines-shell bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col w-full min-w-0 max-w-full ${cardScroll.panel}`}>
         {/* ── Filter Bar Section ── */}
         {(() => {
           const activeFilterCount =
@@ -404,7 +409,7 @@ export default function PatientTimelinesPage() {
         {/* ── Cards View Section ── */}
         {viewMode === 'cards' && (
           <div
-            className="patient-timelines-cards-container p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200 w-full min-w-0"
+            className={`patient-timelines-cards-container p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200 w-full min-w-0 ${cardScroll.list}`}
             data-testid="patient-timelines-cards-container"
           >
             {loading ? (
@@ -464,15 +469,12 @@ export default function PatientTimelinesPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-9 h-9 rounded-full bg-linear-to-br from-indigo-500 to-purple-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                              {patient.profile_image_url ? (
-                                <img
-                                  src={patient.profile_image_url}
-                                  alt={patient.name}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                (patient.name || 'PT').slice(0, 2).toUpperCase()
-                              )}
+                              <ProfilePhoto
+                                src={patient.profile_image_url}
+                                alt={patient.name}
+                                className="w-full h-full object-cover"
+                                fallback={(patient.name || 'PT').slice(0, 2).toUpperCase()}
+                              />
                             </div>
                             <div className="min-w-0">
                               <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">

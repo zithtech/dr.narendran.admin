@@ -142,31 +142,22 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       permsList.forEach((p: any) => {
         if (p?.module_slug) {
           const slug = String(p.module_slug).trim().toUpperCase();
+          // can_write is only a summary (create OR update). It stands in for the granular
+          // flags solely on legacy rows that never set either of them; otherwise a
+          // Create-only grant would also unlock Edit. Mirrors normalizePermissionRow in
+          // the backend rbac.service.ts.
+          const isLegacyWriteRow = Boolean(p.can_write) && !p.can_create && !p.can_update;
+          const createRaw = Boolean(p.can_create) || isLegacyWriteRow;
+          const updateRaw = Boolean(p.can_update) || isLegacyWriteRow;
           const canManageRaw =
             p.can_manage !== undefined && p.can_manage !== null
               ? Boolean(p.can_manage)
-              : Boolean(
-                  p.can_read &&
-                    (p.can_create !== undefined && p.can_create !== null ? p.can_create : p.can_write) &&
-                    (p.can_update !== undefined && p.can_update !== null ? p.can_update : p.can_write) &&
-                    p.can_delete,
-                );
-          const canWriteLegacy = Boolean(p.can_write || canManageRaw);
-          const canCreateVal = Boolean(
-            canManageRaw ||
-            (p.can_create !== undefined && p.can_create !== null
-              ? p.can_create
-              : canWriteLegacy)
-          );
-          const canUpdateVal = Boolean(
-            canManageRaw ||
-            (p.can_update !== undefined && p.can_update !== null
-              ? p.can_update
-              : canWriteLegacy)
-          );
+              : Boolean(p.can_read && createRaw && updateRaw && p.can_delete);
+          const canCreateVal = Boolean(canManageRaw || createRaw);
+          const canUpdateVal = Boolean(canManageRaw || updateRaw);
           const canDeleteVal = Boolean(canManageRaw || p.can_delete);
           const canReadVal = Boolean(canManageRaw || p.can_read);
-          const canWrite = Boolean(canManageRaw || p.can_write || canCreateVal || canUpdateVal);
+          const canWrite = Boolean(canManageRaw || canCreateVal || canUpdateVal);
 
           permMap[slug] = {
             module_slug: slug,
@@ -214,22 +205,32 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       }
 
       // If the role is a Patient role and permissions dictionary is empty or unconfigured,
-      // fallback to default patient support and chat permissions
+      // fallback to default patient portal permissions (active doctors, availability, booking, support)
       if (isPatientRole(upperRole) && Object.keys(permMap).length === 0) {
-        const defaultPatientSlugs = [
-          'CHAT',
-          'SUPPORT',
-          'PATIENT_SUPPORT',
-          'REVIEWS',
+        const defaultPatientConfigs: Array<{
+          slug: string;
+          can_create: boolean;
+          can_update: boolean;
+          can_write: boolean;
+        }> = [
+          { slug: 'DOCTORS', can_create: false, can_update: false, can_write: false },
+          { slug: 'AVAILABILITY', can_create: false, can_update: false, can_write: false },
+          { slug: 'LOCATIONS', can_create: false, can_update: false, can_write: false },
+          { slug: 'APPOINTMENTS', can_create: true, can_update: true, can_write: true },
+          { slug: 'PRESCRIPTIONS', can_create: false, can_update: false, can_write: false },
+          { slug: 'CHAT', can_create: true, can_update: true, can_write: true },
+          { slug: 'SUPPORT', can_create: true, can_update: true, can_write: true },
+          { slug: 'PATIENT_SUPPORT', can_create: true, can_update: true, can_write: true },
+          { slug: 'REVIEWS', can_create: true, can_update: false, can_write: true },
         ];
-        defaultPatientSlugs.forEach((slug) => {
-          permMap[slug] = {
-            module_slug: slug,
+        defaultPatientConfigs.forEach((cfg) => {
+          permMap[cfg.slug] = {
+            module_slug: cfg.slug,
             can_read: true,
-            can_write: true,
+            can_write: cfg.can_write,
             can_delete: false,
-            can_create: true,
-            can_update: true,
+            can_create: cfg.can_create,
+            can_update: cfg.can_update,
             can_manage: false,
           };
         });

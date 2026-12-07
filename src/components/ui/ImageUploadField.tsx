@@ -22,6 +22,13 @@ export interface ImageUploadFieldProps {
   disabled?: boolean | undefined;
   error?: string | null | undefined;
   helperText?: string | undefined;
+  /**
+   * Upload to this endpoint only, with no fallback. Use for flows whose storage
+   * rules differ from the generic `/upload/image` (e.g. patient photos, S3 only).
+   */
+  uploadEndpoint?: string | undefined;
+  /** Called after a successful upload with the stored URL and its storage key. */
+  onUploaded?: ((result: { url: string; key: string }) => void) | undefined;
 }
 
 export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
@@ -35,6 +42,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   disabled = false,
   error,
   helperText = 'Supports JPG, PNG, WEBP, GIF up to 10MB',
+  uploadEndpoint,
+  onUploaded,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -70,27 +79,39 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
       formData.append('folder', folder);
 
       let uploadedUrl = '';
-      try {
-        const res = await api.post('/upload/image', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        uploadedUrl = res.data?.data?.url || res.data?.url || '';
-      } catch (firstErr) {
-        // Fallback to module-specific upload endpoint if /upload/image fails
-        const fallbackPath =
-          folder === 'doctor-profiles' || folder === 'doctors'
-            ? '/doctors/upload-image'
-            : '/patients/upload-image';
-        const fallbackRes = await api.post(fallbackPath, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        uploadedUrl = fallbackRes.data?.data?.url || fallbackRes.data?.url || '';
+      let uploadedKey = '';
+      if (uploadEndpoint) {
+        const res = await api.post<{ data?: { url?: string; key?: string } }>(
+          uploadEndpoint,
+          formData,
+          { headers: { 'Content-Type': 'multipart/form-data' } },
+        );
+        uploadedUrl = res.data.data?.url ?? '';
+        uploadedKey = res.data.data?.key ?? '';
+      } else {
+        try {
+          const res = await api.post('/upload/image', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          uploadedUrl = res.data?.data?.url || res.data?.url || '';
+        } catch (firstErr) {
+          // Fallback to module-specific upload endpoint if /upload/image fails
+          const fallbackPath =
+            folder === 'doctor-profiles' || folder === 'doctors'
+              ? '/doctors/upload-image'
+              : '/patients/upload-image';
+          const fallbackRes = await api.post(fallbackPath, formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          uploadedUrl = fallbackRes.data?.data?.url || fallbackRes.data?.url || '';
+        }
       }
 
       if (!uploadedUrl) {
         throw new Error('No URL returned from server.');
       }
 
+      if (uploadedKey) onUploaded?.({ url: uploadedUrl, key: uploadedKey });
       onChange(uploadedUrl);
       setPreviewBlobUrl(null);
     } catch (err: any) {

@@ -21,6 +21,7 @@ import type { Resource } from '../../hooks/useResource';
 import { timeAgo } from '../../lib/format';
 import { useIsBelow } from '../../shared/layout/breakpoints';
 import { getErrorMessage } from '../../utils/errors';
+import { CARD_SCROLL } from './cardScrollLayout';
 import { CommonPagination, exportToCSV, PrimaryAvatarCell } from './CommonTable';
 import { FilterSheet } from './FilterSheet';
 import { ConfirmDialog } from './Modal';
@@ -58,6 +59,45 @@ export interface Column<T> {
    * away on tablets instead of squeezing the important ones.
    */
   hideBelow?: 'md' | 'lg' | 'xl';
+  /** CSV export value, for columns whose value is not a field of the row. Defaults to `item[id]`. */
+  exportValue?: (item: T) => string | number;
+  /** Set false to leave the column (e.g. an action button) out of the CSV export. */
+  export?: false;
+  /**
+   * Plain-text value written to the CSV export for this column. Needed whenever
+   * `id` is not itself a field of the row (e.g. a composed "Location" cell);
+   * otherwise the export falls back to `row[id]`.
+   */
+  exportValue?: (item: T) => string | number | null | undefined;
+}
+
+/** Fallback export text for a column without `exportValue`: the row field named by its id. */
+function defaultExportValue(item: unknown, id: string): string {
+  const val = (item as Record<string, unknown>)[id];
+  if (val === undefined || val === null) return '';
+  const text = (v: unknown): string =>
+    v === null || v === undefined || typeof v === 'object'
+      ? '' // objects have no meaningful flat text; never write "[object Object]"
+      : String(v as string | number | boolean);
+  if (Array.isArray(val)) {
+    return val
+      .map((v: unknown) => (v !== null && typeof v === 'object' && 'name' in v ? text(v.name) : text(v)))
+      .filter(Boolean)
+      .join('; ');
+  }
+  return text(val);
+}
+
+/**
+ * Rejection reason for an `onDelete` handler whose own (second) confirmation the
+ * user cancelled. DataView then treats that row as untouched: no "deleted" toast,
+ * no error toast, no refresh, and the selection is kept.
+ */
+export class DeleteCancelledError extends Error {
+  constructor() {
+    super('Delete cancelled');
+    this.name = 'DeleteCancelledError';
+  }
 }
 
 /** Tailwind classes per breakpoint (literal strings so Tailwind generates them). */
@@ -408,23 +448,35 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     });
   };
 
-  const runDelete = async (targets: T[]) => {
-    if (!onDelete) return;
-    const results = await Promise.allSettled(targets.map((t) => onDelete(t)));
-    const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-    const done = targets.length - failed.length;
+  // Guards against a second run while one is in flight (double clicks, Enter repeat).
+  const deleteInFlight = useRef(false);
 
-    if (done > 0) {
-      void message.success(
-        done === 1 ? `${capitalize(noun)} deleted` : `${done} ${nounPlural} deleted`,
-      );
+  const runDelete = async (targets: T[]) => {
+    if (!onDelete || deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    try {
+      const results = await Promise.allSettled(targets.map((t) => onDelete(t)));
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      // A handler whose own confirmation was cancelled did not delete anything.
+      const cancelled = rejected.filter((r) => r.reason instanceof DeleteCancelledError).length;
+      const failed = rejected.filter((r) => !(r.reason instanceof DeleteCancelledError));
+      const done = targets.length - rejected.length;
+
+      if (done > 0) {
+        void message.success(
+          done === 1 ? `${capitalize(noun)} deleted` : `${done} ${nounPlural} deleted`,
+        );
+      }
+      if (failed[0]) {
+        void message.error(getErrorMessage(failed[0].reason, `Failed to delete ${noun}.`));
+      }
+      setPendingDelete(null);
+      if (cancelled === targets.length) return; // nothing changed: keep selection, skip refresh
+      setSelected(new Set());
+      await refresh();
+    } finally {
+      deleteInFlight.current = false;
     }
-    if (failed[0]) {
-      void message.error(getErrorMessage(failed[0].reason, `Failed to delete ${noun}.`));
-    }
-    setSelected(new Set());
-    setPendingDelete(null);
-    await refresh();
   };
 
   const handleExport = () => {
@@ -432,10 +484,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       onExport();
       return;
     }
-    // Default CSV export of current filtered rows
-    const colsToExport = columns.map((c) => ({
+    // Default CSV export of the current filtered rows, in table order, with the
+    // table's headers and column order (including columns hidden on small screens).
+    const colsToExport = columns.filter((c) => c.export !== false).map((c) => ({
       header: c.header,
       key: (item: T) => {
+        if (c.exportValue) return String(c.exportValue(item));
         const val = (item as Record<string, unknown>)[c.id];
         return val !== undefined && val !== null ? String(val) : '';
       },
@@ -648,7 +702,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   );
 
   return (
-    <div className="ui-page ui-page--fill space-y-3">
+    <div className={cx('ui-page space-y-3', CARD_SCROLL.page)}>
       {/* ── Page Header ── */}
       <PageHeader
         overline={overline}
@@ -700,7 +754,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
       {error && <Alert>{error}</Alert>}
 
-      <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col min-w-0 lg:flex-1 lg:min-h-0">
+      <div className={cx('bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col min-w-0', CARD_SCROLL.panel)}>
         {/* ── Optional Quick Filter Tabs Row ── */}
         {tabs && tabs.length > 0 && (
           <div
@@ -873,11 +927,11 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           <div
             className={cx(
               enableDesktopCardView
-                ? 'p-2.5 sm:p-4 bg-slate-50/50 min-h-[220px] border-b border-slate-100 w-full min-w-0 lg:flex-1 lg:min-h-0 lg:overflow-y-auto'
+                ? cx('p-2.5 sm:p-4 bg-slate-50/50 min-h-[220px] border-b border-slate-100 w-full min-w-0', CARD_SCROLL.list)
                 : cx(
-                    'md:hidden p-2.5 sm:p-3 space-y-2.5 bg-slate-50/50 min-h-[220px]',
-                    mobileViewMode === 'table' && 'hidden',
-                  ),
+                  'md:hidden p-2.5 sm:p-3 space-y-2.5 bg-slate-50/50 min-h-[220px]',
+                  mobileViewMode === 'table' && 'hidden',
+                ),
             )}
             data-testid={enableDesktopCardView ? 'data-view-cards' : 'data-view-mobile-cards'}
             data-card-list=""
@@ -933,7 +987,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {/* ── Table View: scrolls sideways inside its own box; Actions stays pinned right ── */}
         {showTableView && (
           // Focusable so keyboard users can scroll it (axe: scrollable-region-focusable).
-           
+
           <div
             className={cx(
               'overflow-x-auto overscroll-x-contain no-scrollbar min-w-0 lg:flex-1 lg:min-h-0 lg:overflow-y-auto',
