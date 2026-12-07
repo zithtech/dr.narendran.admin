@@ -59,6 +59,10 @@ export interface Column<T> {
    * away on tablets instead of squeezing the important ones.
    */
   hideBelow?: 'md' | 'lg' | 'xl';
+  /** CSV export value, for columns whose value is not a field of the row. Defaults to `item[id]`. */
+  exportValue?: (item: T) => string | number;
+  /** Set false to leave the column (e.g. an action button) out of the CSV export. */
+  export?: false;
   /**
    * Plain-text value written to the CSV export for this column. Needed whenever
    * `id` is not itself a field of the row (e.g. a composed "Location" cell);
@@ -482,9 +486,13 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     }
     // Default CSV export of the current filtered rows, in table order, with the
     // table's headers and column order (including columns hidden on small screens).
-    const colsToExport = columns.map((c) => ({
+    const colsToExport = columns.filter((c) => c.export !== false).map((c) => ({
       header: c.header,
-      key: (item: T) => (c.exportValue ? c.exportValue(item) : defaultExportValue(item, c.id)),
+      key: (item: T) => {
+        if (c.exportValue) return String(c.exportValue(item));
+        const val = (item as Record<string, unknown>)[c.id];
+        return val !== undefined && val !== null ? String(val) : '';
+      },
     }));
     exportToCSV(nounPlural, filtered, colsToExport);
     void message.success(`Exported ${filtered.length} ${nounPlural} to CSV`);
@@ -921,9 +929,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               enableDesktopCardView
                 ? cx('p-2.5 sm:p-4 bg-slate-50/50 min-h-[220px] border-b border-slate-100 w-full min-w-0', CARD_SCROLL.list)
                 : cx(
-                    'md:hidden p-2.5 sm:p-3 space-y-2.5 bg-slate-50/50 min-h-[220px]',
-                    mobileViewMode === 'table' && 'hidden',
-                  ),
+                  'md:hidden p-2.5 sm:p-3 space-y-2.5 bg-slate-50/50 min-h-[220px]',
+                  mobileViewMode === 'table' && 'hidden',
+                ),
             )}
             data-testid={enableDesktopCardView ? 'data-view-cards' : 'data-view-mobile-cards'}
             data-card-list=""
@@ -979,7 +987,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {/* ── Table View: scrolls sideways inside its own box; Actions stays pinned right ── */}
         {showTableView && (
           // Focusable so keyboard users can scroll it (axe: scrollable-region-focusable).
-           
+
           <div
             className={cx(
               'overflow-x-auto overscroll-x-contain no-scrollbar min-w-0 lg:flex-1 lg:min-h-0 lg:overflow-y-auto',

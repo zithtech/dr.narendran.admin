@@ -15,11 +15,15 @@ import PatientSettingsDrawer from '../components/PatientSettingsDrawer';
 import { type Patient } from '../components/PatientModal';
 import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
+import { usePermission } from '../context/PermissionContext';
+import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
+import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
+import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
 import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
 import { useResource } from '../hooks/useResource';
 import { ageFrom, formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
-import { resolveImageUrl } from '../utils/doctorAvatar';
+import { ProfilePhoto } from '../components/ui/ProfilePhoto';
 
 const FACETS: Facet<Patient>[] = [
   {
@@ -58,6 +62,8 @@ export default function Patients() {
   const navigate = useNavigate();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = useResource<Patient>('patients', 'patients');
+  const onboardingStatus = useOnboardingEmailStatus('patients', resource.syncedAt);
+  const { canUpdate } = usePermission();
   const openDetails = (patient: Patient) => {
     navigate(`/patients/${patient.id}`);
   };
@@ -161,6 +167,10 @@ export default function Patients() {
       sort: (p) => p.status,
       cell: (p) => <StatusDot active={p.status === 'ACTIVE'} />,
     },
+    ...onboardingEmailColumns<Patient>(onboardingStatus, {
+      canSend: canUpdate('PATIENTS'),
+      nameOf: (p) => formatPatientDisplayName(p.name, p.patient_id),
+    }),
     {
       id: 'activity',
       header: 'Last activity',
@@ -207,16 +217,19 @@ export default function Patients() {
         columns={columns}
         createLabel="New patient"
         extraActions={
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-            onClick={() => setIsSettingsOpen(true)}
-            title="Configure Patient Code generation"
-            aria-label="Patient Settings"
-          >
-            <Settings size={13.5} className="text-slate-500" />
-            <span>Patient Settings</span>
-          </button>
+          <>
+            <SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              onClick={() => setIsSettingsOpen(true)}
+              title="Configure Patient Code generation"
+              aria-label="Patient Settings"
+            >
+              <Settings size={13.5} className="text-slate-500" />
+              <span>Patient Settings</span>
+            </button>
+          </>
         }
         onCreate={() => openEditor(null)}
         onEdit={(p) => openEditor(p)}
@@ -250,18 +263,12 @@ export default function Patients() {
               <div className="flex items-start justify-between gap-2.5 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-10 h-10 rounded-full bg-linear-to-br from-emerald-500 to-teal-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                    {resolveImageUrl(p.profile_image_url) ? (
-                      <img
-                        src={resolveImageUrl(p.profile_image_url)!}
-                        alt={p.name}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLElement).style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      initials
-                    )}
+                    <ProfilePhoto
+                      src={p.profile_image_url}
+                      alt={p.name}
+                      className="w-full h-full object-cover"
+                      fallback={initials}
+                    />
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
