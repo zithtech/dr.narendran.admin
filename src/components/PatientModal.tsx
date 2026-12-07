@@ -33,6 +33,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { formatPatientDisplayName } from '../lib/format';
 import { type Branch } from './BranchModal';
@@ -3226,8 +3227,16 @@ export default function PatientModal({
                       }}
                       type="email"
                       value={email}
+                      onKeyDown={preventEmailSpaceKeyDown}
+                      onPaste={(e) =>
+                        handleEmailPaste(e, (cleaned) => {
+                          const val = cleaned.slice(0, 150);
+                          setEmail(val);
+                          setErrors((prev) => ({ ...prev, email: validatePatientEmail(val) }));
+                        })
+                      }
                       onChange={(e) => {
-                        const val = e.target.value.slice(0, 150);
+                        const val = stripEmailSpaces(e.target.value).slice(0, 150);
                         setEmail(val);
                         setErrors((prev) => ({ ...prev, email: validatePatientEmail(val) }));
                       }}

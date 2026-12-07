@@ -1,6 +1,7 @@
 import femaleImg from '../assets/femaleimg.png';
 import maleImg from '../assets/maleimg.png';
 import api from './api';
+import { getApiBaseUrl } from './appUrl';
 
 export { femaleImg, maleImg };
 
@@ -40,6 +41,7 @@ export function getApiOrigin(): string {
   const raw =
     (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
     api?.defaults?.baseURL ||
+    getApiBaseUrl() ||
     '';
 
   const trimmed = String(raw).trim();

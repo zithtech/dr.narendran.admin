@@ -69,15 +69,17 @@ const FACETS: Facet<Patient>[] = [
 
 export default function Patients() {
   const navigate = useNavigate();
+  const { canCreate, canUpdate, canManage } = usePermission();
+  const isPatientManageable = canManage('PATIENTS');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = useResource<Patient>('patients', 'patients');
   const onboardingStatus = useOnboardingEmailStatus('patients', resource.syncedAt);
-  const { canUpdate } = usePermission();
   const openDetails = (patient: Patient) => {
     navigate(`/patients/${patient.id}`);
   };
 
   const openEditor = (patient: Patient | null) => {
+    if (patient ? !canUpdate('PATIENTS') : !canCreate('PATIENTS')) return;
     if (patient) {
       navigate(`/patients/${patient.id}/edit`);
     } else {
@@ -228,16 +230,18 @@ export default function Patients() {
         extraActions={
           <>
             <SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              onClick={() => setIsSettingsOpen(true)}
-              title="Configure Patient Code generation"
-              aria-label="Patient Settings"
-            >
-              <Settings size={13.5} className="text-slate-500" />
-              <span>Patient Settings</span>
-            </button>
+            {isPatientManageable ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                onClick={() => setIsSettingsOpen(true)}
+                title="Configure Patient Code generation"
+                aria-label="Patient Settings"
+              >
+                <Settings size={13.5} className="text-slate-500" />
+                <span>Patient Settings</span>
+              </button>
+            ) : null}
           </>
         }
         onCreate={() => openEditor(null)}

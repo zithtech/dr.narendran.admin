@@ -9,7 +9,8 @@ import {
   Phone,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import CreateLabPortalModal, { type LabWithPortal } from '../components/CreateLabPortalModal';
 import LabModal, { type Lab } from '../components/LabModal';
@@ -40,6 +41,20 @@ export default function Labs() {
 
   const [portalLab, setPortalLab] = useState<LabWithPortal | null>(null);
   const [isPortalModalOpen, setIsPortalModalOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    const targetLabId = searchParams.get('portalLabId');
+    if (!targetLabId || resource.items.length === 0) return;
+    const matched = resource.items.find((l) => l.id === targetLabId);
+    if (matched) {
+      setPortalLab(matched as unknown as LabWithPortal);
+      setIsPortalModalOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('portalLabId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, resource.items]);
 
   const openEditor = (lab: Lab | null) => {
     if (lab ? !isUpdatable : !isCreatable) return;

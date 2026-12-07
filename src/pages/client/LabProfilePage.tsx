@@ -40,6 +40,7 @@ import {
 import { Modal } from '../../components/ui/Modal';
 import { Badge, cx } from '../../components/ui/primitives';
 import api from '../../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../../utils/emailInput';
 import { getErrorMessage } from '../../utils/errors';
 
 export interface LabProfile {
@@ -1279,8 +1280,17 @@ export default function LabProfilePage() {
                         id="labEmailInput"
                         type="email"
                         value={email}
+                        onKeyDown={preventEmailSpaceKeyDown}
+                        onPaste={(e) =>
+                          handleEmailPaste(e, (cleaned) => {
+                            setEmail(cleaned);
+                            if (fieldErrors.email) {
+                              setFieldErrors((prev) => ({ ...prev, email: '' }));
+                            }
+                          })
+                        }
                         onChange={(e) => {
-                          setEmail(e.target.value);
+                          setEmail(stripEmailSpaces(e.target.value));
                           if (fieldErrors.email) {
                             setFieldErrors((prev) => ({ ...prev, email: '' }));
                           }

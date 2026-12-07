@@ -536,9 +536,18 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       const done = targets.length - rejected.length;
 
       if (done > 0) {
-        void message.success(
-          done === 1 ? `${capitalize(noun)} deleted` : `${done} ${nounPlural} deleted`,
+        const firstSuccess = results.find(
+          (r): r is PromiseFulfilledResult<unknown> => r.status === 'fulfilled',
         );
+        const serverMsg = (firstSuccess?.value as { data?: { message?: unknown } } | undefined)?.data
+          ?.message;
+        const successText =
+          done === 1 && typeof serverMsg === 'string' && serverMsg.trim()
+            ? serverMsg.trim()
+            : done === 1
+              ? `${capitalize(noun)} deleted`
+              : `${done} ${nounPlural} deleted`;
+        void message.success(successText);
       }
       if (failed[0]) {
         void message.error(getErrorMessage(failed[0].reason, `Failed to delete ${noun}.`));
@@ -1005,6 +1014,15 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               />
             )}
 
+            {hasFilterControls && !isBelowMd && facetOptions.length === 0 && (
+              <div
+                className="max-md:hidden flex items-center gap-2 min-w-0 shrink-0 [&>*:first-child]:min-w-[130px]"
+                data-testid="data-view-filter-content"
+              >
+                {renderFilterControls(false)}
+              </div>
+            )}
+
             {/* md+: Reset sits at the end of the search row */}
             <button
               type="button"
@@ -1024,8 +1042,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             </button>
           </div>
 
-          {/* md+: every filter in an aligned grid with equal-height controls */}
-          {hasFilterControls && !isBelowMd && (
+          {/* md+: every filter in an aligned grid with equal-height controls when facet dropdowns exist */}
+          {hasFilterControls && !isBelowMd && facetOptions.length > 0 && (
             <div
               className="max-md:hidden grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 items-center min-w-0"
               data-testid="data-view-filter-content"

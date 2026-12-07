@@ -25,7 +25,7 @@ import { Drawer } from '../components/ui/Drawer';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { ActivityCell, Badge, StatusDot } from '../components/ui/primitives';
-import { isDoctorRole, usePermission } from '../context/PermissionContext';
+import { usePermission } from '../context/PermissionContext';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
@@ -73,8 +73,9 @@ export default function Doctors() {
   const resource = useResource<Doctor>('doctors', 'doctors');
   const onboardingStatus = useOnboardingEmailStatus('doctors', resource.syncedAt);
   const { message } = App.useApp();
-  const { canView, canCreate, canUpdate, roleName, hasRole } = usePermission();
-  const isDoctorUser = isDoctorRole(roleName) || hasRole('DOCTOR', 'Doctor');
+  const { canView, canCreate, canUpdate, canManage } = usePermission();
+  const isDoctorManageable = canManage('DOCTORS');
+  const canOpenSchedule = canUpdate('AVAILABILITY') || canView('AVAILABILITY');
 
   const [isDoctorModalOpen, setIsDoctorModalOpen] = useState(false);
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
@@ -100,7 +101,7 @@ export default function Doctors() {
   };
 
   const openAvailability = (doctor: Doctor) => {
-    if (!canUpdate('AVAILABILITY') && !canView('AVAILABILITY') && !isDoctorUser) {
+    if (!canOpenSchedule) {
       void message.warning('You do not have permission to view or manage doctor schedules.');
       return;
     }
@@ -492,16 +493,18 @@ export default function Doctors() {
         extraActions={
           <div className="flex items-center gap-2">
             <SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              onClick={() => setIsSettingsOpen(true)}
-              title="Configure Doctor Code generation"
-              aria-label="Doctor Settings"
-            >
-              <Settings size={13.5} className="text-slate-500" />
-              <span>Doctor Settings</span>
-            </button>
+            {isDoctorManageable ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                onClick={() => setIsSettingsOpen(true)}
+                title="Configure Doctor Code generation"
+                aria-label="Doctor Settings"
+              >
+                <Settings size={13.5} className="text-slate-500" />
+                <span>Doctor Settings</span>
+              </button>
+            ) : null}
             {canView('AVAILABILITY') ? (
               <button
                 type="button"
@@ -519,18 +522,20 @@ export default function Doctors() {
         keepDefaultActions
         rowActions={(d) => (
           <div className="inline-flex items-center gap-1.5">
-            <button
-              type="button"
-              className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-              onClick={(e) => {
-                e.stopPropagation();
-                openAvailability(d);
-              }}
-              title="Schedule"
-              aria-label={`Schedule ${d.name}`}
-            >
-              <CalendarClock size={13} />
-            </button>
+            {canOpenSchedule && (
+              <button
+                type="button"
+                className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openAvailability(d);
+                }}
+                title="Schedule"
+                aria-label={`Schedule ${d.name}`}
+              >
+                <CalendarClock size={13} />
+              </button>
+            )}
             {canView('AVAILABILITY') && (
               <button
                 type="button"

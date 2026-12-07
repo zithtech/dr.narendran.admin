@@ -526,19 +526,17 @@ export default function PatientDashboardPage() {
                     key={t.id}
                     type="button"
                     onClick={() => setApptTab(t.id as typeof apptTab)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
-                      apptTab === t.id
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${apptTab === t.id
                         ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <span>{t.label}</span>
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                        apptTab === t.id
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] ${apptTab === t.id
                           ? 'bg-white/20 text-white'
                           : 'bg-slate-100 text-slate-600'
-                      }`}
+                        }`}
                     >
                       {t.count}
                     </span>
@@ -771,11 +769,11 @@ export default function PatientDashboardPage() {
                     </div>
                     {(nextUpcomingAppointment.doctor?.specialty ||
                       nextUpcomingAppointment.doctorSpecialty) && (
-                      <div className="text-[11px] text-slate-600">
-                        {nextUpcomingAppointment.doctor?.specialty ||
-                          nextUpcomingAppointment.doctorSpecialty}
-                      </div>
-                    )}
+                        <div className="text-[11px] text-slate-600">
+                          {nextUpcomingAppointment.doctor?.specialty ||
+                            nextUpcomingAppointment.doctorSpecialty}
+                        </div>
+                      )}
                   </div>
                   <Badge tone="blue">{nextUpcomingAppointment.tokenNumber}</Badge>
                 </div>
@@ -1032,4 +1030,3 @@ export default function PatientDashboardPage() {
     </div>
   );
 }
-

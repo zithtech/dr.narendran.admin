@@ -72,6 +72,15 @@ const PATIENT_NAV_CATEGORIES: NavCategory[] = [
         aliases: ['/patient/prescriptions'],
         description: 'View your prescriptions & download official A4 letterhead PDFs',
       },
+      {
+        name: 'Medical Records',
+        path: '/patient/medical-records',
+        icon: FileText,
+        slug: 'MEDICAL_RECORDS',
+        fallbackSlugs: ['PRESCRIPTIONS', 'APPOINTMENTS'],
+        aliases: ['/patient/medical-records'],
+        description: 'View lab reports and medical documents linked to your prescriptions',
+      },
     ],
   },
 ];
@@ -108,8 +117,15 @@ export default function PatientPortalLayout() {
   );
 
   const visibleCategories = useMemo(
-    () => filterNavigationByPermissions(PATIENT_NAV_CATEGORIES, allowedSlugs, isSystemAdmin),
-    [allowedSlugs, isSystemAdmin],
+    () =>
+      filterNavigationByPermissions(
+        PATIENT_NAV_CATEGORIES,
+        allowedSlugs,
+        isSystemAdmin,
+        [],
+        canView,
+      ),
+    [allowedSlugs, isSystemAdmin, canView],
   );
 
   const { activeCategory: matchedCategory, activeModule } = useMemo(
@@ -152,7 +168,7 @@ export default function PatientPortalLayout() {
           if (res.data.lastName) setBrandLastName(res.data.lastName);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     api
       .get('patient-portal/me')
@@ -162,7 +178,7 @@ export default function PatientPortalLayout() {
           setCurrentUsername(name);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       ignore = true;

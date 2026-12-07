@@ -10,9 +10,10 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { ImageUploadField } from './ui/ImageUploadField';
 import { Modal, SwitchRow } from './ui/Modal';
@@ -49,8 +50,7 @@ export function validateReferralName(val: string): string | undefined {
   if (!trimmed) return 'Full name is required.';
   if (trimmed.length < 2) return 'Full name must be at least 2 characters.';
   if (trimmed.length > 150) return 'Full name cannot exceed 150 characters.';
-  if (/[0-9]/.test(val)) return 'Numbers are not allowed in name.';
-  if (/[^a-zA-Z\s._-]/.test(val)) return 'Special characters are not allowed in name.';
+  if (/[^a-zA-Z0-9\s.,'&()_-]/.test(val)) return 'Special characters are not allowed in name.';
   return undefined;
 }
 
@@ -146,8 +146,11 @@ export default function ReferralModal({
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const submittingRef = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    submittingRef.current = false;
     if (referral) {
       setName(referral.name || '');
       setPhone(referral.phone || '');
@@ -182,7 +185,7 @@ export default function ReferralModal({
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    const sanitized = raw.replace(/[^a-zA-Z\s._-]/g, '').slice(0, 150);
+    const sanitized = raw.replace(/[^a-zA-Z0-9\s.,'&()_-]/g, '').slice(0, 150);
     setName(sanitized);
     setErrors((prev) => ({ ...prev, name: validateReferralName(sanitized) }));
   };
@@ -195,7 +198,7 @@ export default function ReferralModal({
   };
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.slice(0, 150);
+    const val = stripEmailSpaces(e.target.value).slice(0, 150);
     setEmail(val);
     setErrors((prev) => ({ ...prev, email: validateReferralEmail(val) }));
   };
@@ -265,12 +268,16 @@ export default function ReferralModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || submittingRef.current) return;
     setError('');
 
     if (!validateAll()) {
+      setError('Please correct the highlighted fields before saving.');
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       const payload = {
@@ -296,7 +303,9 @@ export default function ReferralModal({
       onSave();
     } catch (err: any) {
       setError(getErrorMessage(err, 'Failed to save referral'));
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -422,7 +431,7 @@ export default function ReferralModal({
           }
         `}</style>
 
-        <div className="ui-modal-body">
+        <div ref={bodyRef} className="ui-modal-body">
           {error && (
             <div
               style={{
@@ -563,6 +572,14 @@ export default function ReferralModal({
                     style={{ paddingLeft: 38 }}
                     placeholder="e.g. rajesh@example.com"
                     value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        const val = cleaned.slice(0, 150);
+                        setEmail(val);
+                        setErrors((prev) => ({ ...prev, email: validateReferralEmail(val) }));
+                      })
+                    }
                     onChange={handleEmailChange}
                     onBlur={() => setTouched((p) => ({ ...p, email: true }))}
                   />
