@@ -86,8 +86,11 @@ function nonEmptyString(value: unknown): string | undefined {
 
 /** What a My Patients row needs from a chat message (socket payload or sent message). */
 interface MessageMeta {
+  messageId: string | undefined;
   conversationId: string | undefined;
   senderId: string | undefined;
+  /** Upper case; '' when the payload has none. */
+  senderType: string;
   fromPatient: boolean;
   messageType: string | null;
   sentAt: string;
@@ -95,6 +98,9 @@ interface MessageMeta {
 
 /** Message fields in both spellings the servers send; values are checked before use. */
 interface RawMessageFields {
+  id?: unknown;
+  message_id?: unknown;
+  messageId?: unknown;
   conversation_id?: unknown;
   conversationId?: unknown;
   sender_id?: unknown;
@@ -109,15 +115,34 @@ interface RawMessageFields {
 
 function readMessageMeta(msg: unknown): MessageMeta {
   const m: RawMessageFields = typeof msg === 'object' && msg !== null ? msg : {};
-  const senderType = nonEmptyString(m.sender_type) ?? nonEmptyString(m.senderType) ?? '';
+  const senderType = (nonEmptyString(m.sender_type) ?? nonEmptyString(m.senderType) ?? '').toUpperCase();
   return {
+    messageId: nonEmptyString(m.id) ?? nonEmptyString(m.message_id) ?? nonEmptyString(m.messageId),
+    senderType,
     conversationId: nonEmptyString(m.conversation_id) ?? nonEmptyString(m.conversationId),
     senderId: nonEmptyString(m.sender_id) ?? nonEmptyString(m.senderId),
-    fromPatient: senderType.toUpperCase() === 'PATIENT',
+    fromPatient: senderType === 'PATIENT',
     messageType: nonEmptyString(m.message_type) ?? nonEmptyString(m.messageType) ?? null,
     sentAt: nonEmptyString(m.sent_at) ?? nonEmptyString(m.sentAt) ?? new Date().toISOString(),
   };
 }
+
+/**
+ * True when a message in `conv` was written by the other participant, so it
+ * counts as unread for the viewer. The viewer's side is the one that is not
+ * `recipient_id`.
+ */
+function isFromOtherParticipant(conv: ChatConversation, meta: MessageMeta, currentUserId: string): boolean {
+  if (meta.senderId !== undefined && meta.senderId === currentUserId) return false;
+  if (meta.senderType && conv.recipient_id) {
+    if (conv.recipient_id === conv.patient_id) return meta.senderType === 'PATIENT';
+    if (conv.recipient_id === conv.doctor_id) return meta.senderType === 'DOCTOR';
+  }
+  return true;
+}
+
+/** How many recent message ids to remember for ignoring repeated socket deliveries. */
+const SEEN_MESSAGE_LIMIT = 500;
 
 function getInitials(name: string): string {
   const clean = name.replace(/^Dr\.\s*/i, '').trim();
@@ -208,6 +233,9 @@ export function ChatPage() {
   const [myPatients, setMyPatients] = useState<ChatRecipient[]>([]);
   const [myPatientsError, setMyPatientsError] = useState<string | null>(null);
   const myPatientsRef = useRef<ChatRecipient[]>([]);
+  // The server emits each chat:message to several rooms this socket may be in,
+  // so the same message can arrive more than once; count it only once.
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     myPatientsRef.current = myPatients;
   }, [myPatients]);
@@ -296,8 +324,18 @@ export function ChatPage() {
       const convId = msg.conversation_id || msg.conversationId;
       if (!convId) return;
 
+      const meta = readMessageMeta(msg);
+      if (meta.messageId !== undefined) {
+        const seen = seenMessageIdsRef.current;
+        if (seen.has(meta.messageId)) return;
+        seen.add(meta.messageId);
+        if (seen.size > SEEN_MESSAGE_LIMIT) {
+          const oldest = seen.values().next().value;
+          if (oldest !== undefined) seen.delete(oldest);
+        }
+      }
+
       if (effectiveRole === 'DOCTOR') {
-        const meta = readMessageMeta(msg);
         const { senderId, fromPatient } = meta;
         const isRow = (p: ChatRecipient): boolean =>
           p.conversation_id === meta.conversationId ||
@@ -338,7 +376,9 @@ export function ChatPage() {
             ...current,
             last_message: msgText,
             last_message_at: now,
-            unread_count: isViewingThis ? 0 : (current.unread_count || 0) + 1,
+            unread_count: isViewingThis
+              ? 0
+              : (current.unread_count || 0) + (isFromOtherParticipant(current, meta, currentUserId) ? 1 : 0),
           };
           // Move to top of the list!
           const rest = prev.filter((_, i) => i !== index);
@@ -355,7 +395,7 @@ export function ChatPage() {
     return () => {
       chatSocket.off('chat:message', handleIncomingMessage);
     };
-  }, [activeConversationId, loadConversations, effectiveRole, loadMyPatients]);
+  }, [activeConversationId, loadConversations, effectiveRole, loadMyPatients, currentUserId]);
 
   // Filter directory users
   const displayedDirectoryUsers = useMemo(() => {
