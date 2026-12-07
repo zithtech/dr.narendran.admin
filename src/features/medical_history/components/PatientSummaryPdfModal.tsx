@@ -154,7 +154,7 @@ export const PatientSummaryPdfModal: React.FC<PatientSummaryPdfModalProps> = ({
       const res = await api.post(
         '/prescriptions/render-pdf',
         {
-          html: htmlContent,
+          patientId: patient.id,
           filename,
         },
         { responseType: 'blob' },
