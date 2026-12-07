@@ -89,6 +89,7 @@ function normalizeModulePermission(
 const MODULE_NOUNS: Record<string, { singular: string; plural: string }> = {
   HOSPITALS: { singular: 'hospital', plural: 'hospitals' },
   BRANCHES: { singular: 'branch', plural: 'branches' },
+  REFERRALS: { singular: 'referral', plural: 'referrals' },
   DOCTORS: { singular: 'doctor', plural: 'doctors' },
   AVAILABILITY: { singular: 'availability slot', plural: 'availability slots' },
   APPOINTMENTS: { singular: 'appointment', plural: 'appointments' },
@@ -106,7 +107,6 @@ const MODULE_NOUNS: Record<string, { singular: string; plural: string }> = {
   LAB_SERVICES: { singular: 'lab service', plural: 'lab services' },
   LINKED_MEDICALS: { singular: 'linked medical', plural: 'linked medicals' },
   ALLIANCE_DOCTORS: { singular: 'alliance doctor', plural: 'alliance doctors' },
-  REFERRALS: { singular: 'referral', plural: 'referrals' },
   CLIENT_PORTALS: { singular: 'client portal', plural: 'client portals' },
   USERS: { singular: 'user account', plural: 'user accounts' },
   STAFF: { singular: 'staff member', plural: 'staff members' },

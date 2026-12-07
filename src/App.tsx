@@ -292,7 +292,7 @@ function App() {
           <Route
             path="/referrals"
             element={
-              <ModuleRouteGuard module="REFERRALS" title="Referrals" fallbackSlugs={['HOSPITALS', 'DOCTORS']}>
+              <ModuleRouteGuard module="REFERRALS" title="Referrals">
                 <Referrals />
               </ModuleRouteGuard>
             }
