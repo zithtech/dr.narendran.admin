@@ -42,6 +42,7 @@ import {
   type StaffStatus,
 } from '../types/staff';
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import type { Branch } from './BranchModal';
 import type { Hospital } from './HospitalModal';
@@ -583,7 +584,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
 
   // Handlers for email
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.trim();
+    const val = stripEmailSpaces(e.target.value);
     setEmail(val);
     if (touched.email) {
       setErrors((prev) => ({ ...prev, email: validateStaffEmail(val) }));
@@ -1371,6 +1372,15 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                       className={`ui-input${errors.email ? ' has-error' : ''}`}
                       placeholder="e.g. staff@hospital.com"
                       value={email}
+                      onKeyDown={preventEmailSpaceKeyDown}
+                      onPaste={(e) =>
+                        handleEmailPaste(e, (cleaned) => {
+                          setEmail(cleaned);
+                          if (touched.email) {
+                            setErrors((prev) => ({ ...prev, email: validateStaffEmail(cleaned) }));
+                          }
+                        })
+                      }
                       onChange={handleEmailChange}
                       onBlur={() => {
                         setTouched((prev) => ({ ...prev, email: true }));

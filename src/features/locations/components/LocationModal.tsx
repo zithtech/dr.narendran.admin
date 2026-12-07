@@ -53,10 +53,17 @@ export const LocationModal: React.FC<LocationModalProps> = ({
     }
   }, [open, editingLocation]);
 
+  const LOCATION_NAME_REGEX = /^[A-Za-z0-9\s.,'\-()/]+$/;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!locationName.trim()) {
+    const trimmedName = locationName.trim();
+    if (!trimmedName) {
       setError('Location / Clinic name is required.');
+      return;
+    }
+    if (!LOCATION_NAME_REGEX.test(trimmedName)) {
+      setError('Location / Clinic name cannot contain special characters such as @, #, $, %, &, or *. Allowed: letters, numbers, spaces, and . , - \' ( ) /');
       return;
     }
 

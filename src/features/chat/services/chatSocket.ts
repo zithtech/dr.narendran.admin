@@ -1,22 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 
+import { getSocketUrl } from '../../../utils/appUrl';
 import type { ChatMessage, SendMessagePayload } from '../types/chat';
-
-function getSocketUrl(): string {
-  const envUrl = (import.meta as any).env?.VITE_SOCKET_URL;
-  if (envUrl) return envUrl;
-
-  const apiBase = (import.meta as any).env?.VITE_API_BASE_URL;
-  if (apiBase && /^https?:\/\//i.test(apiBase)) {
-    return apiBase.replace(/\/api\/?$/, '');
-  }
-
-  if (typeof window !== 'undefined' && window.location) {
-    return window.location.origin;
-  }
-
-  return 'http://localhost:4000';
-}
 
 class ChatSocketService {
   private socket: Socket | null = null;

@@ -162,22 +162,20 @@ export default function DoctorTodayAppointments() {
   const [isViewRxOpen, setIsViewRxOpen] = useState(false);
 
   const { message } = App.useApp();
-  const { canCreate, canView, canUpdate, canDelete, roleName, hasRole } = usePermission();
+  const { canCreate, canView, canUpdate, canDelete, roleName } = usePermission();
+  const isDoctorUser = isDoctorRole(roleName);
 
-  const isDoctorUser = isDoctorRole(roleName) || hasRole('DOCTOR', 'Doctor');
   const isApptCreatable =
     canCreate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
-    canCreate('TODAYS_SCHEDULE', ['APPOINTMENTS']) ||
-    isDoctorUser;
+    canCreate('TODAYS_SCHEDULE', ['APPOINTMENTS']);
   const isApptUpdatable =
     canUpdate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
-    canUpdate('TODAYS_SCHEDULE', ['APPOINTMENTS']) ||
-    isDoctorUser;
+    canUpdate('TODAYS_SCHEDULE', ['APPOINTMENTS']);
   const isApptDeletable =
     canDelete('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
     canDelete('TODAYS_SCHEDULE', ['APPOINTMENTS']);
-  const isRxViewable = canView('PRESCRIPTIONS') || isDoctorUser;
-  const isRxCreatable = canCreate('PRESCRIPTIONS') || isDoctorUser;
+  const isRxViewable = canView('PRESCRIPTIONS');
+  const isRxCreatable = canCreate('PRESCRIPTIONS');
 
   const handleViewPrescription = async (appt: Appointment) => {
     const hideLoading = message.loading(`Fetching prescription for ${appt.patientName}...`, 0);

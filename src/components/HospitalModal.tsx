@@ -12,6 +12,7 @@ import {
 import React, { useEffect, useId, useRef, useState } from 'react';
 
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { Modal } from './ui/Modal';
 import { Alert, Badge } from './ui/primitives';
@@ -151,6 +152,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
   // second request before the disabled button re-renders.
   const submittingRef = useRef(false);
   const [error, setError] = useState('');
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Validation state
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -162,9 +164,18 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
 
   useEffect(() => {
     if (isOpen) {
+      submittingRef.current = false;
       if (hospital) {
+        const fallbackAddress =
+          !hospital.address_line_1 &&
+          !hospital.address_line_2 &&
+          !hospital.city &&
+          !hospital.state &&
+          !hospital.pincode
+            ? hospital.address || ''
+            : '';
         setName(hospital.name || '');
-        setAddressLine1(hospital.address_line_1 || hospital.address || '');
+        setAddressLine1(hospital.address_line_1 || fallbackAddress);
         setAddressLine2(hospital.address_line_2 || '');
         setCity(hospital.city || '');
         setState(hospital.state || '');
@@ -206,7 +217,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
   };
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.slice(0, 150);
+    const val = stripEmailSpaces(e.target.value).slice(0, 150);
     setEmail(val);
     if (touched.email) {
       setErrors((prev) => ({ ...prev, email: validateHospitalEmail(val) }));
@@ -255,7 +266,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submittingRef.current) return;
+    if (loading || submittingRef.current) return;
 
     const nameErr = validateHospitalName(name);
     const emailErr = validateHospitalEmail(email);
@@ -291,6 +302,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
 
     if (nameErr || emailErr || phoneErr || addr1Err || addr2Err || cityErr || stateErr || pincodeErr) {
       setError('Please correct the highlighted fields before saving.');
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -325,6 +337,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
       onSave();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save hospital.'));
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
     } finally {
       // Released after success or failure, so a failed save can be retried.
       submittingRef.current = false;
@@ -543,7 +556,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
           }
         `}</style>
 
-        <div className="ui-modal-body">
+        <div ref={bodyRef} className="ui-modal-body">
           {error && <Alert>{error}</Alert>}
 
           {/* Section 1: Basic Information & Profile */}
@@ -777,6 +790,16 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                     className="ui-input"
                     placeholder="e.g. contact@apollohospital.org"
                     value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        const val = cleaned.slice(0, 150);
+                        setEmail(val);
+                        if (touched.email) {
+                          setErrors((prev) => ({ ...prev, email: validateHospitalEmail(val) }));
+                        }
+                      })
+                    }
                     onChange={handleEmailChange}
                     onBlur={() => {
                       // Show the value that will be saved: surrounding spaces removed.

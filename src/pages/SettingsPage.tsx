@@ -15,11 +15,17 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import defaultBrandLogo from '../assets/brand-logo.png';
 import { ImageCropModal } from '../components/ui/ImageCropModal';
+import { usePermission } from '../context/PermissionContext';
 import api from '../utils/api';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
 
 export default function SettingsPage() {
   const { message } = App.useApp();
+  const { canUpdate, canDelete, canManage } = usePermission();
+  const isSettingsEditable =
+    canUpdate('SETTINGS', ['USERS', 'ROLES']) || canManage('SETTINGS', ['USERS', 'ROLES']);
+  const isSettingsDeletable =
+    canDelete('SETTINGS', ['USERS', 'ROLES']) || canManage('SETTINGS', ['USERS', 'ROLES']);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -393,25 +399,27 @@ export default function SettingsPage() {
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </button>
 
-          <button
-            type="submit"
-            form="settings-form"
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
-            title="Save Changes"
-          >
-            {saving ? (
-              <>
-                <Spin size="small" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <Save size={13} strokeWidth={2.2} />
-                <span>Save Changes</span>
-              </>
-            )}
-          </button>
+          {isSettingsEditable && (
+            <button
+              type="submit"
+              form="settings-form"
+              disabled={saving}
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+              title="Save Changes"
+            >
+              {saving ? (
+                <>
+                  <Spin size="small" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <Save size={13} strokeWidth={2.2} />
+                  <span>Save Changes</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </header>
 
@@ -428,10 +436,11 @@ export default function SettingsPage() {
                 id="firstName"
                 type="text"
                 required
+                disabled={!isSettingsEditable}
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder="Enter first name"
-                className="w-full h-9.5 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                className="w-full h-9.5 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs disabled:bg-slate-50 disabled:text-slate-500"
               />
             </div>
 
@@ -443,10 +452,11 @@ export default function SettingsPage() {
                 id="lastName"
                 type="text"
                 required
+                disabled={!isSettingsEditable}
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder="Enter last name"
-                className="w-full h-9.5 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                className="w-full h-9.5 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs disabled:bg-slate-50 disabled:text-slate-500"
               />
             </div>
           </div>
@@ -463,48 +473,50 @@ export default function SettingsPage() {
               </label>
 
               {/* Dropzone Container */}
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragOver(true);
-                }}
-                onDragLeave={() => setIsDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragOver(false);
-                  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                    handleFileChange(e.dataTransfer.files[0]);
-                  }
-                }}
-                onClick={() => fileInputRef.current?.click()}
-                className={`flex-1 min-h-[160px] flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-5 text-center transition-all cursor-pointer ${
-                  isDragOver
-                    ? 'border-blue-500 bg-blue-50/50'
-                    : 'border-slate-200 hover:border-blue-400 bg-slate-50/40 hover:bg-white'
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
-                  className="hidden"
-                  onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      handleFileChange(e.target.files[0]);
+              {isSettingsEditable && (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragOver(true);
+                  }}
+                  onDragLeave={() => setIsDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragOver(false);
+                    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                      handleFileChange(e.dataTransfer.files[0]);
                     }
                   }}
-                />
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`flex-1 min-h-[160px] flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-5 text-center transition-all cursor-pointer ${
+                    isDragOver
+                      ? 'border-blue-500 bg-blue-50/50'
+                      : 'border-slate-200 hover:border-blue-400 bg-slate-50/40 hover:bg-white'
+                  }`}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        handleFileChange(e.target.files[0]);
+                      }
+                    }}
+                  />
 
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shadow-2xs mb-2">
-                  <CloudUpload size={20} />
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shadow-2xs mb-2">
+                    <CloudUpload size={20} />
+                  </div>
+                  <span className="text-xs font-semibold text-slate-700">
+                    Click to choose logo or drag &amp; drop
+                  </span>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Supports PNG, JPG, JPEG, WebP, or SVG (Max 10 MB)
+                  </p>
                 </div>
-                <span className="text-xs font-semibold text-slate-700">
-                  Click to choose logo or drag &amp; drop
-                </span>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Supports PNG, JPG, JPEG, WebP, or SVG (Max 10 MB)
-                </p>
-              </div>
+              )}
 
               {/* Selected File Details */}
               {selectedOriginalFile && (
@@ -541,14 +553,16 @@ export default function SettingsPage() {
                       Active logo configured
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleRemoveAllLogos()}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer shrink-0"
-                  >
-                    <Trash2 size={11} />
-                    <span>Revert</span>
-                  </button>
+                  {isSettingsDeletable && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveAllLogos()}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer shrink-0"
+                    >
+                      <Trash2 size={11} />
+                      <span>Revert</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -623,7 +637,7 @@ export default function SettingsPage() {
                           ? 'Custom uploaded logo active across navigation, sidebar, and headers.'
                           : 'Official ECLAT MEDI default logo active. Upload a custom logo above to replace it.'}
                       </p>
-                      {activeLogo && (
+                      {activeLogo && isSettingsEditable && (
                         <button
                           type="button"
                           onClick={() => handleOpenCropModal(activeDisplayLogo)}
@@ -665,14 +679,16 @@ export default function SettingsPage() {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleOpenCropModal()}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100/80 text-blue-700 text-xs font-semibold transition-colors shadow-2xs cursor-pointer self-start sm:self-auto shrink-0"
-                >
-                  <Crop size={13} />
-                  <span>Crop &amp; Edit Logo</span>
-                </button>
+                {isSettingsEditable && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCropModal()}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100/80 text-blue-700 text-xs font-semibold transition-colors shadow-2xs cursor-pointer self-start sm:self-auto shrink-0"
+                  >
+                    <Crop size={13} />
+                    <span>Crop &amp; Edit Logo</span>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -715,7 +731,7 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    {activeVersion !== 'original' ? (
+                    {activeVersion !== 'original' && isSettingsEditable ? (
                       <button
                         type="button"
                         onClick={() => void handleSetActiveVersion('original')}
@@ -724,21 +740,25 @@ export default function SettingsPage() {
                         <Check size={12} />
                         <span>Set as Active</span>
                       </button>
-                    ) : (
+                    ) : activeVersion === 'original' ? (
                       <span className="text-[11px] font-semibold text-emerald-700">
                         Currently displayed
                       </span>
+                    ) : (
+                      <span />
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleOpenCropModal(originalLogoUrl)}
-                      className="inline-flex items-center gap-1 h-7.5 px-2.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100/70 text-xs font-semibold text-blue-700 transition-colors cursor-pointer shadow-2xs ml-auto"
-                      title="Open crop and adjust tool"
-                    >
-                      <Crop size={12} />
-                      <span>Crop / Edit</span>
-                    </button>
+                    {isSettingsEditable && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCropModal(originalLogoUrl)}
+                        className="inline-flex items-center gap-1 h-7.5 px-2.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100/70 text-xs font-semibold text-blue-700 transition-colors cursor-pointer shadow-2xs ml-auto"
+                        title="Open crop and adjust tool"
+                      >
+                        <Crop size={12} />
+                        <span>Crop / Edit</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -785,7 +805,7 @@ export default function SettingsPage() {
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      {activeVersion !== 'cropped' ? (
+                      {activeVersion !== 'cropped' && isSettingsEditable ? (
                         <button
                           type="button"
                           onClick={() => void handleSetActiveVersion('cropped')}
@@ -794,31 +814,37 @@ export default function SettingsPage() {
                           <Check size={12} />
                           <span>Set as Active</span>
                         </button>
-                      ) : (
+                      ) : activeVersion === 'cropped' ? (
                         <span className="text-[11px] font-semibold text-emerald-700">
                           Currently displayed
                         </span>
+                      ) : (
+                        <span />
                       )}
 
                       <div className="flex items-center gap-1.5 ml-auto">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenCropModal(originalLogoUrl)}
-                          className="inline-flex items-center gap-1 h-7.5 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors cursor-pointer shadow-2xs"
-                          title="Tweak crop"
-                        >
-                          <Crop size={11} />
-                          <span>Adjust</span>
-                        </button>
+                        {isSettingsEditable && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCropModal(originalLogoUrl)}
+                            className="inline-flex items-center gap-1 h-7.5 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors cursor-pointer shadow-2xs"
+                            title="Tweak crop"
+                          >
+                            <Crop size={11} />
+                            <span>Adjust</span>
+                          </button>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={handleRemoveCroppedVersion}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                          title="Delete cropped version"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {isSettingsDeletable && (
+                          <button
+                            type="button"
+                            onClick={handleRemoveCroppedVersion}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            title="Delete cropped version"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

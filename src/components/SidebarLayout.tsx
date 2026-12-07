@@ -207,10 +207,25 @@ export default function SidebarLayout() {
     [permissions, canView],
   );
 
+  const deniedSlugs = useMemo(
+    () =>
+      Object.keys(permissions)
+        .filter((slug) => !canView(slug))
+        .map((slug) => slug.toUpperCase()),
+    [permissions, canView],
+  );
+
   // Filtered categories based on RBAC permissions
   const visibleCategories = useMemo(
-    () => filterNavigationByPermissions(NAVIGATION_CATEGORIES, allowedSlugs, isSystemAdmin),
-    [allowedSlugs, isSystemAdmin],
+    () =>
+      filterNavigationByPermissions(
+        NAVIGATION_CATEGORIES,
+        allowedSlugs,
+        isSystemAdmin,
+        deniedSlugs,
+        canView,
+      ),
+    [allowedSlugs, isSystemAdmin, deniedSlugs, canView],
   );
 
   // Determine active category and active module based on current URL path
