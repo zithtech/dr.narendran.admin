@@ -1,6 +1,23 @@
 import api from '../../../utils/api';
 import type { ChatConversation, ChatMessage, ChatRecipient } from '../types/chat';
 
+
+/** One row of GET chat/my-patients (see the backend's ChatContact). */
+interface MyPatientRow {
+  id: string;
+  user_account_id?: string | null;
+  name?: string | null;
+  patient_code?: string | null;
+  profile_image_url?: string | null;
+  avatar_url?: string | null;
+  conversation_id?: string | null;
+  last_message?: string | null;
+  last_message_type?: string | null;
+  last_message_at?: string | null;
+  unread_count?: number | string | null;
+  is_online?: boolean | null;
+}
+
 export const chatApi = {
   /**
    * Get doctors list for chat with presence and last message
@@ -58,6 +75,37 @@ export const chatApi = {
   /**
    * Get patients list for chat
    */
+  /**
+   * "My Patients" for a doctor login: the patients the doctor has an
+   * appointment, prescription or conversation with, those with a conversation
+   * first. Unlike the other directory calls this one throws, so the tab can
+   * show an error instead of an empty list.
+   */
+  getMyPatients: async (search?: string): Promise<ChatRecipient[]> => {
+    const res = await api.get<{ data?: unknown }>('chat/my-patients', {
+      params: { search: search?.trim() ?? undefined },
+    });
+    const rows = Array.isArray(res.data.data) ? (res.data.data as MyPatientRow[]) : [];
+    return rows.map(
+      (p): ChatRecipient => ({
+        id: p.id,
+        name: p.name ?? 'Patient',
+        role: 'PATIENT',
+        subtitle: p.patient_code ? `ID: ${p.patient_code}` : 'Patient',
+        patient_code: p.patient_code ?? null,
+        avatar_url: p.avatar_url ?? p.profile_image_url ?? undefined,
+        is_online: Boolean(p.is_online),
+        online_status: p.is_online ? 'online' : 'offline',
+        unread_count: Number(p.unread_count) || 0,
+        last_message: p.last_message ?? undefined,
+        last_message_type: p.last_message_type ?? null,
+        last_message_at: p.last_message_at ?? undefined,
+        conversation_id: p.conversation_id ?? null,
+        user_account_id: p.user_account_id ?? undefined,
+      }),
+    );
+  },
+
   getPatients: async (search?: string): Promise<ChatRecipient[]> => {
     try {
       const res = await api.get('patients', { params: { search } });
