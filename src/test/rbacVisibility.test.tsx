@@ -47,6 +47,9 @@ function PermissionProbe() {
 describe('RBAC UI Action Visibility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // clearAllMocks keeps implementations: reset api.get so one test's
+    // rbac/portal-modules/me mock cannot leak into the next test.
+    vi.mocked(api.get).mockReset();
     localStorage.clear();
   });
 

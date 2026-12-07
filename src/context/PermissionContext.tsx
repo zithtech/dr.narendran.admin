@@ -85,6 +85,39 @@ export function isPatientRole(roleName?: string | null): boolean {
   return upper === 'PATIENT' || upper.includes('PATIENT');
 }
 
+/**
+ * Normalizes permission rows into a slug-keyed map. `can_write` is only a summary
+ * (create OR update): it stands in for the granular flags solely on legacy rows that
+ * never set either of them, otherwise a Create-only grant would also unlock Edit.
+ * Mirrors normalizePermissionRow in the backend rbac.service.ts.
+ */
+function toPermissionMap(rows: any[]): Record<string, PermissionRecord> {
+  const permMap: Record<string, PermissionRecord> = {};
+  for (const p of rows) {
+    if (!p?.module_slug) continue;
+    const slug = String(p.module_slug).trim().toUpperCase();
+    const isLegacyWriteRow = Boolean(p.can_write) && !p.can_create && !p.can_update;
+    const createRaw = Boolean(p.can_create) || isLegacyWriteRow;
+    const updateRaw = Boolean(p.can_update) || isLegacyWriteRow;
+    const canManageRaw =
+      p.can_manage !== undefined && p.can_manage !== null
+        ? Boolean(p.can_manage)
+        : Boolean(p.can_read && createRaw && updateRaw && p.can_delete);
+    const canCreateVal = Boolean(canManageRaw || createRaw);
+    const canUpdateVal = Boolean(canManageRaw || updateRaw);
+    permMap[slug] = {
+      module_slug: slug,
+      can_read: Boolean(canManageRaw || p.can_read),
+      can_write: Boolean(canManageRaw || canCreateVal || canUpdateVal),
+      can_delete: Boolean(canManageRaw || p.can_delete),
+      can_create: canCreateVal,
+      can_update: canUpdateVal,
+      can_manage: canManageRaw,
+    };
+  }
+  return permMap;
+}
+
 function loadCachedPermissions(): Record<string, PermissionRecord> {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
@@ -107,6 +140,9 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     loadCachedPermissions
   );
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  // True once the backend's effective permission map is loaded; the built-in
+  // doctor/patient fallbacks then no longer apply (the server already merged defaults).
+  const [hasEffectivePermissions, setHasEffectivePermissions] = useState<boolean>(false);
 
   const fetchRolePermissions = useCallback(async (currentRole: string | null) => {
     const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -127,6 +163,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     }
 
     setIsLoading(true);
+    let rolePermMap: Record<string, PermissionRecord> | null = null;
     try {
       const res = await api.get(`rbac/roles/${encodeURIComponent(currentRole)}`);
       const rawData = res.data;
@@ -141,7 +178,6 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
       setIsSystemAdmin(isSys);
 
-      const permMap: Record<string, PermissionRecord> = {};
       const permsList: any[] = Array.isArray(roleData?.permissions)
         ? roleData.permissions
         : Array.isArray(rawData?.permissions)
@@ -150,37 +186,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
             ? rawData.data
             : [];
 
-      permsList.forEach((p: any) => {
-        if (p?.module_slug) {
-          const slug = String(p.module_slug).trim().toUpperCase();
-          // can_write is only a summary (create OR update). It stands in for the granular
-          // flags solely on legacy rows that never set either of them; otherwise a
-          // Create-only grant would also unlock Edit. Mirrors normalizePermissionRow in
-          // the backend rbac.service.ts.
-          const isLegacyWriteRow = Boolean(p.can_write) && !p.can_create && !p.can_update;
-          const createRaw = Boolean(p.can_create) || isLegacyWriteRow;
-          const updateRaw = Boolean(p.can_update) || isLegacyWriteRow;
-          const canManageRaw =
-            p.can_manage !== undefined && p.can_manage !== null
-              ? Boolean(p.can_manage)
-              : Boolean(p.can_read && createRaw && updateRaw && p.can_delete);
-          const canCreateVal = Boolean(canManageRaw || createRaw);
-          const canUpdateVal = Boolean(canManageRaw || updateRaw);
-          const canDeleteVal = Boolean(canManageRaw || p.can_delete);
-          const canReadVal = Boolean(canManageRaw || p.can_read);
-          const canWrite = Boolean(canManageRaw || canCreateVal || canUpdateVal);
-
-          permMap[slug] = {
-            module_slug: slug,
-            can_read: canReadVal,
-            can_write: canWrite,
-            can_delete: canDeleteVal,
-            can_create: canCreateVal,
-            can_update: canUpdateVal,
-            can_manage: canManageRaw,
-          };
-        }
-      });
+      const permMap = toPermissionMap(permsList);
 
       // If the role is a Doctor role and permissions dictionary is empty or unconfigured,
       // fallback to default doctor clinical consultation permissions so doctors are never locked out
@@ -247,35 +253,46 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         });
       }
 
-      setPermissions(permMap);
+      rolePermMap = permMap;
+    } catch (err) {
+      console.error('Failed to load role permissions for:', currentRole, err);
+    }
+
+    // The authenticated endpoint returns the EFFECTIVE permissions the backend enforces
+    // (enabled Default Modules merged additively with explicit RBAC grants, or full
+    // access for system roles). When available it is authoritative, so the UI shows
+    // exactly what the API will allow.
+    let effective: Record<string, PermissionRecord> | null = null;
+    try {
+      const portalRes = await api.get('/rbac/portal-modules/me');
+      const raw = portalRes.data;
+      const body =
+        raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)
+          ? raw.data
+          : raw;
+      const fullAccess = Boolean(body?.fullAccess) || Boolean(body?.is_system_role);
+      if (fullAccess) {
+        // System roles: every check goes through the isSystemAdmin branch of checkPerm.
+        setIsSystemAdmin(true);
+        effective = {};
+      } else if (Array.isArray(body?.permissions)) {
+        effective = toPermissionMap(body.permissions);
+      }
+    } catch {
+      // Non-blocking: fall back to the role's own permissions below.
+    }
+
+    const finalMap = effective ?? rolePermMap;
+    if (finalMap) {
+      setPermissions(finalMap);
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(permMap));
+        localStorage.setItem(CACHE_KEY, JSON.stringify(finalMap));
       } catch {
         // quota exceeded or private mode
       }
-    } catch (err) {
-      console.error('Failed to load role permissions for:', currentRole, err);
-    } finally {
-      try {
-        const portalRes = await api.get('/rbac/portal-modules/me');
-        const list = portalRes.data?.data?.modules ?? portalRes.data?.modules ?? [];
-        if (Array.isArray(list)) {
-          const map: Record<string, { is_mandatory: boolean; is_enabled: boolean }> = {};
-          for (const item of list) {
-            if (item?.module_slug) {
-              map[String(item.module_slug).toUpperCase()] = {
-                is_mandatory: Boolean(item.is_mandatory),
-                is_enabled: Boolean(item.is_enabled),
-              };
-            }
-          }
-          setPortalModules(map);
-        }
-      } catch {
-        // Non-blocking: fall back to default RBAC permissions
-      }
-      setIsLoading(false);
     }
+    setHasEffectivePermissions(effective !== null);
+    setIsLoading(false);
   }, []);
 
   const refreshPermissions = useCallback(async () => {
@@ -367,7 +384,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       }
 
       // Built-in doctor privilege fallback only when role has no explicit permissions configured:
-      if (isDoctorRole(roleName) && Object.keys(permissions).length === 0) {
+      if (!hasEffectivePermissions && isDoctorRole(roleName) && Object.keys(permissions).length === 0) {
         const doctorAllowedModules = [
           'APPOINTMENTS',
           'TODAYS_SCHEDULE',
@@ -396,7 +413,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       }
 
       // Built-in patient privilege fallback only when role has no explicit permissions configured:
-      if (isPatientRole(roleName) && Object.keys(permissions).length === 0) {
+      if (!hasEffectivePermissions && isPatientRole(roleName) && Object.keys(permissions).length === 0) {
         const patientAllowedModules = [
           'CHAT',
           'SUPPORT',
@@ -417,25 +434,16 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
       return false;
     },
-    [isSystemAdmin, permissions, roleName]
+    [hasEffectivePermissions, isSystemAdmin, permissions, roleName]
   );
 
-  const [portalModules, setPortalModules] = useState<
-    Record<string, { is_mandatory: boolean; is_enabled: boolean }>
-  >({});
-
+  // Default Modules are additive (as on the backend): a disabled default only removes
+  // its default grant. The effective map from /rbac/portal-modules/me already reflects
+  // that, so a module stays visible when it is explicitly granted or the user is admin.
   const canView = useCallback(
-    (moduleSlug: string, fallbackSlugs?: string[]): boolean => {
-      const primary = moduleSlug.toUpperCase();
-      const hasPortalConfig = Object.keys(portalModules).length > 0;
-      if (hasPortalConfig && primary in portalModules) {
-        const entry = portalModules[primary];
-        if (entry?.is_mandatory) return true;
-        if (!entry?.is_enabled) return false;
-      }
-      return checkPerm(moduleSlug, 'can_read', fallbackSlugs);
-    },
-    [checkPerm, portalModules]
+    (moduleSlug: string, fallbackSlugs?: string[]): boolean =>
+      checkPerm(moduleSlug, 'can_read', fallbackSlugs),
+    [checkPerm]
   );
 
   const canCreate = useCallback(

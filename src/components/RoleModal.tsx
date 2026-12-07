@@ -189,6 +189,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const [permissions, setPermissions] = useState<Record<string, NormalizedPermission>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Name under which the role is already saved in this drawer session. Set when the role
+  // saved but the Default Modules request failed, so a retry updates instead of re-creating.
+  const [savedRoleName, setSavedRoleName] = useState<string | null>(null);
   const [modules, setModules] = useState<ModuleDef[]>(INITIAL_MODULES);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -289,6 +292,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
       setPermissions({});
     }
     setError('');
+    setSavedRoleName(null);
     setSearchQuery('');
     setSelectedCategory('ALL');
     setExpandedModules({});
@@ -526,8 +530,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     setError('');
 
     try {
-      const url = role ? `rbac/roles/${encodeURIComponent(role.name)}` : `rbac/roles`;
-      const method = role ? 'PUT' : 'POST';
+      const existingName = role?.name ?? savedRoleName;
+      const url = existingName ? `rbac/roles/${encodeURIComponent(existingName)}` : `rbac/roles`;
+      const method = existingName ? 'PUT' : 'POST';
 
       const payloadMap = new Map<string, NormalizedPermission>();
       modules.forEach((m) => {
@@ -549,12 +554,26 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         },
       });
 
+      if (!role) setSavedRoleName(name.trim());
+
       if (portalConfigs[portalTab]?.length > 0) {
-        await api
-          .put(`rbac/portal-modules/${portalTab}`, {
+        try {
+          await api.put(`rbac/portal-modules/${portalTab}`, {
             modules: portalConfigs[portalTab],
-          })
-          .catch(() => { });
+          });
+        } catch (portalErr: unknown) {
+          // Partial failure: the role is saved but the Default Modules are not.
+          // Keep the drawer open so the admin sees it and can retry with Save.
+          window.dispatchEvent(new Event('admin-auth-changed'));
+          window.dispatchEvent(new Event('rbac-roles-changed'));
+          setError(
+            `Role saved, but the ${portalTab} Default Modules could not be saved: ${getErrorMessage(
+              portalErr,
+              'request failed',
+            )}. Click Save to retry.`,
+          );
+          return;
+        }
       }
 
       window.dispatchEvent(new Event('admin-auth-changed'));
