@@ -22,7 +22,7 @@ import ScheduleAppointmentModal from '../components/ScheduleAppointmentModal';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet } from '../components/ui/facets';
 import { useResource } from '../hooks/useResource';
-import { usePermission } from '../context/PermissionContext';
+import { isDoctorRole, usePermission } from '../context/PermissionContext';
 import { initials, titleCase } from '../lib/format';
 import type { Appointment } from '../types/appointment';
 import DoctorTodayAppointments from './DoctorTodayAppointments';
@@ -66,7 +66,8 @@ export default function Appointments() {
   const currentTab = searchParams.get('tab') === 'today' ? 'today' : 'all';
 
   const resource = useResource<Appointment>('appointments', 'appointments');
-  const { canCreate, canView, canUpdate, canDelete } = usePermission();
+  const { canCreate, canView, canUpdate, canDelete, roleName } = usePermission();
+  const isDoctorUser = isDoctorRole(roleName);
 
   const isApptCreatable =
     canCreate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||

@@ -37,7 +37,7 @@ import { ViewModeSwitcher } from '../components/ui/ViewModeSwitcher';
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
 import { type Prescription, prescriptionsApi } from '../features/prescriptions/api/prescriptionsApi';
-import { usePermission } from '../context/PermissionContext';
+import { isDoctorRole, usePermission } from '../context/PermissionContext';
 import type {
   Appointment,
   AppointmentStatus,
@@ -162,7 +162,8 @@ export default function DoctorTodayAppointments() {
   const [isViewRxOpen, setIsViewRxOpen] = useState(false);
 
   const { message } = App.useApp();
-  const { canCreate, canView, canUpdate, canDelete } = usePermission();
+  const { canCreate, canView, canUpdate, canDelete, roleName } = usePermission();
+  const isDoctorUser = isDoctorRole(roleName);
 
   const isApptCreatable =
     canCreate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||

@@ -324,6 +324,33 @@ describe('Alliance Doctors Module Tests', () => {
       });
     });
 
+    it('keeps the letter "s" and collapses only whitespace when saving a name', async () => {
+      (api.get as any).mockImplementation((url: string) => {
+        if (url === 'alliances/categories') return Promise.resolve({ data: { data: mockCategories } });
+        if (url === 'alliances/specializations') return Promise.resolve({ data: { data: mockSpecializations } });
+        return Promise.resolve({ data: [] });
+      });
+      (api.post as any).mockResolvedValueOnce({
+        data: { data: { id: 'cat-9', name: 'Neurosurgery Services', status: 'ACTIVE' } },
+      });
+
+      renderWithProviders(<AllianceSettingsDrawer isOpen={true} onClose={vi.fn()} />);
+      await waitFor(() => expect(screen.getByText('Orthopedics')).toBeInTheDocument());
+
+      fireEvent.click(screen.getByRole('button', { name: /Add Category/i }));
+      fireEvent.change(screen.getByPlaceholderText(/Cardiology, Orthopedics/i), {
+        target: { value: '  Neurosurgery    Services  ' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Save Category/i }));
+
+      await waitFor(() => {
+        expect(api.post).toHaveBeenCalledWith(
+          'alliances/categories',
+          expect.objectContaining({ name: 'Neurosurgery Services' }),
+        );
+      });
+    });
+
     it('switches to Specialization tab and displays specializations', async () => {
       (api.get as any).mockImplementation((url: string) => {
         if (url === 'alliances/categories') return Promise.resolve({ data: { data: mockCategories } });

@@ -132,9 +132,9 @@ export default function AllianceSettingsDrawer({
     if (err) return err;
     const list: Array<AllianceCategory | AllianceSpecialization> =
       activeTab === 'CATEGORY' ? categories : specializations;
-    const normalized = value.trim().replace(/s+/g, ' ').toLowerCase();
+    const normalized = value.trim().replace(/\s+/g, ' ').toLowerCase();
     const duplicate = list.some(
-      (item) => item.id !== editingId && item.name.trim().replace(/s+/g, ' ').toLowerCase() === normalized,
+      (item) => item.id !== editingId && item.name.trim().replace(/\s+/g, ' ').toLowerCase() === normalized,
     );
     return duplicate ? `${label} "${value.trim()}" already exists.` : undefined;
   };
@@ -142,7 +142,7 @@ export default function AllianceSettingsDrawer({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (formLoading || formSubmittingRef.current) return;
-    const cleanName = formName.trim().replace(/s+/g, ' ');
+    const cleanName = formName.trim().replace(/\s+/g, ' ');
     const nameErr = validateNameField(cleanName);
     const descErr = validateAllianceDescription(formDescription, 500);
     setNameError(nameErr);
