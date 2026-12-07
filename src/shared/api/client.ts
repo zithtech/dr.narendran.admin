@@ -48,7 +48,12 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
 }
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = getToken();
+  const isMasterEndpoint = typeof config.url === 'string' && config.url.startsWith('/master');
+  const token =
+    getToken() ||
+    (isMasterEndpoint && typeof window !== 'undefined'
+      ? localStorage.getItem('hms_master_token')
+      : null);
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
   }
