@@ -8,11 +8,17 @@ import AllianceDoctorModal, {
   validateAllianceDoctorName,
   validateAllianceDoctorPhone,
   validateAllianceDoctorPincode,
+  validateAllianceDoctorAlternateMobile,
+  validateAllianceDoctorMobile,
+  validateAlliancePlaceName,
+  validateAllianceRegistrationNumber,
+  validateAllianceTaxonomyName,
 } from '../components/AllianceDoctorModal';
 import AllianceSettingsDrawer from '../components/AllianceSettingsDrawer';
 import AllianceDoctorsPage from '../pages/AllianceDoctorsPage';
 import type { AllianceCategory, AllianceDoctor, AllianceSpecialization } from '../types/allianceDoctor';
 import api from '../utils/api';
+import { chooseExistingTaxonomies } from './allianceTestUtils';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -96,6 +102,32 @@ describe('Alliance Doctors Module Tests', () => {
       expect(validateAllianceDoctorExperience('15')).toBeUndefined();
     });
 
+    it('requires category, specialization and mobile number', () => {
+      expect(validateAllianceTaxonomyName('', 'Category')).toBe('Category is required.');
+      expect(validateAllianceTaxonomyName('Cardio 2', 'Specialization')).toBe(
+        'Numbers are not allowed in specialization.',
+      );
+      expect(validateAllianceTaxonomyName('Cardiology', 'Category')).toBeUndefined();
+      expect(validateAllianceDoctorMobile('')).toBe('Mobile number is required.');
+      expect(validateAllianceDoctorAlternateMobile('98765 43210', '+91 9876543210')).toBeUndefined();
+      expect(validateAllianceDoctorAlternateMobile('98765 43210', '9876543210')).toBe(
+        'Alternate mobile number must be different from the mobile number.',
+      );
+    });
+
+    it('validates address, place names and registration number', () => {
+      expect(validateAlliancePlaceName('Chennai1', 'City')).toBe('Numbers are not allowed in city.');
+      expect(validateAlliancePlaceName('Tamil Nadu', 'State')).toBeUndefined();
+      expect(validateAllianceRegistrationNumber('ABC')).toBe(
+        'Registration number must contain at least one number.',
+      );
+      expect(validateAllianceRegistrationNumber('MCI-2010-98765')).toBeUndefined();
+      expect(validateAllianceDoctorPincode('012345', 'India')).toBe(
+        'Indian pincode must be exactly 6 digits and cannot start with 0.',
+      );
+      expect(validateAllianceDoctorPincode('600001', 'India')).toBeUndefined();
+    });
+
     it('validates pincode correctly', () => {
       expect(validateAllianceDoctorPincode('abc')).toBe('Pincode must contain only numbers.');
       expect(validateAllianceDoctorPincode('12')).toBe('Pincode must be between 4 and 10 digits.');
@@ -126,7 +158,7 @@ describe('Alliance Doctors Module Tests', () => {
 
       // Section B: Contact Information
       expect(screen.getByText('B. Contact Information')).toBeInTheDocument();
-      expect(screen.getByLabelText(/^Mobile Number$/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Mobile Number/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/Alternate Mobile Number/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/Email Address/i)).toBeInTheDocument();
 
@@ -183,7 +215,11 @@ describe('Alliance Doctors Module Tests', () => {
     it('submits create doctor form successfully with API POST', async () => {
       const onSave = vi.fn();
       const onClose = vi.fn();
-      (api.get as any).mockResolvedValue({ data: { data: [] } });
+      (api.get as any).mockImplementation((url: string) => {
+        if (url === 'alliances/categories') return Promise.resolve({ data: { data: mockCategories } });
+        if (url === 'alliances/specializations') return Promise.resolve({ data: { data: mockSpecializations } });
+        return Promise.resolve({ data: [] });
+      });
       (api.post as any).mockResolvedValueOnce({
         data: { status: 'success', data: mockAllianceDoctor },
       });
@@ -198,12 +234,13 @@ describe('Alliance Doctors Module Tests', () => {
       fireEvent.change(screen.getByLabelText(/Qualification/i), {
         target: { value: 'MBBS, MD, DM' },
       });
-      fireEvent.change(screen.getByLabelText(/^Mobile Number$/i), {
+      fireEvent.change(screen.getByLabelText(/^Mobile Number/i), {
         target: { value: '+91 98765 43210' },
       });
       fireEvent.change(screen.getByLabelText(/^City$/i), {
         target: { value: 'Chennai' },
       });
+      await chooseExistingTaxonomies(api, 'Orthopedics', 'Joint Replacement');
 
       fireEvent.click(screen.getByRole('button', { name: /Create Alliance Doctor/i }));
 
@@ -215,11 +252,32 @@ describe('Alliance Doctors Module Tests', () => {
             qualification: 'MBBS, MD, DM',
             mobile_number: '+91 98765 43210',
             city: 'Chennai',
+            category: 'Orthopedics',
+            specialization: 'Joint Replacement',
           }),
         );
         expect(onSave).toHaveBeenCalled();
         expect(onClose).toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('Alliance Doctor Modal required-field validation', () => {
+    it('blocks submit and shows an error for every required or invalid field', async () => {
+      (api.get as any).mockResolvedValue({ data: { data: [] } });
+      renderWithProviders(
+        <AllianceDoctorModal isOpen={true} onClose={vi.fn()} doctor={null} onSave={vi.fn()} />,
+      );
+
+      fireEvent.change(screen.getByLabelText(/^City$/i), { target: { value: 'Chennai 1' } });
+      fireEvent.click(screen.getByRole('button', { name: /Create Alliance Doctor/i }));
+
+      expect(await screen.findByText('Doctor full name is required.')).toBeInTheDocument();
+      expect(screen.getByText('Category is required.')).toBeInTheDocument();
+      expect(screen.getByText('Specialization is required.')).toBeInTheDocument();
+      expect(screen.getByText('Mobile number is required.')).toBeInTheDocument();
+      expect(screen.getByText('Numbers are not allowed in city.')).toBeInTheDocument();
+      expect(api.post).not.toHaveBeenCalled();
     });
   });
 

@@ -24,7 +24,7 @@ const FACETS: Facet<Referral>[] = [
 
 export default function Referrals() {
   const resource = useResource<Referral>('referrals', 'referrals');
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const { canCreate, canUpdate, canDelete } = usePermission();
 
   const isCreatable = canCreate('REFERRALS', ['HOSPITALS', 'DOCTORS']);
@@ -40,28 +40,7 @@ export default function Referrals() {
     setIsModalOpen(true);
   };
 
-  const deleteReferral = (r: Referral): Promise<void> => {
-    return new Promise((resolve) => {
-      modal.confirm({
-        title: `Delete referral partner ${r.name}?`,
-        content: 'Are you sure you want to delete this referral record? This action cannot be undone.',
-        okText: 'Delete',
-        okType: 'danger',
-        onOk: async () => {
-          try {
-            await api.delete(`referrals/${r.id}`);
-            void message.success('Referral deleted successfully');
-            void resource.refresh();
-            resolve();
-          } catch (err: any) {
-            void message.error(err.response?.data?.error || 'Failed to delete referral');
-            resolve();
-          }
-        },
-        onCancel: () => resolve(),
-      });
-    });
-  };
+  const deleteReferral = (r: Referral) => api.delete(`referrals/${r.id}`);
 
   const columns: Column<Referral>[] = [
     {
@@ -167,6 +146,7 @@ export default function Referrals() {
     <>
       <DataView
         moduleSlug="REFERRALS"
+        fallbackSlugs={['HOSPITALS', 'DOCTORS']}
         title="Referrals"
         subtitle="Manage patient referrals, partner doctors, and clinical network directory."
         icon={UserCheck}

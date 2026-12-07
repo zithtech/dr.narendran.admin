@@ -37,7 +37,7 @@ function getFutureDateKey(daysAhead = 2): string {
 
 describe('Patient Login & Appointment Booking Flow', () => {
   beforeEach(() => {
-    vi.resetAllMocks();
+    vi.clearAllMocks();
     localStorage.clear();
   });
 

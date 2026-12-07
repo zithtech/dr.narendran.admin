@@ -12,11 +12,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { AllianceCategory, AllianceSpecialization } from '../types/allianceDoctor';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { validateAllianceDescription, validateAllianceTaxonomyName } from './AllianceDoctorModal';
 import { Drawer } from './ui/Drawer';
 import { Badge } from './ui/primitives';
 
@@ -54,6 +55,9 @@ export default function AllianceSettingsDrawer({
   const [formStatus, setFormStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [descriptionError, setDescriptionError] = useState<string | undefined>(undefined);
+  const formSubmittingRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -95,6 +99,8 @@ export default function AllianceSettingsDrawer({
     setFormDescription('');
     setFormStatus('ACTIVE');
     setFormError(null);
+    setNameError(undefined);
+    setDescriptionError(undefined);
   };
 
   const openAddForm = () => {
@@ -103,6 +109,8 @@ export default function AllianceSettingsDrawer({
     setFormDescription('');
     setFormStatus('ACTIVE');
     setFormError(null);
+    setNameError(undefined);
+    setDescriptionError(undefined);
     setIsFormOpen(true);
   };
 
@@ -112,23 +120,43 @@ export default function AllianceSettingsDrawer({
     setFormDescription(item.description || '');
     setFormStatus(item.status || 'ACTIVE');
     setFormError(null);
+    setNameError(undefined);
+    setDescriptionError(undefined);
     setIsFormOpen(true);
+  };
+
+  /** Required, well-formed and unique (case-insensitive) within the active tab. */
+  const validateNameField = (value: string): string | undefined => {
+    const label = activeTab === 'CATEGORY' ? 'Category' : 'Specialization';
+    const err = validateAllianceTaxonomyName(value, label);
+    if (err) return err;
+    const list: Array<AllianceCategory | AllianceSpecialization> =
+      activeTab === 'CATEGORY' ? categories : specializations;
+    const normalized = value.trim().replace(/s+/g, ' ').toLowerCase();
+    const duplicate = list.some(
+      (item) => item.id !== editingId && item.name.trim().replace(/s+/g, ' ').toLowerCase() === normalized,
+    );
+    return duplicate ? `${label} "${value.trim()}" already exists.` : undefined;
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = formName.trim();
-    if (!cleanName) {
-      setFormError('Name is required');
-      return;
-    }
-    if (cleanName.length < 2) {
-      setFormError('Name must be at least 2 characters');
+    if (formLoading || formSubmittingRef.current) return;
+    const cleanName = formName.trim().replace(/s+/g, ' ');
+    const nameErr = validateNameField(cleanName);
+    const descErr = validateAllianceDescription(formDescription, 500);
+    setNameError(nameErr);
+    setDescriptionError(descErr);
+    if (nameErr || descErr) {
+      setFormError(null);
       return;
     }
 
+    formSubmittingRef.current = true;
     setFormLoading(true);
     setFormError(null);
+    setNameError(undefined);
+    setDescriptionError(undefined);
 
     const endpoint = activeTab === 'CATEGORY' ? 'alliances/categories' : 'alliances/specializations';
     const singularNoun = activeTab === 'CATEGORY' ? 'Category' : 'Specialization';
@@ -158,6 +186,7 @@ export default function AllianceSettingsDrawer({
     } catch (err: unknown) {
       setFormError(getErrorMessage(err, `Failed to save ${singularNoun.toLowerCase()}`));
     } finally {
+      formSubmittingRef.current = false;
       setFormLoading(false);
     }
   };
@@ -375,7 +404,7 @@ export default function AllianceSettingsDrawer({
               </div>
             )}
 
-            <form onSubmit={handleSave} className="space-y-3">
+            <form onSubmit={handleSave} className="space-y-3" noValidate>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                   <span>{isCategoryTab ? 'Category Name' : 'Specialization Name'}</span>
@@ -384,16 +413,28 @@ export default function AllianceSettingsDrawer({
                 <input
                   type="text"
                   required
+                  aria-invalid={Boolean(nameError)}
+                  onBlur={() => setNameError(validateNameField(formName))}
                   placeholder={
                     isCategoryTab
                       ? 'e.g. Cardiology, Orthopedics, Pediatrics'
                       : 'e.g. Interventional Cardiology, Spine Surgery'
                   }
                   value={formName}
-                  onChange={(e) => setFormName(e.target.value.slice(0, 150))}
-                  className="ui-input text-xs h-8.5 rounded-lg w-full bg-white"
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 100);
+                    setFormName(val);
+                    if (nameError) setNameError(validateNameField(val));
+                  }}
+                  className={`ui-input text-xs h-8.5 rounded-lg w-full bg-white ${nameError ? 'border-red-400' : ''}`}
                   autoFocus
                 />
+                {nameError && (
+                  <p className="mt-1 text-[11px] text-red-600 flex items-center gap-1" role="alert">
+                    <AlertCircle size={12} className="shrink-0" />
+                    <span>{nameError}</span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -404,9 +445,18 @@ export default function AllianceSettingsDrawer({
                   rows={2}
                   placeholder="Optional brief description or medical scope notes"
                   value={formDescription}
-                  onChange={(e) => setFormDescription(e.target.value.slice(0, 500))}
-                  className="ui-input text-xs rounded-lg w-full bg-white py-1.5"
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 500);
+                    setFormDescription(val);
+                    if (descriptionError) setDescriptionError(validateAllianceDescription(val, 500));
+                  }}
+                  aria-invalid={Boolean(descriptionError)}
+                  className={`ui-input text-xs rounded-lg w-full bg-white py-1.5 ${descriptionError ? 'border-red-400' : ''}`}
                 />
+                <div className="mt-0.5 flex justify-between text-[11px]">
+                  <span className="text-red-600">{descriptionError}</span>
+                  <span className="text-slate-400">{formDescription.length}/500</span>
+                </div>
               </div>
 
               <div>

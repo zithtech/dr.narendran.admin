@@ -188,6 +188,76 @@ describe('User Accounts & Roles & Permissions Drawers', () => {
 
       expect(screen.getByText(/Temporary default password applied \(Welcome@123\)/i)).toBeInTheDocument();
     });
+
+    it('loads custom roles from Role Management into Assigned By Role dropdown and role cards', async () => {
+      vi.mocked(api.get).mockResolvedValueOnce({
+        data: [
+          {
+            name: 'ADMIN',
+            description: 'System Admin',
+            is_system_role: true,
+            permissions: [],
+          },
+          {
+            name: 'DOCTOR',
+            description: 'Doctor access',
+            is_system_role: false,
+            permissions: [],
+          },
+          {
+            name: 'PATIENT',
+            description: 'Patient portal',
+            is_system_role: false,
+            permissions: [],
+          },
+          {
+            name: 'Pharmacist Lead',
+            description: 'Manages pharmacy inventory and dispensing',
+            is_system_role: false,
+            permissions: [
+              { module_slug: 'PHARMACY', can_read: true, can_create: true, can_update: true, can_delete: false },
+            ],
+          },
+        ],
+      });
+      vi.mocked(api).mockResolvedValueOnce({ data: { id: 'usr-custom-1', success: true } });
+
+      const handleSave = vi.fn();
+      const handleClose = vi.fn();
+
+      renderWithProviders(
+        <UserModal isOpen={true} onClose={handleClose} userAccount={null} onSave={handleSave} />,
+      );
+
+      await waitFor(() => {
+        expect(api.get).toHaveBeenCalledWith('rbac/roles');
+        expect(screen.getByText('Manages pharmacy inventory and dispensing')).toBeInTheDocument();
+      });
+
+      fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'pharma_lead' } });
+      fireEvent.change(screen.getByPlaceholderText(/Enter a strong secret passphrase/i), {
+        target: { value: 'PharmaPass123' },
+      });
+
+      // Select newly created custom role card
+      fireEvent.click(screen.getByText('Manages pharmacy inventory and dispensing'));
+      fireEvent.click(screen.getByRole('button', { name: /Create User Account/i }));
+
+      await waitFor(() => {
+        expect(api).toHaveBeenCalledWith(
+          expect.objectContaining({
+            method: 'POST',
+            url: 'user-accounts',
+            data: expect.objectContaining({
+              username: 'pharma_lead',
+              role: 'Pharmacist Lead',
+              status: 'ACTIVE',
+            }),
+          }),
+        );
+        expect(handleSave).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   describe('RoleModal (Roles & Permissions Drawer)', () => {

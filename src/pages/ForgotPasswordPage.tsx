@@ -10,6 +10,7 @@ import brandLogoImg from '../assets/brand-logo.png';
 import loginDoctorImg from '../assets/login-doctor-illustration.png';
 import { Alert } from '../components/ui/primitives';
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 
 export default function ForgotPasswordPage() {
@@ -43,7 +44,7 @@ export default function ForgotPasswordPage() {
   };
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
+    const val = stripEmailSpaces(e.target.value);
     setEmail(val);
     if (emailError) {
       validateEmail(val);
@@ -176,6 +177,15 @@ export default function ForgotPasswordPage() {
                       autoComplete="email"
                       placeholder="you@hospital.com"
                       value={email}
+                      onKeyDown={preventEmailSpaceKeyDown}
+                      onPaste={(e) =>
+                        handleEmailPaste(e, (cleaned) => {
+                          setEmail(cleaned);
+                          if (emailError) {
+                            validateEmail(cleaned);
+                          }
+                        })
+                      }
                       onChange={handleEmailChange}
                       required
                       className={`w-full h-12 px-4 rounded-xl border ${emailError

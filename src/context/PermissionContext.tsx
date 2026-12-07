@@ -109,6 +109,17 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const fetchRolePermissions = useCallback(async (currentRole: string | null) => {
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    if (
+      pathname === '/client' ||
+      pathname.startsWith('/client/') ||
+      pathname === '/portal' ||
+      pathname.startsWith('/portal/')
+    ) {
+      setIsLoading(false);
+      return;
+    }
+
     if (!currentRole) {
       setPermissions({});
       setIsSystemAdmin(false);
@@ -146,11 +157,11 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
             p.can_manage !== undefined && p.can_manage !== null
               ? Boolean(p.can_manage)
               : Boolean(
-                  p.can_read &&
-                    (p.can_create !== undefined && p.can_create !== null ? p.can_create : p.can_write) &&
-                    (p.can_update !== undefined && p.can_update !== null ? p.can_update : p.can_write) &&
-                    p.can_delete,
-                );
+                p.can_read &&
+                (p.can_create !== undefined && p.can_create !== null ? p.can_create : p.can_write) &&
+                (p.can_update !== undefined && p.can_update !== null ? p.can_update : p.can_write) &&
+                p.can_delete,
+              );
           const canWriteLegacy = Boolean(p.can_write || canManageRaw);
           const canCreateVal = Boolean(
             canManageRaw ||
@@ -222,16 +233,16 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
           can_update: boolean;
           can_write: boolean;
         }> = [
-          { slug: 'DOCTORS', can_create: false, can_update: false, can_write: false },
-          { slug: 'AVAILABILITY', can_create: false, can_update: false, can_write: false },
-          { slug: 'LOCATIONS', can_create: false, can_update: false, can_write: false },
-          { slug: 'APPOINTMENTS', can_create: true, can_update: true, can_write: true },
-          { slug: 'PRESCRIPTIONS', can_create: false, can_update: false, can_write: false },
-          { slug: 'CHAT', can_create: true, can_update: true, can_write: true },
-          { slug: 'SUPPORT', can_create: true, can_update: true, can_write: true },
-          { slug: 'PATIENT_SUPPORT', can_create: true, can_update: true, can_write: true },
-          { slug: 'REVIEWS', can_create: true, can_update: false, can_write: true },
-        ];
+            { slug: 'DOCTORS', can_create: false, can_update: false, can_write: false },
+            { slug: 'AVAILABILITY', can_create: false, can_update: false, can_write: false },
+            { slug: 'LOCATIONS', can_create: false, can_update: false, can_write: false },
+            { slug: 'APPOINTMENTS', can_create: true, can_update: true, can_write: true },
+            { slug: 'PRESCRIPTIONS', can_create: false, can_update: false, can_write: false },
+            { slug: 'CHAT', can_create: true, can_update: true, can_write: true },
+            { slug: 'SUPPORT', can_create: true, can_update: true, can_write: true },
+            { slug: 'PATIENT_SUPPORT', can_create: true, can_update: true, can_write: true },
+            { slug: 'REVIEWS', can_create: true, can_update: false, can_write: true },
+          ];
         defaultPatientConfigs.forEach((cfg) => {
           permMap[cfg.slug] = {
             module_slug: cfg.slug,
@@ -254,6 +265,24 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     } catch (err) {
       console.error('Failed to load role permissions for:', currentRole, err);
     } finally {
+      try {
+        const portalRes = await api.get('/rbac/portal-modules/me');
+        const list = portalRes.data?.data?.modules ?? portalRes.data?.modules ?? [];
+        if (Array.isArray(list)) {
+          const map: Record<string, { is_mandatory: boolean; is_enabled: boolean }> = {};
+          for (const item of list) {
+            if (item?.module_slug) {
+              map[String(item.module_slug).toUpperCase()] = {
+                is_mandatory: Boolean(item.is_mandatory),
+                is_enabled: Boolean(item.is_enabled),
+              };
+            }
+          }
+          setPortalModules(map);
+        }
+      } catch {
+        // Non-blocking: fall back to default RBAC permissions
+      }
       setIsLoading(false);
     }
   }, []);
@@ -299,10 +328,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       case 'can_manage':
         return Boolean(
           rec.can_manage ??
-            (rec.can_read &&
-              (rec.can_create ?? rec.can_write) &&
-              (rec.can_update ?? rec.can_write) &&
-              rec.can_delete),
+          (rec.can_read &&
+            (rec.can_create ?? rec.can_write) &&
+            (rec.can_update ?? rec.can_write) &&
+            rec.can_delete),
         );
       case 'can_write':
         return Boolean(rec.can_write || rec.can_create || rec.can_update);
@@ -324,8 +353,8 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       const key = moduleSlug.toUpperCase();
       const direct = permissions[key];
 
-      if (direct && evalRecord(direct, field)) {
-        return true;
+      if (direct) {
+        return evalRecord(direct, field);
       }
 
       if (fallbackSlugs && fallbackSlugs.length > 0) {
@@ -338,11 +367,6 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         }
       }
 
-      // If direct was present and explicitly evaluated to false, and no fallback granted it, deny
-      if (direct) {
-        return false;
-      }
-
       if (isSystemAdmin) {
         // Prescription creation is a doctor privilege, not an admin task
         if (key === 'PRESCRIPTIONS' && field === 'can_create') {
@@ -351,8 +375,8 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         return true;
       }
 
-      // Built-in doctor privilege fallback for unlisted clinical modules:
-      if (isDoctorRole(roleName)) {
+      // Built-in doctor privilege fallback only when role has no explicit permissions configured:
+      if (isDoctorRole(roleName) && Object.keys(permissions).length === 0) {
         const doctorAllowedModules = [
           'APPOINTMENTS',
           'TODAYS_SCHEDULE',
@@ -364,16 +388,11 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
           'PRESCRIPTIONS',
           'LOCATIONS',
           'DOCTOR_SUPPORT',
-          'CHAT',
           'SUPPORT',
-          'CHAT',
           'REVIEWS',
           'CHAT',
         ];
-        if (
-          doctorAllowedModules.includes(key) ||
-          fallbackSlugs?.some((fb) => doctorAllowedModules.includes(fb.toUpperCase()))
-        ) {
+        if (doctorAllowedModules.includes(key)) {
           if (
             field === 'can_read' ||
             field === 'can_create' ||
@@ -385,18 +404,15 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         }
       }
 
-      // Built-in patient privilege fallback for patient portal / chat modules:
-      if (isPatientRole(roleName)) {
+      // Built-in patient privilege fallback only when role has no explicit permissions configured:
+      if (isPatientRole(roleName) && Object.keys(permissions).length === 0) {
         const patientAllowedModules = [
           'CHAT',
           'SUPPORT',
           'PATIENT_SUPPORT',
           'REVIEWS',
         ];
-        if (
-          patientAllowedModules.includes(key) ||
-          fallbackSlugs?.some((fb) => patientAllowedModules.includes(fb.toUpperCase()))
-        ) {
+        if (patientAllowedModules.includes(key)) {
           if (
             field === 'can_read' ||
             field === 'can_create' ||
@@ -413,11 +429,22 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     [isSystemAdmin, permissions, roleName]
   );
 
+  const [portalModules, setPortalModules] = useState<
+    Record<string, { is_mandatory: boolean; is_enabled: boolean }>
+  >({});
+
   const canView = useCallback(
     (moduleSlug: string, fallbackSlugs?: string[]): boolean => {
+      const primary = moduleSlug.toUpperCase();
+      const hasPortalConfig = Object.keys(portalModules).length > 0;
+      if (hasPortalConfig && primary in portalModules) {
+        const entry = portalModules[primary];
+        if (entry?.is_mandatory) return true;
+        if (!entry?.is_enabled) return false;
+      }
       return checkPerm(moduleSlug, 'can_read', fallbackSlugs);
     },
-    [checkPerm]
+    [checkPerm, portalModules]
   );
 
   const canCreate = useCallback(
@@ -542,7 +569,7 @@ export function usePermission(): PermissionContextValue {
       canManage: () => allowDefault,
       hasPermission: () => allowDefault,
       hasRole: (...roles: string[]) => Boolean(role && roles.some(r => r.toUpperCase() === role.toUpperCase())),
-      refreshPermissions: async () => {},
+      refreshPermissions: async () => { },
     };
   }
   return ctx;

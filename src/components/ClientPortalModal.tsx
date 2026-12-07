@@ -1,20 +1,31 @@
 import { App } from 'antd';
-import { Copy, Mail, Send, ShieldAlert, Sparkles } from 'lucide-react';
+import { Building2, Copy, Mail, Send, Sparkles } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
 import api from '../utils/api';
+import { getAppOrigin, getClientPortalLoginUrl } from '../utils/appUrl';
+import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { Field, Modal, Section, StatusSegment } from './ui/Modal';
 import { Alert } from './ui/primitives';
 
 export interface ClientPortalUser {
   id: string;
+  lab_id?: string;
+  lab_name?: string;
+  username?: string;
   email: string;
   role: string;
   status: 'ACTIVE' | 'INACTIVE';
   portal_token?: string;
   login_url?: string;
   created_at: string;
+}
+
+interface AvailableLab {
+  id: string;
+  name: string;
+  email?: string | null;
 }
 
 interface ClientPortalModalProps {
@@ -24,59 +35,98 @@ interface ClientPortalModalProps {
   onSave: () => void;
 }
 
+function suggestUsername(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 20);
+}
+
 export default function ClientPortalModal({ isOpen, onClose, user, onSave }: ClientPortalModalProps) {
   const { message } = App.useApp();
-  
+
+  const [availableLabs, setAvailableLabs] = useState<AvailableLab[]>([]);
+  const [labsLoading, setLabsLoading] = useState(false);
+  const [labId, setLabId] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
-  
+
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
-  const [roles, setRoles] = useState<any[]>([]);
 
   useEffect(() => {
-    // Fetch custom roles for the dropdown
-    api.get('rbac/roles').then(res => {
-      // Filter out system roles so we only assign external roles like Lab Admin
-      const customRoles = res.data.filter((r: any) => !r.is_system_role);
-      setRoles(customRoles);
-      if (!user && customRoles.length > 0 && !role) {
-        setRole(customRoles[0].name);
-      }
-    }).catch(console.error);
-  }, [user, role]);
+    if (!isOpen || user) return;
+    let active = true;
+    setLabsLoading(true);
+    void api
+      .get<AvailableLab[]>('client-portals/available-labs')
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res.data) ? res.data : [];
+        setAvailableLabs(list);
+        if (list.length > 0 && list[0]) {
+          setLabId(list[0].id);
+          setUsername(suggestUsername(list[0].name || 'lab'));
+          setEmail(list[0].email || '');
+        } else {
+          setLabId('');
+          setUsername('');
+          setEmail('');
+        }
+      })
+      .catch(() => {
+        if (active) setAvailableLabs([]);
+      })
+      .finally(() => {
+        if (active) setLabsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, user]);
 
   useEffect(() => {
     if (user) {
-      setEmail(user.email);
+      setLabId(user.lab_id || '');
+      setUsername(user.username || user.email || '');
+      setEmail(user.email || '');
       setPassword('');
-      setRole(user.role);
       setStatus(user.status);
     } else {
-      setEmail('');
       setPassword('');
       setStatus('ACTIVE');
     }
     setError('');
   }, [user, isOpen]);
 
-  const uniquePortalUrl = user?.portal_token
-    ? `${window.location.origin}/client/login?portal_token=${user.portal_token}`
-    : `${window.location.origin}/client/login`;
+  const handleSelectLab = (selectedId: string) => {
+    setLabId(selectedId);
+    const chosen = availableLabs.find((l) => l.id === selectedId);
+    if (chosen) {
+      setUsername(suggestUsername(chosen.name || 'lab'));
+      setEmail(chosen.email || '');
+    }
+  };
+
+  const uniquePortalUrl = user?.login_url || getClientPortalLoginUrl();
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(uniquePortalUrl);
-    void message.success('Unique Client Portal link copied to clipboard!');
+    void navigator.clipboard.writeText(uniquePortalUrl);
+    void message.success('Client Portal login link copied to clipboard!');
   };
 
   const handleResendInvite = async () => {
     if (!user) return;
     setResending(true);
     try {
-      await api.post(`client-portals/${user.id}/resend-invite`);
+      await api.post(`client-portals/${user.id}/resend-invite`, {
+        portalBaseUrl: getAppOrigin(),
+      });
       void message.success(`Invitation email with portal login link resent to ${user.email}`);
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to resend invite email.'));
@@ -87,12 +137,20 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user && !password) {
-      setError('Password is required when creating a new portal user.');
+    if (!user && !labId) {
+      setError('Please select an existing Linked Lab first.');
       return;
     }
-    if (!role) {
-      setError('Please select a valid role for this portal user.');
+    if (!username.trim() || username.trim().length < 3) {
+      setError('Username must be at least 3 characters.');
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!user && (!password || password.length < 6)) {
+      setError('Password must be at least 6 characters when creating a new portal.');
       return;
     }
 
@@ -107,15 +165,17 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
         method,
         url,
         data: {
-          username: email,
+          ...(labId ? { lab_id: labId } : {}),
+          username: username.trim(),
+          email: email.trim(),
           password: password || undefined,
-          role,
           status,
+          portalBaseUrl: getAppOrigin(),
         },
       });
 
       if (!user) {
-        void message.success(`Client portal account created! Unique link sent to ${email}`);
+        void message.success(`Client portal created for linked lab! Link sent to ${email}`);
       } else {
         void message.success('Client portal account updated successfully.');
       }
@@ -133,35 +193,37 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
       open={isOpen}
       onClose={onClose}
       variant="drawer"
-      title={user ? 'Edit Client Portal Account' : 'Create Client Portal Account'}
-      description="Create login credentials for external users like Lab Technicians. A unique client portal link will be generated and sent via email."
+      title={user ? 'Edit Linked Lab Client Portal' : 'Create Client Portal for Linked Lab'}
+      description="Client portals are directly linked to existing Linked Labs created under the Linked Labs module."
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="ui-modal-form" autoComplete="off">
         <div className="ui-modal-body">
           {error && <Alert>{error}</Alert>}
-          {roles.length === 0 && !loading && (
+
+          {!user && !labsLoading && availableLabs.length === 0 && (
             <div className="mb-4 p-3 bg-amber-50 text-amber-800 border border-amber-200 rounded text-sm flex items-start gap-2">
-              <ShieldAlert className="w-5 h-5 flex-shrink-0" />
+              <Building2 className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <div>
-                <strong>No custom roles found.</strong>
-                <p className="mt-1 opacity-90">Please go to Roles & Permissions and create a custom role (like "Lab Admin") first.</p>
+                <strong>No available Linked Labs found.</strong>
+                <p className="mt-1 opacity-90 m-0">
+                  Every existing Linked Lab already has a Client Portal, or no Linked Labs have been created yet. Create a lab under <strong>Linked Labs</strong> first.
+                </p>
               </div>
             </div>
           )}
 
-          {/* Unique Link preview for existing user */}
           {user && (
             <div className="mb-4 p-3.5 bg-sky-50/70 border border-sky-200 rounded-lg">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-xs font-semibold uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
                   <Sparkles size={13} className="text-sky-600" />
-                  Unique Client Portal Login Link
+                  Client Portal Login Link
                 </span>
                 <button
                   type="button"
                   onClick={handleResendInvite}
                   disabled={resending}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 underline cursor-pointer"
                 >
                   <Send size={12} />
                   <span>{resending ? 'Sending…' : 'Resend Email'}</span>
@@ -178,27 +240,64 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
                   type="button"
                   onClick={handleCopyLink}
                   title="Copy link"
-                  className="px-2.5 py-1.5 text-xs font-medium text-white bg-sky-600 hover:bg-sky-700 rounded transition-colors whitespace-nowrap flex items-center gap-1"
+                  className="px-2.5 py-1.5 text-xs font-medium text-white bg-sky-600 hover:bg-sky-700 rounded transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer"
                 >
                   <Copy size={13} />
                   <span>Copy</span>
                 </button>
               </div>
-              <p className="text-[11px] text-sky-700 mt-1.5 m-0">
-                This unique link allows the client to access only their designated Client Portal.
-              </p>
             </div>
           )}
 
-          <Section title="Client Credentials">
+          <Section title="Linked Lab">
+            {user ? (
+              <Field label="Lab Name">
+                <input
+                  className="ui-input bg-slate-50"
+                  type="text"
+                  value={user.lab_name || 'Linked Lab'}
+                  readOnly
+                />
+              </Field>
+            ) : (
+              <Field label="Select Existing Linked Lab" required>
+                <select
+                  className="ui-select"
+                  value={labId}
+                  onChange={(e) => handleSelectLab(e.target.value)}
+                  required
+                  disabled={labsLoading || availableLabs.length === 0}
+                >
+                  {availableLabs.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+          </Section>
+
+          <Section title="Lab Portal Credentials">
+            <Field label="Portal Username" required>
+              <input
+                className="ui-input"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
+                required
+                placeholder="lab_username"
+                autoComplete="off"
+              />
+            </Field>
             <Field label="Email Address" required>
               <input
                 className="ui-input"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                {...noSpaceEmailHandlers(setEmail)}
                 required
-                placeholder="tech@examplelab.com"
+                placeholder="lab@example.com"
                 autoComplete="off"
               />
             </Field>
@@ -213,7 +312,7 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required={!user}
-                placeholder={user ? '••••••••' : 'Create an initial password'}
+                placeholder={user ? '••••••••' : 'Minimum 6 characters'}
                 autoComplete="new-password"
               />
             </Field>
@@ -222,31 +321,16 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
               <div className="mt-2 p-2.5 bg-blue-50/70 border border-blue-200/60 rounded text-xs text-blue-800 flex items-start gap-2">
                 <Mail size={15} className="flex-shrink-0 text-blue-600 mt-0.5" />
                 <span>
-                  Upon creation, the system will automatically generate a unique Client Portal link and email it to this address with their credentials.
+                  Creates the dedicated Lab Client Portal credential for the selected Linked Lab and sends login details via email.
                 </span>
               </div>
             )}
           </Section>
 
-          <Section title="Portal Permissions">
-            <div className="ui-grid-2">
-              <Field label="Assigned Role" required>
-                <select
-                  className="ui-select"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  required
-                  disabled={roles.length === 0}
-                >
-                  {roles.map(r => (
-                    <option key={r.name} value={r.name}>{r.name}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Status">
-                <StatusSegment value={status} onChange={setStatus} />
-              </Field>
-            </div>
+          <Section title="Portal Status">
+            <Field label="Status">
+              <StatusSegment value={status} onChange={setStatus} />
+            </Field>
           </Section>
         </div>
 
@@ -254,7 +338,11 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
           <button type="button" onClick={onClose} className="ui-btn">
             Cancel
           </button>
-          <button type="submit" disabled={loading || roles.length === 0} className="ui-btn ui-btn-primary">
+          <button
+            type="submit"
+            disabled={loading || (!user && availableLabs.length === 0)}
+            className="ui-btn ui-btn-primary"
+          >
             {loading ? 'Saving…' : user ? 'Save changes' : 'Create & Send Invite'}
           </button>
         </div>

@@ -3,9 +3,15 @@ import { Building2 } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DataView, PrimaryCell } from '../components/ui/DataView';
+import {
+  filterNavigationByPermissions,
+  NAVIGATION_CATEGORIES,
+} from '../components/navigation/navigationConfig';
 import { PermissionProvider, usePermission } from '../context/PermissionContext';
 import type { Resource } from '../hooks/useResource';
+import AllianceDoctorsPage from '../pages/AllianceDoctorsPage';
 import DoctorAvailabilityPage from '../pages/DoctorAvailabilityPage';
+import Patients from '../pages/Patients';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
 
@@ -198,7 +204,7 @@ describe('RBAC UI Action Visibility', () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.startsWith('rbac/roles/')) {
+      if (url.includes('rbac/portal-modules/me')) {
         return Promise.resolve({
           data: {
             name: 'DOCTOR',
@@ -279,7 +285,7 @@ describe('RBAC UI Action Visibility', () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.startsWith('rbac/roles/')) {
+      if (url.includes('rbac/portal-modules/me')) {
         return Promise.resolve({
           data: {
             name: 'DOCTOR',
@@ -546,6 +552,139 @@ describe('RBAC UI Action Visibility', () => {
     expect(screen.getByTestId('fb-loc-view')).toHaveTextContent('true');
     expect(screen.getByTestId('fb-loc-update')).toHaveTextContent('true');
     expect(screen.getByTestId('fb-loc-delete')).toHaveTextContent('false');
+  });
+
+  it('hides Edit, Create, Delete, and Settings in AllianceDoctorsPage when Doctor role only has Read permission on ALLIANCE_DOCTORS', async () => {
+    localStorage.setItem('adminRole', 'Doctor');
+
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url.includes('rbac/portal-modules/me')) {
+        return Promise.resolve({
+          data: {
+            name: 'Doctor',
+            is_system_role: false,
+            permissions: [
+              {
+                module_slug: 'DOCTORS',
+                can_read: true,
+                can_create: true,
+                can_update: true,
+                can_delete: true,
+                can_manage: true,
+              },
+              {
+                module_slug: 'ALLIANCE_DOCTORS',
+                can_read: true,
+                can_create: false,
+                can_update: false,
+                can_delete: false,
+                can_manage: false,
+              },
+            ],
+          },
+        });
+      }
+      if (url.includes('alliances/doctors')) {
+        return Promise.resolve({
+          data: [
+            {
+              id: 'ad-1',
+              name: 'Dr. Kavitha Rao',
+              category: 'Oncologist',
+              specialization: 'Medical Oncology',
+              qualification: 'MD, DM',
+              hospital_clinic_name: 'City Cancer Institute',
+              mobile_number: '9876543210',
+              email: 'kavitha@example.com',
+              city: 'Chennai',
+              status: 'ACTIVE',
+              created_at: new Date().toISOString(),
+            },
+          ],
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    renderWithProviders(
+      <PermissionProvider>
+        <AllianceDoctorsPage />
+      </PermissionProvider>,
+    );
+
+    expect(await screen.findByText(/Dr\.\s*Kavitha Rao/i)).toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: /add alliance doctor/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+    expect(screen.getAllByTitle('View Doctor Details').length).toBeGreaterThan(0);
+  });
+
+  it('hides Patient Settings and mutation buttons on Patients page when role has Read-only access', async () => {
+    localStorage.setItem('adminRole', 'FrontDesk');
+
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url.includes('rbac/portal-modules/me')) {
+        return Promise.resolve({
+          data: {
+            name: 'FrontDesk',
+            is_system_role: false,
+            permissions: [
+              {
+                module_slug: 'PATIENTS',
+                can_read: true,
+                can_create: false,
+                can_update: false,
+                can_delete: false,
+                can_manage: false,
+              },
+            ],
+          },
+        });
+      }
+      if (url === 'patients') {
+        return Promise.resolve({
+          data: [
+            {
+              id: 'pat-1',
+              patient_id: 'PAT-001',
+              name: 'Arun Kumar',
+              phone: '9988776655',
+              email: 'arun@example.com',
+              status: 'ACTIVE',
+              created_at: new Date().toISOString(),
+            },
+          ],
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    renderWithProviders(
+      <PermissionProvider>
+        <Patients />
+      </PermissionProvider>,
+    );
+
+    expect(await screen.findByText(/Arun Kumar/i)).toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: /new patient/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /patient settings/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+  });
+
+  it('excludes explicitly denied navigation modules even when fallback slugs are allowed', () => {
+    const filtered = filterNavigationByPermissions(
+      NAVIGATION_CATEGORIES,
+      ['DOCTORS', 'HOSPITALS'],
+      false,
+      ['ALLIANCE_DOCTORS'],
+    );
+    const networkCategory = filtered.find((c) => c.key === 'network');
+    const allianceNav = networkCategory?.modules.find((m) => m.slug === 'ALLIANCE_DOCTORS');
+    expect(allianceNav).toBeUndefined();
   });
 });
 

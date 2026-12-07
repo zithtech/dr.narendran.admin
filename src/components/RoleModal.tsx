@@ -1,13 +1,16 @@
+import { App, Switch, Tabs, Tag } from 'antd';
 import {
   AlertCircle,
   Check,
-  CheckCheck,
+  KeyRound,
   Layers,
+  LayoutGrid,
   Loader2,
+  Lock,
   Minus,
   Plus,
-  RotateCcw,
   Search,
+  ShieldCheck,
   Shield,
   X,
 } from 'lucide-react';
@@ -15,6 +18,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { NAVIGATION_CATEGORIES } from './navigation/navigationConfig';
 import { Modal } from './ui/Modal';
 
 export interface Permission {
@@ -101,10 +105,14 @@ const MODULE_NOUNS: Record<string, { singular: string; plural: string }> = {
   LABS: { singular: 'linked lab', plural: 'linked labs' },
   LAB_SERVICES: { singular: 'lab service', plural: 'lab services' },
   LINKED_MEDICALS: { singular: 'linked medical', plural: 'linked medicals' },
+  ALLIANCE_DOCTORS: { singular: 'alliance doctor', plural: 'alliance doctors' },
+  REFERRALS: { singular: 'referral', plural: 'referrals' },
   CLIENT_PORTALS: { singular: 'client portal', plural: 'client portals' },
   USERS: { singular: 'user account', plural: 'user accounts' },
   STAFF: { singular: 'staff member', plural: 'staff members' },
+  ATTENDANCE: { singular: 'attendance record', plural: 'attendance records' },
   ROLES: { singular: 'role', plural: 'roles' },
+  SETTINGS: { singular: 'setting', plural: 'settings' },
   REVIEWS: { singular: 'review', plural: 'reviews' },
   PATIENT_SUPPORT: { singular: 'patient ticket', plural: 'patient support' },
   DOCTOR_SUPPORT: { singular: 'doctor ticket', plural: 'doctor support' },
@@ -142,65 +150,38 @@ interface RoleModalProps {
   onSave: () => void;
 }
 
+const TOP_NAV_DATA = (() => {
+  const catMap: Record<string, string> = {};
+  const list: ModuleDef[] = [];
+  const seen = new Set<string>();
+
+  for (const cat of NAVIGATION_CATEGORIES) {
+    for (const mod of cat.modules) {
+      const slug = mod.slug.toUpperCase();
+      if (!catMap[slug]) {
+        catMap[slug] = cat.name;
+      }
+      if (!seen.has(slug)) {
+        seen.add(slug);
+        list.push({
+          slug,
+          name: mod.name,
+          category: cat.name,
+          description: mod.description || '',
+        });
+      }
+    }
+  }
+
+  return { catMap, list };
+})();
+
 const DEFAULT_CATEGORIES: Record<string, string> = {
-  HOSPITALS: 'Facility Management',
-  BRANCHES: 'Facility Management',
-  DOCTORS: 'Clinical & Consultations',
-  AVAILABILITY: 'Clinical & Consultations',
-  APPOINTMENTS: 'Clinical & Consultations',
-  TODAYS_SCHEDULE: 'Clinical & Consultations',
-  PATIENTS: 'Clinical & Consultations',
-  PATIENT_TIMELINES: 'Clinical & Consultations',
-  MEDICAL_RECORDS: 'Clinical & Consultations',
-  LOCATIONS: 'Clinical & Consultations',
-  PRESCRIPTIONS: 'Clinical & Consultations',
-  PHARMACY: 'Pharmacy & Inventory',
-  INVENTORY: 'Pharmacy & Inventory',
-  MEDICINE_PACKAGES: 'Pharmacy & Inventory',
-  ORDERS: 'Pharmacy & Inventory',
-  LABS: 'Laboratory & Diagnostics',
-  LAB_SERVICES: 'Laboratory & Diagnostics',
-  LINKED_MEDICALS: 'Laboratory & Diagnostics',
-  CLIENT_PORTALS: 'Administration & Security',
-  USERS: 'Administration & Security',
-  STAFF: 'Administration & Security',
-  ROLES: 'Administration & Security',
-  REVIEWS: 'Support & Reviews',
-  PATIENT_SUPPORT: 'Support & Reviews',
-  DOCTOR_SUPPORT: 'Support & Reviews',
-  CHAT: 'Support & Reviews',
-  SUPPORT: 'Support & Reviews',
+  ...TOP_NAV_DATA.catMap,
+  SUPPORT: 'Support',
 };
 
-export const INITIAL_MODULES: ModuleDef[] = [
-  { slug: 'HOSPITALS', name: 'Hospitals', category: 'Facility Management', description: 'Manage hospitals and facilities' },
-  { slug: 'BRANCHES', name: 'Hospital Branches', category: 'Facility Management', description: 'Manage hospital branch locations' },
-  { slug: 'DOCTORS', name: 'Doctors', category: 'Clinical & Consultations', description: 'Manage doctor profiles and specialties' },
-  { slug: 'AVAILABILITY', name: 'Availability & Slots', category: 'Clinical & Consultations', description: 'Configure weekly consultation hours and slots' },
-  { slug: 'APPOINTMENTS', name: 'Appointments', category: 'Clinical & Consultations', description: 'Schedule and manage appointments' },
-  { slug: 'TODAYS_SCHEDULE', name: "Today's Schedule", category: 'Clinical & Consultations', description: "Daily consultation queue and today's appointments" },
-  { slug: 'PATIENTS', name: 'Patients', category: 'Clinical & Consultations', description: 'Manage patient records' },
-  { slug: 'PATIENT_TIMELINES', name: 'Patient Timelines', category: 'Clinical & Consultations', description: 'View patient medical histories and chronological clinical events' },
-  { slug: 'MEDICAL_RECORDS', name: 'Medical Records', category: 'Clinical & Consultations', description: 'Upload, manage, and review patient diagnostic documents and lab reports' },
-  { slug: 'LOCATIONS', name: 'Location Management', category: 'Clinical & Consultations', description: 'Configure doctor practice locations, clinics, and consultation rooms' },
-  { slug: 'PRESCRIPTIONS', name: 'Prescriptions', category: 'Clinical & Consultations', description: 'Manage e-prescriptions and clinical records' },
-  { slug: 'PHARMACY', name: 'Pharmacy', category: 'Pharmacy & Inventory', description: 'Medicines catalog and pricing' },
-  { slug: 'INVENTORY', name: 'Medicine Inventory', category: 'Pharmacy & Inventory', description: 'Track medicine stock and expiry' },
-  { slug: 'MEDICINE_PACKAGES', name: 'Medicine Packages', category: 'Pharmacy & Inventory', description: 'Manage medicine bundles and packages' },
-  { slug: 'ORDERS', name: 'Pharmacy Orders', category: 'Pharmacy & Inventory', description: 'Fulfill medicine orders' },
-  { slug: 'LABS', name: 'Linked Labs', category: 'Laboratory & Diagnostics', description: 'Manage diagnostic partner labs' },
-  { slug: 'LAB_SERVICES', name: 'Lab Services', category: 'Laboratory & Diagnostics', description: 'Diagnostic test directory and pricing' },
-  { slug: 'LINKED_MEDICALS', name: 'Linked Medicals', category: 'Laboratory & Diagnostics', description: 'Affiliated pharmacy stores' },
-  { slug: 'CLIENT_PORTALS', name: 'Client Portals', category: 'Administration & Security', description: 'External portal credentials and access' },
-  { slug: 'USERS', name: 'User Accounts', category: 'Administration & Security', description: 'Manage admin and staff accounts' },
-  { slug: 'STAFF', name: 'Staff Management', category: 'Administration & Security', description: 'Hospital staff profiles and shifts' },
-  { slug: 'ROLES', name: 'Roles & Permissions', category: 'Administration & Security', description: 'Role-based access control' },
-  { slug: 'REVIEWS', name: 'Ratings & Reviews', category: 'Support & Reviews', description: 'Patient reviews and feedback' },
-  { slug: 'PATIENT_SUPPORT', name: 'Patient Support', category: 'Support & Reviews', description: 'Patient support tickets and chat' },
-  { slug: 'DOCTOR_SUPPORT', name: 'Doctor Support', category: 'Support & Reviews', description: 'Doctor inquiry and clinical support' },
-  { slug: 'SUPPORT', name: 'General Support', category: 'Support & Reviews', description: 'System-wide support ticketing and inquiry help desk' },
-  { slug: 'CHAT', name: 'Chat', category: 'Support & Reviews', description: 'Direct messaging and real-time communication' },
-];
+export const INITIAL_MODULES: ModuleDef[] = TOP_NAV_DATA.list;
 
 export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalProps) {
   const [name, setName] = useState('');
@@ -211,7 +192,55 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const [modules, setModules] = useState<ModuleDef[]>(INITIAL_MODULES);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
+  const { message } = App.useApp();
+  const [portalTab, setPortalTab] = useState<'PATIENT' | 'DOCTOR' | 'ADMIN'>('PATIENT');
+  const [portalConfigs, setPortalConfigs] = useState<
+    Record<'PATIENT' | 'DOCTOR' | 'ADMIN', Array<{ module_slug: string; is_mandatory: boolean; is_enabled: boolean }>>
+  >({ PATIENT: [], DOCTOR: [], ADMIN: [] });
+  const [portalConfigurable, setPortalConfigurable] = useState<
+    Record<'PATIENT' | 'DOCTOR' | 'ADMIN', string[]>
+  >({
+    PATIENT: ['DASHBOARD', 'DOCTORS', 'AVAILABILITY', 'APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS'],
+    DOCTOR: ['DASHBOARD', 'TODAYS_SCHEDULE', 'AVAILABILITY', 'APPOINTMENTS', 'PATIENTS', 'PATIENT_TIMELINES', 'PRESCRIPTIONS', 'MEDICAL_RECORDS', 'ATTENDANCE'],
+    ADMIN: ['DASHBOARD', 'HOSPITALS', 'BRANCHES', 'DOCTORS', 'APPOINTMENTS', 'PATIENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS', 'ROLES', 'USERS', 'STAFF', 'ATTENDANCE', 'SETTINGS'],
+  });
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [portalSaving, setPortalSaving] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !role) return;
+    const upperRole = (role?.name || '').trim().toUpperCase();
+    const matchedPortal: 'PATIENT' | 'DOCTOR' | 'ADMIN' =
+      upperRole.includes('PATIENT')
+        ? 'PATIENT'
+        : upperRole.includes('DOCTOR')
+          ? 'DOCTOR'
+          : 'ADMIN';
+    setPortalTab(matchedPortal);
+    void (async () => {
+      try {
+        setPortalLoading(true);
+        const res = await api.get('rbac/portal-modules');
+        const payload = res.data?.data ?? res.data ?? {};
+        if (payload.portals) {
+          const loaded = {
+            PATIENT: Array.isArray(payload.portals.PATIENT) ? payload.portals.PATIENT : [],
+            DOCTOR: Array.isArray(payload.portals.DOCTOR) ? payload.portals.DOCTOR : [],
+            ADMIN: Array.isArray(payload.portals.ADMIN) ? payload.portals.ADMIN : [],
+          };
+          setPortalConfigs(loaded);
+          if (payload.configurable && typeof payload.configurable === 'object') {
+            setPortalConfigurable((prev) => ({ ...prev, ...payload.configurable }));
+          }
+        }
+      } catch {
+        // Non-blocking
+      } finally {
+        setPortalLoading(false);
+      }
+    })();
+  }, [isOpen, role]);
 
   useEffect(() => {
     void (async () => {
@@ -262,59 +291,90 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     setError('');
     setSearchQuery('');
     setSelectedCategory('ALL');
-    setCollapsedModules({});
+    setExpandedModules({});
   }, [role, isOpen]);
 
-  // Compute resolved modules with fallback categories
+  // Compute resolved modules grouped according to Top Navigation Bar categories
   const resolvedModules = useMemo(() => {
-    return modules.map((m) => {
-      const upperSlug = (m.slug || '').toUpperCase();
-      const defaultCategory =
-        DEFAULT_CATEGORIES[m.slug] || DEFAULT_CATEGORIES[upperSlug];
-      return {
-        ...m,
-        category:
-          (m.category && m.category !== 'General' ? m.category : defaultCategory) ||
-          m.category ||
-          'General',
-      };
-    });
+    const allowedSlugs = new Set(INITIAL_MODULES.map((m) => m.slug.toUpperCase()));
+    const navNameMap = new Map(INITIAL_MODULES.map((m) => [m.slug.toUpperCase(), m]));
+    return modules
+      .filter((m) => allowedSlugs.has((m.slug || '').toUpperCase()))
+      .map((m) => {
+        const upperSlug = (m.slug || '').toUpperCase();
+        const navMod = navNameMap.get(upperSlug);
+        return {
+          ...m,
+          slug: upperSlug,
+          name: navMod?.name || m.name,
+          category: DEFAULT_CATEGORIES[upperSlug] || navMod?.category || 'General',
+        };
+      });
   }, [modules]);
 
-  // Unique list of categories
+  // Unique list of categories ordered matching the Top Navigation Bar
   const categories = useMemo(() => {
-    const set = new Set<string>();
-    resolvedModules.forEach((m) => {
-      if (m.category) set.add(m.category);
-    });
-    return Array.from(set);
+    const available = new Set(resolvedModules.map((m) => m.category).filter(Boolean));
+    return NAVIGATION_CATEGORIES.map((c) => c.name).filter((name) => available.has(name));
   }, [resolvedModules]);
 
-  // Filter modules based on search and category
+  // Filter and sort modules alphabetically
   const filteredModules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return resolvedModules.filter((m) => {
-      const matchesCategory = selectedCategory === 'ALL' || m.category === selectedCategory;
-      if (!matchesCategory) return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.slug.toLowerCase().includes(q) ||
-        (m.description && m.description.toLowerCase().includes(q))
-      );
-    });
+    return resolvedModules
+      .filter((m) => {
+        const matchesCategory = selectedCategory === 'ALL' || m.category === selectedCategory;
+        if (!matchesCategory) return false;
+        if (!q) return true;
+        return (
+          m.name.toLowerCase().includes(q) ||
+          m.slug.toLowerCase().includes(q) ||
+          (m.description && m.description.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [resolvedModules, searchQuery, selectedCategory]);
 
-  // Group filtered modules by category
-  const groupedModules = useMemo(() => {
-    const groups: Record<string, ModuleDef[]> = {};
-    filteredModules.forEach((m) => {
-      const cat = m.category || 'General';
-      if (!groups[cat]) groups[cat] = [];
-      groups[cat].push(m);
+  const tabTotalCount = useMemo(() => {
+    const base =
+      selectedCategory === 'ALL'
+        ? resolvedModules
+        : resolvedModules.filter((m) => m.category === selectedCategory);
+    return base.length * 5;
+  }, [resolvedModules, selectedCategory]);
+
+  const tabSelectedCount = useMemo(() => {
+    const base =
+      selectedCategory === 'ALL'
+        ? resolvedModules
+        : resolvedModules.filter((m) => m.category === selectedCategory);
+    let count = 0;
+    for (const m of base) {
+      const p = permissions[m.slug] || permissions[m.slug.toUpperCase()] || permissions[m.slug.toLowerCase()];
+      if (!p) continue;
+      if (p.can_create) count++;
+      if (p.can_read) count++;
+      if (p.can_update) count++;
+      if (p.can_delete) count++;
+      if (p.can_manage) count++;
+    }
+    return count;
+  }, [resolvedModules, selectedCategory, permissions]);
+
+  const allExpandedInView = useMemo(
+    () => filteredModules.length > 0 && filteredModules.every((m) => Boolean(expandedModules[m.slug])),
+    [filteredModules, expandedModules],
+  );
+
+  const handleToggleExpandAll = (checked: boolean) => {
+    setExpandedModules((prev) => {
+      const next = { ...prev };
+      filteredModules.forEach((m) => {
+        next[m.slug] = checked;
+      });
+      return next;
     });
-    return groups;
-  }, [filteredModules]);
+  };
 
   const handleToggle = (
     moduleSlug: string,
@@ -381,30 +441,13 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   };
 
   const toggleCollapseModule = (moduleSlug: string) => {
-    setCollapsedModules((prev) => ({
+    setExpandedModules((prev) => ({
       ...prev,
       [moduleSlug]: !prev[moduleSlug],
     }));
   };
 
   // Quick batch actions for permissions
-  const handleSelectAllRead = () => {
-    setPermissions((prev) => {
-      const next: Record<string, NormalizedPermission> = { ...prev };
-      modules.forEach((m) => {
-        const curr = normalizeModulePermission(next[m.slug], m.slug);
-        const allFour = curr.can_create && true && curr.can_update && curr.can_delete;
-        next[m.slug] = {
-          ...curr,
-          can_read: true,
-          can_manage: allFour,
-          can_write: curr.can_create || curr.can_update || allFour,
-        };
-      });
-      return next;
-    });
-  };
-
   const handleGrantFullAccess = () => {
     const next: Record<string, NormalizedPermission> = {};
     modules.forEach((m) => {
@@ -506,7 +549,16 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         },
       });
 
+      if (portalConfigs[portalTab]?.length > 0) {
+        await api
+          .put(`rbac/portal-modules/${portalTab}`, {
+            modules: portalConfigs[portalTab],
+          })
+          .catch(() => { });
+      }
+
       window.dispatchEvent(new Event('admin-auth-changed'));
+      window.dispatchEvent(new Event('rbac-roles-changed'));
       onSave();
       onClose();
     } catch (err: unknown) {
@@ -587,6 +639,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             display: flex;
             flex-direction: column;
             gap: 14px;
+            flex: 1 1 auto;
+            min-height: 0;
             overflow-y: auto;
           }
           .role-section-card {
@@ -598,6 +652,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             display: flex;
             flex-direction: column;
             gap: 14px;
+            flex-shrink: 0;
             transition: border-color 0.15s ease;
           }
           .role-section-card:hover {
@@ -791,365 +846,474 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
           </div>
 
           {/* Section 2: Module Permission Matrix */}
-          <div className="role-section-card">
-            <div className="role-section-header">
-              <div className="role-section-badge">
-                <Layers size={14} />
-              </div>
-              <span className="role-section-tag">Module Permission Matrix</span>
-              <div className="ml-auto flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
-                  {activePermissionsCount} active grant{activePermissionsCount === 1 ? '' : 's'}
+          <div className="role-section-card !p-0 !gap-0">
+            {/* Top Category Tabs Bar */}
+            <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-4 pt-2.5 bg-white rounded-t-xl shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('ALL')}
+                className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${selectedCategory === 'ALL'
+                    ? 'border-blue-600 text-blue-600 bg-blue-50/40 rounded-t-md'
+                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                  }`}
+              >
+                <LayoutGrid size={13} />
+                <span>All</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${selectedCategory === 'ALL'
+                      ? 'bg-blue-100 text-blue-700'
+                      : 'bg-slate-100 text-slate-600'
+                    }`}
+                >
+                  {resolvedModules.length * 5}
                 </span>
-              </div>
-            </div>
+              </button>
 
-            {/* Quick Batch Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] text-slate-500 font-medium mr-1">Quick Select:</span>
-                <button
-                  type="button"
-                  className="role-quick-btn"
-                  onClick={handleSelectAllRead}
-                  title="Grant read access across all modules"
-                >
-                  <Check size={12} className="text-purple-600" />
-                  <span>All Read</span>
-                </button>
-                <button
-                  type="button"
-                  className="role-quick-btn"
-                  onClick={handleGrantFullAccess}
-                  title="Grant create, read, update, delete, and manage across all modules"
-                >
-                  <CheckCheck size={12} className="text-purple-600" />
-                  <span>Full Access</span>
-                </button>
-                <button
-                  type="button"
-                  className="role-quick-btn"
-                  onClick={handleClearAll}
-                  title="Clear all permissions"
-                >
-                  <RotateCcw size={12} className="text-slate-400" />
-                  <span>Reset</span>
-                </button>
-              </div>
-
-              {/* Module Count Indicator */}
-              <div className="text-[11px] text-slate-500 font-medium">
-                Showing {filteredModules.length} of {resolvedModules.length} modules
-              </div>
-            </div>
-
-            {/* Search and Category Filter Bar */}
-            <div className="flex flex-col gap-2">
-              <div className="relative">
-                <Search
-                  size={14}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search modules by name, keyword, or description..."
-                  className="ui-input w-full pl-8 pr-8 text-xs h-8"
-                />
-                {searchQuery && (
+              {categories.map((cat) => {
+                const count = resolvedModules.filter((m) => m.category === cat).length * 5;
+                const isActive = selectedCategory === cat;
+                return (
                   <button
+                    key={cat}
                     type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${isActive
+                        ? 'border-blue-600 text-blue-600 bg-blue-50/40 rounded-t-md'
+                        : 'border-transparent text-slate-600 hover:text-slate-900'
+                      }`}
                   >
-                    <X size={13} />
+                    <Layers size={13} />
+                    <span>{cat}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${isActive ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'
+                        }`}
+                    >
+                      {count}
+                    </span>
                   </button>
-                )}
-              </div>
+                );
+              })}
+            </div>
 
-              {/* Category Pills Filter */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
+            {/* Unified Search + Tab Counters + Expand All + Select All + Clear All Toolbar */}
+            <div className="px-4 py-3 bg-white space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search
+                    size={14}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search permission by name, action, or description..."
+                    className="ui-input w-full !pl-9 !pr-8 text-xs h-8"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-blue-200 bg-blue-50/70 text-xs font-semibold text-blue-700 whitespace-nowrap">
+                  <KeyRound size={12} />
+                  <span>
+                    {tabSelectedCount} / {tabTotalCount} in tab
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-slate-600 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span>
+                    {activePermissionsCount} / {resolvedModules.length * 5} total
+                  </span>
+                </span>
+
+                <label className="inline-flex items-center gap-2 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap">
+                  <Switch
+                    size="small"
+                    checked={allExpandedInView}
+                    onChange={handleToggleExpandAll}
+                  />
+                  <span>Expand all</span>
+                </label>
+
                 <button
                   type="button"
-                  className={`role-category-pill ${selectedCategory === 'ALL' ? 'active' : ''}`}
-                  onClick={() => setSelectedCategory('ALL')}
+                  onClick={() =>
+                    selectedCategory === 'ALL'
+                      ? handleGrantFullAccess()
+                      : handleCategoryAction(selectedCategory, 'full')
+                  }
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
                 >
-                  All ({resolvedModules.length})
+                  <Check size={13} className="text-slate-500" />
+                  <span>Select all</span>
                 </button>
-                {categories.map((cat) => {
-                  const count = resolvedModules.filter((m) => m.category === cat).length;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      className={`role-category-pill ${selectedCategory === cat ? 'active' : ''}`}
-                      onClick={() => setSelectedCategory(cat)}
-                    >
-                      {cat} ({count})
-                    </button>
-                  );
-                })}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectedCategory === 'ALL'
+                      ? handleClearAll()
+                      : handleCategoryAction(selectedCategory, 'clear')
+                  }
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                >
+                  <span className="w-3.5 h-3.5 rounded border border-slate-300 inline-block" />
+                  <span>Clear all</span>
+                </button>
+              </div>
+
+              <div className="w-full h-[2px] bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-blue-600 transition-all duration-200"
+                  style={{
+                    width: `${tabTotalCount > 0 ? Math.min(100, Math.round((tabSelectedCount / tabTotalCount) * 100)) : 0}%`,
+                  }}
+                />
               </div>
             </div>
 
-            {/* Permissions Matrix Table */}
-            <div className="space-y-3 pt-1">
+            {/* Module-wise Accordion Cards List */}
+            <div className="px-4 pb-4 space-y-2.5 bg-slate-50/40 pt-2">
               {modules.length === 0 ? (
                 <div className="py-8 text-center text-slate-400 text-xs">
                   Loading application modules...
                 </div>
               ) : filteredModules.length === 0 ? (
-                <div className="py-8 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg">
+                <div className="py-8 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl bg-white">
                   No modules match your search &quot;{searchQuery}&quot;.
                 </div>
               ) : (
-                Object.entries(groupedModules).map(([categoryName, catModules]) => (
-                  <div key={categoryName} className="role-category-group">
-                    {/* Category Header */}
-                    <div className="role-category-group-header">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-800">{categoryName}</span>
-                        <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-semibold">
-                          {catModules.length} module{catModules.length === 1 ? '' : 's'}
+                filteredModules.map((m) => {
+                  const perm = normalizeModulePermission(
+                    permissions[m.slug] ||
+                    permissions[(m.slug || '').toUpperCase()] ||
+                    permissions[(m.slug || '').toLowerCase()],
+                    m.slug,
+                  );
+                  const nouns = getModuleNouns(m);
+                  const selectedCount =
+                    (perm.can_create ? 1 : 0) +
+                    (perm.can_read ? 1 : 0) +
+                    (perm.can_update ? 1 : 0) +
+                    (perm.can_delete ? 1 : 0) +
+                    (perm.can_manage ? 1 : 0);
+                  const hasAny = selectedCount > 0;
+                  const hasAll = selectedCount === 5;
+                  const isExpanded = Boolean(expandedModules[m.slug]);
+
+                  const actionItems: Array<{
+                    field: 'can_create' | 'can_read' | 'can_update' | 'can_delete' | 'can_manage';
+                    label: string;
+                    sub: string;
+                    checked: boolean;
+                  }> = [
+                      {
+                        field: 'can_create',
+                        label: 'Create',
+                        sub: `Create ${nouns.plural}`,
+                        checked: perm.can_create,
+                      },
+                      {
+                        field: 'can_read',
+                        label: 'Read',
+                        sub: `View ${nouns.plural}`,
+                        checked: perm.can_read,
+                      },
+                      {
+                        field: 'can_update',
+                        label: 'Update',
+                        sub: `Edit ${nouns.plural}`,
+                        checked: perm.can_update,
+                      },
+                      {
+                        field: 'can_delete',
+                        label: 'Delete',
+                        sub: `Delete ${nouns.plural}`,
+                        checked: perm.can_delete,
+                      },
+                      {
+                        field: 'can_manage',
+                        label: 'Manage',
+                        sub: `Full ${nouns.singular} management`,
+                        checked: perm.can_manage,
+                      },
+                    ];
+
+                  return (
+                    <div
+                      key={m.slug}
+                      className={`rounded-xl border bg-white transition-all overflow-hidden ${isExpanded
+                          ? 'border-slate-800 shadow-xs'
+                          : 'border-slate-200 hover:border-slate-300'
+                        }`}
+                    >
+                      <div
+                        className={`flex items-center justify-between px-4 py-3 ${isExpanded ? 'border-b border-slate-100 bg-slate-50/50' : ''
+                          }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleModuleAll(m.slug)}
+                            className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] font-bold shrink-0 transition-colors cursor-pointer ${hasAll
+                                ? 'bg-blue-600 border-blue-600 text-white'
+                                : hasAny
+                                  ? 'bg-blue-50 border-blue-500 text-blue-600'
+                                  : 'border-slate-300 hover:border-slate-400 bg-white text-transparent'
+                              }`}
+                            title={
+                              hasAll
+                                ? `Clear all 5 permissions for ${m.name}`
+                                : `Grant all 5 permissions for ${m.name}`
+                            }
+                            aria-label={`Toggle all permissions for ${m.name}`}
+                          >
+                            {hasAll ? (
+                              <Check size={11} strokeWidth={3} />
+                            ) : hasAny ? (
+                              <Minus size={11} strokeWidth={3} />
+                            ) : null}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleCollapseModule(m.slug)}
+                            className="w-4 h-4 rounded border border-slate-300 bg-white text-slate-500 hover:text-slate-700 hover:border-slate-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                            title={isExpanded ? `Collapse ${m.name}` : `Expand ${m.name}`}
+                            aria-label={isExpanded ? `Collapse ${m.name}` : `Expand ${m.name}`}
+                          >
+                            {isExpanded ? <Minus size={11} /> : <Plus size={11} />}
+                          </button>
+
+                          <div
+                            className="min-w-0 cursor-pointer"
+                            onClick={() => toggleCollapseModule(m.slug)}
+                          >
+                            <div className="text-[13px] font-semibold text-slate-900 leading-tight truncate">
+                              {m.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-400 leading-tight mt-0.5">
+                              {m.slug.toLowerCase()}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${hasAny
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                            }`}
+                        >
+                          {selectedCount} / 5
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          className="text-[10px] font-semibold text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2 py-0.5 rounded border border-purple-200 transition-colors"
-                          onClick={() => handleCategoryAction(categoryName, 'read')}
-                          title={`Grant read to all ${categoryName} modules`}
-                        >
-                          Read Category
-                        </button>
-                        <button
-                          type="button"
-                          className="text-[10px] font-semibold text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2 py-0.5 rounded border border-purple-200 transition-colors"
-                          onClick={() => handleCategoryAction(categoryName, 'full')}
-                          title={`Grant full access to all ${categoryName} modules`}
-                        >
-                          Full Category
-                        </button>
-                        <button
-                          type="button"
-                          className="text-[10px] font-medium text-slate-500 hover:text-slate-700 bg-white hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 transition-colors"
-                          onClick={() => handleCategoryAction(categoryName, 'clear')}
-                          title={`Clear all permissions for ${categoryName}`}
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    </div>
 
-                    {/* 5-Option Module Permission Cards */}
-                    <div className="p-3 space-y-3 bg-slate-50/40">
-                      {catModules.map((m) => {
-                        const perm = normalizeModulePermission(
-                          permissions[m.slug] ||
-                          permissions[(m.slug || '').toUpperCase()] ||
-                          permissions[(m.slug || '').toLowerCase()],
-                          m.slug,
-                        );
-                        const nouns = getModuleNouns(m);
-                        const selectedCount =
-                          (perm.can_create ? 1 : 0) +
-                          (perm.can_read ? 1 : 0) +
-                          (perm.can_update ? 1 : 0) +
-                          (perm.can_delete ? 1 : 0) +
-                          (perm.can_manage ? 1 : 0);
-                        const hasAny = selectedCount > 0;
-                        const hasAll = selectedCount === 5;
-                        const isCollapsed = Boolean(collapsedModules[m.slug]);
-
-                        const actionItems: Array<{
-                          field: 'can_create' | 'can_delete' | 'can_manage' | 'can_read' | 'can_update';
-                          label: string;
-                          sub: string;
-                          checked: boolean;
-                        }> = [
-                            {
-                              field: 'can_create',
-                              label: 'Create',
-                              sub: `Create ${nouns.plural}`,
-                              checked: perm.can_create,
-                            },
-                            {
-                              field: 'can_delete',
-                              label: 'Delete',
-                              sub: `Delete ${nouns.plural}`,
-                              checked: perm.can_delete,
-                            },
-                            {
-                              field: 'can_manage',
-                              label: 'Manage',
-                              sub: `Full ${nouns.singular} management`,
-                              checked: perm.can_manage,
-                            },
-                            {
-                              field: 'can_read',
-                              label: 'Read',
-                              sub: `View ${nouns.plural}`,
-                              checked: perm.can_read,
-                            },
-                            {
-                              field: 'can_update',
-                              label: 'Update',
-                              sub: `Edit ${nouns.plural}`,
-                              checked: perm.can_update,
-                            },
-                          ];
-
-                        return (
-                          <div
-                            key={m.slug}
-                            className={`rounded-xl border transition-colors overflow-hidden bg-white ${hasAny ? 'border-purple-200 shadow-2xs' : 'border-slate-200'
-                              }`}
-
-                          >
-                            {/* Card Header matching screenshot layout */}
-                            <div
-                              className={`flex items-center justify-between px-4 py-2.5 border-b ${hasAny
-                                ? 'bg-purple-50/35 border-purple-100'
-                                : 'bg-slate-50/70 border-slate-200/80'
-                                }`}
-
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleModuleAll(m.slug)}
-                                  className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] font-bold shrink-0 transition-colors cursor-pointer ${hasAll
-                                    ? 'bg-purple-600 border-purple-600 text-white'
-                                    : hasAny
-                                      ? 'bg-purple-100 border-purple-400 text-purple-700'
-                                      : 'border-slate-300 hover:border-slate-400 bg-white text-transparent'
-                                    }`}
-
-                                  title={
-                                    hasAll
-                                      ? `Clear all 5 permissions for ${m.name}`
-                                      : `Grant all 5 permissions for ${m.name}`
-                                  }
-                                  aria-label={`Toggle all permissions for ${m.name}`}
-                                >
-                                  {hasAll ? (
-                                    <Check size={11} strokeWidth={3} />
-                                  ) : hasAny ? (
-                                    <Minus size={11} strokeWidth={3} />
-                                  ) : null}
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCollapseModule(m.slug)}
-                                  className="w-4 h-4 rounded border border-slate-300 bg-white text-slate-500 hover:text-slate-700 hover:border-slate-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                                  title={isCollapsed ? `Expand ${m.name}` : `Collapse ${m.name}`}
-                                  aria-label={isCollapsed ? `Expand ${m.name}` : `Collapse ${m.name}`}
-                                >
-                                  {isCollapsed ? <Plus size={11} /> : <Minus size={11} />}
-                                </button>
-
-                                <div
-                                  className="min-w-0 cursor-pointer"
-                                  onClick={() => toggleCollapseModule(m.slug)}
-                                >
-                                  <div className="text-[13px] font-bold text-slate-900 leading-tight truncate">
-                                    {m.name}
-                                  </div>
-                                  <div className="text-[11px] font-mono text-slate-400 leading-tight mt-0.5">
-                                    {m.slug.toLowerCase()}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <span
-                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${hasAll
-                                  ? 'bg-purple-600 text-white border-purple-600'
-                                  : hasAny
-                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                      {isExpanded && (
+                        <div className="px-4 py-3 bg-white">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {actionItems.map((item) => (
+                              <label
+                                key={item.field}
+                                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 cursor-pointer select-none transition-all ${item.checked
+                                    ? 'border-blue-200 bg-blue-50/50 shadow-2xs'
+                                    : 'border-slate-100 hover:border-slate-200 hover:bg-slate-50/80'
                                   }`}
-
                               >
-                                {selectedCount} / 5
-                              </span>
-                            </div>
-
-                            {/* Card Body: 5 Granular Permission Options */}
-                            {!isCollapsed && (
-                              <div className="px-4 py-3">
-                                <div className="text-[10px] font-bold tracking-wider uppercase text-slate-400 mb-2.5">
-                                  {m.name} Core
+                                <input
+                                  type="checkbox"
+                                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+                                  checked={item.checked}
+                                  onChange={() => handleToggle(m.slug, item.field)}
+                                  aria-label={`${item.label} permission for ${m.name}`}
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-800 leading-tight">
+                                    {item.label}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
+                                    {item.sub}
+                                  </div>
                                 </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                  {actionItems.map((item) => (
-                                    <label
-                                      key={item.field}
-                                      className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 cursor-pointer select-none transition-all ${item.checked
-                                        ? 'border-purple-300 bg-purple-50/50 shadow-2xs'
-                                        : 'border-transparent hover:border-slate-200 hover:bg-slate-50/80'
-                                        }`}
-
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        className="role-perm-checkbox shrink-0"
-                                        checked={item.checked}
-                                        onChange={() => handleToggle(m.slug, item.field)}
-                                        aria-label={`${item.label} permission for ${m.name}`}
-                                      />
-                                      <div className="min-w-0">
-                                        <div className="text-xs font-semibold text-slate-800 leading-tight">
-                                          {item.label}
-                                        </div>
-                                        <div className="text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
-                                          {item.sub}
-                                        </div>
-                                      </div>
-                                    </label>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
+                              </label>
+                            ))}
                           </div>
-                        );
-                      })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
+
+          {/* Section 3: Default Portal Modules (Patient, Doctor, Admin) */}
+          {role && (
+            <div className="role-section-card">
+              <div className="role-section-header">
+                <div className="role-section-badge">
+                  <ShieldCheck size={15} />
+                </div>
+                <span className="role-section-tag">Default Portal Modules</span>
+              </div>
+
+              <Tabs
+                activeKey={portalTab}
+                onChange={(k) => setPortalTab(k as 'PATIENT' | 'DOCTOR' | 'ADMIN')}
+                items={[
+                  { key: 'PATIENT', label: 'Patient' },
+                  { key: 'DOCTOR', label: 'Doctor' },
+                  { key: 'ADMIN', label: 'Admin' },
+                ]}
+              />
+
+              {portalLoading ? (
+                <div className="flex justify-center py-6">
+                  <Loader2 size={18} className="animate-spin text-purple-600" />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white">
+                    {modules
+                      .filter((mod) => (portalConfigurable[portalTab] ?? []).includes(mod.slug))
+                      .map((mod) => {
+                        const entry = portalConfigs[portalTab]?.find((e) => e.module_slug === mod.slug) ?? {
+                          module_slug: mod.slug,
+                          is_mandatory: false,
+                          is_enabled: false,
+                        };
+                        return (
+                          <div
+                            key={mod.slug}
+                            className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-semibold text-slate-900">{mod.name}</span>
+                                {entry.is_mandatory && (
+                                  <Tag color="blue" className="m-0 text-[10px] inline-flex items-center gap-1">
+                                    <Lock size={9} /> Mandatory
+                                  </Tag>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-400">{mod.slug}</div>
+                            </div>
+
+                            <div className="flex items-center gap-4 shrink-0">
+                              <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                                <span>Mandatory</span>
+                                <Switch
+                                  size="small"
+                                  checked={entry.is_mandatory}
+                                  onChange={(checked) => {
+                                    setPortalConfigs((prev) => ({
+                                      ...prev,
+                                      [portalTab]: prev[portalTab].map((item) =>
+                                        item.module_slug === mod.slug
+                                          ? { ...item, is_mandatory: checked, is_enabled: checked ? true : item.is_enabled }
+                                          : item,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </label>
+                              <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                                <span>Enabled</span>
+                                <Switch
+                                  size="small"
+                                  disabled={entry.is_mandatory}
+                                  checked={entry.is_enabled}
+                                  onChange={(checked) => {
+                                    const effective = entry.is_mandatory ? true : checked;
+                                    setPortalConfigs((prev) => ({
+                                      ...prev,
+                                      [portalTab]: prev[portalTab].map((item) =>
+                                        item.module_slug === mod.slug
+                                          ? { ...item, is_enabled: effective }
+                                          : item,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[11px] text-slate-500">
+                      Mandatory modules are always enabled. Other modules follow RBAC permissions.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={portalSaving}
+                      onClick={async () => {
+                        try {
+                          setPortalSaving(true);
+                          await api.put(`rbac/portal-modules/${portalTab}`, {
+                            modules: portalConfigs[portalTab],
+                          });
+                          window.dispatchEvent(new Event('admin-auth-changed'));
+                          window.dispatchEvent(new Event('rbac-roles-changed'));
+                          void message.success(`${portalTab} default modules saved`);
+                        } catch (err: any) {
+                          void message.error(err?.response?.data?.error || 'Failed to save default modules');
+                        } finally {
+                          setPortalSaving(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 cursor-pointer disabled:opacity-50"
+                    >
+                      {portalSaving ? 'Saving...' : `Save ${portalTab} Defaults`}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Docked Drawer Footer */}
-        <div className="ui-modal-foot">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={loading}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-600 bg-gradient-to-r from-purple-600 to-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:from-purple-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {loading ? (
-              <>
-                <Loader2 size={13} className="animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <Check size={14} />
-                <span>{role ? 'Save Changes' : 'Create Role'}</span>
-              </>
-            )}
-          </button>
+        <div className="ui-modal-foot !justify-between">
+          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+            <KeyRound size={14} className="text-blue-600" />
+            <span className="font-bold text-slate-900">{activePermissionsCount}</span>
+            <span>permissions selected</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={loading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2 size={13} className="animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>{role ? 'Save Configuration' : 'Create Role'}</span>
+              )}
+            </button>
+          </div>
         </div>
       </form>
     </Modal>

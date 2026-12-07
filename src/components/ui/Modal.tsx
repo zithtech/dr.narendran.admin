@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cx } from './primitives';
@@ -187,12 +187,16 @@ export function ConfirmDialog({
   onClose,
 }: ConfirmProps) {
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const run = async () => {
+    if (busy || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await onConfirm();
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

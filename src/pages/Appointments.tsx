@@ -22,7 +22,7 @@ import ScheduleAppointmentModal from '../components/ScheduleAppointmentModal';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet } from '../components/ui/facets';
 import { useResource } from '../hooks/useResource';
-import { isDoctorRole, usePermission } from '../context/PermissionContext';
+import { usePermission } from '../context/PermissionContext';
 import { initials, titleCase } from '../lib/format';
 import type { Appointment } from '../types/appointment';
 import DoctorTodayAppointments from './DoctorTodayAppointments';
@@ -62,23 +62,20 @@ export default function Appointments() {
   const currentTab = searchParams.get('tab') === 'today' ? 'today' : 'all';
 
   const resource = useResource<Appointment>('appointments', 'appointments');
-  const { canCreate, canView, canUpdate, canDelete, roleName, hasRole } = usePermission();
-  const isDoctorUser = isDoctorRole(roleName) || hasRole('DOCTOR', 'Doctor');
+  const { canCreate, canView, canUpdate, canDelete } = usePermission();
 
   const isApptCreatable =
     canCreate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
-    canCreate('TODAYS_SCHEDULE', ['APPOINTMENTS']) ||
-    isDoctorUser;
+    canCreate('TODAYS_SCHEDULE', ['APPOINTMENTS']);
   const isApptUpdatable =
     canUpdate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
-    canUpdate('TODAYS_SCHEDULE', ['APPOINTMENTS']) ||
-    isDoctorUser;
+    canUpdate('TODAYS_SCHEDULE', ['APPOINTMENTS']);
   const isApptDeletable =
     canDelete('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
     canDelete('TODAYS_SCHEDULE', ['APPOINTMENTS']);
-  const isRxViewable = canView('PRESCRIPTIONS') || isDoctorUser;
-  const isRxCreatable = canCreate('PRESCRIPTIONS') || isDoctorUser;
-  const isRxUpdatable = canUpdate('PRESCRIPTIONS') || isDoctorUser;
+  const isRxViewable = canView('PRESCRIPTIONS');
+  const isRxCreatable = canCreate('PRESCRIPTIONS');
+  const isRxUpdatable = canUpdate('PRESCRIPTIONS');
 
   // Modal / Drawer state
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
@@ -550,7 +547,7 @@ export default function Appointments() {
   ];
 
   return (
-    <div className="appointments-tab-container" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="appointments-tab-container" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
       {currentTab === 'today' ? (
         <DoctorTodayAppointments />
       ) : (
@@ -871,7 +868,7 @@ export default function Appointments() {
               min-height: 0;
               display: flex;
               flex-direction: column;
-              overflow: hidden;
+              overflow-y: auto;
             }
             .appointments-all-view .ui-page {
               gap: 8px;

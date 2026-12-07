@@ -27,7 +27,7 @@ const FACETS: Facet<LinkedMedical>[] = [
 
 export default function LinkedMedicals() {
   const resource = useResource<LinkedMedical>('linked-medicals', 'linked medicals');
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
   const isCreatable = canCreate('LINKED_MEDICALS');
   const isUpdatable = canUpdate('LINKED_MEDICALS');
@@ -41,28 +41,7 @@ export default function LinkedMedicals() {
     setIsModalOpen(true);
   };
 
-  const deleteMedical = (m: LinkedMedical): Promise<void> => {
-    return new Promise((resolve) => {
-      modal.confirm({
-        title: `Delete ${m.name}?`,
-        content: 'Are you sure you want to delete this linked medical? This action cannot be undone.',
-        okText: 'Delete',
-        okType: 'danger',
-        onOk: async () => {
-          try {
-            await api.delete(`linked-medicals/${m.id}`);
-            void message.success('Linked medical deleted');
-            void resource.refresh();
-            resolve();
-          } catch (err: any) {
-            void message.error(err.response?.data?.error || 'Failed to delete linked medical');
-            resolve();
-          }
-        },
-        onCancel: () => resolve(),
-      });
-    });
-  };
+  const deleteMedical = (m: LinkedMedical) => api.delete(`linked-medicals/${m.id}`);
 
   const columns: Column<LinkedMedical>[] = [
     {
