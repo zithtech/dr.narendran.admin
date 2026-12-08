@@ -81,6 +81,14 @@ export interface CreateExistingPatientPayload {
   previous_visits?: CreatePreviousVisitPayload[] | undefined;
 }
 
+/**
+ * Update payload. Optional fields take `null` to CLEAR the stored value;
+ * a field that is left out (undefined) is not changed.
+ */
+export type UpdateExistingPatientPayload = { name?: string } & Partial<
+  Record<Exclude<keyof CreateExistingPatientPayload, 'name' | 'previous_visits'>, string | null>
+>;
+
 export interface ExistingPatientDetailResponse {
   patient: ExistingPatientListingItem & { [key: string]: any };
   previous_visits: PatientPreviousVisit[];
@@ -118,7 +126,7 @@ export const existingPatientsApi = {
     return res.data;
   },
 
-  async update(id: string, payload: Partial<CreateExistingPatientPayload>): Promise<any> {
+  async update(id: string, payload: UpdateExistingPatientPayload): Promise<any> {
     const res = await api.put(`/patients/existing/${id}`, payload);
     return res.data;
   },

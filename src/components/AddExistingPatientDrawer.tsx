@@ -62,6 +62,20 @@ export interface VisitRecordWithDoc extends CreatePreviousVisitPayload {
     name: string;
     type: string;
   } | undefined;
+  /** The document queued with this visit; removed together with the visit. */
+  attached_file?: LocalDocumentItem | undefined;
+}
+
+/** A document whose upload failed after the patient was created. */
+interface FailedUpload {
+  doc: LocalDocumentItem;
+  visitId: string | null;
+  error: string;
+}
+
+function uploadErrorMessage(err: unknown): string {
+  const e = err as { response?: { data?: { error?: string } }; message?: string };
+  return e?.response?.data?.error ?? e?.message ?? 'Upload failed';
 }
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -110,9 +124,14 @@ export function AddExistingPatientDrawer({
   const [visitForm] = Form.useForm();
   const [isAddingVisit, setIsAddingVisit] = useState(true);
 
-  // Documents state (attached directly inside Previous Visit form)
-  const [documentsList, setDocumentsList] = useState<LocalDocumentItem[]>([]);
+  // Document attached in the Previous Visit form (queued on the visit it belongs to)
   const [visitFile, setVisitFile] = useState<File | null>(null);
+  const documentsCount = visitsList.filter((v) => v.attached_file).length;
+
+  // Set once the patient is created, if some documents failed to upload:
+  // the drawer stays open so they can be retried against the same patient.
+  const [createdPatientId, setCreatedPatientId] = useState<string | null>(null);
+  const [failedUploads, setFailedUploads] = useState<FailedUpload[]>([]);
   const [visitDocType, setVisitDocType] = useState<string>('Previous Prescription');
 
   // Calculate age from date of birth
@@ -140,15 +159,15 @@ export function AddExistingPatientDrawer({
         : dayjs().format('YYYY-MM-DD');
 
       let attachedDocInfo: { name: string; type: string } | undefined;
+      let attachedFile: LocalDocumentItem | undefined;
       if (visitFile) {
-        const item: LocalDocumentItem = {
+        attachedFile = {
           uid: `${Date.now()}_${Math.random()}`,
           file: visitFile,
           document_type: visitDocType,
           document_date: visitDateStr,
           title: visitFile.name,
         };
-        setDocumentsList((prev) => [...prev, item]);
         attachedDocInfo = { name: visitFile.name, type: visitDocType };
       }
 
@@ -161,6 +180,7 @@ export function AddExistingPatientDrawer({
         treatment_details: isFirst ? (values.treatment_details?.trim() || null) : null,
         consultation_notes: isFirst ? (values.consultation_notes?.trim() || null) : null,
         attached_doc: attachedDocInfo,
+        attached_file: attachedFile,
       };
 
       setVisitsList((prev) => [newVisit, ...prev]);
@@ -178,7 +198,88 @@ export function AddExistingPatientDrawer({
     setVisitsList((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const resetAll = () => {
+    form.resetFields();
+    visitForm.resetFields();
+    setVisitsList([]);
+    setVisitFile(null);
+    setVisitDocType('Previous Prescription');
+    setCreatedPatientId(null);
+    setFailedUploads([]);
+    setActiveTab('basic');
+  };
+
+  const handleClose = () => {
+    // A created patient stays created; just clear the draft before closing.
+    if (createdPatientId) resetAll();
+    onClose();
+  };
+
+  /** Uploads each document against its visit; returns the ones that failed. */
+  const uploadDocuments = async (
+    patientId: string,
+    items: { doc: LocalDocumentItem; visitId: string | null }[],
+  ): Promise<FailedUpload[]> => {
+    const failed: FailedUpload[] = [];
+    if (items.length === 0) return failed;
+    message.loading({ content: `Uploading ${items.length} document(s)...`, key: 'doc-upload' });
+    for (const { doc, visitId } of items) {
+      const formData = new FormData();
+      formData.append('file', doc.file);
+      formData.append('document_type', doc.document_type);
+      formData.append('document_date', doc.document_date);
+      formData.append('title', doc.title);
+      if (doc.notes) formData.append('notes', doc.notes);
+      if (visitId) formData.append('previous_visit_id', visitId);
+      try {
+        await existingPatientsApi.uploadDocument(patientId, formData);
+      } catch (uploadErr) {
+        console.error('Failed to upload document:', doc.title, uploadErr);
+        failed.push({ doc, visitId, error: uploadErrorMessage(uploadErr) });
+      }
+    }
+    message.destroy('doc-upload');
+    return failed;
+  };
+
+  const finishUploads = (failed: FailedUpload[], uploadedCount: number) => {
+    if (failed.length === 0) {
+      if (uploadedCount > 0) message.success('All documents uploaded successfully!');
+      message.success('Existing patient saved successfully!');
+      resetAll();
+      onSuccess();
+      onClose();
+      return;
+    }
+    // Patient (and visits) exist; keep the failed files so they can be retried.
+    setFailedUploads(failed);
+    setActiveTab('visits');
+    message.error(
+      `Patient saved, but ${failed.length} of ${uploadedCount} document(s) failed to upload: ${failed
+        .map((f) => `${f.doc.title} (${f.error})`)
+        .join('; ')}. Use "Retry Failed Uploads" to try again.`,
+      8,
+    );
+    onSuccess();
+  };
+
+  const handleRetryFailedUploads = async () => {
+    if (!createdPatientId || failedUploads.length === 0) return;
+    setIsSubmitting(true);
+    try {
+      const failed = await uploadDocuments(createdPatientId, failedUploads);
+      finishUploads(failed, failedUploads.length);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleFinalSubmit = async () => {
+    if (createdPatientId) {
+      // The patient already exists: only the failed documents are left to send.
+      await handleRetryFailedUploads();
+      return;
+    }
     try {
       const basicValues = await form.validateFields();
       setIsSubmitting(true);
@@ -191,16 +292,15 @@ export function AddExistingPatientDrawer({
           ? currentVisit.visit_date.format('YYYY-MM-DD')
           : dayjs().format('YYYY-MM-DD');
 
-        if (visitFile) {
-          const item: LocalDocumentItem = {
-            uid: `${Date.now()}_${Math.random()}`,
-            file: visitFile,
-            document_type: visitDocType,
-            document_date: visitDateStr,
-            title: visitFile.name,
-          };
-          documentsList.push(item);
-        }
+        const attachedFile: LocalDocumentItem | undefined = visitFile
+          ? {
+              uid: `${Date.now()}_${Math.random()}`,
+              file: visitFile,
+              document_type: visitDocType,
+              document_date: visitDateStr,
+              title: visitFile.name,
+            }
+          : undefined;
 
         finalVisits = [
           {
@@ -211,6 +311,7 @@ export function AddExistingPatientDrawer({
             symptoms: isFirst ? (currentVisit.symptoms?.trim() || null) : null,
             treatment_details: isFirst ? (currentVisit.treatment_details?.trim() || null) : null,
             consultation_notes: isFirst ? (currentVisit.consultation_notes?.trim() || null) : null,
+            attached_file: attachedFile,
           },
           ...finalVisits,
         ];
@@ -233,41 +334,28 @@ export function AddExistingPatientDrawer({
         city: basicValues.city?.trim() || undefined,
         state: basicValues.state?.trim() || undefined,
         pincode: basicValues.pincode?.trim() || undefined,
-        previous_visits: finalVisits,
+        // Local-only fields (the queued file) are not sent with the visits.
+        previous_visits: finalVisits.map(({ attached_doc: _d, attached_file: _f, ...visit }) => visit),
       };
 
       // 1. Create Patient & Previous Visits
       const createRes = await existingPatientsApi.create(payload);
-      const patientId = createRes.patient.id;
+      const patientId = String(createRes.patient.id);
 
-      // 2. Upload any documents attached in previous visits
-      if (documentsList.length > 0) {
-        message.loading({ content: `Uploading ${documentsList.length} documents...`, key: 'doc-upload' });
-        for (const doc of documentsList) {
-          const formData = new FormData();
-          formData.append('file', doc.file);
-          formData.append('document_type', doc.document_type);
-          formData.append('document_date', doc.document_date);
-          formData.append('title', doc.title);
-          if (doc.notes) formData.append('notes', doc.notes);
-          try {
-            await existingPatientsApi.uploadDocument(patientId, formData);
-          } catch (uploadErr) {
-            console.error('Failed to upload document:', doc.title, uploadErr);
-          }
-        }
-        message.success({ content: 'All documents uploaded successfully!', key: 'doc-upload' });
-      }
+      // 2. Upload each visit's document, linked to the visit just created.
+      //    The API returns the visits in the order they were sent.
+      const createdVisits: { id?: string }[] = Array.isArray(createRes.previous_visits)
+        ? createRes.previous_visits
+        : [];
+      const items = finalVisits.flatMap((v, i) =>
+        v.attached_file
+          ? [{ doc: v.attached_file, visitId: createdVisits.length === finalVisits.length ? createdVisits[i]?.id ?? null : null }]
+          : [],
+      );
 
-      message.success('Existing patient saved successfully!');
-      form.resetFields();
-      visitForm.resetFields();
-      setVisitsList([]);
-      setDocumentsList([]);
-      setVisitFile(null);
-      setActiveTab('basic');
-      onSuccess();
-      onClose();
+      setCreatedPatientId(patientId);
+      const failed = await uploadDocuments(patientId, items);
+      finishUploads(failed, items.length);
     } catch (err: any) {
       message.error(err?.response?.data?.error || err?.message || 'Failed to save existing patient');
     } finally {
@@ -278,7 +366,7 @@ export function AddExistingPatientDrawer({
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       size="xl"
       width={840}
       label={
@@ -304,13 +392,18 @@ export function AddExistingPatientDrawer({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#64748b' }}>
             <span>Visits: <strong style={{ color: '#0f172a' }}>{visitsList.length}</strong></span>
             <span>•</span>
-            <span>Documents: <strong style={{ color: '#0f172a' }}>{documentsList.length}</strong></span>
+            <span>Documents: <strong style={{ color: '#0f172a' }}>{documentsCount}</strong></span>
+            {failedUploads.length > 0 && (
+              <span style={{ color: '#dc2626', fontWeight: 600 }}>
+                • {failedUploads.length} upload(s) failed: {failedUploads.map((f) => f.doc.title).join(', ')}
+              </span>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button
               type="button"
               className="ui-btn ui-btn-neutral"
-              onClick={onClose}
+              onClick={handleClose}
               disabled={isSubmitting}
               style={{ fontSize: 12.5, height: 35, padding: '0 14px' }}
             >
@@ -337,7 +430,13 @@ export function AddExistingPatientDrawer({
               }}
             >
               <PlusOutlined style={{ fontSize: 13 }} />
-              <span>{isSubmitting ? 'Saving Patient…' : 'Save Patient Details'}</span>
+              <span>
+                {isSubmitting
+                  ? (createdPatientId ? 'Uploading…' : 'Saving Patient…')
+                  : createdPatientId
+                    ? 'Retry Failed Uploads'
+                    : 'Save Patient Details'}
+              </span>
             </button>
           </div>
         </div>
@@ -1157,7 +1256,7 @@ export function AddExistingPatientDrawer({
                     loading={isSubmitting}
                     style={{ background: '#2563eb' }}
                   >
-                    Save Patient Details
+                    {createdPatientId ? 'Retry Failed Uploads' : 'Save Patient Details'}
                   </Button>
                 </div>
               </div>

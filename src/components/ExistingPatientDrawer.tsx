@@ -187,19 +187,21 @@ export function ExistingPatientDrawer({
     try {
       const values = await patientForm.validateFields();
       setIsUpdatingPatient(true);
+      // Every field is sent: an emptied field goes as null so the stored value
+      // is cleared (undefined would be dropped from the JSON and change nothing).
       await existingPatientsApi.update(patientId, {
         name: values.name.trim(),
-        phone: values.phone?.trim() || undefined,
-        email: values.email?.trim() || undefined,
-        date_of_birth: values.date_of_birth ? values.date_of_birth.format('YYYY-MM-DD') : undefined,
-        gender: values.gender || undefined,
-        blood_group: values.blood_group || undefined,
-        address: [values.address_line_1, values.address_line_2, values.city].filter(Boolean).join(', ') || undefined,
-        address_line_1: values.address_line_1?.trim() || undefined,
-        address_line_2: values.address_line_2?.trim() || undefined,
-        city: values.city?.trim() || undefined,
-        state: values.state?.trim() || undefined,
-        pincode: values.pincode?.trim() || undefined,
+        phone: values.phone?.trim() || null,
+        email: values.email?.trim() || null,
+        date_of_birth: values.date_of_birth ? values.date_of_birth.format('YYYY-MM-DD') : null,
+        gender: values.gender || null,
+        blood_group: values.blood_group || null,
+        address: [values.address_line_1, values.address_line_2, values.city].filter(Boolean).join(', ') || null,
+        address_line_1: values.address_line_1?.trim() || null,
+        address_line_2: values.address_line_2?.trim() || null,
+        city: values.city?.trim() || null,
+        state: values.state?.trim() || null,
+        pincode: values.pincode?.trim() || null,
       });
       message.success('Patient details updated successfully');
       setIsEditing(false);
@@ -289,8 +291,15 @@ export function ExistingPatientDrawer({
           if (targetVisitId) formData.append('previous_visit_id', targetVisitId);
           await existingPatientsApi.uploadDocument(patientId, formData);
           message.success('Medical document attached and uploaded successfully');
-        } catch (uploadErr) {
+        } catch (uploadErr: unknown) {
           console.error('Failed to upload document with visit:', uploadErr);
+          // The visit is saved; say plainly that its document is not.
+          const reason = (uploadErr as { response?: { data?: { error?: string } } })?.response?.data?.error;
+          message.warning(
+            `Visit saved, but the document "${uploadFile.name}" could not be uploaded${
+              reason ? `: ${reason}` : ''
+            }. Please attach it again.`,
+          );
         }
       }
 
