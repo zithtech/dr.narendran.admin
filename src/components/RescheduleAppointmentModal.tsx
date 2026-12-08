@@ -1,5 +1,6 @@
 import { App } from 'antd';
 import {
+  Ban,
   CalendarClock,
   CalendarDays,
   Clock,
@@ -38,6 +39,7 @@ export default function RescheduleAppointmentModal({
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slots, setSlots] = useState<AppointmentSlot[]>([]);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [dateBlockedReason, setDateBlockedReason] = useState<string>('');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -47,6 +49,7 @@ export default function RescheduleAppointmentModal({
     async (doctorId: string, date: string) => {
       setSlotsLoading(true);
       setError('');
+      setDateBlockedReason('');
       try {
         const response = await api.get<{
           status: string;
@@ -61,12 +64,22 @@ export default function RescheduleAppointmentModal({
         });
 
         const summaries = response.data?.data?.summaries || [];
-        const daySlots = summaries[0]?.slots || [];
+        const daySummary = summaries[0];
+        const daySlots = daySummary?.slots || [];
         setSlots(daySlots);
         setSelectedSlotId('');
+
+        if (daySummary?.blockedReason) {
+          setDateBlockedReason(daySummary.blockedReason);
+        } else if (daySummary && daySummary.isDoctorAvailable === false && daySlots.length === 0) {
+          setDateBlockedReason('Doctor is unavailable on this date.');
+        } else {
+          setDateBlockedReason('');
+        }
       } catch (err: unknown) {
         setError(getErrorMessage(err, 'Failed to load doctor availability.'));
         setSlots([]);
+        setDateBlockedReason('');
       } finally {
         setSlotsLoading(false);
       }
@@ -81,6 +94,7 @@ export default function RescheduleAppointmentModal({
         : todayStr;
       setSelectedDate(initialDate);
       setSelectedSlotId('');
+      setDateBlockedReason('');
       setReason('');
       setError('');
       void fetchDoctorSlots(appointment.doctorId, initialDate);
@@ -97,6 +111,10 @@ export default function RescheduleAppointmentModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (dateBlockedReason) {
+      setError(`Cannot reschedule appointment: Doctor has blocked this date (${dateBlockedReason}).`);
+      return;
+    }
     if (!selectedSlotId) {
       setError('Please select an available time slot.');
       return;
@@ -377,6 +395,29 @@ export default function RescheduleAppointmentModal({
               >
                 <Loader2 size={16} className="animate-spin" style={{ color: '#2563eb' }} />
                 <span>Checking doctor availability slots...</span>
+              </div>
+            ) : dateBlockedReason ? (
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: '#fff1f2',
+                  border: '1.5px solid #fecdd3',
+                  color: '#9f1239',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 12,
+                }}
+              >
+                <Ban size={18} className="shrink-0 text-rose-600 mt-0.5" />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13, color: '#9f1239' }}>
+                    Doctor Blocked Date ({dateBlockedReason})
+                  </div>
+                  <div style={{ fontSize: 12, color: '#be123c', marginTop: 2, lineHeight: 1.4 }}>
+                    Appointments cannot be rescheduled onto blocked dates. Please select another date.
+                  </div>
+                </div>
               </div>
             ) : slots.length === 0 ? (
               <div

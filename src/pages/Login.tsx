@@ -11,7 +11,10 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import brandLogoImg from '../assets/brand-logo.png';
 import loginDoctorImg from '../assets/login-doctor-illustration.png';
 import { Alert } from '../components/ui/primitives';
+import { chatSocket } from '../features/chat/services/chatSocket';
+import { isPatientRole } from '../context/PermissionContext';
 import api from '../utils/api';
+import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
 
@@ -58,7 +61,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
     // Attempt to load public branding for unauthenticated login screen
     api
       .get('settings/public-branding')
-      .then((res) => {
+      ?.then((res) => {
         if (res.data) {
           if (res.data.logoUrl) {
             setBrandLogoUrl(res.data.logoUrl);
@@ -120,14 +123,37 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
 
       const data = response.data;
 
+      // Disconnect any stale chat socket connection from previous session
+      try {
+        chatSocket.disconnect();
+      } catch {
+        // ignore
+      }
+
       // Axios handles non-2xx errors in the catch block
       // Clear previous cached permissions so fresh role permissions are loaded
       localStorage.removeItem('adminCachedPermissions');
       localStorage.setItem('adminToken', data.token);
       localStorage.setItem('adminUsername', data.username || username);
       localStorage.setItem('adminRole', data.role || 'Administrator');
-      if (data.id) {
-        localStorage.setItem('adminUserId', data.id);
+
+      let tokenSub: string | null = null;
+      try {
+        const parts = (data.token || '').split('.');
+        if (parts.length === 3 && parts[1]) {
+          const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+          tokenSub = payload.sub || payload.userId || payload.id || null;
+        }
+      } catch {
+        // ignore
+      }
+
+      const resolvedUserId = data.id || data.user?.id || data.userId || tokenSub;
+      if (resolvedUserId) {
+        localStorage.setItem('adminUserId', String(resolvedUserId));
+      }
+      if (data.user?.email || data.email) {
+        localStorage.setItem('adminEmail', data.user?.email || data.email || username);
       }
       if (data.firstName) {
         localStorage.setItem('adminFirstName', data.firstName);
@@ -147,6 +173,8 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
       const roleUpper = (data.role || '').toUpperCase();
       if (roleUpper === 'DOCTOR') {
         void navigate('/doctor/profile');
+      } else if (isPatientRole(data.role)) {
+        void navigate('/patient/dashboard');
       } else {
         void navigate('/');
       }
@@ -355,7 +383,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                       type="text"
                       placeholder="e.g. admin or you@hospital.com"
                       value={forgotIdentifier}
-                      onChange={(e) => setForgotIdentifier(e.target.value)}
+                      {...noSpaceEmailHandlers(setForgotIdentifier)}
                       autoComplete="username"
                       required
                       className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
@@ -481,7 +509,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     type="text"
                     placeholder="name@example.com"
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    {...noSpaceEmailHandlers(setUsername)}
                     autoComplete="username"
                     required
                     className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"

@@ -726,6 +726,7 @@ export default function ReduceMedicineManagement() {
     {
       id: 'stockShift',
       header: 'Stock Shift (Before -> After)',
+      hideBelow: 'lg',
       sort: (m) => m.quantity_after,
       cell: (m) => {
         const isReduction = m.quantity_change < 0;
@@ -747,6 +748,7 @@ export default function ReduceMedicineManagement() {
     {
       id: 'reason',
       header: 'Reference & Reason',
+      hideBelow: 'xl',
       sort: (m) => (m.reason ?? '').toLowerCase(),
       cell: (m) => (
         <div className="max-w-[220px] text-xs">
@@ -769,6 +771,7 @@ export default function ReduceMedicineManagement() {
     {
       id: 'performer',
       header: 'Dispensed By',
+      hideBelow: 'xl',
       sort: (m) => (m.performer_name ?? '').toLowerCase(),
       cell: (m) => (
         <div className="text-xs">
@@ -832,6 +835,8 @@ export default function ReduceMedicineManagement() {
         canDelete={false}
         onRowClick={(item) => setSelectedReceipt(item)}
         activeId={selectedReceipt?.id ?? null}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(m, { isSel, toggleRow, showCheckCol }) => {
           const isReduction = m.quantity_change < 0;
           const patient = getPatientName(m);
@@ -839,9 +844,10 @@ export default function ReduceMedicineManagement() {
           return (
             <div
               key={m.id}
+              data-testid={`reduce-medicine-card-${m.id}`}
               onClick={() => setSelectedReceipt(m)}
               className={cx(
-                'group relative flex flex-col gap-3 rounded-xl border p-4 transition-all duration-200 cursor-pointer',
+                'group relative flex flex-col gap-3 rounded-xl border p-4 h-full transition-all duration-200 cursor-pointer min-w-0 w-full',
                 'bg-white hover:border-slate-300 hover:shadow-xs',
                 isSel ? 'border-purple-300 bg-purple-50/20' : 'border-slate-200/80',
               )}
@@ -896,14 +902,14 @@ export default function ReduceMedicineManagement() {
 
               {/* Recipient & Stock Shift */}
               <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
-                <div>
+                <div className="min-w-0">
                   <span className="text-[10.5px] text-slate-400 block uppercase font-medium">Recipient</span>
                   <div className="flex items-center gap-1.5 mt-0.5 font-medium text-slate-800 truncate" title={patient}>
                     <User size={11} className="text-slate-400 shrink-0" />
                     <span className="truncate">{patient}</span>
                   </div>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-[10.5px] text-slate-400 block uppercase font-medium">Stock Shift</span>
                   <div className="inline-flex items-center gap-1.5 mt-0.5 font-medium">
                     <span className="text-slate-500">{m.quantity_before}</span>
@@ -937,7 +943,7 @@ export default function ReduceMedicineManagement() {
               )}
 
               {/* Card Footer: Dispensed by, Date & Touch Action */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+              <div className="mt-auto flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                 <div className="min-w-0">
                   <div className="font-medium text-slate-700 truncate text-[11.5px]">
                     {m.performer_name || 'Staff User'}
@@ -964,10 +970,10 @@ export default function ReduceMedicineManagement() {
           );
         }}
         extraActions={
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <>
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
               onClick={() => navigate('/inventory')}
               title="View full inventory stock balances"
             >
@@ -978,7 +984,7 @@ export default function ReduceMedicineManagement() {
             {isInvUpdatable && (
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 h-8 sm:h-7.5 px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70 text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 onClick={handleOpenPrescriptionModal}
                 title="Dispense from patient prescription on file"
               >
@@ -986,7 +992,7 @@ export default function ReduceMedicineManagement() {
                 <span>Dispense Prescription</span>
               </button>
             )}
-          </div>
+          </>
         }
         rowActions={(item) => (
           <button

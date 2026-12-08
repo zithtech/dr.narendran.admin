@@ -20,7 +20,7 @@ function setupApiMocks(options?: { allowPrescriptionCreate?: boolean; allowPharm
   const allowPharmacyCreate = options?.allowPharmacyCreate ?? false;
 
   vi.mocked(api.get).mockImplementation(async (url: string) => {
-    if (url.includes('rbac/roles/')) {
+    if (url.includes('rbac/portal-modules/me')) {
       return {
         data: {
           name: 'DOCTOR',

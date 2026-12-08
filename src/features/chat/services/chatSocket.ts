@@ -1,56 +1,43 @@
 import { io, Socket } from 'socket.io-client';
 
+import { getSocketUrl } from '../../../utils/appUrl';
 import type { ChatMessage, SendMessagePayload } from '../types/chat';
-
-function getSocketUrl(): string {
-  const envUrl = (import.meta as any).env?.VITE_SOCKET_URL;
-  if (envUrl) return envUrl;
-
-  const apiBase = (import.meta as any).env?.VITE_API_BASE_URL;
-  if (apiBase && /^https?:\/\//i.test(apiBase)) {
-    return apiBase.replace(/\/api\/?$/, '');
-  }
-
-  if (typeof window !== 'undefined' && window.location) {
-    return window.location.origin;
-  }
-
-  return 'http://localhost:4000';
-}
 
 class ChatSocketService {
   private socket: Socket | null = null;
-  private isConnecting: boolean = false;
+  private currentToken: string | null = null;
   private activeConversationId: string | null = null;
   private eventHandlers: Map<string, Set<(...args: any[]) => void>> = new Map();
 
   public connect(): Socket | null {
-    if (this.socket?.connected) {
+    const token =
+      typeof window !== 'undefined'
+        ? localStorage.getItem('adminToken') ||
+          localStorage.getItem('labClientToken') ||
+          localStorage.getItem('clientPortalToken')
+        : null;
+
+    if (!token) {
+      if (this.socket) {
+        this.disconnect();
+      }
+      return null;
+    }
+
+    // Same session: reuse the socket while it is connected or still retrying
+    // (`active`), and restart it if it gave up - never open a second one.
+    if (this.socket && this.currentToken === token) {
+      if (!this.socket.active) this.socket.connect();
       return this.socket;
     }
 
-    if (this.isConnecting && this.socket) {
-      return this.socket;
+    // If token has changed or socket is stale, disconnect and cleanly reconnect
+    if (this.socket) {
+      this.disconnect();
     }
 
     try {
-      this.isConnecting = true;
-      const token =
-        typeof window !== 'undefined'
-          ? localStorage.getItem('adminToken') ||
-            localStorage.getItem('labClientToken') ||
-            localStorage.getItem('clientPortalToken')
-          : null;
-
-      if (!token) {
-        this.isConnecting = false;
-        return null;
-      }
-
-      if (this.socket) {
-        this.isConnecting = false;
-        return this.socket;
-      }
+      this.currentToken = token;
 
       const socketUrl = getSocketUrl();
 
@@ -59,10 +46,12 @@ class ChatSocketService {
           token: token,
         },
         transports: ['polling', 'websocket'],
+        // Keep retrying (with backoff) for as long as the session lasts, so a
+        // backend restart or network drop doesn't silence this tab until reload.
         reconnection: true,
-        reconnectionAttempts: 5,
+        reconnectionAttempts: Infinity,
         reconnectionDelay: 1000,
-        reconnectionDelayMax: 5000,
+        reconnectionDelayMax: 10000,
         timeout: 20000,
       });
 
@@ -70,12 +59,16 @@ class ChatSocketService {
         if (this.activeConversationId) {
           this.joinConversation(this.activeConversationId);
         }
-        for (const [event, handlers] of this.eventHandlers.entries()) {
-          for (const handler of handlers) {
-            this.socket?.on(event, handler);
-          }
-        }
       });
+
+      // Handlers registered before this socket existed. Listeners survive
+      // socket.io's automatic reconnects, so they are attached once here and
+      // not again on every 'connect' (which used to stack duplicates).
+      for (const [event, handlers] of this.eventHandlers.entries()) {
+        for (const handler of handlers) {
+          this.socket.on(event, handler);
+        }
+      }
 
       this.socket.on('disconnect', () => {
         // Disconnected
@@ -99,10 +92,8 @@ class ChatSocketService {
         // Safely consume socket-level error
       });
 
-      this.isConnecting = false;
       return this.socket;
     } catch {
-      this.isConnecting = false;
       return null;
     }
   }
@@ -113,8 +104,8 @@ class ChatSocketService {
       this.socket.removeAllListeners();
       this.socket = null;
     }
+    this.currentToken = null;
     this.activeConversationId = null;
-    this.isConnecting = false;
   }
 
   public isConnected(): boolean {
@@ -191,4 +182,3 @@ class ChatSocketService {
 }
 
 export const chatSocket = new ChatSocketService();
-

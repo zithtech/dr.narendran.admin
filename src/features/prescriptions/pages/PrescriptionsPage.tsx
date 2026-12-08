@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { cardScrollLayout } from '../../../components/ui/cardScrollLayout';
 import {
   CommonFilterBar,
   CommonPageHeader,
@@ -21,6 +22,7 @@ import {
   StatusPill,
 } from '../../../components/ui/CommonTable';
 import { Badge } from '../../../components/ui/primitives';
+import { ViewModeSwitcher } from '../../../components/ui/ViewModeSwitcher';
 import { usePermission } from '../../../context/PermissionContext';
 import { titleCase } from '../../../lib/format';
 import { getErrorMessage } from '../../../utils/errors';
@@ -48,6 +50,7 @@ export default function PrescriptionsPage() {
   const activeTab = searchParams.get('tab') === 'templates' ? 'templates' : 'list';
 
   const [loading, setLoading] = useState(false);
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('table');
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -284,23 +287,33 @@ export default function PrescriptionsPage() {
     });
   };
 
+  /* Card View follows the Patients page (shared CARD_SCROLL); Table View and
+     the Templates tab keep this page's own fixed-height layout. */
+  const isCardList = activeTab === 'list' && viewMode === 'cards';
+  const cardScroll = cardScrollLayout(isCardList);
+
   return (
     <div
-      className="ui-page prescriptions-page"
-      style={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        boxSizing: 'border-box',
-        gap: 12,
-        overflow: 'hidden',
-      }}
+      className={`ui-page prescriptions-page ${cardScroll.page}`}
+      style={
+        isCardList
+          ? { display: 'flex', flexDirection: 'column', boxSizing: 'border-box', gap: 12 }
+          : {
+              height: '100%',
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              boxSizing: 'border-box',
+              gap: 12,
+              overflow: 'hidden',
+            }
+      }
     >
       <style>{`
-        @media (max-height: 650px) {
+        @media (max-width: 768px), (max-height: 680px) {
           .prescriptions-page {
-            overflow-y: auto !important;
+            height: auto !important;
+            overflow: visible !important;
           }
         }
       `}</style>
@@ -316,6 +329,13 @@ export default function PrescriptionsPage() {
                 onRefresh: () => {
                   void fetchPrescriptions();
                 },
+                extraActions: (
+                  <ViewModeSwitcher
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                    className="shrink-0"
+                  />
+                ),
               }
             : {})}
           {...(activeTab === 'list' && isRxCreatable
@@ -328,11 +348,11 @@ export default function PrescriptionsPage() {
       </div>
 
       {/* Section Tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200 shrink-0">
+      <div className="flex items-center gap-1 border-b border-slate-200 shrink-0 overflow-x-auto scrollbar-none max-w-full">
         <button
           type="button"
           onClick={() => handleTabChange('list')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'list'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -354,7 +374,7 @@ export default function PrescriptionsPage() {
         <button
           type="button"
           onClick={() => handleTabChange('templates')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'templates'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -367,61 +387,180 @@ export default function PrescriptionsPage() {
 
       {/* Tab Content */}
       {activeTab === 'list' ? (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col flex-1 min-h-0">
-          {/* Common Search & Filter Bar */}
-          <CommonFilterBar
-            className="!justify-start shrink-0"
-            search={searchTerm}
-            onSearchChange={(val) => {
-              setSearchTerm(val);
-              setPage(1);
-            }}
-            searchPlaceholder="Search patient name, phone, doctor, diagnosis, or medicine..."
-            dropdowns={[
-              {
-                id: 'status',
-                label: 'Status',
-                allLabel: 'All Statuses',
-                value: statusFilter === 'all' ? '' : statusFilter,
-                onChange: (val) => {
-                  setStatusFilter(val || 'all');
-                  setPage(1);
+        <div
+          className={
+            isCardList
+              ? `bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col ${cardScroll.panel}`
+              : 'bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col flex-1 min-h-0'
+          }
+        >
+          {/* Common Search & Filter Bar + View Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 shrink-0">
+            <CommonFilterBar
+              className="!border-b-0 !p-0 !justify-start flex-1 min-w-0"
+              search={searchTerm}
+              onSearchChange={(val) => {
+                setSearchTerm(val);
+                setPage(1);
+              }}
+              searchPlaceholder="Search patient name, phone, doctor, diagnosis, or medicine..."
+              dropdowns={[
+                {
+                  id: 'status',
+                  label: 'Status',
+                  allLabel: 'All Statuses',
+                  value: statusFilter === 'all' ? '' : statusFilter,
+                  onChange: (val) => {
+                    setStatusFilter(val || 'all');
+                    setPage(1);
+                  },
+                  options: [
+                    { value: 'active', label: 'Active' },
+                    { value: 'completed', label: 'Completed' },
+                    { value: 'cancelled', label: 'Cancelled' },
+                  ],
                 },
-                options: [
-                  { value: 'active', label: 'Active' },
-                  { value: 'completed', label: 'Completed' },
-                  { value: 'cancelled', label: 'Cancelled' },
-                ],
-              },
-              ...(doctorOptions.length > 0
-                ? [
-                    {
-                      id: 'doctor',
-                      label: 'Doctor',
-                      allLabel: 'All Doctors',
-                      value: doctorFilter === 'all' ? '' : doctorFilter,
-                      onChange: (val: string) => {
-                        setDoctorFilter(val || 'all');
-                        setPage(1);
+                ...(doctorOptions.length > 0
+                  ? [
+                      {
+                        id: 'doctor',
+                        label: 'Doctor',
+                        allLabel: 'All Doctors',
+                        value: doctorFilter === 'all' ? '' : doctorFilter,
+                        onChange: (val: string) => {
+                          setDoctorFilter(val || 'all');
+                          setPage(1);
+                        },
+                        options: doctorOptions,
                       },
-                      options: doctorOptions,
-                    },
-                  ]
-                : []),
-            ]}
-            hasActiveFilters={
-              Boolean(searchTerm.trim()) || statusFilter !== 'all' || doctorFilter !== 'all'
-            }
-            onReset={() => {
-              setSearchTerm('');
-              setStatusFilter('all');
-              setDoctorFilter('all');
-              setPage(1);
-            }}
-          />
+                    ]
+                  : []),
+              ]}
+              hasActiveFilters={
+                Boolean(searchTerm.trim()) || statusFilter !== 'all' || doctorFilter !== 'all'
+              }
+              onReset={() => {
+                setSearchTerm('');
+                setStatusFilter('all');
+                setDoctorFilter('all');
+                setPage(1);
+              }}
+            />
+          </div>
 
-          {/* Common Table View matching Doctor page */}
-          <div className="flex-1 min-h-0 overflow-y-auto [&>div]:border-0 [&>div]:rounded-none [&>div]:shadow-none">
+          {viewMode === 'cards' ? (
+            <div
+              className={`p-3 sm:p-4 bg-slate-50/50 ${cardScroll.list}`}
+              data-testid="prescriptions-cards-container"
+            >
+              {loading && pageRows.length === 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div key={idx} className="animate-pulse bg-white p-4 rounded-xl border border-slate-200/80 space-y-2.5">
+                      <div className="h-4 bg-slate-100 rounded w-36" />
+                      <div className="h-3 bg-slate-50 rounded w-28" />
+                      <div className="h-3 bg-slate-50 rounded w-44" />
+                    </div>
+                  ))}
+                </div>
+              ) : pageRows.length === 0 ? (
+                <div className="py-10 text-center">
+                  <FileText size={36} className="text-slate-300 mx-auto mb-2" />
+                  <div className="text-xs font-semibold text-slate-600">No prescriptions found</div>
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    {isRxCreatable
+                      ? 'Create a prescription directly using the "+ Create Prescription" button.'
+                      : 'Try adjusting your search or filter criteria.'}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 w-full min-w-0">
+                  {pageRows.map((r) => (
+                    <div
+                      key={r.id}
+                      data-testid={`prescription-card-${r.id}`}
+                      onClick={() => setViewingPrescription(r)}
+                      className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs hover:border-slate-300 cursor-pointer group"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-slate-900 group-hover:text-blue-600 text-sm leading-snug break-words">
+                            {r.patient_name || 'Patient'}
+                          </div>
+                          {r.patient_phone && (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {r.patient_phone}
+                            </div>
+                          )}
+                        </div>
+                        <StatusPill label={titleCase(r.status)} tone={getStatusTone(r.status)} />
+                      </div>
+
+                      <div className="bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 space-y-1 min-w-0">
+                        {r.doctor?.name && (
+                          <div className="text-[11.5px] font-medium text-slate-800 truncate">
+                            Dr. {r.doctor.name.replace(/^Dr\.\s*/i, '')}
+                          </div>
+                        )}
+                        {r.diagnosis && (
+                          <div className="text-[11px] text-slate-600 break-words">
+                            Diagnosis: {r.diagnosis}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-0.5">
+                          <Pill size={11} className="text-slate-400 shrink-0" />
+                          <span>{r.medicines?.length ?? 0} medicines</span>
+                        </div>
+                      </div>
+
+                      <div
+                        className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                          <Calendar size={12} className="text-slate-400 shrink-0" />
+                          <span>{new Date(r.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            onClick={() => setViewingPrescription(r)}
+                            title="View Details"
+                            aria-label="View Details"
+                          >
+                            <Eye size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition-colors cursor-pointer"
+                            onClick={() => void handleDownload(r.id)}
+                            title="Download PDF"
+                            aria-label="Download PDF"
+                          >
+                            <Download size={12} /> PDF
+                          </button>
+                          {r.status === 'active' && isRxUpdatable && (
+                            <button
+                              type="button"
+                              className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                              onClick={() => setEditingPrescription(r)}
+                              title="Edit Prescription"
+                              aria-label="Edit Prescription"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+          /* Common Table View matching Doctor page */
+          <div className="flex-1 min-h-0 overflow-y-auto [&>div]:border-0 [&>div]:rounded-none [&>div]:shadow-none" data-testid="prescriptions-table-container">
             <CommonTable<Prescription>
               columns={columns}
               data={pageRows}
@@ -486,6 +625,7 @@ export default function PrescriptionsPage() {
               }
             />
           </div>
+          )}
 
           {/* Common Pagination Footer */}
           <CommonPagination

@@ -8,7 +8,7 @@ import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { tenure, timeAgo } from '../lib/format';
+import { formatExportDate, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 
 const FACETS: Facet<Branch>[] = [
@@ -42,6 +42,7 @@ export default function Branches() {
       id: 'name',
       header: 'Branch',
       sort: (b) => b.name.toLowerCase(),
+      exportValue: (b) => b.name,
       cell: (b) => (
         <PrimaryCell
           name={b.name}
@@ -54,6 +55,7 @@ export default function Branches() {
       id: 'hospital',
       header: 'Hospital',
       sort: (b) => (b.hospital_name ?? '').toLowerCase(),
+      exportValue: (b) => b.hospital_name || 'Unknown',
       cell: (b) => (
         <span style={{ fontWeight: 500, color: 'var(--ui-text)' }}>
           {b.hospital_name || 'Unknown'}
@@ -63,7 +65,9 @@ export default function Branches() {
     {
       id: 'code',
       header: 'Code',
+      hideBelow: 'lg',
       sort: (b) => b.branch_code,
+      exportValue: (b) => b.branch_code,
       cell: (b) => (
         <Badge tone="green" mono>
           {b.branch_code}
@@ -73,19 +77,27 @@ export default function Branches() {
     {
       id: 'tenure',
       header: 'Member for',
+      hideBelow: 'xl',
       sort: (b) => -new Date(b.created_at).getTime(),
+      exportValue: (b) => tenure(b.created_at, 'New branch'),
       cell: (b) => tenure(b.created_at, 'New branch'),
     },
     {
       id: 'status',
       header: 'Status',
       sort: (b) => b.status,
+      exportValue: (b) => (b.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (b) => <StatusDot active={b.status === 'ACTIVE'} />,
     },
     {
       id: 'activity',
       header: 'Last activity',
+      hideBelow: 'xl',
       sort: (b) => new Date(b.updated_at || b.created_at).getTime(),
+      exportValue: (b) =>
+        b.updated_at && b.updated_at !== b.created_at
+          ? `Branch updated ${formatExportDate(b.updated_at, true)}`
+          : `Branch added ${formatExportDate(b.created_at, true)}`,
       cell: (b) =>
         b.updated_at && b.updated_at !== b.created_at ? (
           <ActivityCell label="Branch updated" when={timeAgo(b.updated_at)} />
@@ -126,6 +138,8 @@ export default function Branches() {
         onDelete={(b) => api.delete(`branches/${b.id}`)}
         nameOf={(b) => b.name}
         minTableWidth={720}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
         renderMobileCard={(b, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
           const fullAddr =
             [b.address_line_1, b.address_line_2, b.city, b.state, b.pincode]
@@ -135,13 +149,13 @@ export default function Branches() {
             <div
               key={b.id}
               className={cx(
-                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 transition-all text-xs',
+                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
                 isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
               )}
               data-testid={`branch-card-${b.id}`}
             >
               {/* Card Header: Checkbox + Icon + Branch Name + Code + Status & Actions */}
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
                   {showCheckCol && (
                     <input
@@ -161,7 +175,7 @@ export default function Branches() {
                         type="button"
                         onClick={isUpdatable ? () => openEditor(b) : undefined}
                         className={cx(
-                          'font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug',
+                          'font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug break-words min-w-0',
                           isUpdatable ? 'hover:text-blue-600 cursor-pointer' : 'cursor-default',
                         )}
                       >
@@ -172,7 +186,7 @@ export default function Branches() {
                       </Badge>
                     </div>
                     {/* Parent Hospital */}
-                    <div className="flex items-center gap-1.5 text-slate-500 text-[11.5px] mt-0.5">
+                    <div className="flex items-center gap-1.5 text-slate-500 text-[11.5px] mt-0.5 min-w-0">
                       <Building2 size={12} className="text-slate-400 shrink-0" />
                       <span className="font-medium text-slate-700 truncate">
                         {b.hospital_name || 'Unknown Hospital'}
@@ -210,7 +224,7 @@ export default function Branches() {
               </div>
 
               {/* Contact Information */}
-              <div className="pt-1 text-slate-600 border-t border-slate-100">
+              <div className="pt-2 text-slate-600 border-t border-slate-100 min-w-0">
                 {b.phone ? (
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Phone size={13} className="text-slate-400 shrink-0" />
@@ -231,15 +245,19 @@ export default function Branches() {
               </div>
 
               {/* Address */}
-              <div className="flex items-start gap-1.5 text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
+              <div className="flex items-start gap-1.5 text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100 min-w-0">
                 <MapPin size={13} className="text-slate-400 shrink-0 mt-0.5" />
-                <span className="text-[11.5px] leading-relaxed text-slate-700">
-                  {fullAddr || <span className="text-slate-400 italic">No address provided</span>}
+                <span className="text-[11.5px] leading-relaxed text-slate-700 break-words min-w-0 flex-1">
+                  {(fullAddr ?? '').trim() ? (
+                    fullAddr
+                  ) : (
+                    <span className="text-slate-400 italic">No address provided</span>
+                  )}
                 </span>
               </div>
 
               {/* Card Footer: Tenure & Activity */}
-              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100 flex-wrap gap-2">
+              <div className="mt-auto flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100 flex-wrap gap-2">
                 <div className="flex items-center gap-1 text-slate-500">
                   <Clock size={12} className="text-slate-400 shrink-0" />
                   <span>Member for {tenure(b.created_at, 'New branch')}</span>

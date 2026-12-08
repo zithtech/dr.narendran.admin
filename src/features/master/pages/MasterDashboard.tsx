@@ -480,6 +480,7 @@ export function MasterDashboard() {
       title: 'Actions',
       key: 'actions',
       align: 'right',
+      fixed: 'right',
       render: (_: any, t: Tenant) => (
         <Space size={4}>
           <Tooltip title="Edit">
@@ -546,6 +547,7 @@ export function MasterDashboard() {
       title: 'Actions',
       key: 'actions',
       align: 'right',
+      fixed: 'right',
       render: (_: any, a: TenantAdmin) => (
         <Space size={4}>
           <Tooltip title="Edit">
@@ -638,6 +640,7 @@ export function MasterDashboard() {
       title: 'Actions',
       key: 'actions',
       align: 'right',
+      fixed: 'right',
       render: (_: any, u: AdminUser) => (
         <Space size={4}>
           <Tooltip title="Edit">
@@ -1009,6 +1012,7 @@ export function MasterDashboard() {
               size="small"
               pagination={false}
               rowSelection={{ type: 'checkbox' }}
+              scroll={{ x: 'max-content' }}
             />
           </div>
         </div>

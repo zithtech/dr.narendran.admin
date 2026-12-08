@@ -40,6 +40,7 @@ import {
 import { Modal } from '../../components/ui/Modal';
 import { Badge, cx } from '../../components/ui/primitives';
 import api from '../../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../../utils/emailInput';
 import { getErrorMessage } from '../../utils/errors';
 
 export interface LabProfile {
@@ -852,7 +853,7 @@ export default function LabProfilePage() {
               </p>
             </div>
           ) : (
-            <div className="border border-slate-200/90 rounded-lg overflow-hidden">
+            <div className="border border-slate-200/90 rounded-lg overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
                   <tr>
@@ -862,12 +863,12 @@ export default function LabProfilePage() {
                     <th className="py-2 px-3">Sample</th>
                     <th className="py-2 px-3">Price</th>
                     <th className="py-2 px-3 text-center">Status</th>
-                    <th className="py-2 px-3 text-right">Action</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap sticky top-0 right-0 z-20 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredServices.map((svc) => (
-                    <tr key={svc.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={svc.id} className="group hover:bg-slate-50/70 transition-colors">
                       <td className="py-2.5 px-3 font-semibold text-slate-900">{svc.name}</td>
                       <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px]">
                         {svc.service_code ?? '—'}
@@ -898,7 +899,7 @@ export default function LabProfilePage() {
                           {svc.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                         </Badge>
                       </td>
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                         <button
                           type="button"
                           onClick={() => setViewingService(svc)}
@@ -1279,8 +1280,17 @@ export default function LabProfilePage() {
                         id="labEmailInput"
                         type="email"
                         value={email}
+                        onKeyDown={preventEmailSpaceKeyDown}
+                        onPaste={(e) =>
+                          handleEmailPaste(e, (cleaned) => {
+                            setEmail(cleaned);
+                            if (fieldErrors.email) {
+                              setFieldErrors((prev) => ({ ...prev, email: '' }));
+                            }
+                          })
+                        }
                         onChange={(e) => {
-                          setEmail(e.target.value);
+                          setEmail(stripEmailSpaces(e.target.value));
                           if (fieldErrors.email) {
                             setFieldErrors((prev) => ({ ...prev, email: '' }));
                           }

@@ -315,9 +315,20 @@ export default function DoctorAvailabilityPage() {
     return matched.length > 0 ? matched : branches;
   }, [currentDoctor, branches]);
 
+  // Deduplicate slots to ensure duplicate schedules are never displayed
+  const uniqueSlots = useMemo(() => {
+    const seen = new Set<string>();
+    return slots.filter((s) => {
+      const key = `${s.doctor_id || ''}_${s.branch_id || ''}_${s.day_of_week}_${s.start_time?.slice(0, 5)}_${s.end_time?.slice(0, 5)}_${s.status}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [slots]);
+
   // Filter slots (by day or search term)
   const filteredSlots = useMemo(() => {
-    let result = slots;
+    let result = uniqueSlots;
 
     if (dayFilter !== 'all') {
       result = result.filter((s) => s.day_of_week === dayFilter);
@@ -333,11 +344,22 @@ export default function DoctorAvailabilityPage() {
     }
 
     return result;
-  }, [slots, dayFilter, searchTerm]);
+  }, [uniqueSlots, dayFilter, searchTerm]);
+
+  // Deduplicate blocked dates to ensure duplicate blocked dates are never displayed
+  const uniqueBlockedDates = useMemo(() => {
+    const seen = new Set<string>();
+    return blockedDates.filter((b) => {
+      const key = `${b.blocked_date}_${b.start_time?.slice(0, 5)}_${b.end_time?.slice(0, 5)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [blockedDates]);
 
   // Filter blocked dates
   const filteredBlockedDates = useMemo(() => {
-    let result = blockedDates;
+    let result = uniqueBlockedDates;
     if (blockedStatusFilter !== 'ALL') {
       result = result.filter((b) => b.status === blockedStatusFilter);
     }
@@ -350,7 +372,7 @@ export default function DoctorAvailabilityPage() {
       });
     }
     return result;
-  }, [blockedDates, blockedStatusFilter, blockedSearchTerm]);
+  }, [uniqueBlockedDates, blockedStatusFilter, blockedSearchTerm]);
 
   // Group slots by Day of Week
   const groupedSlots = useMemo(() => {
@@ -424,6 +446,31 @@ export default function DoctorAvailabilityPage() {
     if (formEndTime <= formStartTime) {
       message.error('End time must be later than start time');
       return;
+    }
+
+    // Check for duplicate or overlapping schedule on target day(s)
+    if (formStatus === 'ACTIVE') {
+      const targetDays = editingSlot ? [formDay] : [formDay, ...formCopyDays];
+      for (const day of targetDays) {
+        const overlap = slots.find((s) => {
+          if (editingSlot && s.id === editingSlot.id) return false;
+          if (s.day_of_week !== day || s.status !== 'ACTIVE') return false;
+          const sStart = s.start_time.slice(0, 5);
+          const sEnd = s.end_time.slice(0, 5);
+          return formStartTime < sEnd && formEndTime > sStart;
+        });
+        if (overlap) {
+          const isExact =
+            overlap.start_time.slice(0, 5) === formStartTime &&
+            overlap.end_time.slice(0, 5) === formEndTime;
+          message.error(
+            isExact
+              ? `Schedule for ${titleCase(day)} (${formStartTime} - ${formEndTime}) already exists. Duplicate schedules are not allowed.`
+              : `Schedule for ${titleCase(day)} overlaps with an existing schedule (${overlap.start_time.slice(0, 5)} - ${overlap.end_time.slice(0, 5)}). Overlapping schedules are not allowed.`
+          );
+          return;
+        }
+      }
     }
 
     setSavingSlot(true);
@@ -553,15 +600,38 @@ export default function DoctorAvailabilityPage() {
       return;
     }
 
+    let normalizedDate = blockFormDate.trim();
+    if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(normalizedDate)) {
+      const parts = normalizedDate.split(/[-/]/);
+      normalizedDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+
+    const isAllDay = blockFormMode === 'all_day';
+    const newStart = isAllDay ? '00:00' : blockFormStartTime;
+    const newEnd = isAllDay ? '23:59' : blockFormEndTime;
+
+    // Pre-validate duplicate or overlapping blocked date
+    const existingBlock = blockedDates.find((b) => {
+      if (editingBlock && b.id === editingBlock.id) return false;
+      if (b.blocked_date !== normalizedDate) return false;
+      const bStart = b.start_time.slice(0, 5);
+      const bEnd = b.end_time.slice(0, 5);
+      const isExAllDay = b.is_all_day || (bStart <= '00:00' && bEnd >= '23:59');
+      if (isAllDay || isExAllDay) return true;
+      return newStart < bEnd && newEnd > bStart;
+    });
+
+    if (existingBlock) {
+      message.error(
+        `This date (${normalizedDate}) is already blocked for this doctor${
+          existingBlock.reason ? ` (${existingBlock.reason})` : ''
+        }. Duplicate blocked dates are not allowed.`
+      );
+      return;
+    }
+
     setSavingBlock(true);
     try {
-      let normalizedDate = blockFormDate.trim();
-      if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(normalizedDate)) {
-        const parts = normalizedDate.split(/[-/]/);
-        normalizedDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
-      }
-
-      const isAllDay = blockFormMode === 'all_day';
       const payload: CreateBlockedDatePayload = {
         doctor_id: selectedDoctorId,
         blocked_date: normalizedDate,
@@ -993,19 +1063,27 @@ export default function DoctorAvailabilityPage() {
             }
           }}
           extraActions={
-            isCreatable ? (
-              <button
-                type="button"
-                onClick={() => handleOpenBlockModal(null)}
-                disabled={!selectedDoctorId && doctors.length === 0}
-                aria-label="Block Date / Time"
-                className="inline-flex items-center justify-center gap-1.5 h-7.5 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <CalendarX size={13} className="shrink-0" />
-                <span className="hidden sm:inline">Block Date / Time</span>
-                <span className="sm:hidden">Block Date</span>
-              </button>
-            ) : null
+            <>
+              {viewMode === 'table' && (
+                <ViewModeSwitcher
+                  viewMode={slotsPresentation}
+                  onViewModeChange={setSlotsPresentation}
+                />
+              )}
+              {isCreatable ? (
+                <button
+                  type="button"
+                  onClick={() => handleOpenBlockModal(null)}
+                  disabled={!selectedDoctorId && doctors.length === 0}
+                  aria-label="Block Date / Time"
+                  className="inline-flex items-center justify-center gap-1.5 h-7.5 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <CalendarX size={13} className="shrink-0" />
+                  <span className="hidden sm:inline">Block Date / Time</span>
+                  <span className="sm:hidden">Block Date</span>
+                </button>
+              ) : null}
+            </>
           }
           {...(isCreatable
             ? {
@@ -1404,13 +1482,6 @@ export default function DoctorAvailabilityPage() {
                   <span className="sm:hidden">Table</span>
                 </button>
               </div>
-
-              {viewMode === 'table' && (
-                <ViewModeSwitcher
-                  viewMode={slotsPresentation}
-                  onViewModeChange={setSlotsPresentation}
-                />
-              )}
             </div>
           </div>
 

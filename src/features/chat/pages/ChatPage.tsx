@@ -14,7 +14,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { usePermission } from '../../../context/PermissionContext';
 import { chatApi } from '../api/chatApi';
@@ -22,8 +23,10 @@ import { ChatConversationView } from '../components/ChatConversationView';
 import { ChatEmptyState } from '../components/ChatEmptyState';
 import { chatSocket } from '../services/chatSocket';
 import type { ChatConversation, ChatMessage, ChatRecipient } from '../types/chat';
+import { getAuthenticatedUser, resolveRecipientRole } from '../utils/chatAuth';
+import { stripFormatting } from '../utils/formattingUtils';
 
-export type ChatTabType = 'doctors' | 'patients' | 'others';
+export type ChatTabType = 'my_patients' | 'doctors' | 'patients' | 'others';
 
 function formatConversationTime(dateString?: string | null): string {
   if (!dateString) return '';
@@ -45,6 +48,101 @@ function formatConversationTime(dateString?: string | null): string {
     return '';
   }
 }
+
+function getMessagePreviewText(msg: any): string {
+  const isVoice =
+    msg.message_type === 'VOICE' ||
+    msg.messageType === 'VOICE' ||
+    (typeof msg.attachment_type === 'string' && msg.attachment_type.startsWith('audio/')) ||
+    (typeof msg.attachmentType === 'string' && msg.attachmentType.startsWith('audio/')) ||
+    msg.message === 'Voice message';
+
+  if (isVoice) {
+    return 'Voice message';
+  }
+
+  const hasAttachment = Boolean(
+    msg.attachment_url ||
+    msg.attachmentUrl ||
+    msg.file_name ||
+    msg.fileName ||
+    ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.message_type) ||
+    ['IMAGE', 'PDF', 'DOCUMENT', 'SPREADSHEET'].includes(msg.messageType),
+  );
+  const text = msg.message || msg.content || '';
+  if (hasAttachment) {
+    const fileName = msg.file_name || msg.fileName || '';
+    if (!text || text === fileName) {
+      return `📎 ${fileName || 'Attachment'}`;
+    }
+    return `📎 ${stripFormatting(text)}`;
+  }
+  return stripFormatting(text);
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/** What a My Patients row needs from a chat message (socket payload or sent message). */
+interface MessageMeta {
+  messageId: string | undefined;
+  conversationId: string | undefined;
+  senderId: string | undefined;
+  /** Upper case; '' when the payload has none. */
+  senderType: string;
+  fromPatient: boolean;
+  messageType: string | null;
+  sentAt: string;
+}
+
+/** Message fields in both spellings the servers send; values are checked before use. */
+interface RawMessageFields {
+  id?: unknown;
+  message_id?: unknown;
+  messageId?: unknown;
+  conversation_id?: unknown;
+  conversationId?: unknown;
+  sender_id?: unknown;
+  senderId?: unknown;
+  sender_type?: unknown;
+  senderType?: unknown;
+  message_type?: unknown;
+  messageType?: unknown;
+  sent_at?: unknown;
+  sentAt?: unknown;
+}
+
+function readMessageMeta(msg: unknown): MessageMeta {
+  const m: RawMessageFields = typeof msg === 'object' && msg !== null ? msg : {};
+  const senderType = (nonEmptyString(m.sender_type) ?? nonEmptyString(m.senderType) ?? '').toUpperCase();
+  return {
+    messageId: nonEmptyString(m.id) ?? nonEmptyString(m.message_id) ?? nonEmptyString(m.messageId),
+    senderType,
+    conversationId: nonEmptyString(m.conversation_id) ?? nonEmptyString(m.conversationId),
+    senderId: nonEmptyString(m.sender_id) ?? nonEmptyString(m.senderId),
+    fromPatient: senderType === 'PATIENT',
+    messageType: nonEmptyString(m.message_type) ?? nonEmptyString(m.messageType) ?? null,
+    sentAt: nonEmptyString(m.sent_at) ?? nonEmptyString(m.sentAt) ?? new Date().toISOString(),
+  };
+}
+
+/**
+ * True when a message in `conv` was written by the other participant, so it
+ * counts as unread for the viewer. The viewer's side is the one that is not
+ * `recipient_id`.
+ */
+function isFromOtherParticipant(conv: ChatConversation, meta: MessageMeta, currentUserId: string): boolean {
+  if (meta.senderId !== undefined && meta.senderId === currentUserId) return false;
+  if (meta.senderType && conv.recipient_id) {
+    if (conv.recipient_id === conv.patient_id) return meta.senderType === 'PATIENT';
+    if (conv.recipient_id === conv.doctor_id) return meta.senderType === 'DOCTOR';
+  }
+  return true;
+}
+
+/** How many recent message ids to remember for ignoring repeated socket deliveries. */
+const SEEN_MESSAGE_LIMIT = 500;
 
 function getInitials(name: string): string {
   const clean = name.replace(/^Dr\.\s*/i, '').trim();
@@ -85,22 +183,21 @@ export function ChatPage() {
     return isSystemAdmin || canView('PATIENTS');
   }, [isSystemAdmin, canView]);
 
+  const authUser = useMemo(() => getAuthenticatedUser(), []);
+
   const currentUserId = useMemo(() => {
-    return (
-      localStorage.getItem('adminUserId') ||
-      localStorage.getItem('adminUsername') ||
-      localStorage.getItem('adminEmail') ||
-      ''
-    );
-  }, []);
+    return authUser.id || localStorage.getItem('adminUserId') || '';
+  }, [authUser]);
 
   const currentUsername = useMemo(() => {
     return (
+      authUser.username ||
       localStorage.getItem('adminUsername') ||
       localStorage.getItem('adminFullName') ||
+      authUser.email ||
       ''
     );
-  }, []);
+  }, [authUser]);
 
   // Category Tabs
   const tabs = useMemo<{ key: ChatTabType; label: string; icon: React.ReactNode }[]>(() => {
@@ -115,12 +212,16 @@ export function ChatPage() {
       return tabList;
     }
     return [
+      ...(effectiveRole === 'DOCTOR'
+        ? [{ key: 'my_patients' as const, label: 'My Patients', icon: <HeartPulse size={15} /> }]
+        : []),
       { key: 'doctors', label: 'Doctors', icon: <Stethoscope size={15} /> },
       { key: 'others', label: 'Others / Admins', icon: <Shield size={15} /> },
     ];
   }, [effectiveRole, canViewPatientsTab]);
 
   const [activeTab, setActiveTab] = useState<ChatTabType>('doctors');
+  const activeTabNoun = activeTab === 'my_patients' ? 'patients' : activeTab;
   const [searchQuery, setSearchQuery] = useState('');
 
   // Directory lists
@@ -128,6 +229,16 @@ export function ChatPage() {
   const [patients, setPatients] = useState<ChatRecipient[]>([]);
   const [otherUsers, setOtherUsers] = useState<ChatRecipient[]>([]);
   const [loadingDirectory, setLoadingDirectory] = useState(false);
+  // My Patients (doctor logins): the doctor's own patients, scoped by the server.
+  const [myPatients, setMyPatients] = useState<ChatRecipient[]>([]);
+  const [myPatientsError, setMyPatientsError] = useState<string | null>(null);
+  const myPatientsRef = useRef<ChatRecipient[]>([]);
+  // The server emits each chat:message to several rooms this socket may be in,
+  // so the same message can arrive more than once; count it only once.
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    myPatientsRef.current = myPatients;
+  }, [myPatients]);
 
   // Conversations (Direct Messages) list
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -141,6 +252,17 @@ export function ChatPage() {
   // Active chat state (integrated conversation in main chat area)
   const [selectedRecipient, setSelectedRecipient] = useState<ChatRecipient | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+
+  const loadMyPatients = useCallback(async () => {
+    if (effectiveRole !== 'DOCTOR') return;
+    try {
+      setMyPatients(await chatApi.getMyPatients());
+      setMyPatientsError(null);
+    } catch (err) {
+      console.error('Failed to load my patients', err);
+      setMyPatientsError('Could not load your patients.');
+    }
+  }, [effectiveRole]);
 
   // Fetch directory data
   const loadDirectory = useCallback(async () => {
@@ -159,6 +281,7 @@ export function ChatPage() {
         const [docs, others] = await Promise.all([
           chatApi.getDoctors(),
           chatApi.getOtherUsers(),
+          loadMyPatients(),
         ]);
         setDoctors(Array.isArray(docs) ? docs : []);
         setOtherUsers(Array.isArray(others) ? others : []);
@@ -168,7 +291,7 @@ export function ChatPage() {
     } finally {
       setLoadingDirectory(false);
     }
-  }, [effectiveRole, canViewPatientsTab]);
+  }, [effectiveRole, canViewPatientsTab, loadMyPatients]);
 
   // Fetch active conversations list
   const loadConversations = useCallback(async () => {
@@ -201,10 +324,50 @@ export function ChatPage() {
       const convId = msg.conversation_id || msg.conversationId;
       if (!convId) return;
 
+      const meta = readMessageMeta(msg);
+      if (meta.messageId !== undefined) {
+        const seen = seenMessageIdsRef.current;
+        if (seen.has(meta.messageId)) return;
+        seen.add(meta.messageId);
+        if (seen.size > SEEN_MESSAGE_LIMIT) {
+          const oldest = seen.values().next().value;
+          if (oldest !== undefined) seen.delete(oldest);
+        }
+      }
+
+      if (effectiveRole === 'DOCTOR') {
+        const { senderId, fromPatient } = meta;
+        const isRow = (p: ChatRecipient): boolean =>
+          p.conversation_id === meta.conversationId ||
+          (fromPatient && senderId !== undefined && (p.id === senderId || p.user_account_id === senderId));
+        const known = myPatientsRef.current.some(isRow);
+        setMyPatients((prev) => {
+          const index = prev.findIndex(isRow);
+          if (index === -1) return prev;
+          const current = prev[index]!;
+          const updated: ChatRecipient = {
+            ...current,
+            conversation_id: meta.conversationId,
+            last_message: getMessagePreviewText(msg),
+            last_message_type: meta.messageType,
+            last_message_at: meta.sentAt,
+            unread_count:
+              activeConversationId === meta.conversationId
+                ? 0
+                : (current.unread_count ?? 0) + (fromPatient ? 1 : 0),
+          };
+          return [updated, ...prev.filter((_, i) => i !== index)];
+        });
+        // A patient the list does not show yet (e.g. their first message): reload it.
+        if (!known && fromPatient) {
+          loadMyPatients().catch(console.error);
+        }
+      }
+
       setConversations((prev) => {
         const index = prev.findIndex((c) => c.id === convId);
         const now = msg.sent_at || msg.sentAt || new Date().toISOString();
-        const msgText = msg.message || msg.content || '';
+        const msgText = getMessagePreviewText(msg);
 
         if (index !== -1) {
           const current = prev[index]!;
@@ -213,7 +376,9 @@ export function ChatPage() {
             ...current,
             last_message: msgText,
             last_message_at: now,
-            unread_count: isViewingThis ? 0 : (current.unread_count || 0) + 1,
+            unread_count: isViewingThis
+              ? 0
+              : (current.unread_count || 0) + (isFromOtherParticipant(current, meta, currentUserId) ? 1 : 0),
           };
           // Move to top of the list!
           const rest = prev.filter((_, i) => i !== index);
@@ -230,7 +395,7 @@ export function ChatPage() {
     return () => {
       chatSocket.off('chat:message', handleIncomingMessage);
     };
-  }, [activeConversationId, loadConversations]);
+  }, [activeConversationId, loadConversations, effectiveRole, loadMyPatients, currentUserId]);
 
   // Filter directory users
   const displayedDirectoryUsers = useMemo(() => {
@@ -249,6 +414,8 @@ export function ChatPage() {
           return true;
         });
       }
+    } else if (activeTab === 'my_patients') {
+      sourceList = myPatients;
     } else if (activeTab === 'patients') {
       sourceList = patients;
     } else if (activeTab === 'others') {
@@ -272,17 +439,42 @@ export function ChatPage() {
       return (
         r.name.toLowerCase().includes(q) ||
         (r.subtitle && r.subtitle.toLowerCase().includes(q)) ||
+        r.patient_code?.toLowerCase().includes(q) === true ||
         (r.specialization && r.specialization.toLowerCase().includes(q)) ||
         (r.email && r.email.toLowerCase().includes(q)) ||
         (r.phone && r.phone.toLowerCase().includes(q)) ||
         (r.role && r.role.toLowerCase().includes(q))
       );
     });
-  }, [activeTab, doctors, patients, otherUsers, effectiveRole, currentUserId, currentUsername, searchQuery]);
+  }, [activeTab, doctors, patients, myPatients, otherUsers, effectiveRole, currentUserId, currentUsername, searchQuery]);
+
+  // A conversation was opened (and so read): clear its badge in Direct
+  // Messages and in My Patients alike.
+  const clearUnread = useCallback((conversationId: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conversationId && c.unread_count ? { ...c, unread_count: 0 } : c)),
+    );
+    setMyPatients((prev) =>
+      prev.map((p) => (p.conversation_id === conversationId && p.unread_count ? { ...p, unread_count: 0 } : p)),
+    );
+  }, []);
 
   // Handle clicking a user from Category Tabs
   const handleSelectUser = async (user: ChatRecipient) => {
     setSelectedRecipient(user);
+
+    // My Patients rows carry the server's conversation for that exact patient
+    // (null: none yet, the view creates it). Never match by name here: two
+    // patients can share a name.
+    if (user.conversation_id !== undefined) {
+      setActiveConversationId(user.conversation_id);
+      if (user.conversation_id) {
+        clearUnread(user.conversation_id);
+      } else {
+        setMyPatients((prev) => prev.map((p) => (p.id === user.id ? { ...p, unread_count: 0 } : p)));
+      }
+      return;
+    }
 
     // Check if an existing conversation exists in loaded list
     const existing = conversations.find((c) => {
@@ -316,13 +508,8 @@ export function ChatPage() {
       conv.patient_id ||
       conv.id;
 
-    const role =
-      conv.role ||
-      (conv.doctor_name && conv.doctor_name === recipientName
-        ? 'DOCTOR'
-        : conv.patient_name === recipientName
-          ? 'PATIENT'
-          : 'ADMIN');
+    const allDirectoryRecipients = [...doctors, ...patients, ...otherUsers];
+    const role = resolveRecipientRole(conv, recipientName, recipientId, allDirectoryRecipients);
 
     const recipient: ChatRecipient = {
       id: recipientId,
@@ -335,11 +522,37 @@ export function ChatPage() {
 
     setSelectedRecipient(recipient);
 
-    // Reset unread count locally
-    setConversations((prev) =>
-      prev.map((c) => (c.id === conv.id ? { ...c, unread_count: 0 } : c)),
-    );
+    clearUnread(conv.id);
   };
+
+  // Deep link from a notification: /chat?conversationId=<id> opens that conversation once the list is loaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedConversationId = searchParams.get('conversationId');
+  const [handledConversationLink, setHandledConversationLink] = useState<string | null>(null);
+  if (
+    linkedConversationId &&
+    !loadingConversations &&
+    conversations.length > 0 &&
+    handledConversationLink !== linkedConversationId
+  ) {
+    setHandledConversationLink(linkedConversationId);
+    const match = conversations.find((c) => c.id === linkedConversationId);
+    if (match) handleSelectConversation(match);
+  } else if (!linkedConversationId && handledConversationLink) {
+    // Link consumed: forget it so the same link opens again next time.
+    setHandledConversationLink(null);
+  }
+  useEffect(() => {
+    if (!handledConversationLink) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('conversationId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [handledConversationLink, setSearchParams]);
 
   // When a message is sent from ChatConversationView:
   // Move or add this conversation to the top of Direct Messages!
@@ -347,10 +560,25 @@ export function ChatPage() {
     const convId = msg.conversation_id || msg.conversationId || activeConversationId;
     if (!convId || !selectedRecipient) return;
 
+    setMyPatients((prev) => {
+      const index = prev.findIndex((p) => p.conversation_id === convId || p.id === selectedRecipient.id);
+      if (index === -1) return prev;
+      const meta = readMessageMeta(msg);
+      const updated: ChatRecipient = {
+        ...prev[index]!,
+        conversation_id: convId,
+        last_message: getMessagePreviewText(msg),
+        last_message_type: meta.messageType,
+        last_message_at: meta.sentAt,
+        unread_count: 0,
+      };
+      return [updated, ...prev.filter((_, i) => i !== index)];
+    });
+
     setConversations((prev) => {
       const index = prev.findIndex((c) => c.id === convId);
       const now = msg.sent_at || msg.sentAt || new Date().toISOString();
-      const msgText = msg.message || msg.content || '';
+      const msgText = getMessagePreviewText(msg);
 
       if (index !== -1) {
         const current = prev[index]!;
@@ -474,8 +702,8 @@ export function ChatPage() {
                         type="button"
                         onClick={() => setActiveTab(tab.key)}
                         className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-all cursor-pointer ${isActive
-                            ? 'bg-white text-blue-600 shadow-2xs font-bold'
-                            : 'hover:text-slate-900 text-slate-500'
+                          ? 'bg-white text-blue-600 shadow-2xs font-bold'
+                          : 'hover:text-slate-900 text-slate-500'
                           }`}
                       >
                         {tab.icon}
@@ -495,7 +723,9 @@ export function ChatPage() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={`Search ${activeTab}...`}
+                    placeholder={
+                      activeTab === 'my_patients' ? 'Search by name or patient ID...' : `Search ${activeTab}...`
+                    }
                     className="w-full bg-white border border-slate-200/90 rounded-lg pl-7 pr-6 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                   />
                   {searchQuery && (
@@ -514,11 +744,26 @@ export function ChatPage() {
                   {loadingDirectory ? (
                     <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
                       <RefreshCw size={13} className="animate-spin" />
-                      <span>Loading {activeTab}...</span>
+                      <span>Loading {activeTabNoun}...</span>
+                    </div>
+                  ) : activeTab === 'my_patients' && myPatientsError ? (
+                    <div className="py-4 text-center text-xs text-red-500 space-y-1.5">
+                      <p>{myPatientsError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          loadMyPatients().catch(console.error);
+                        }}
+                        className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-colors"
+                      >
+                        Retry
+                      </button>
                     </div>
                   ) : displayedDirectoryUsers.length === 0 ? (
                     <div className="py-4 text-center text-xs text-slate-400">
-                      No {activeTab} found
+                      {activeTab === 'my_patients' && !searchQuery.trim()
+                        ? 'No patients with appointments or prescriptions yet'
+                        : `No ${activeTabNoun} found`}
                     </div>
                   ) : (
                     displayedDirectoryUsers.map((user) => {
@@ -528,8 +773,8 @@ export function ChatPage() {
                           key={user.id}
                           onClick={() => void handleSelectUser(user)}
                           className={`w-full text-left p-2 rounded-xl flex items-center justify-between gap-2.5 transition-all cursor-pointer group ${isSelected
-                              ? 'bg-blue-50 text-blue-900 border border-blue-200/80 shadow-2xs'
-                              : 'hover:bg-slate-100/90 text-slate-700'
+                            ? 'bg-blue-50 text-blue-900 border border-blue-200/80 shadow-2xs'
+                            : 'hover:bg-slate-100/90 text-slate-700'
                             }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
@@ -557,8 +802,36 @@ export function ChatPage() {
                               <p className="text-[10px] text-slate-400 truncate">
                                 {user.specialization || user.subtitle || user.role}
                               </p>
+                              {activeTab === 'my_patients' && user.last_message && (
+                                <p
+                                  className={`text-[10px] truncate ${user.unread_count ? 'text-slate-700 font-semibold' : 'text-slate-500'}`}
+                                >
+                                  {getMessagePreviewText({
+                                    message: user.last_message,
+                                    message_type: user.last_message_type,
+                                  })}
+                                </p>
+                              )}
                             </div>
                           </div>
+
+                          {activeTab === 'my_patients' && (Boolean(user.last_message_at) || Boolean(user.unread_count)) && (
+                            <div className="flex flex-col items-end gap-0.5 shrink-0">
+                              {user.last_message_at && (
+                                <span className="text-[9px] text-slate-400">
+                                  {formatConversationTime(user.last_message_at)}
+                                </span>
+                              )}
+                              {Boolean(user.unread_count) && (
+                                <span
+                                  aria-label={`${user.unread_count} unread`}
+                                  className="min-w-4 h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold grid place-items-center"
+                                >
+                                  {user.unread_count}
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           <button
                             type="button"
@@ -665,8 +938,8 @@ export function ChatPage() {
                         key={conv.id}
                         onClick={() => handleSelectConversation(conv)}
                         className={`w-full text-left p-2.5 rounded-xl flex items-center gap-2.5 transition-all cursor-pointer ${isSelected
-                            ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
-                            : 'hover:bg-slate-100 text-slate-700'
+                          ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
+                          : 'hover:bg-slate-100 text-slate-700'
                           }`}
                       >
                         {/* Avatar */}
@@ -702,7 +975,7 @@ export function ChatPage() {
                           </div>
                           <div className="flex items-center justify-between gap-1 mt-0.5">
                             <p className="text-[11px] text-slate-500 truncate">
-                              {conv.last_message || 'Start a conversation'}
+                              {stripFormatting(conv.last_message || '') || 'Start a conversation'}
                             </p>
                             {unread > 0 && (
                               <span className="shrink-0 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-blue-600 text-white">
@@ -732,7 +1005,15 @@ export function ChatPage() {
           <ChatConversationView
             recipient={selectedRecipient}
             conversationId={activeConversationId}
-            onConversationIdResolved={(id) => setActiveConversationId(id)}
+            onConversationIdResolved={(id) => {
+              setActiveConversationId(id);
+              // A My Patients row opened without a conversation now has one.
+              setMyPatients((prev) =>
+                prev.map((p) =>
+                  p.id === selectedRecipient.id && !p.conversation_id ? { ...p, conversation_id: id } : p,
+                ),
+              );
+            }}
             currentUserId={currentUserId}
             currentUserRole={effectiveRole}
             canSend={canSendMessage}

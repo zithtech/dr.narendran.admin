@@ -20,6 +20,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { usePermission } from '../../../context/PermissionContext';
+import { cardScrollLayout } from '../../../components/ui/cardScrollLayout';
 import { CommonPagination, exportToCSV } from '../../../components/ui/CommonTable';
 import { Alert, Badge, cx } from '../../../components/ui/primitives';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
@@ -347,8 +348,12 @@ export const ReviewsManagementPage: React.FC = () => {
     );
   };
 
+  // Card View of the Reviews tab scrolls like the Patients page; Table View and
+  // the Doctor Summaries tab are unchanged.
+  const cardScroll = cardScrollLayout(viewMode === 'cards' && activeTab === 'reviews');
+
   return (
-    <div className="ui-page space-y-3">
+    <div className={`ui-page space-y-3 ${cardScroll.page}`}>
       {/* ── Compact Page Header Matching Patients Page ── */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
         <div className="flex flex-col min-w-0 flex-1">
@@ -422,6 +427,11 @@ export const ReviewsManagementPage: React.FC = () => {
               className={loading || summariesLoading ? 'animate-spin' : ''}
             />
           </button>
+
+          <ViewModeSwitcher
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+          />
 
           <button
             type="button"
@@ -523,7 +533,7 @@ export const ReviewsManagementPage: React.FC = () => {
 
       {/* ── Main View Content ── */}
       {activeTab === 'reviews' ? (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
+        <div className={`bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col ${cardScroll.panel}`}>
           {/* ── Unified Filter Bar Matching Patients Page ── */}
           <div className="p-3 border-b border-slate-200/80 bg-white">
             <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
@@ -692,19 +702,13 @@ export const ReviewsManagementPage: React.FC = () => {
                     <span>Reset</span>
                   </button>
                 )}
-
-                {/* View Mode Switcher */}
-                <ViewModeSwitcher
-                  viewMode={viewMode}
-                  onViewModeChange={setViewMode}
-                />
               </div>
             </div>
           </div>
 
           {/* ── Cards View Section ── */}
           {viewMode === 'cards' && (
-            <div className="p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200">
+            <div className={`p-3 sm:p-4 bg-slate-50/50 min-h-[300px] border-b border-slate-200 ${cardScroll.list}`}>
               {loading && reviews.length === 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {SKELETON_ROWS.map((idx) => (
@@ -842,7 +846,7 @@ export const ReviewsManagementPage: React.FC = () => {
                   <th className="px-3.5 py-2 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                     Status
                   </th>
-                  <th className="px-3.5 py-2 text-[11px] font-semibold text-slate-600 uppercase tracking-wider text-right">
+                  <th className="px-3.5 py-2 text-[11px] font-semibold text-slate-600 uppercase tracking-wider text-right whitespace-nowrap sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
                     Action
                   </th>
                 </tr>
@@ -871,7 +875,7 @@ export const ReviewsManagementPage: React.FC = () => {
                       <td className="px-3.5 py-2.5">
                         <div className="h-5 w-16 bg-slate-200 rounded-full" />
                       </td>
-                      <td className="px-3.5 py-2.5 text-right">
+                      <td className="px-3.5 py-2.5 text-right sticky right-0 z-10 bg-white shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
                         <div className="h-7 w-16 bg-slate-200 rounded-lg ml-auto" />
                       </td>
                     </tr>
@@ -966,7 +970,7 @@ export const ReviewsManagementPage: React.FC = () => {
 
                         {/* Action Button */}
                         <td
-                          className="px-3.5 py-2 text-right whitespace-nowrap"
+                          className="px-3.5 py-2 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button

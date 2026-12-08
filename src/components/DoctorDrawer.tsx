@@ -63,12 +63,9 @@ export default function DoctorDrawer({
   onSchedule,
   scheduleVersion,
 }: DoctorDrawerProps) {
-  const { canUpdate, roleName, hasRole } = usePermission();
-  const isDoctorUser =
-    Boolean(roleName && String(roleName).toUpperCase().includes('DOCTOR')) ||
-    Boolean(typeof hasRole === 'function' && hasRole('DOCTOR', 'Doctor'));
+  const { canUpdate } = usePermission();
   const isDoctorEditable = canUpdate('DOCTORS');
-  const isScheduleEditable = canUpdate('AVAILABILITY') || isDoctorUser;
+  const isScheduleEditable = canUpdate('AVAILABILITY');
   // Keyed by doctor + version so a stale response never shows under another doctor.
   const [schedule, setSchedule] = useState<{ key: string; slots: Slot[]; error: string } | null>(
     null,
@@ -355,6 +352,13 @@ export default function DoctorDrawer({
                     <span className="doctor-card-section-title">Professional & Clinical Credentials</span>
                   </div>
                   <div className="doctor-card-cred-list">
+                    <div className="doctor-card-cred-row">
+                      <span className="doctor-card-cred-label">Doctor Code</span>
+                      <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                        {doctor.doctor_code || '—'}
+                      </span>
+                    </div>
+
                     <div className="doctor-card-cred-row">
                       <span className="doctor-card-cred-label">Specialization</span>
                       <span className="doctor-card-cred-val" style={{ color: '#1d4ed8', fontWeight: 700 }}>

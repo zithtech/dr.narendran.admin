@@ -7,10 +7,13 @@ import {
   Calendar,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Clock,
   LayoutDashboard,
   LayoutGrid,
   List,
+  ListFilter,
   Maximize2,
   Minimize2,
   MinusCircle,
@@ -34,11 +37,14 @@ import {
 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { usePermission } from '../../context/PermissionContext';
 
 import api from '../../utils/api';
 import { CreateDrawer } from '../../components/ui/Drawer';
 import { CommonPageHeader, CommonPagination, StatusPill } from '../../components/ui/CommonTable';
+import { cardScrollLayout } from '../../components/ui/cardScrollLayout';
 import { ViewModeSwitcher } from '../../components/ui/ViewModeSwitcher';
+import './doctorAttendance.css';
 
 interface DeptStyle {
   bar: string;
@@ -167,6 +173,7 @@ interface AttendanceRecordItem {
   check_in_time?: string | null;
   check_out_time?: string | null;
   total_working_minutes: number;
+  total_break_minutes?: number;
   overtime_minutes: number;
   status: string;
   check_in_method: string;
@@ -183,20 +190,28 @@ export interface AttendanceSession {
   startTime: string;
   endTime?: string | null;
   durationMinutes: number;
+  durationSeconds: number;
   status: string;
+}
+
+function getDurationParts(startIso: string, endMs: number): { minutes: number; seconds: number } {
+  const startMs = new Date(startIso).getTime();
+  if (Number.isNaN(startMs)) return { minutes: 0, seconds: 0 };
+  const diffMs = Math.max(0, endMs - startMs);
+  const seconds = Math.round(diffMs / 1000);
+  return {
+    minutes: Math.floor(diffMs / 60000),
+    seconds,
+  };
 }
 
 // Compute individual sessions from punches or fallback to check_in/check_out
 function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSession[] {
   // If this is a manual entry, use the definitive check_in_time and check_out_time
   if (record.is_manual_entry && record.check_in_time) {
-    const inDate = new Date(record.check_in_time);
-    const outDate = record.check_out_time ? new Date(record.check_out_time) : null;
-    const duration = record.total_working_minutes > 0
-      ? record.total_working_minutes
-      : outDate
-      ? Math.max(0, Math.floor((outDate.getTime() - inDate.getTime()) / 60000))
-      : 0;
+    const outMs = record.check_out_time ? new Date(record.check_out_time).getTime() : Date.now();
+    const parts = getDurationParts(record.check_in_time, outMs);
+    const duration = record.total_working_minutes > 0 ? record.total_working_minutes : parts.minutes;
 
     return [
       {
@@ -207,22 +222,21 @@ function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSess
         startTime: record.check_in_time,
         endTime: record.check_out_time || null,
         durationMinutes: duration,
+        durationSeconds: record.total_working_minutes > 0 ? record.total_working_minutes * 60 : parts.seconds,
         status: record.check_out_time ? 'Completed' : 'Active',
       },
     ];
   }
 
-  const punches = (record.punches || []).slice().sort((a, b) => new Date(a.punched_at).getTime() - new Date(b.punched_at).getTime());
+  const punches = (record.punches || [])
+    .slice()
+    .sort((a, b) => new Date(a.punched_at).getTime() - new Date(b.punched_at).getTime());
 
   if (!punches || punches.length === 0) {
     if (record.check_in_time) {
-      const inDate = new Date(record.check_in_time);
-      const outDate = record.check_out_time ? new Date(record.check_out_time) : null;
-      const duration = record.total_working_minutes > 0
-        ? record.total_working_minutes
-        : outDate
-        ? Math.max(0, Math.floor((outDate.getTime() - inDate.getTime()) / 60000))
-        : Math.max(0, Math.floor((Date.now() - inDate.getTime()) / 60000));
+      const outMs = record.check_out_time ? new Date(record.check_out_time).getTime() : Date.now();
+      const parts = getDurationParts(record.check_in_time, outMs);
+      const duration = record.total_working_minutes > 0 ? record.total_working_minutes : parts.minutes;
 
       return [
         {
@@ -233,6 +247,7 @@ function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSess
           startTime: record.check_in_time,
           endTime: record.check_out_time || null,
           durationMinutes: duration,
+          durationSeconds: record.total_working_minutes > 0 ? record.total_working_minutes * 60 : parts.seconds,
           status: record.check_out_time ? 'Completed' : 'Active',
         },
       ];
@@ -244,6 +259,7 @@ function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSess
   let currentWorkStart: string | null = null;
   let currentBreakStart: string | null = null;
   let sessionIndex = 1;
+  let breakIndex = 1;
 
   for (let i = 0; i < punches.length; i++) {
     const p = punches[i];
@@ -252,78 +268,105 @@ function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSess
       currentWorkStart = p.punched_at;
     } else if (p.punch_type === 'BREAK_START') {
       if (currentWorkStart) {
-        const duration = Math.max(0, Math.floor((new Date(p.punched_at).getTime() - new Date(currentWorkStart).getTime()) / 60000));
+        const parts = getDurationParts(currentWorkStart, new Date(p.punched_at).getTime());
         sessions.push({
-          id: `sess-${sessionIndex}`,
+          id: `sess-${record.id}-${sessionIndex}`,
           sessionNumber: sessionIndex,
           type: 'WORK',
           label: `Session ${sessionIndex}`,
           startTime: currentWorkStart,
           endTime: p.punched_at,
-          durationMinutes: duration,
+          durationMinutes: parts.minutes,
+          durationSeconds: parts.seconds,
           status: 'Completed',
         });
         sessionIndex++;
         currentWorkStart = null;
       }
-      currentBreakStart = p.punched_at;
+      if (!currentBreakStart) {
+        currentBreakStart = p.punched_at;
+      }
     } else if (p.punch_type === 'BREAK_END') {
       if (currentBreakStart) {
-        const breakDur = Math.max(0, Math.floor((new Date(p.punched_at).getTime() - new Date(currentBreakStart).getTime()) / 60000));
+        const parts = getDurationParts(currentBreakStart, new Date(p.punched_at).getTime());
         sessions.push({
-          id: `break-${sessionIndex}`,
-          sessionNumber: sessionIndex,
+          id: `break-${record.id}-${breakIndex}`,
+          sessionNumber: breakIndex,
           type: 'BREAK',
-          label: 'Break',
+          label: breakIndex === 1 ? 'Break' : `Break ${breakIndex}`,
           startTime: currentBreakStart,
           endTime: p.punched_at,
-          durationMinutes: breakDur,
+          durationMinutes: parts.minutes,
+          durationSeconds: parts.seconds,
           status: 'Completed',
         });
+        breakIndex++;
         currentBreakStart = null;
       }
-      currentWorkStart = p.punched_at;
+      if (!currentWorkStart) {
+        currentWorkStart = p.punched_at;
+      }
     } else if (p.punch_type === 'OUT') {
       if (currentWorkStart) {
-        const duration = Math.max(0, Math.floor((new Date(p.punched_at).getTime() - new Date(currentWorkStart).getTime()) / 60000));
+        const parts = getDurationParts(currentWorkStart, new Date(p.punched_at).getTime());
         sessions.push({
-          id: `sess-${sessionIndex}`,
+          id: `sess-${record.id}-${sessionIndex}`,
           sessionNumber: sessionIndex,
           type: 'WORK',
           label: `Session ${sessionIndex}`,
           startTime: currentWorkStart,
           endTime: p.punched_at,
-          durationMinutes: duration,
+          durationMinutes: parts.minutes,
+          durationSeconds: parts.seconds,
           status: 'Completed',
         });
         sessionIndex++;
         currentWorkStart = null;
+      }
+      if (currentBreakStart) {
+        const parts = getDurationParts(currentBreakStart, new Date(p.punched_at).getTime());
+        sessions.push({
+          id: `break-${record.id}-${breakIndex}`,
+          sessionNumber: breakIndex,
+          type: 'BREAK',
+          label: breakIndex === 1 ? 'Break' : `Break ${breakIndex}`,
+          startTime: currentBreakStart,
+          endTime: p.punched_at,
+          durationMinutes: parts.minutes,
+          durationSeconds: parts.seconds,
+          status: 'Completed',
+        });
+        breakIndex++;
+        currentBreakStart = null;
       }
     }
   }
 
   if (currentWorkStart) {
-    const duration = Math.max(0, Math.floor((Date.now() - new Date(currentWorkStart).getTime()) / 60000));
+    const endMs = record.check_out_time ? new Date(record.check_out_time).getTime() : Date.now();
+    const parts = getDurationParts(currentWorkStart, endMs);
     sessions.push({
-      id: `sess-${sessionIndex}`,
+      id: `sess-${record.id}-${sessionIndex}`,
       sessionNumber: sessionIndex,
       type: 'WORK',
       label: `Session ${sessionIndex}`,
       startTime: currentWorkStart,
       endTime: record.check_out_time || null,
-      durationMinutes: record.total_working_minutes > 0 ? record.total_working_minutes : duration,
+      durationMinutes: parts.minutes,
+      durationSeconds: parts.seconds,
       status: record.check_out_time ? 'Completed' : 'Active',
     });
   } else if (currentBreakStart) {
-    const breakDur = Math.max(0, Math.floor((Date.now() - new Date(currentBreakStart).getTime()) / 60000));
+    const parts = getDurationParts(currentBreakStart, Date.now());
     sessions.push({
-      id: `break-${sessionIndex}`,
-      sessionNumber: sessionIndex,
+      id: `break-${record.id}-${breakIndex}`,
+      sessionNumber: breakIndex,
       type: 'BREAK',
-      label: 'Break (Ongoing)',
+      label: breakIndex === 1 ? 'Break (Ongoing)' : `Break ${breakIndex} (Ongoing)`,
       startTime: currentBreakStart,
       endTime: null,
-      durationMinutes: breakDur,
+      durationMinutes: parts.minutes,
+      durationSeconds: parts.seconds,
       status: 'On Break',
     });
   }
@@ -331,11 +374,44 @@ function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSess
   return sessions;
 }
 
+function computeBreakSecondsFromPunches(
+  punches?: AttendancePunchItem[],
+  fallbackMinutes = 0
+): number {
+  if (!punches || punches.length === 0) {
+    return Math.max(0, (fallbackMinutes || 0) * 60);
+  }
+  const sorted = [...punches].sort(
+    (a, b) => new Date(a.punched_at).getTime() - new Date(b.punched_at).getTime()
+  );
+  let totalSec = 0;
+  let breakStartMs: number | null = null;
+  for (const p of sorted) {
+    const ts = new Date(p.punched_at).getTime();
+    if (Number.isNaN(ts)) continue;
+    if (p.punch_type === 'BREAK_START' && breakStartMs === null) {
+      breakStartMs = ts;
+    } else if ((p.punch_type === 'BREAK_END' || p.punch_type === 'OUT') && breakStartMs !== null) {
+      totalSec += Math.max(0, Math.round((ts - breakStartMs) / 1000));
+      breakStartMs = null;
+    }
+  }
+  if (breakStartMs !== null) {
+    totalSec += Math.max(0, Math.round((Date.now() - breakStartMs) / 1000));
+  }
+  return Math.max(totalSec, (fallbackMinutes || 0) * 60);
+}
+
 export default function AdminAttendancePage({
   defaultTab,
   forcedRole,
 }: AdminAttendancePageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const isDoctorAttendancePage = forcedRole === 'DOCTOR';
+  const { canCreate, canUpdate, canDelete } = usePermission();
+  const isAttendanceCreatable = canCreate('ATTENDANCE');
+  const isAttendanceUpdatable = canUpdate('ATTENDANCE');
+  const isAttendanceDeletable = canDelete('ATTENDANCE');
 
   // 1. Role Identification
   const [userRole, setUserRole] = useState<UserRoleCategory>(() => {
@@ -492,9 +568,19 @@ export default function AdminAttendancePage({
 
   const todaySessionsCount = useMemo(() => {
     if (!todayStatus) return 0;
-    const inPunches = todayStatus.punches?.filter((p: any) => p.punch_type === 'IN').length || 0;
-    if (inPunches > 0) return inPunches;
+    const workStarts =
+      todayStatus.punches?.filter(
+        (p: any) => p.punch_type === 'IN' || p.punch_type === 'BREAK_END'
+      ).length || 0;
+    if (workStarts > 0) return workStarts;
     return todayStatus.isCheckedIn ? 1 : 0;
+  }, [todayStatus]);
+
+  const todayBreakSeconds = useMemo(() => {
+    return computeBreakSecondsFromPunches(
+      todayStatus?.punches,
+      todayStatus?.record?.total_break_minutes || 0
+    );
   }, [todayStatus]);
 
   const paginatedMyHistory = useMemo(() => {
@@ -521,6 +607,7 @@ export default function AdminAttendancePage({
   const [userTypeFilter, setUserTypeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isFilterAccordionOpen, setIsFilterAccordionOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -913,10 +1000,39 @@ export default function AdminAttendancePage({
   };
 
   // Export CSV
-  const handleExportCsv = () => {
-    const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
-    const cleanBase = apiBase.replace(/\/+$/, '');
-    window.open(`${cleanBase}/attendance/admin/export?startDate=${selectedDate}&endDate=${selectedDate}`, '_blank');
+  const handleExportCsv = async () => {
+    try {
+      const res = await api.get('attendance/admin/export', {
+        params: { startDate: selectedDate, endDate: selectedDate },
+        responseType: 'blob',
+      });
+      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const disposition = res.headers?.['content-disposition'] as string | undefined;
+      const matchedName = disposition?.match(/filename="?([^";\n]+)"?/i)?.[1];
+      const fileName = matchedName || `attendance_report_${selectedDate}.csv`;
+
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(downloadUrl);
+      message.success('Attendance CSV exported successfully.');
+    } catch (err: any) {
+      let errorMsg = err?.response?.data?.error || err?.response?.data?.message || 'Failed to export attendance CSV.';
+      if (err?.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          errorMsg = parsed?.error || parsed?.message || errorMsg;
+        } catch {
+          // ignore non-JSON blob errors
+        }
+      }
+      message.error(errorMsg);
+    }
   };
 
   // Helper formatters
@@ -926,6 +1042,20 @@ export default function AdminAttendancePage({
     const mins = m % 60;
     if (hrs === 0) return `${mins}m`;
     return `${hrs}h ${mins < 10 ? `0${mins}` : mins}m`;
+  };
+
+  const formatDurationLabel = (minutes: number, seconds?: number) => {
+    if (seconds !== undefined && seconds > 0 && seconds < 60) {
+      return `${seconds}s`;
+    }
+    return formatMins(minutes);
+  };
+
+  const formatBreakTotal = (totalSeconds: number, longFormat = false) => {
+    if (totalSeconds <= 0) return longFormat ? '0h 0m' : '0m';
+    if (totalSeconds < 60) return `${totalSeconds}s`;
+    const mins = Math.round(totalSeconds / 60);
+    return longFormat ? formatWorkHours(mins) : formatMins(mins);
   };
 
   const formatClockTime = (dateStr?: string | null) => {
@@ -964,8 +1094,22 @@ export default function AdminAttendancePage({
     return records.reduce((acc, r) => acc + (r.total_working_minutes || 0), 0);
   }, [records]);
 
+  // Doctor Attendance "My Attendance Records" Card View scrolls like the Patients
+  // page; Table View, the other tabs and the admin attendance page are unchanged.
+  const historyCardScroll = cardScrollLayout(
+    isDoctorAttendancePage &&
+      activeTab === 'check-in' &&
+      historyViewMode === 'grid' &&
+      myHistory.length > 0,
+    { tallViewportOnly: true },
+  );
+
   return (
-    <div className="ui-page w-full space-y-3.5 sm:space-y-4 pb-8">
+    <div
+      className={`ui-page w-full space-y-3.5 sm:space-y-4 pb-8${
+        isDoctorAttendancePage ? ' doctor-attendance-page min-w-0 max-w-full' : ''
+      } ${historyCardScroll.page}`}
+    >
       {/* ======================================================== */}
       {/* 1. HEADER & HORIZONTAL TAB NAVIGATION (Compact Unified Group) */}
       {/* ======================================================== */}
@@ -996,10 +1140,14 @@ export default function AdminAttendancePage({
           }
           {...(userRole === 'ADMIN'
             ? {
-                onExport: handleExportCsv,
+                onExport: () => void handleExportCsv(),
                 exportLabel: 'Export CSV',
-                createLabel: 'Add Record',
-                onCreate: handleOpenAddRecord,
+                ...(isAttendanceCreatable
+                  ? {
+                      createLabel: 'Add Record',
+                      onCreate: handleOpenAddRecord,
+                    }
+                  : {}),
               }
             : {})}
         />
@@ -1061,7 +1209,7 @@ export default function AdminAttendancePage({
       {/* ======================================================== */}
       {/* 3. ACTIVE TAB CONTENT AREA                               */}
       {/* ======================================================== */}
-      <div className="w-full">
+      <div className={`w-full ${historyCardScroll.panel}`}>
         {/* ------------------------------------------------------ */}
         {/* VIEW A: MANAGE ATTENDANCE TAB (Image Style + Sessions) */}
         {/* ------------------------------------------------------ */}
@@ -1170,56 +1318,109 @@ export default function AdminAttendancePage({
             {/* 2. Unified Controls, Filters & Adherence Bar */}
             <div className="bg-white rounded-lg border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {/* Live Tracker Indicator */}
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Live Tracker</span>
-                  </span>
+                {(() => {
+                  const activeFilterCount =
+                    (userTypeFilter !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
 
-                  {/* Search */}
-                  <div className="relative">
-                    <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
-                    <input
-                      type="text"
-                      placeholder="Search member name or department..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && void fetchAdminRecords()}
-                      className="pl-8 pr-3 h-8.5 rounded-lg border border-slate-200 text-xs w-52 sm:w-64 focus:outline-blue-500 bg-white"
-                    />
-                  </div>
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto min-w-0">
+                      {/* Live Tracker Indicator */}
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>Live Tracker</span>
+                      </span>
 
-                  {/* Role Filter */}
-                  <Select
-                    value={userTypeFilter}
-                    onChange={(val) => setUserTypeFilter(val)}
-                    className="w-28 h-8.5"
-                    options={[
-                      { label: 'All Roles', value: 'ALL' },
-                      { label: 'Admins', value: 'ADMIN' },
-                      { label: 'Doctors', value: 'DOCTOR' },
-                      { label: 'Staff', value: 'STAFF' },
-                    ]}
-                  />
+                      {/* Search + Mobile Filter Accordion Toggle */}
+                      <div className="flex items-center gap-2 w-full sm:w-64 md:w-72 sm:min-w-[200px] shrink-0 min-w-0">
+                        <div className="relative flex-1 min-w-0">
+                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
+                          <input
+                            type="text"
+                            placeholder="Search member name or department..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && void fetchAdminRecords()}
+                            className="w-full pl-8 pr-3 h-8.5 rounded-lg border border-slate-200 text-xs focus:outline-blue-500 bg-white"
+                            aria-label="Search members"
+                          />
+                        </div>
 
-                  {/* Status Filter */}
-                  <Select
-                    value={statusFilter}
-                    onChange={(val) => setStatusFilter(val)}
-                    className="w-32 h-8.5"
-                    options={[
-                      { label: 'All Statuses', value: 'ALL' },
-                      { label: 'Present', value: 'PRESENT' },
-                      { label: 'Late', value: 'LATE' },
-                      { label: 'Half-Day', value: 'HALF_DAY' },
-                      { label: 'Absent', value: 'ABSENT' },
-                    ]}
-                  />
-                </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsFilterAccordionOpen((prev) => !prev)}
+                          className={`sm:hidden inline-flex items-center gap-1.5 h-8.5 px-2.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer shadow-2xs ${
+                            isFilterAccordionOpen
+                              ? 'border-blue-300 bg-blue-50 text-blue-700'
+                              : activeFilterCount > 0
+                                ? 'border-blue-200 bg-blue-50/70 text-blue-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                          aria-expanded={isFilterAccordionOpen}
+                          aria-label="Toggle filters"
+                          data-testid="attendance-filter-accordion-toggle"
+                        >
+                          <ListFilter
+                            size={13}
+                            className={activeFilterCount > 0 ? 'text-blue-600' : 'text-slate-500'}
+                          />
+                          <span>Filters</span>
+                          {activeFilterCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white leading-none">
+                              {activeFilterCount}
+                            </span>
+                          )}
+                          {isFilterAccordionOpen ? (
+                            <ChevronUp size={13} className="text-slate-500" />
+                          ) : (
+                            <ChevronDown size={13} className="text-slate-500" />
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Collapsible Filter Controls */}
+                      <div
+                        className={`w-full sm:contents min-w-0 ${
+                          isFilterAccordionOpen
+                            ? 'flex flex-col items-stretch gap-2 pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
+                            : 'hidden sm:contents'
+                        }`}
+                        data-testid="attendance-filter-content"
+                      >
+                        {/* Role Filter */}
+                        <Select
+                          value={userTypeFilter}
+                          onChange={(val) => setUserTypeFilter(val)}
+                          className="w-full sm:w-28 h-8.5 min-w-[110px]"
+                          aria-label="Role Filter"
+                          options={[
+                            { label: 'All Roles', value: 'ALL' },
+                            { label: 'Admins', value: 'ADMIN' },
+                            { label: 'Doctors', value: 'DOCTOR' },
+                            { label: 'Staff', value: 'STAFF' },
+                          ]}
+                        />
+
+                        {/* Status Filter */}
+                        <Select
+                          value={statusFilter}
+                          onChange={(val) => setStatusFilter(val)}
+                          className="w-full sm:w-32 h-8.5 min-w-[120px]"
+                          aria-label="Status Filter"
+                          options={[
+                            { label: 'All Statuses', value: 'ALL' },
+                            { label: 'Present', value: 'PRESENT' },
+                            { label: 'Late', value: 'LATE' },
+                            { label: 'Half-Day', value: 'HALF_DAY' },
+                            { label: 'Absent', value: 'ABSENT' },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Right Controls: Expand All Toggle, View Switcher & Refresh */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-w-full">
                   <button
                     type="button"
                     onClick={toggleExpandAll}
@@ -1233,11 +1434,6 @@ export default function AdminAttendancePage({
                     )}
                   </button>
 
-                  <ViewModeSwitcher
-                    viewMode={viewMode}
-                    onViewModeChange={setViewMode}
-                  />
-
                   <button
                     type="button"
                     onClick={() => {
@@ -1250,14 +1446,21 @@ export default function AdminAttendancePage({
                     <RefreshCw size={14} className={adminLoading ? 'animate-spin' : ''} />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={handleOpenAddRecord}
-                    className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer ml-1"
-                  >
-                    <Plus size={13} strokeWidth={2.4} />
-                    <span>Add Record</span>
-                  </button>
+                  <ViewModeSwitcher
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                  />
+
+                  {isAttendanceCreatable && (
+                    <button
+                      type="button"
+                      onClick={handleOpenAddRecord}
+                      className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer ml-1"
+                    >
+                      <Plus size={13} strokeWidth={2.4} />
+                      <span>Add Record</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1322,6 +1525,7 @@ export default function AdminAttendancePage({
                         <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Status</th>
                         <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Clock In</th>
                         <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Clock Out</th>
+                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Break</th>
                         <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Work Hours</th>
                         <th className="py-2.5 px-4 text-right whitespace-nowrap sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Actions</th>
                       </tr>
@@ -1329,14 +1533,14 @@ export default function AdminAttendancePage({
                     <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
                       {adminLoading ? (
                         <tr>
-                          <td colSpan={8} className="py-12 text-center text-slate-400">
+                          <td colSpan={9} className="py-12 text-center text-slate-400">
                             <Spin size="small" />
                             <span className="ml-2">Loading attendance records...</span>
                           </td>
                         </tr>
                       ) : records.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="py-12 text-center">
+                          <td colSpan={9} className="py-12 text-center">
                             <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
                               <div className="p-2.5 rounded-full bg-slate-50 text-slate-400">
                                 <SearchX size={22} />
@@ -1436,37 +1640,57 @@ export default function AdminAttendancePage({
                                   {formatClockTime(r.check_out_time)}
                                 </td>
 
+                                <td className="py-2.5 px-3.5 whitespace-nowrap font-medium">
+                                  {(() => {
+                                    const breakSec = computeBreakSecondsFromPunches(
+                                      r.punches,
+                                      r.total_break_minutes || 0
+                                    );
+                                    return breakSec > 0 ? (
+                                      <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200/70 font-semibold">
+                                        {formatBreakTotal(breakSec)}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">0m</span>
+                                    );
+                                  })()}
+                                </td>
+
                                 <td className="py-2.5 px-3.5 whitespace-nowrap font-semibold text-slate-800">
                                   {formatMins(r.total_working_minutes)}
                                 </td>
 
                                 <td className="py-2.5 px-4 whitespace-nowrap text-right sticky right-0 z-10 bg-white group-hover:bg-slate-50 transition-colors shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
                                   <div className="flex items-center justify-end gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenEditRecord(r)}
-                                      className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                                      title="Edit Record"
-                                    >
-                                      <Pencil size={13} />
-                                    </button>
-
-                                    <Popconfirm
-                                      title="Delete Attendance Record"
-                                      description="Are you sure you want to delete this attendance record and its sessions?"
-                                      onConfirm={() => void handleDeleteRecord(r.id)}
-                                      okText="Delete"
-                                      cancelText="Cancel"
-                                      okButtonProps={{ danger: true }}
-                                    >
+                                    {isAttendanceUpdatable && (
                                       <button
                                         type="button"
-                                        className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                        title="Delete Record"
+                                        onClick={() => handleOpenEditRecord(r)}
+                                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                                        title="Edit Record"
                                       >
-                                        <Trash2 size={13} />
+                                        <Pencil size={13} />
                                       </button>
-                                    </Popconfirm>
+                                    )}
+
+                                    {isAttendanceDeletable && (
+                                      <Popconfirm
+                                        title="Delete Attendance Record"
+                                        description="Are you sure you want to delete this attendance record and its sessions?"
+                                        onConfirm={() => void handleDeleteRecord(r.id)}
+                                        okText="Delete"
+                                        cancelText="Cancel"
+                                        okButtonProps={{ danger: true }}
+                                      >
+                                        <button
+                                          type="button"
+                                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                          title="Delete Record"
+                                        >
+                                          <Trash2 size={13} />
+                                        </button>
+                                      </Popconfirm>
+                                    )}
                                   </div>
                                 </td>
                               </tr>
@@ -1474,7 +1698,7 @@ export default function AdminAttendancePage({
                               {/* Expanded Timeline-Style Sessions Sub-Row */}
                               {isExpanded && (
                                 <tr className="bg-slate-50/30 border-b border-slate-100">
-                                  <td colSpan={8} className="py-2.5 px-4 pl-12 sm:pl-14">
+                                  <td colSpan={9} className="py-2.5 px-4 pl-12 sm:pl-14">
                                     <div className="space-y-2">
                                       {sessions.length === 0 ? (
                                         <div className="text-xs text-slate-400 italic py-1">
@@ -1503,14 +1727,30 @@ export default function AdminAttendancePage({
                                               <div className="text-slate-600 font-medium">
                                                 <span>{formatClockTime(sess.startTime)}</span>
                                                 <span className="mx-2 text-slate-400">→</span>
-                                                <span className={sess.status === 'Active' ? 'text-emerald-600 font-bold' : ''}>
-                                                  {sess.status === 'Active' ? 'Active Duty' : formatClockTime(sess.endTime)}
+                                                <span
+                                                  className={
+                                                    sess.status === 'Active'
+                                                      ? 'text-emerald-600 font-bold'
+                                                      : sess.status === 'On Break'
+                                                      ? 'text-amber-600 font-bold'
+                                                      : ''
+                                                  }
+                                                >
+                                                  {sess.status === 'Active'
+                                                    ? 'Active Duty'
+                                                    : sess.status === 'On Break'
+                                                    ? 'On Break'
+                                                    : formatClockTime(sess.endTime)}
                                                 </span>
                                               </div>
                                             </div>
 
-                                            <div className="font-bold text-slate-800">
-                                              {formatMins(sess.durationMinutes)}
+                                            <div
+                                              className={`font-bold ${
+                                                sess.type === 'BREAK' ? 'text-amber-700' : 'text-slate-800'
+                                              }`}
+                                            >
+                                              {formatDurationLabel(sess.durationMinutes, sess.durationSeconds)}
                                             </div>
                                           </div>
                                         ))
@@ -1613,25 +1853,29 @@ export default function AdminAttendancePage({
                               </div>
                             </div>
                             <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditRecord(r)}
-                                className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                                title="Edit"
-                              >
-                                <Pencil size={13} />
-                              </button>
-                              <Popconfirm
-                                title="Delete record?"
-                                onConfirm={() => void handleDeleteRecord(r.id)}
-                                okText="Delete"
-                                cancelText="Cancel"
-                                okButtonProps={{ danger: true }}
-                              >
-                                <button type="button" className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer" title="Delete">
-                                  <Trash2 size={13} />
+                              {isAttendanceUpdatable && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditRecord(r)}
+                                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Pencil size={13} />
                                 </button>
-                              </Popconfirm>
+                              )}
+                              {isAttendanceDeletable && (
+                                <Popconfirm
+                                  title="Delete record?"
+                                  onConfirm={() => void handleDeleteRecord(r.id)}
+                                  okText="Delete"
+                                  cancelText="Cancel"
+                                  okButtonProps={{ danger: true }}
+                                >
+                                  <button type="button" className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer" title="Delete">
+                                    <Trash2 size={13} />
+                                  </button>
+                                </Popconfirm>
+                              )}
                             </div>
                           </div>
 
@@ -1639,6 +1883,14 @@ export default function AdminAttendancePage({
                             <div>
                               <span className="text-slate-400">Date:</span>{' '}
                               <strong className="text-slate-700">{dayjs(r.date).format('MMM D, YYYY')}</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-400">Break:</span>{' '}
+                              <strong className="text-amber-700">
+                                {formatBreakTotal(
+                                  computeBreakSecondsFromPunches(r.punches, r.total_break_minutes || 0)
+                                )}
+                              </strong>
                             </div>
                             <div>
                               <span className="text-slate-400">Work:</span>{' '}
@@ -1662,10 +1914,21 @@ export default function AdminAttendancePage({
                                   />
                                   <span className="font-semibold text-slate-800">{sess.label}:</span>
                                   <span className="text-slate-600">
-                                    {formatClockTime(sess.startTime)} → {sess.status === 'Active' ? 'Active' : formatClockTime(sess.endTime)}
+                                    {formatClockTime(sess.startTime)} →{' '}
+                                    {sess.status === 'Active'
+                                      ? 'Active'
+                                      : sess.status === 'On Break'
+                                      ? 'On Break'
+                                      : formatClockTime(sess.endTime)}
                                   </span>
                                 </div>
-                                <span className="font-bold text-slate-700">{formatMins(sess.durationMinutes)}</span>
+                                <span
+                                  className={`font-bold ${
+                                    sess.type === 'BREAK' ? 'text-amber-700' : 'text-slate-700'
+                                  }`}
+                                >
+                                  {formatDurationLabel(sess.durationMinutes, sess.durationSeconds)}
+                                </span>
                               </div>
                             ))}
                           </div>
@@ -2075,18 +2338,20 @@ export default function AdminAttendancePage({
                         Quick Administrative Actions
                       </h4>
                       <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={handleOpenAddRecord}
-                          className="flex items-center gap-2 p-2.5 rounded-lg border border-blue-200/80 bg-blue-50/50 hover:bg-blue-50 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          <Plus size={14} className="stroke-[2.5]" />
-                          <span>+ Add Record</span>
-                        </button>
+                        {isAttendanceCreatable && (
+                          <button
+                            type="button"
+                            onClick={handleOpenAddRecord}
+                            className="flex items-center gap-2 p-2.5 rounded-lg border border-blue-200/80 bg-blue-50/50 hover:bg-blue-50 text-blue-700 text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <Plus size={14} className="stroke-[2.5]" />
+                            <span>+ Add Record</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
-                          onClick={handleExportCsv}
+                          onClick={() => void handleExportCsv()}
                           className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                         >
                           <RefreshCw size={13} className="text-slate-500" />
@@ -2201,22 +2466,38 @@ export default function AdminAttendancePage({
                   </div>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-2xs space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
+                <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3 min-w-0">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'flex flex-wrap items-start sm:items-center justify-between gap-2 pb-2 border-b border-slate-100'
+                        : 'flex items-center justify-between pb-2 border-b border-slate-100'
+                    }
+                  >
+                    <div className={isDoctorAttendancePage ? 'flex items-start sm:items-center gap-2 min-w-0 flex-1' : 'flex items-center gap-2'}>
                       <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
                         <Clock size={15} />
                       </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900 m-0">Personal Duty &amp; Attendance Logs</h3>
+                      <div className={isDoctorAttendancePage ? 'min-w-0' : ''}>
+                        <h3 className="text-sm font-bold text-slate-900 m-0 leading-tight">Personal Duty &amp; Attendance Logs</h3>
                         <p className="text-[11.5px] text-slate-500 m-0">Attendance history and recorded hours for the last 30 days</p>
                       </div>
                     </div>
-                    <span className="text-xs text-slate-400 font-medium">Last 30 Days</span>
+                    <span className="text-xs text-slate-400 font-medium shrink-0 whitespace-nowrap">Last 30 Days</span>
                   </div>
 
-                  <div className="overflow-x-auto rounded-lg border border-slate-200/90">
-                    <table className="w-full text-left text-xs text-slate-700 border-collapse">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'doctor-attendance-records-table-wrap rounded-lg border border-slate-200/90'
+                        : 'overflow-x-auto rounded-lg border border-slate-200/90'
+                    }
+                  >
+                    <table
+                      className={`${
+                        isDoctorAttendancePage ? 'min-w-[580px] ' : ''
+                      }w-full text-left text-xs text-slate-700 border-collapse`}
+                    >
                       <thead className="bg-[#f8fafc] border-b border-slate-200/90 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                         <tr>
                           <th className="py-2.5 px-3">Date</th>
@@ -2267,19 +2548,27 @@ export default function AdminAttendancePage({
         {/* VIEW C: CHECK IN / OUT TAB                             */}
         {/* ------------------------------------------------------ */}
         {activeTab === 'check-in' && (
-          <div className="w-full space-y-3.5 sm:space-y-4">
+          <div
+            className={`w-full space-y-3.5 sm:space-y-4${isDoctorAttendancePage ? ' min-w-0 max-w-full' : ''} ${
+              historyCardScroll.panel
+            }`}
+          >
             {/* 1. Header Banner matching Dashboard & HMS Design */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
-              <div className="flex items-center gap-3">
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl ${
+                isDoctorAttendancePage ? 'p-3.5 sm:p-4 min-w-0' : 'p-4'
+              } shadow-2xs`}
+            >
+              <div className={isDoctorAttendancePage ? 'flex items-start sm:items-center gap-3 min-w-0 flex-1' : 'flex items-center gap-3'}>
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
                   <Clock size={20} className="stroke-[2.2]" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className={isDoctorAttendancePage ? 'min-w-0 flex-1' : ''}>
+                  <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-2'}>
                     <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-tight m-0">
                       Clock In / Out Duty Dashboard
                     </h2>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0 whitespace-nowrap">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                       Live Duty Tracker
                     </span>
@@ -2290,7 +2579,26 @@ export default function AdminAttendancePage({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 self-start sm:self-auto">
+              <div
+                className={
+                  isDoctorAttendancePage
+                    ? 'flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0'
+                    : 'flex items-center gap-2 self-start sm:self-auto'
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    void fetchTodayStatus();
+                    void fetchMyHistory();
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  title="Refresh status"
+                >
+                  <RefreshCw size={13} className={punching ? 'animate-spin' : ''} />
+                  <span>Refresh</span>
+                </button>
+
                 <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
                   <button
                     type="button"
@@ -2317,19 +2625,6 @@ export default function AdminAttendancePage({
                     <List size={15} />
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    void fetchTodayStatus();
-                    void fetchMyHistory();
-                  }}
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                  title="Refresh status"
-                >
-                  <RefreshCw size={13} className={punching ? 'animate-spin' : ''} />
-                  <span>Refresh</span>
-                </button>
               </div>
             </div>
 
@@ -2419,10 +2714,14 @@ export default function AdminAttendancePage({
             </div>
 
             {/* 3. CURRENT SHIFT & Action Bar Card */}
-            <div className="bg-white rounded-lg border border-slate-200/90 p-4 sm:p-5 shadow-2xs w-full">
+            <div
+              className={`bg-white rounded-lg border border-slate-200/90 ${
+                isDoctorAttendancePage ? 'p-3.5 sm:p-5 min-w-0' : 'p-4 sm:p-5'
+              } shadow-2xs w-full`}
+            >
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 {/* Current Shift Info */}
-                <div className="space-y-1 min-w-[170px]">
+                <div className={isDoctorAttendancePage ? 'space-y-1 min-w-0 w-full lg:w-auto lg:min-w-[170px]' : 'space-y-1 min-w-[170px]'}>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                       CURRENT DUTY SHIFT
@@ -2440,13 +2739,15 @@ export default function AdminAttendancePage({
                 </div>
 
                 {/* Punch Action Buttons */}
-                <div className="flex items-center gap-2.5">
+                <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2.5 w-full lg:w-auto' : 'flex items-center gap-2.5'}>
                   {!todayStatus?.isCheckedIn ? (
                     <button
                       type="button"
                       disabled={punching}
                       onClick={() => void handlePunch('IN')}
-                      className="h-9 sm:h-9.5 px-4.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                      className={`h-9 sm:h-9.5 px-4.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60${
+                        isDoctorAttendancePage ? ' w-full sm:w-auto' : ''
+                      }`}
                     >
                       <Play size={15} />
                       <span>{punching ? 'Clocking in...' : 'Start Working Day'}</span>
@@ -2457,7 +2758,9 @@ export default function AdminAttendancePage({
                         type="button"
                         disabled={punching}
                         onClick={() => void handlePunch(todayStatus?.isOnBreak ? 'BREAK_END' : 'BREAK_START')}
-                        className="h-9 sm:h-9.5 px-3.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100/70 text-amber-700 font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer shadow-2xs disabled:opacity-60"
+                        className={`h-9 sm:h-9.5 px-3.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100/70 text-amber-700 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs disabled:opacity-60${
+                          isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
+                        }`}
                       >
                         {todayStatus?.isOnBreak ? <PlayCircle size={15} /> : <PauseCircle size={15} />}
                         <span>{todayStatus?.isOnBreak ? 'Resume Duty' : 'Pause / Break'}</span>
@@ -2467,7 +2770,9 @@ export default function AdminAttendancePage({
                         type="button"
                         disabled={punching}
                         onClick={() => void handlePunch('OUT')}
-                        className="h-9 sm:h-9.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+                        className={`h-9 sm:h-9.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60${
+                          isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
+                        }`}
                       >
                         <CheckSquare size={15} />
                         <span>{punching ? 'Completing...' : 'Day Complete'}</span>
@@ -2477,9 +2782,21 @@ export default function AdminAttendancePage({
                 </div>
 
                 {/* Metrics Columns */}
-                <div className="flex items-center justify-between lg:justify-end gap-3 sm:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                <div
+                  className={
+                    isDoctorAttendancePage
+                      ? 'doctor-attendance-shift-metrics grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center sm:justify-between lg:justify-end gap-2.5 sm:gap-5 lg:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 w-full lg:w-auto min-w-0'
+                      : 'flex items-center justify-between lg:justify-end gap-3 sm:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100'
+                  }
+                >
                   <div className="hidden sm:block h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[70px]">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[70px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[70px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       TODAY'S HOURS
                     </span>
@@ -2488,8 +2805,14 @@ export default function AdminAttendancePage({
                     </span>
                   </div>
 
-                  <div className="h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[65px]">
+                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[65px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[65px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       STATUS
                     </span>
@@ -2514,8 +2837,14 @@ export default function AdminAttendancePage({
                     </span>
                   </div>
 
-                  <div className="h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[55px]">
+                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[55px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       SESSIONS
                     </span>
@@ -2524,13 +2853,19 @@ export default function AdminAttendancePage({
                     </span>
                   </div>
 
-                  <div className="h-9 w-px bg-slate-100" />
-                  <div className="text-left lg:text-center min-w-[55px]">
+                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                        : 'text-left lg:text-center min-w-[55px]'
+                    }
+                  >
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                       BREAK
                     </span>
                     <span className="text-xs sm:text-sm md:text-base font-bold text-slate-900 block mt-0.5">
-                      {formatWorkHours(todayStatus?.record?.total_break_minutes || 0)}
+                      {formatBreakTotal(todayBreakSeconds, true)}
                     </span>
                   </div>
                 </div>
@@ -2538,39 +2873,64 @@ export default function AdminAttendancePage({
             </div>
 
             {/* 4. Month My Attendance Section */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-3.5 w-full">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <div className="flex items-center gap-2">
+            <div
+              className={`bg-white rounded-2xl border border-slate-200/90 ${
+                isDoctorAttendancePage ? 'p-3.5 sm:p-4 min-w-0' : 'p-4'
+              } shadow-2xs space-y-3.5 w-full ${historyCardScroll.panel}`}
+            >
+              <div
+                className={
+                  isDoctorAttendancePage
+                    ? 'flex flex-wrap items-start sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100'
+                    : 'flex items-center justify-between pb-2 border-b border-slate-100'
+                }
+              >
+                <div className={isDoctorAttendancePage ? 'flex items-start sm:items-center gap-2 min-w-0 flex-1' : 'flex items-center gap-2'}>
                   <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
                     <Calendar size={15} />
                   </div>
-                  <div>
+                  <div className={isDoctorAttendancePage ? 'min-w-0 flex-1' : ''}>
                     <h3 className="text-sm font-bold text-slate-900 m-0 leading-tight">
                       {dayjs().format('MMMM YYYY')} · My Attendance Records
                     </h3>
                     <p className="text-[11.5px] text-slate-500 m-0">Personal clock in, clock out, and session logs</p>
                   </div>
                 </div>
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                <span
+                  className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600 border border-slate-200${
+                    isDoctorAttendancePage ? ' shrink-0 whitespace-nowrap self-start sm:self-center' : ''
+                  }`}
+                >
                   {myHistory.length} records
                 </span>
               </div>
 
               {myHistory.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 text-xs">
+                <div className="py-10 sm:py-12 text-center text-slate-400 text-xs">
                   No attendance history recorded for this month.
                 </div>
               ) : historyViewMode === 'table' ? (
                 /* Table View matching Manage Attendance & Web UI */
                 <div className="rounded-xl border border-slate-200/90 overflow-hidden w-full">
-                  <div className="overflow-x-auto w-full">
-                    <table className="w-full text-left text-xs text-slate-700 border-collapse">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'doctor-attendance-records-table-wrap w-full'
+                        : 'overflow-x-auto w-full'
+                    }
+                  >
+                    <table
+                      className={`${
+                        isDoctorAttendancePage ? 'min-w-[580px] ' : ''
+                      }w-full text-left text-xs text-slate-700 border-collapse`}
+                    >
                       <thead className="bg-[#f8fafc] border-b border-slate-200/90 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                         <tr>
                           <th className="w-10 py-2.5 px-3 text-center"></th>
                           <th className="py-2.5 px-4">DATE</th>
                           <th className="py-2.5 px-4">CLOCK IN</th>
                           <th className="py-2.5 px-4">CLOCK OUT</th>
+                          <th className="py-2.5 px-4">BREAK</th>
                           <th className="py-2.5 px-4">WORK HOURS</th>
                           <th className="py-2.5 px-4">STATUS</th>
                         </tr>
@@ -2578,7 +2938,27 @@ export default function AdminAttendancePage({
                       <tbody className="divide-y divide-slate-100">
                         {paginatedMyHistory.map((rec) => {
                           const isExpanded = expandedHistoryIds.has(rec.id);
-                          const sessions = computeSessionsFromRecord(rec);
+                          const effectiveRec: AttendanceRecordItem =
+                            (!rec.punches || rec.punches.length === 0) &&
+                            dayjs(rec.date).isSame(dayjs(), 'day') &&
+                            todayStatus?.punches
+                              ? { ...rec, punches: todayStatus.punches }
+                              : rec;
+                          const sessions = computeSessionsFromRecord(effectiveRec);
+                          const breakSec = computeBreakSecondsFromPunches(
+                            effectiveRec.punches,
+                            rec.total_break_minutes || 0
+                          );
+                          const isActiveToday =
+                            !rec.check_out_time && dayjs(rec.date).isSame(dayjs(), 'day');
+                          const displayWorkMins =
+                            rec.total_working_minutes > 0
+                              ? rec.total_working_minutes
+                              : isActiveToday && todayStatus?.elapsedWorkingMinutes !== undefined
+                              ? todayStatus.elapsedWorkingMinutes
+                              : sessions
+                                  .filter((s) => s.type === 'WORK')
+                                  .reduce((acc, s) => acc + s.durationMinutes, 0);
 
                           return (
                             <Fragment key={rec.id}>
@@ -2614,8 +2994,18 @@ export default function AdminAttendancePage({
                                   {formatClockTime(rec.check_out_time)}
                                 </td>
 
+                                <td className="py-3 px-4 font-medium whitespace-nowrap">
+                                  {breakSec > 0 ? (
+                                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200/70 font-semibold">
+                                      {formatBreakTotal(breakSec)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">0m</span>
+                                  )}
+                                </td>
+
                                 <td className="py-3 px-4 font-semibold text-slate-800 whitespace-nowrap">
-                                  {formatMins(rec.total_working_minutes)}
+                                  {formatMins(displayWorkMins)}
                                 </td>
 
                                 <td className="py-3 px-4 whitespace-nowrap">
@@ -2626,7 +3016,7 @@ export default function AdminAttendancePage({
                               {/* Expanded Timeline-Style Sessions Sub-Row matching Manage Attendance */}
                               {isExpanded && (
                                 <tr className="bg-slate-50/30 border-b border-slate-100">
-                                  <td colSpan={6} className="py-3 px-4 pl-12 sm:pl-14">
+                                  <td colSpan={7} className="py-3 px-4 pl-12 sm:pl-14">
                                     {sessions.length === 0 ? (
                                       <div className="text-xs text-slate-400 italic py-1">
                                         No individual session punches recorded for this date.
@@ -2635,20 +3025,25 @@ export default function AdminAttendancePage({
                                       <div className="space-y-2">
                                         {sessions.map((sess) => {
                                           const inTimeStr = formatClockTime(sess.startTime);
-                                          const outTimeStr = sess.status === 'Active'
-                                            ? 'Active Duty'
-                                            : sess.endTime
-                                            ? formatClockTime(sess.endTime)
-                                            : !rec.check_out_time && dayjs(rec.date).isSame(dayjs(), 'day')
-                                            ? 'Active Duty'
-                                            : '-';
+                                          const outTimeStr =
+                                            sess.status === 'Active'
+                                              ? 'Active Duty'
+                                              : sess.status === 'On Break'
+                                              ? 'On Break'
+                                              : sess.endTime
+                                              ? formatClockTime(sess.endTime)
+                                              : !rec.check_out_time && dayjs(rec.date).isSame(dayjs(), 'day')
+                                              ? 'Active Duty'
+                                              : '-';
 
                                           return (
                                             <div
                                               key={sess.id}
-                                              className="flex items-center justify-between text-xs py-1 hover:bg-white/80 rounded px-2 transition-colors"
+                                              className={`flex items-center justify-between text-xs py-1 hover:bg-white/80 rounded px-2 transition-colors${
+                                                isDoctorAttendancePage ? ' flex-wrap gap-2' : ''
+                                              }`}
                                             >
-                                              <div className="flex items-center gap-4">
+                                              <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2 sm:gap-4' : 'flex items-center gap-4'}>
                                                 <div className="flex items-center gap-2">
                                                   <span
                                                     className={`w-2 h-2 rounded-full ${
@@ -2665,14 +3060,26 @@ export default function AdminAttendancePage({
                                                 <div className="text-slate-600 font-medium">
                                                   <span>{inTimeStr}</span>
                                                   <span className="mx-2 text-slate-400">→</span>
-                                                  <span className={sess.status === 'Active' ? 'text-emerald-600 font-bold' : ''}>
+                                                  <span
+                                                    className={
+                                                      sess.status === 'Active'
+                                                        ? 'text-emerald-600 font-bold'
+                                                        : sess.status === 'On Break'
+                                                        ? 'text-amber-600 font-bold'
+                                                        : ''
+                                                    }
+                                                  >
                                                     {outTimeStr}
                                                   </span>
                                                 </div>
                                               </div>
 
-                                              <div className="font-bold text-slate-800">
-                                                {formatMins(sess.durationMinutes)}
+                                              <div
+                                                className={`font-bold ${
+                                                  sess.type === 'BREAK' ? 'text-amber-700' : 'text-slate-800'
+                                                }`}
+                                              >
+                                                {formatDurationLabel(sess.durationMinutes, sess.durationSeconds)}
                                               </div>
                                             </div>
                                           );
@@ -2691,7 +3098,9 @@ export default function AdminAttendancePage({
                 </div>
               ) : (
                 /* Grid / Cards View matching Web UI Card System */
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 w-full">
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 w-full content-start ${historyCardScroll.list}`}
+                >
                   {paginatedMyHistory.map((rec) => {
                     const isToday = dayjs(rec.date).isSame(dayjs(), 'day');
 
@@ -2700,12 +3109,18 @@ export default function AdminAttendancePage({
                         key={rec.id}
                         className="bg-slate-50/60 rounded-xl border border-slate-200/90 p-4 space-y-3 shadow-2xs hover:shadow-xs hover:bg-white transition-all"
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
+                        <div
+                          className={
+                            isDoctorAttendancePage
+                              ? 'flex flex-wrap items-start justify-between gap-2'
+                              : 'flex items-center justify-between'
+                          }
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                               <Calendar size={16} />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <span className="font-bold text-xs sm:text-sm text-slate-900 block leading-tight">
                                 {dayjs(rec.date).format('ddd, MMM D, YYYY')}
                               </span>
@@ -2718,25 +3133,49 @@ export default function AdminAttendancePage({
                         </div>
 
                         {/* Bottom stats row */}
-                        <div className="border-t border-slate-200/60 pt-2.5 flex items-center justify-between text-xs text-slate-500 font-medium">
+                        <div
+                          className={
+                            isDoctorAttendancePage
+                              ? 'border-t border-slate-200/60 pt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs text-slate-500 font-medium'
+                              : 'border-t border-slate-200/60 pt-2.5 flex items-center justify-between text-xs text-slate-500 font-medium'
+                          }
+                        >
                           <div className="flex items-center gap-1">
                             <span className="text-slate-400">In:</span>
                             <span className="font-semibold text-slate-700">
                               {formatClockTime(rec.check_in_time)}
                             </span>
                           </div>
-                          <span className="text-slate-200">|</span>
+                          <span className={isDoctorAttendancePage ? 'hidden sm:inline text-slate-200' : 'text-slate-200'}>|</span>
                           <div className="flex items-center gap-1">
                             <span className="text-slate-400">Out:</span>
                             <span className="font-semibold text-slate-700">
                               {formatClockTime(rec.check_out_time)}
                             </span>
                           </div>
-                          <span className="text-slate-200">|</span>
+                          <span className={isDoctorAttendancePage ? 'hidden sm:inline text-slate-200' : 'text-slate-200'}>|</span>
+                          <div className="flex items-center gap-1">
+                            <span className="text-slate-400">Break:</span>
+                            <span className="font-semibold text-amber-700">
+                              {formatBreakTotal(
+                                computeBreakSecondsFromPunches(
+                                  rec.punches,
+                                  rec.total_break_minutes || 0
+                                )
+                              )}
+                            </span>
+                          </div>
+                          <span className={isDoctorAttendancePage ? 'hidden sm:inline text-slate-200' : 'text-slate-200'}>|</span>
                           <div className="flex items-center gap-1">
                             <span className="text-slate-400">Work:</span>
                             <span className="font-semibold text-slate-700">
-                              {formatMins(rec.total_working_minutes)}
+                              {formatMins(
+                                rec.total_working_minutes > 0
+                                  ? rec.total_working_minutes
+                                  : isToday && !rec.check_out_time && todayStatus?.elapsedWorkingMinutes !== undefined
+                                  ? todayStatus.elapsedWorkingMinutes
+                                  : 0
+                              )}
                             </span>
                           </div>
                         </div>
@@ -2754,7 +3193,13 @@ export default function AdminAttendancePage({
                     {Math.min(historyPage * historyPageSize, myHistory.length)} of {myHistory.length} entries
                   </span>
 
-                  <div className="flex items-center gap-2">
+                  <div
+                    className={
+                      isDoctorAttendancePage
+                        ? 'flex flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto'
+                        : 'flex items-center gap-2'
+                    }
+                  >
                     <Select
                       value={historyPageSize}
                       onChange={(val) => {

@@ -37,6 +37,7 @@ import SearchableSelect, { type SearchableSelectOption } from '../components/ui/
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../utils/doctorAvatar';
 import { DoctorQualificationView } from '../components/DoctorQualificationBadge';
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import type { Doctor } from '../components/DoctorModal';
 
@@ -770,8 +771,10 @@ export default function DoctorProfilePage() {
                         type="email"
                         aria-label="Doctor Email"
                         value={tempEmail}
-                        onChange={(e) => setTempEmail(e.target.value)}
+                        onPaste={(e) => handleEmailPaste(e, setTempEmail)}
+                        onChange={(e) => setTempEmail(stripEmailSpaces(e.target.value))}
                         onKeyDown={(e) => {
+                          preventEmailSpaceKeyDown(e);
                           if (e.key === 'Enter') void saveInlineField('email');
                           if (e.key === 'Escape') cancelEditing();
                         }}

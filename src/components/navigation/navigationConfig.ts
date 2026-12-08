@@ -28,6 +28,15 @@ import {
   Users,
 } from 'lucide-react';
 
+export interface NavChildModule {
+  name: string;
+  path: string;
+  slug: string;
+  fallbackSlugs?: string[];
+  description?: string;
+  aliases?: string[];
+}
+
 export interface NavModule {
   name: string;
   path: string;
@@ -36,6 +45,7 @@ export interface NavModule {
   fallbackSlugs?: string[];
   description?: string;
   aliases?: string[];
+  children?: NavChildModule[];
 }
 
 export interface NavCategory {
@@ -103,6 +113,22 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         icon: HeartPulse,
         slug: 'PATIENTS',
         description: 'Patient registry, medical records & demographic data',
+        aliases: ['/existing-patients'],
+        children: [
+          {
+            name: 'All Patients',
+            path: '/patients',
+            slug: 'PATIENTS',
+            description: 'All hospital patient records',
+          },
+          {
+            name: 'Existing Patients',
+            path: '/existing-patients',
+            slug: 'PATIENTS',
+            description: 'Onboarded hospital existing patients & historical records',
+            aliases: ['/patients/existing'],
+          },
+        ],
       },
       {
         name: 'Patient Timelines',
@@ -147,7 +173,7 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/doctor/attendance',
         icon: UserCheck,
         slug: 'DOCTOR_ATTENDANCE',
-        fallbackSlugs: ['AVAILABILITY', 'DOCTORS', 'ATTENDANCE'],
+        fallbackSlugs: ['ATTENDANCE'],
         description: 'Doctor personal shift, check-in/out and duty history',
       },
       {
@@ -199,7 +225,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/referrals',
         icon: UserCheck,
         slug: 'REFERRALS',
-        fallbackSlugs: ['HOSPITALS', 'DOCTORS'],
         description: 'Referral partners, specialists, and medical directory',
         aliases: ['/referral'],
       },
@@ -376,11 +401,18 @@ export function findActiveNavigation(
   // Normalize pathname (remove trailing slash except for root)
   const cleanPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
-  // 1. Exact match against module path
+  // 1. Exact match against module path or child module path
   for (const cat of categories) {
     for (const mod of cat.modules) {
       if (mod.path === cleanPath) {
         return { activeCategory: cat, activeModule: mod };
+      }
+      if (mod.children) {
+        for (const child of mod.children) {
+          if (child.path === cleanPath || child.aliases?.includes(cleanPath)) {
+            return { activeCategory: cat, activeModule: mod };
+          }
+        }
       }
     }
   }
@@ -432,23 +464,121 @@ export function findActiveNavigation(
 /**
  * Filters navigation items according to RBAC permissions.
  */
+/** Patient portal navigation (Default Modules for the Patient login). */
+export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
+  {
+    key: 'patient-dashboard',
+    name: 'Dashboard',
+    icon: LayoutDashboard,
+    description: 'Overview of upcoming visits, prescriptions, and quick doctor booking',
+    defaultPath: '/patient/dashboard',
+    modules: [
+      {
+        name: 'Patient Dashboard',
+        path: '/patient/dashboard',
+        icon: LayoutDashboard,
+        slug: 'DASHBOARD',
+        fallbackSlugs: ['APPOINTMENTS', 'DOCTORS'],
+        description: 'Personalized patient health and appointment overview',
+      },
+    ],
+  },
+  {
+    key: 'patient-booking',
+    name: 'Appointments',
+    icon: Stethoscope,
+    description: 'Find active doctors, view available slots, and manage your appointments',
+    defaultPath: '/patient/doctors',
+    modules: [
+      {
+        name: 'Doctors & Booking',
+        path: '/patient/doctors',
+        icon: Stethoscope,
+        slug: 'DOCTORS',
+        fallbackSlugs: ['APPOINTMENTS', 'AVAILABILITY'],
+        description: 'Browse active doctors, check availability & book slots',
+      },
+      {
+        name: 'My Appointments',
+        path: '/patient/appointments',
+        icon: CalendarDays,
+        slug: 'APPOINTMENTS',
+        description: 'View upcoming consultations, tokens & visit history',
+      },
+    ],
+  },
+  {
+    key: 'patient-prescriptions',
+    name: 'Prescriptions',
+    icon: FileText,
+    description: 'View prescriptions issued by your doctors and download PDFs',
+    defaultPath: '/patient/prescriptions',
+    modules: [
+      {
+        name: 'My Prescriptions',
+        path: '/patient/prescriptions',
+        icon: FileText,
+        slug: 'PRESCRIPTIONS',
+        fallbackSlugs: ['APPOINTMENTS'],
+        aliases: ['/patient/prescriptions'],
+        description: 'View your prescriptions & download official A4 letterhead PDFs',
+      },
+      {
+        name: 'Medical Records',
+        path: '/patient/medical-records',
+        icon: FileText,
+        slug: 'MEDICAL_RECORDS',
+        fallbackSlugs: ['PRESCRIPTIONS', 'APPOINTMENTS'],
+        aliases: ['/patient/medical-records'],
+        description: 'View lab reports and medical documents linked to your prescriptions',
+      },
+    ],
+  },
+];
+
 export function filterNavigationByPermissions(
   categories: NavCategory[],
   allowedSlugs: string[],
   isSystemAdmin: boolean,
+  deniedSlugs: string[] = [],
+  canViewFn?: (moduleSlug: string, fallbackSlugs?: string[]) => boolean,
 ): NavCategory[] {
+  if (canViewFn) {
+    return categories
+      .map((cat) => ({
+        ...cat,
+        modules: cat.modules.filter((mod) => canViewFn(mod.slug, mod.fallbackSlugs)),
+      }))
+      .filter((cat) => cat.modules.length > 0);
+  }
+
   if (isSystemAdmin) {
     return categories;
   }
 
   return categories
     .map((cat) => {
-      const filteredModules = cat.modules.filter((mod) => {
-        if (mod.slug === 'DASHBOARD') return true;
-        if (allowedSlugs.includes(mod.slug)) return true;
-        if (mod.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
-        return false;
-      });
+      const filteredModules = cat.modules
+        .filter((mod) => {
+          if (mod.slug === 'DASHBOARD') return true;
+          if (deniedSlugs.includes(mod.slug)) return false;
+          if (allowedSlugs.includes(mod.slug)) return true;
+          if (mod.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
+          return false;
+        })
+        .map((mod) => {
+          if (!mod.children) return mod;
+          const filteredChildren = mod.children.filter((child) => {
+            if (deniedSlugs.includes(child.slug)) return false;
+            if (allowedSlugs.includes(child.slug)) return true;
+            if (child.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
+            return false;
+          });
+          return {
+            ...mod,
+            children: filteredChildren,
+          };
+        });
 
       return {
         ...cat,

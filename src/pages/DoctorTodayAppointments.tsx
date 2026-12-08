@@ -162,22 +162,20 @@ export default function DoctorTodayAppointments() {
   const [isViewRxOpen, setIsViewRxOpen] = useState(false);
 
   const { message } = App.useApp();
-  const { canCreate, canView, canUpdate, canDelete, roleName, hasRole } = usePermission();
+  const { canCreate, canView, canUpdate, canDelete, roleName } = usePermission();
+  const isDoctorUser = isDoctorRole(roleName);
 
-  const isDoctorUser = isDoctorRole(roleName) || hasRole('DOCTOR', 'Doctor');
   const isApptCreatable =
     canCreate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
-    canCreate('TODAYS_SCHEDULE', ['APPOINTMENTS']) ||
-    isDoctorUser;
+    canCreate('TODAYS_SCHEDULE', ['APPOINTMENTS']);
   const isApptUpdatable =
     canUpdate('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
-    canUpdate('TODAYS_SCHEDULE', ['APPOINTMENTS']) ||
-    isDoctorUser;
+    canUpdate('TODAYS_SCHEDULE', ['APPOINTMENTS']);
   const isApptDeletable =
     canDelete('APPOINTMENTS', ['TODAYS_SCHEDULE']) ||
     canDelete('TODAYS_SCHEDULE', ['APPOINTMENTS']);
-  const isRxViewable = canView('PRESCRIPTIONS') || isDoctorUser;
-  const isRxCreatable = canCreate('PRESCRIPTIONS') || isDoctorUser;
+  const isRxViewable = canView('PRESCRIPTIONS');
+  const isRxCreatable = canCreate('PRESCRIPTIONS');
 
   const handleViewPrescription = async (appt: Appointment) => {
     const hideLoading = message.loading(`Fetching prescription for ${appt.patientName}...`, 0);
@@ -483,7 +481,7 @@ export default function DoctorTodayAppointments() {
   };
 
   return (
-    <div className="dta-page-container" style={{ padding: '6px 12px 14px 12px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, flex: 1, minHeight: 0 }}>
+    <div className={`dta-page-container${appointmentsViewMode === 'cards' ? ' is-cards' : ''}`} style={{ padding: '6px 12px 14px 12px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, flex: 1, minHeight: 0 }}>
       <style>{`
         .dta-layout {
           display: flex;
@@ -530,6 +528,34 @@ export default function DoctorTodayAppointments() {
         }
         .dta-filters-card::-webkit-scrollbar-thumb:hover {
           background: #94a3b8;
+        }
+        /*
+         * Card View: the same scrolling as the Patients page (see
+         * src/components/ui/cardScrollLayout.ts). Below lg (1024px) the page
+         * scrolls as a document; from lg up the page fills the viewport and the
+         * appointment cards scroll inside the content panel, which takes all the
+         * height left, instead of a fixed calc(100vh - 120px). Table View keeps
+         * its existing rules.
+         */
+        @media (max-width: 1023.98px) {
+          .dta-page-container.is-cards {
+            flex: 1 0 auto !important;
+            min-height: auto !important;
+          }
+          .dta-page-container.is-cards .dta-content-panel {
+            max-height: none !important;
+            overflow: visible !important;
+          }
+        }
+        @media (min-width: 1024px) {
+          .dta-page-container.is-cards {
+            min-height: 480px !important;
+          }
+          .dta-page-container.is-cards .dta-content-panel {
+            align-self: stretch;
+            max-height: none;
+            min-height: 0;
+          }
         }
         .dta-content-panel {
           flex: 1 1 0%;
@@ -773,21 +799,39 @@ export default function DoctorTodayAppointments() {
             overflow: visible !important;
             max-height: none !important;
             height: auto !important;
-            gap: 8px !important;
+            flex: 0 0 auto !important;
+            gap: 10px !important;
           }
           .dta-filters-panel {
             width: 100% !important;
-            flex: 1 1 auto;
-            min-width: 0;
-            max-width: none;
+            flex: 0 0 auto !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            height: auto !important;
           }
           .dta-filters-card {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            padding: 10px 12px !important;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 12px;
+            align-items: flex-start;
             max-height: none !important;
             overflow: visible !important;
+            height: auto !important;
+          }
+          .dta-filters-card:not(:has(.dta-filters-content-collapsible.is-open)) {
+            gap: 0 !important;
+            padding-top: 10px !important;
+            padding-bottom: 10px !important;
+          }
+          .dta-filters-card:not(:has(.dta-filters-content-collapsible.is-open)) .dta-filters-header {
+            border-bottom: none !important;
+            padding-bottom: 0 !important;
+          }
+          .dta-filters-header {
+            grid-column: 1 / -1;
+          }
+          .dta-filters-footer {
+            grid-column: 1 / -1;
           }
           .dta-filters-card.is-collapsed {
             padding: 8px 12px !important;
@@ -800,9 +844,7 @@ export default function DoctorTodayAppointments() {
             display: none !important;
           }
           .dta-filters-content-collapsible.is-open {
-            display: flex !important;
-            flex-direction: column !important;
-            gap: 8px !important;
+            display: contents !important;
           }
           .dta-status-filters-group {
             display: grid !important;
@@ -817,6 +859,7 @@ export default function DoctorTodayAppointments() {
             border-radius: 6px !important;
           }
           .dta-content-panel {
+            flex: 0 0 auto !important;
             max-height: none !important;
             overflow-x: hidden !important;
             overflow-y: visible !important;
@@ -1012,11 +1055,6 @@ export default function DoctorTodayAppointments() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ViewModeSwitcher
-            viewMode={appointmentsViewMode}
-            onViewModeChange={setAppointmentsViewMode}
-          />
-
           <button
             type="button"
             className="ui-btn ui-btn-subtle"
@@ -1028,6 +1066,11 @@ export default function DoctorTodayAppointments() {
             <RefreshCw size={13} className={loading ? 'is-spinning' : ''} />
             <span>Refresh</span>
           </button>
+
+          <ViewModeSwitcher
+            viewMode={appointmentsViewMode}
+            onViewModeChange={setAppointmentsViewMode}
+          />
 
           {isApptCreatable && (
             <button
@@ -1311,8 +1354,9 @@ export default function DoctorTodayAppointments() {
               </div>
             </div>
 
-            {/* Doctor Filter Dropdown */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {/* Doctor Filter Dropdown (not for doctors: they only get their own schedule) */}
+            {!isDoctorUser && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               <label
                 htmlFor="doctor-filter-select"
                 style={{
@@ -1348,6 +1392,7 @@ export default function DoctorTodayAppointments() {
                 ]}
               />
             </div>
+            )}
 
             {/* Status Filter (Styled like Sidebar Nav Items) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

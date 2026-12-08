@@ -1,6 +1,23 @@
 import api from '../../../utils/api';
 import type { ChatConversation, ChatMessage, ChatRecipient } from '../types/chat';
 
+
+/** One row of GET chat/my-patients (see the backend's ChatContact). */
+interface MyPatientRow {
+  id: string;
+  user_account_id?: string | null;
+  name?: string | null;
+  patient_code?: string | null;
+  profile_image_url?: string | null;
+  avatar_url?: string | null;
+  conversation_id?: string | null;
+  last_message?: string | null;
+  last_message_type?: string | null;
+  last_message_at?: string | null;
+  unread_count?: number | string | null;
+  is_online?: boolean | null;
+}
+
 export const chatApi = {
   /**
    * Get doctors list for chat with presence and last message
@@ -58,6 +75,37 @@ export const chatApi = {
   /**
    * Get patients list for chat
    */
+  /**
+   * "My Patients" for a doctor login: the patients the doctor has an
+   * appointment, prescription or conversation with, those with a conversation
+   * first. Unlike the other directory calls this one throws, so the tab can
+   * show an error instead of an empty list.
+   */
+  getMyPatients: async (search?: string): Promise<ChatRecipient[]> => {
+    const res = await api.get<{ data?: unknown }>('chat/my-patients', {
+      params: { search: search?.trim() ?? undefined },
+    });
+    const rows = Array.isArray(res.data.data) ? (res.data.data as MyPatientRow[]) : [];
+    return rows.map(
+      (p): ChatRecipient => ({
+        id: p.id,
+        name: p.name ?? 'Patient',
+        role: 'PATIENT',
+        subtitle: p.patient_code ? `ID: ${p.patient_code}` : 'Patient',
+        patient_code: p.patient_code ?? null,
+        avatar_url: p.avatar_url ?? p.profile_image_url ?? undefined,
+        is_online: Boolean(p.is_online),
+        online_status: p.is_online ? 'online' : 'offline',
+        unread_count: Number(p.unread_count) || 0,
+        last_message: p.last_message ?? undefined,
+        last_message_type: p.last_message_type ?? null,
+        last_message_at: p.last_message_at ?? undefined,
+        conversation_id: p.conversation_id ?? null,
+        user_account_id: p.user_account_id ?? undefined,
+      }),
+    );
+  },
+
   getPatients: async (search?: string): Promise<ChatRecipient[]> => {
     try {
       const res = await api.get('patients', { params: { search } });
@@ -243,5 +291,101 @@ export const chatApi = {
     } catch {
       // Ignore background read receipt failure
     }
+  },
+
+  /**
+   * Upload an attachment to a conversation
+   */
+  uploadAttachment: async (
+    conversationId: string,
+    file: File,
+    caption?: string,
+    replyToMessageId?: string,
+    duration?: number,
+  ): Promise<ChatMessage> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (caption && caption.trim()) {
+      formData.append('caption', caption.trim());
+      formData.append('message', caption.trim());
+    }
+    if (replyToMessageId) {
+      formData.append('replyToMessageId', replyToMessageId);
+      formData.append('reply_to_message_id', replyToMessageId);
+    }
+    if (duration !== undefined && duration !== null && !isNaN(duration)) {
+      formData.append('duration', String(duration));
+    }
+
+    const res = await api.post(`chat/conversations/${conversationId}/attachments`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+
+    return res.data?.data || res.data;
+  },
+
+  /**
+   * Upload a recorded voice note
+   */
+  uploadVoiceNote: async (
+    conversationId: string,
+    audioBlob: Blob,
+    duration: number,
+    fileName = `voice_note_${Date.now()}.webm`,
+    replyToMessageId?: string,
+  ): Promise<ChatMessage> => {
+    const file = new File([audioBlob], fileName, {
+      type: audioBlob.type || 'audio/webm',
+    });
+    return chatApi.uploadAttachment(
+      conversationId,
+      file,
+      undefined,
+      replyToMessageId,
+      duration,
+    );
+  },
+
+  /**
+   * Get fresh signed download URL for an attachment
+   */
+  getAttachmentDownloadUrl: async (
+    conversationId: string,
+    messageId: string,
+  ): Promise<{ downloadUrl: string; fileName: string; mimeType: string }> => {
+    const res = await api.get(
+      `chat/conversations/${conversationId}/messages/${messageId}/attachment`,
+    );
+    return res.data?.data || res.data;
+  },
+
+  /**
+   * Search messages within a conversation
+   */
+  searchMessages: async (
+    conversationId: string,
+    query: string,
+    limit = 30,
+    offset = 0,
+  ): Promise<{ results: ChatMessage[]; total: number; query: string }> => {
+    if (!query || !query.trim()) {
+      return { results: [], total: 0, query: '' };
+    }
+    const res = await api.get(`chat/conversations/${conversationId}/search`, {
+      params: { q: query.trim(), limit, offset },
+    });
+    const data = res.data?.data || res.data || {};
+    const results = Array.isArray(data.results)
+      ? data.results
+      : Array.isArray(data)
+        ? data
+        : [];
+    return {
+      results,
+      total: typeof data.total === 'number' ? data.total : results.length,
+      query: data.query || query,
+    };
   },
 };
