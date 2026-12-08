@@ -1,3 +1,5 @@
+import { toApiUrl } from './doctorAvatar';
+
 /**
  * Helpers for authenticating and resolving media/document file URLs.
  */
@@ -100,4 +102,35 @@ export function getAuthenticatedFileUrl(rawUrl?: string | null, download?: boole
     }
     return res;
   }
+}
+
+const SIGNED_STORAGE_URL = /[?&](?:X-Amz-Signature|X-Amz-Credential)=/i;
+const STORAGE_HOST = /^https?:\/\/[^/?#]*(?:\.amazonaws\.com|\.cloudflarestorage\.com)(?:[/?#]|$)/i;
+
+/**
+ * Resolves a stored document reference (an S3 key, a storage URL or an API
+ * path) to a URL the browser can open, without building a direct bucket URL.
+ *
+ * - Bare keys and unsigned bucket URLs go through the authenticated
+ *   /api/proxy/image route, which checks the caller may read that key and
+ *   serves it from the private bucket.
+ * - Presigned URLs from the backend, API paths, data: and blob: URLs keep
+ *   working as before.
+ */
+export function resolveStoredDocumentUrl(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed;
+  if (trimmed.startsWith('/api/') || /^https?:\/\/[^?#]*\/api\//i.test(trimmed)) {
+    return getAuthenticatedFileUrl(trimmed);
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    if (STORAGE_HOST.test(trimmed) && !SIGNED_STORAGE_URL.test(trimmed)) {
+      return toApiUrl(`/api/proxy/image?url=${encodeURIComponent(trimmed)}`);
+    }
+    return trimmed;
+  }
+  return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(trimmed.replace(/^\/+/, ''))}`);
 }

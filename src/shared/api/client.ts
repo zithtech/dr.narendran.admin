@@ -27,9 +27,11 @@ export const apiClient: AxiosInstance = axios.create({
  * The transport layer must not import an auth store directly - that is a
  * circular dependency (auth -> client -> auth) and it would weld the HTTP
  * client to one state library. Whatever owns the session registers itself
- * here instead. Until a login screen exists this simply returns null.
+ * here instead (see features/master/masterSession.ts, registered in
+ * main.tsx). The getter receives the request, so the owner decides which
+ * endpoints get its token; with no getter registered no token is sent.
  */
-type TokenGetter = () => string | null;
+export type TokenGetter = (config: InternalAxiosRequestConfig) => string | null;
 let getToken: TokenGetter = () => null;
 
 export function setTokenGetter(getter: TokenGetter): void {
@@ -40,7 +42,7 @@ export function setTokenGetter(getter: TokenGetter): void {
  * Session-expiry callback, registered by whatever owns the session, for the
  * same reason as above.
  */
-type UnauthorizedHandler = () => void;
+export type UnauthorizedHandler = (url: string | undefined) => void;
 let onUnauthorized: UnauthorizedHandler | null = null;
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
@@ -48,12 +50,7 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
 }
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const isMasterEndpoint = typeof config.url === 'string' && config.url.startsWith('/master');
-  const token =
-    getToken() ||
-    (isMasterEndpoint && typeof window !== 'undefined'
-      ? localStorage.getItem('hms_master_token')
-      : null);
+  const token = getToken(config);
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
   }
@@ -76,7 +73,7 @@ apiClient.interceptors.response.use(
         // to login instead of retrying a request that can never succeed.
         // There is no refresh endpoint on this API.
         logger.warn('Received 401; clearing session.', { url: error.config?.url });
-        onUnauthorized?.();
+        onUnauthorized?.(error.config?.url);
       } else if (!error.response) {
         logger.warn('Network request failed with no response.', {
           url: error.config?.url,
