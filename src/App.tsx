@@ -52,26 +52,70 @@ import SupportCenterPage from './features/support/pages/SupportCenterPage';
 import ChatPage from './pages/ChatPage';
 import { ReviewsManagementPage } from './features/reviews/pages/ReviewsManagementPage';
 import SettingsPage from './pages/SettingsPage';
+import NotificationsPage from './features/notifications/pages/NotificationsPage';
 import AdminAttendancePage from './pages/attendance/AdminAttendancePage';
 import DoctorAttendancePage from './pages/attendance/DoctorAttendancePage';
 import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
-import { ModuleRouteGuard } from './context/PermissionContext';
+import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
+import PatientPortalLayout from './components/PatientPortalLayout';
+import PatientDashboardPage from './pages/patient/PatientDashboardPage';
+import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
+import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
+import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
+import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
+import PatientPrescriptionViewPage from './pages/patient/PatientPrescriptionViewPage';
+import PatientMedicalRecordsPage from './pages/patient/PatientMedicalRecordsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('adminToken');
   if (!token) {
     return <Navigate to="/login" replace />;
   }
+  const role = localStorage.getItem('adminRole');
+  if (isPatientRole(role)) {
+    return <Navigate to="/patient/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
+
+/**
+ * A doctor's own profile ("My Profile") is personal account data served by /doctors/me,
+ * not the Doctors module, so it stays reachable whatever modules the Doctor role has.
+ * Other roles still need the Doctors module to open it.
+ */
+function DoctorSelfProfileRoute({ children }: { children: React.ReactNode }) {
+  if (isDoctorRole(localStorage.getItem('adminRole'))) {
+    return <>{children}</>;
+  }
+  return (
+    <ModuleRouteGuard module="DOCTORS" title="Doctor Profile">
+      {children}
+    </ModuleRouteGuard>
+  );
+}
+
+/** Guard for Patient Portal routes (requires valid session with Patient role) */
+function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('adminToken');
+  if (!token) {
+    return <Navigate to="/login" replace />;
+  }
+  const role = localStorage.getItem('adminRole');
+  if (!isPatientRole(role)) {
+    return <Navigate to={isDoctorRole(role) ? '/doctor/profile' : '/'} replace />;
+  }
   return <>{children}</>;
 }
 
 /** Guard for Lab Client Portal routes with first-time password enforcement */
 function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('labClientToken');
+  const rawToken = localStorage.getItem('labClientToken');
+  const token = rawToken && rawToken !== 'null' && rawToken !== 'undefined' ? rawToken : null;
   const location = useLocation();
 
   if (!token) {
+    if (rawToken) localStorage.removeItem('labClientToken');
     return <Navigate to="/client/login" replace />;
   }
 
@@ -90,8 +134,11 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for External Client / Partner Portal routes (legacy) */
 function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('clientPortalToken') || localStorage.getItem('labClientToken');
-  if (!token) {
+  const rawPartner = localStorage.getItem('clientPortalToken');
+  const rawLab = localStorage.getItem('labClientToken');
+  const partner = rawPartner && rawPartner !== 'null' && rawPartner !== 'undefined' ? rawPartner : null;
+  const lab = rawLab && rawLab !== 'null' && rawLab !== 'undefined' ? rawLab : null;
+  if (!partner && !lab) {
     return <Navigate to="/client/login" replace />;
   }
   return <>{children}</>;
@@ -129,6 +176,74 @@ function App() {
           <Route path="services" element={<LabServicesPage />} />
           <Route path="account" element={<LabAccountPage />} />
           <Route path="change-password" element={<LabChangePasswordPage />} />
+        </Route>
+
+        {/* Dedicated Patient Portal Routes */}
+        <Route
+          path="/patient"
+          element={
+            <PatientProtectedRoute>
+              <PatientPortalLayout />
+            </PatientProtectedRoute>
+          }
+        >
+          <Route index element={<Navigate to="/patient/dashboard" replace />} />
+          <Route
+            path="dashboard"
+            element={
+              <ModuleRouteGuard module="DASHBOARD" title="Patient Dashboard" fallbackSlugs={['APPOINTMENTS', 'DOCTORS']}>
+                <PatientDashboardPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="doctors"
+            element={
+              <ModuleRouteGuard module="DOCTORS" title="Doctors" fallbackSlugs={['APPOINTMENTS']}>
+                <PatientDoctorsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="doctors/:doctorId"
+            element={
+              <ModuleRouteGuard module="AVAILABILITY" title="Availability & Slots" fallbackSlugs={['DOCTORS', 'APPOINTMENTS']}>
+                <PatientBookAppointmentPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="appointments"
+            element={
+              <ModuleRouteGuard module="APPOINTMENTS" title="My Appointments">
+                <PatientAppointmentsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="prescriptions"
+            element={
+              <ModuleRouteGuard module="PRESCRIPTIONS" title="My Prescriptions" fallbackSlugs={['APPOINTMENTS']}>
+                <PatientPrescriptionsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="prescriptions/:prescriptionId"
+            element={
+              <ModuleRouteGuard module="PRESCRIPTIONS" title="Prescription Preview" fallbackSlugs={['APPOINTMENTS']}>
+                <PatientPrescriptionViewPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="medical-records"
+            element={
+              <ModuleRouteGuard module="MEDICAL_RECORDS" title="Medical Records" fallbackSlugs={['PRESCRIPTIONS', 'APPOINTMENTS']}>
+                <PatientMedicalRecordsPage />
+              </ModuleRouteGuard>
+            }
+          />
         </Route>
 
         {/* Protected Admin Portal routes wrapped in Top Navigation Layout */}
@@ -179,7 +294,7 @@ function App() {
           <Route
             path="/referrals"
             element={
-              <ModuleRouteGuard module="REFERRALS" title="Referrals" fallbackSlugs={['HOSPITALS', 'DOCTORS']}>
+              <ModuleRouteGuard module="REFERRALS" title="Referrals">
                 <Referrals />
               </ModuleRouteGuard>
             }
@@ -206,17 +321,17 @@ function App() {
           <Route
             path="/doctor/profile"
             element={
-              <ModuleRouteGuard module="DOCTORS" title="Doctor Profile" fallbackSlugs={['TODAYS_SCHEDULE', 'AVAILABILITY', 'APPOINTMENTS']}>
+              <DoctorSelfProfileRoute>
                 <DoctorProfilePage />
-              </ModuleRouteGuard>
+              </DoctorSelfProfileRoute>
             }
           />
           <Route
             path="/profile"
             element={
-              <ModuleRouteGuard module="DOCTORS" title="Doctor Profile" fallbackSlugs={['TODAYS_SCHEDULE', 'AVAILABILITY', 'APPOINTMENTS']}>
+              <DoctorSelfProfileRoute>
                 <DoctorProfilePage />
-              </ModuleRouteGuard>
+              </DoctorSelfProfileRoute>
             }
           />
           <Route
@@ -446,7 +561,7 @@ function App() {
           <Route
             path="/doctor/attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="Doctor Attendance" fallbackSlugs={['AVAILABILITY', 'DOCTORS', 'ATTENDANCE']}>
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="Doctor Attendance" fallbackSlugs={['ATTENDANCE']}>
                 <DoctorAttendancePage />
               </ModuleRouteGuard>
             }
@@ -483,6 +598,9 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+
+          {/* Everyone signed in sees their own notifications; no module permission needed. */}
+          <Route path="/notifications" element={<NotificationsPage />} />
 
           {/* Support Modules */}
           <Route

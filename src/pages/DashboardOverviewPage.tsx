@@ -907,7 +907,7 @@ export default function DashboardOverviewPage() {
                         <th className="py-2.5 px-3">Slot Time</th>
                         <th className="py-2.5 px-3">Symptoms / Purpose</th>
                         <th className="py-2.5 px-3">Status</th>
-                        <th className="py-2.5 px-3 text-right">Actions</th>
+                        <th className="py-2.5 px-3 text-right whitespace-nowrap sticky top-0 right-0 z-20 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -933,7 +933,7 @@ export default function DashboardOverviewPage() {
                           }[status] || { bg: 'bg-slate-50 text-slate-700 border-slate-200', label: status };
 
                           return (
-                            <tr key={apt.id || idx} className="hover:bg-slate-50/60 transition-colors">
+                            <tr key={apt.id || idx} className="group hover:bg-slate-50/60 transition-colors">
                               <td className="py-2 px-3">
                                 <span className="font-mono font-bold text-xs text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200/80">
                                   {token}
@@ -966,7 +966,7 @@ export default function DashboardOverviewPage() {
                                   {statusBadge.label}
                                 </span>
                               </td>
-                              <td className="py-2 px-3 text-right">
+                              <td className="py-2 px-3 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                                 <div className="inline-flex items-center gap-1 justify-end">
                                   <button
                                     type="button"

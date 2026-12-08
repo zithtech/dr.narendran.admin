@@ -32,7 +32,7 @@ import StaffModal from '../components/StaffModal';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { Modal } from '../components/ui/Modal';
-import { Alert } from '../components/ui/primitives';
+import { Alert, cx, StatusDot } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
 import { formatWorkDays, type StaffMember, type StaffStatus } from '../types/staff';
@@ -96,8 +96,8 @@ function getRoleBadgeConfig(role: string) {
   };
 }
 
-function getShiftDetails(shift: string) {
-  switch (shift.toLowerCase()) {
+function getShiftDetails(shift?: string | null) {
+  switch ((shift || '').toLowerCase()) {
     case 'morning':
       return {
         icon: Sun,
@@ -431,6 +431,7 @@ export default function StaffManagement() {
     {
       id: 'shift',
       header: 'Shift Timing',
+      hideBelow: 'lg',
       width: '18%',
       sort: (s) => s.shiftTiming,
       cell: (s) => {
@@ -448,6 +449,7 @@ export default function StaffManagement() {
     {
       id: 'documents',
       header: 'Documents',
+      hideBelow: 'xl',
       width: '12%',
       sort: (s) => s.documents?.length || 0,
       cell: (s) => {
@@ -506,6 +508,7 @@ export default function StaffManagement() {
     {
       id: 'joining',
       header: 'Joining Date',
+      hideBelow: 'xl',
       width: '14%',
       sort: (s) => new Date(s.joiningDate).getTime(),
       cell: (s) => (
@@ -594,6 +597,136 @@ export default function StaffManagement() {
         nameOf={(s) => `${s.name} (${s.staffCode})`}
         onRowClick={(s) => openDetails(s)}
         activeId={viewingStaffId}
+        minTableWidth={920}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(s, { isSel, toggleRow, showCheckCol }) => {
+          const isActive = (s.status || '').toUpperCase() === 'ACTIVE';
+          const initials = (s.name || 'S')
+            .split(' ')
+            .filter(Boolean)
+            .map((p) => p[0])
+            .join('')
+            .slice(0, 2)
+            .toUpperCase();
+
+          return (
+            <div
+              key={s.id}
+              data-testid={`staff-card-${s.id}`}
+              onClick={() => openDetails(s)}
+              className={cx(
+                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs cursor-pointer group',
+                isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
+              )}
+            >
+              {/* Header: Checkbox + Avatar + Name & Code + Status & Actions */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  {showCheckCol && (
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5 shrink-0"
+                      checked={isSel}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        toggleRow();
+                      }}
+                      aria-label={`Select ${s.name}`}
+                    />
+                  )}
+                  <div className="w-9 h-9 rounded-full bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center font-semibold text-xs shrink-0">
+                    {initials}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDetails(s);
+                      }}
+                      className="font-semibold text-slate-900 group-hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-words min-w-0 block cursor-pointer"
+                    >
+                      {s.name}
+                    </button>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                      {s.staffCode && (
+                        <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/80">
+                          {s.staffCode}
+                        </span>
+                      )}
+                      {s.role && (
+                        <span className="text-[11px] font-medium text-slate-600">{s.role}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <StatusDot active={isActive} />
+                  <Dropdown
+                    menu={{ items: getStaffActionMenuItems(s) }}
+                    trigger={['click']}
+                    placement="bottomRight"
+                  >
+                    <button
+                      type="button"
+                      className="appt-action-btn appt-action-menu"
+                      title="Actions"
+                      aria-label={`Actions for ${s.name}`}
+                    >
+                      <MoreVertical size={15} />
+                    </button>
+                  </Dropdown>
+                </div>
+              </div>
+
+              {/* Assignment & Shift */}
+              {(s.hospitalName || s.branchName || s.shiftTiming) && (
+                <div className="bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 space-y-1 min-w-0">
+                  {(s.hospitalName || s.branchName) && (
+                    <div className="flex items-center gap-1.5 text-[11.5px] text-slate-700 font-medium min-w-0">
+                      <Building2 size={12} className="text-slate-400 shrink-0" />
+                      <span className="truncate">
+                        {[s.hospitalName, s.branchName].filter(Boolean).join(' · ')}
+                      </span>
+                    </div>
+                  )}
+                  {s.shiftTiming && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                      <Clock size={11} className="text-slate-400 shrink-0" />
+                      <span>{s.shiftTiming}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Contact */}
+              <div className="flex flex-col gap-1 text-slate-600 min-w-0 pt-1 border-t border-slate-100">
+                {s.phone && (
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Phone size={12} className="text-slate-400 shrink-0" />
+                    <span className="font-medium text-slate-700 truncate">{s.phone}</span>
+                  </div>
+                )}
+                {s.email && (
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Mail size={12} className="text-slate-400 shrink-0" />
+                    <span className="text-slate-600 break-all min-w-0">{s.email}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                <div className="flex items-center gap-1">
+                  <Calendar size={12} className="text-slate-400 shrink-0" />
+                  <span>{new Date(s.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                </div>
+              </div>
+            </div>
+          );
+        }}
         rowActions={(s) => (
           <div
             onClick={(e) => e.stopPropagation()}
@@ -865,14 +998,16 @@ export default function StaffManagement() {
           min-height: 0;
           display: flex;
           flex-direction: column;
-          overflow: hidden;
+          width: 100%;
         }
-        .staff-management-view .ui-page {
-          gap: 8px;
-          padding: 0 4px;
-        }
-        .staff-management-view .ui-header {
-          padding: 4px 6px;
+        /* Card View: same fill rule as .ui-main > .ui-page--fill (ui.css), so the
+           cards scroll inside the list panel like the Patients page. This wrapper
+           sits between .ui-main and the page, so the shared rule cannot reach it. */
+        @media (min-width: 1024px) {
+          .staff-management-view:has([data-testid="data-view-cards"]) > .ui-page.ui-page--fill {
+            flex: 1 1 0%;
+            min-height: 480px;
+          }
         }
         .staff-management-view .ui-table-card {
           border: 1px solid #e2e8f0;

@@ -9,18 +9,35 @@ import {
   Stethoscope,
   User,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { StatusPill } from '../../../components/ui/CommonTable';
 import { titleCase } from '../../../lib/format';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
+import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import { type Prescription, prescriptionsApi } from '../api/prescriptionsApi';
+import { DEFAULT_ANNAAMALAI_LOGO_BASE64 } from '../templates/defaultLogo';
 import {
   STANDARD_PRESCRIPTION_TEMPLATE_HTML,
 } from '../templates/templateData';
 import type { LetterPadDataContext } from '../types/template';
-import { resolvePrescriptionTemplate } from '../utils/resolvePrescriptionTemplate';
+import {
+  resolvePrescriptionTemplate,
+  sanitizePrescriptionHtml,
+} from '../utils/resolvePrescriptionTemplate';
+
+interface HospitalSettingsData {
+  logoUrl?: string;
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+  hospitalName?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+}
 
 interface ViewPrescriptionModalProps {
   prescription: Prescription | null;
@@ -29,25 +46,79 @@ interface ViewPrescriptionModalProps {
   onEdit?: (prescription: Prescription) => void;
 }
 
-function computeAge(dobStr?: string): string {
-  if (!dobStr) return '';
-  try {
-    const dob = new Date(dobStr);
-    if (isNaN(dob.getTime())) return '';
-    const now = new Date();
-    let age = now.getFullYear() - dob.getFullYear();
-    const m = now.getMonth() - dob.getMonth();
-    if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) {
-      age--;
-    }
-    return age > 0 ? `${age} Years` : '1 Year';
-  } catch {
-    return '';
-  }
+function getHospitalInfo(
+  rx?: Prescription | null,
+  settings?: HospitalSettingsData | null,
+): {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  website: string;
+  logo_url: string;
+} {
+  const rxAny = rx as any;
+  const rawLogo =
+    rxAny?.hospital_logo ||
+    rxAny?.hospital?.logo_url ||
+    rxAny?.doctor?.hospital?.logo_url ||
+    settings?.logoUrl ||
+    localStorage.getItem('adminLogoUrl') ||
+    localStorage.getItem('adminOriginalLogoUrl') ||
+    localStorage.getItem('adminCroppedLogoUrl') ||
+    '';
+
+  const logo_url = rawLogo
+    ? (resolveImageUrl(rawLogo) || rawLogo)
+    : DEFAULT_ANNAAMALAI_LOGO_BASE64;
+
+  const name =
+    rxAny?.hospital_name ||
+    rxAny?.hospital?.name ||
+    settings?.fullName ||
+    settings?.hospitalName ||
+    localStorage.getItem('adminFullName') ||
+    [localStorage.getItem('adminFirstName'), localStorage.getItem('adminLastName')].filter(Boolean).join(' ') ||
+    'Annaamalai Cancer Center';
+
+  const address =
+    rxAny?.hospital_address ||
+    rxAny?.hospital?.address ||
+    settings?.address ||
+    'No. 18, Kottivakkam Kuppam Rd, Thiruvalluvar Nagar, Thiruvanmiyur, Chennai, Tamil Nadu - 600 041.';
+
+  const phone =
+    rxAny?.hospital_phone ||
+    rxAny?.hospital?.phone ||
+    settings?.phone ||
+    '+91 84380 56883';
+
+  const email =
+    rxAny?.hospital_email ||
+    rxAny?.hospital?.email ||
+    settings?.email ||
+    'narenonco@gmail.com';
+
+  const website =
+    rxAny?.hospital_website ||
+    rxAny?.hospital?.website ||
+    settings?.website ||
+    'www.drnarendranoncologist.com';
+
+  return {
+    name,
+    address,
+    phone,
+    email,
+    website,
+    logo_url,
+  };
 }
 
-function buildDataContext(rx: Prescription): LetterPadDataContext {
-  const patientAge = computeAge(rx.patient_dob);
+function buildDataContext(
+  rx: Prescription,
+  settings?: HospitalSettingsData | null,
+): LetterPadDataContext {
 
   const vitals = rx.vitals || {
     blood_pressure: rx.patient_blood_pressure,
@@ -59,17 +130,12 @@ function buildDataContext(rx: Prescription): LetterPadDataContext {
     custom_vitals: rx.patient_custom_vitals,
   };
 
+  const hosp = getHospitalInfo(rx, settings);
+
   return {
-    hospital: {
-      name: 'Annaamalai Cancer Center',
-      address:
-        'No. 18, Kottivakkam Kuppam Rd, Thiruvalluvar Nagar, Thiruvanmiyur, Chennai, Tamil Nadu - 600 041.',
-      phone: '+91 84380 56883',
-      email: 'narenonco@gmail.com',
-      website: 'www.drnarendranoncologist.com',
-    },
+    hospital: hosp,
     branch: {
-      name: 'Chennai Center',
+      name: (rx as any)?.branch_name || (rx as any)?.hospital?.branch_name || 'Chennai Center',
       address: 'Thiruvanmiyur, Chennai',
       phone: '+91 84380 56883',
     },
@@ -88,7 +154,6 @@ function buildDataContext(rx: Prescription): LetterPadDataContext {
       phone: rx.patient_phone || '',
       gender: rx.patient_gender || '',
       date_of_birth: rx.patient_dob || '',
-      age: patientAge || '—',
       blood_group: vitals.blood_group || rx.patient_blood_group || '',
       blood_pressure: vitals.blood_pressure || rx.patient_blood_pressure || '',
       blood_sugar: vitals.blood_sugar || rx.patient_blood_sugar || '',
@@ -100,9 +165,7 @@ function buildDataContext(rx: Prescription): LetterPadDataContext {
     prescription: {
       prescription_id: rx.prescription_number || (rx.id ? String(rx.id).slice(0, 8).toUpperCase() : ''),
       prescription_date: rx.prescription_date,
-      ...(rx.appointment_id
-        ? { appointment_id: String(rx.appointment_id).slice(0, 8).toUpperCase() }
-        : {}),
+      ...(rx.appointment_id ? { appointment_id: rx.appointment_id } : {}),
       diagnosis: rx.diagnosis || rx.additional_notes || '',
       additional_notes: rx.additional_notes || '',
       ...(rx.follow_up_days !== null && rx.follow_up_days !== undefined
@@ -128,12 +191,10 @@ function buildDataContext(rx: Prescription): LetterPadDataContext {
   };
 }
 
-export default function ViewPrescriptionModal({
-  prescription,
-  open,
-  onClose,
-  onEdit,
-}: ViewPrescriptionModalProps) {
+export function usePrescriptionDocumentPreview(
+  prescription: Prescription | null,
+  open: boolean,
+) {
   const { message } = App.useApp();
   const [rxData, setRxData] = useState<Prescription | null>(prescription);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
@@ -142,7 +203,35 @@ export default function ViewPrescriptionModal({
     STANDARD_PRESCRIPTION_TEMPLATE_HTML,
   );
   const [backendHtml, setBackendHtml] = useState<string | null>(null);
+  const [hospitalSettings, setHospitalSettings] = useState<HospitalSettingsData | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  // Sync hospital settings on modal open to ensure accurate branding & logo
+  useEffect(() => {
+    if (open) {
+      let active = true;
+      try {
+        const promise = api?.get?.('settings');
+        if (promise && typeof promise.then === 'function') {
+          promise
+            .then((res) => {
+              if (active && res?.data) {
+                setHospitalSettings(res.data);
+                if (res.data.logoUrl) {
+                  localStorage.setItem('adminLogoUrl', res.data.logoUrl);
+                }
+              }
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // Fallback to localStorage and defaults
+      }
+      return () => {
+        active = false;
+      };
+    }
+  }, [open]);
 
   // Fetch full details if only brief item was provided
   useEffect(() => {
@@ -208,7 +297,9 @@ export default function ViewPrescriptionModal({
     if (open) {
       let active = true;
       try {
-        const promise = api?.get?.('prescription-templates/active');
+        const hospId = (prescription as any)?.hospital_id || (prescription as any)?.doctor?.hospital_id;
+        const endpoint = hospId ? `prescription-templates/active?hospital_id=${hospId}` : 'prescription-templates/active';
+        const promise = api?.get?.(endpoint);
         if (promise && typeof promise.then === 'function') {
           promise
             .then((res) => {
@@ -265,17 +356,23 @@ export default function ViewPrescriptionModal({
 
   const activeRx = rxData || prescription;
 
-  // Resolve template HTML
+  // Resolve template HTML with full logo sanitization, proxying, and error fallbacks
   const renderedHtml = useMemo(() => {
-    if (backendHtml) return backendHtml;
+    const hosp = getHospitalInfo(activeRx, hospitalSettings);
+    const effectiveLogo = hosp.logo_url || DEFAULT_ANNAAMALAI_LOGO_BASE64;
+    const effectiveHospName = hosp.name || 'Annaamalai Cancer Center';
+
+    if (backendHtml) {
+      return sanitizePrescriptionHtml(backendHtml, effectiveLogo, effectiveHospName);
+    }
     if (!activeRx) return '';
-    const context = buildDataContext(activeRx);
+    const context = buildDataContext(activeRx, hospitalSettings);
     const resolved = resolvePrescriptionTemplate(
       activeTemplateHtml || STANDARD_PRESCRIPTION_TEMPLATE_HTML,
       context,
     );
-    return resolved.renderedHtml;
-  }, [backendHtml, activeRx, activeTemplateHtml]);
+    return sanitizePrescriptionHtml(resolved.renderedHtml, effectiveLogo, effectiveHospName);
+  }, [backendHtml, activeRx, activeTemplateHtml, hospitalSettings]);
 
   const handleDownloadPdf = useCallback(async () => {
     if (!activeRx) return;
@@ -333,6 +430,111 @@ export default function ViewPrescriptionModal({
       // Fallback
     }
   };
+
+  return {
+    activeRx,
+    renderedHtml,
+    downloadingPdf,
+    iframeHeight,
+    iframeRef,
+    handleDownloadPdf,
+    handlePrint,
+    handleIframeLoad,
+  };
+}
+
+export function PrescriptionLetterheadPreview({
+  renderedHtml,
+  downloadingPdf,
+  iframeHeight,
+  iframeRef,
+  onPrint,
+  onDownloadPdf,
+  onIframeLoad,
+}: {
+  renderedHtml: string;
+  downloadingPdf: boolean;
+  iframeHeight: number;
+  iframeRef: RefObject<HTMLIFrameElement | null>;
+  onPrint: () => void;
+  onDownloadPdf: () => Promise<void> | void;
+  onIframeLoad: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-start w-full">
+      {/* Paper Container Header Ribbon */}
+      <div className="w-full max-w-[820px] mb-3 flex items-center justify-between px-1">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
+            <FileCheck size={13} className="text-blue-600" />
+            Official A4 Letterhead Preview
+          </span>
+          <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
+            Exact replica of downloaded PDF
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onPrint}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
+            title="Print letterhead"
+          >
+            <Printer size={12} />
+            <span>Print</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void onDownloadPdf();
+            }}
+            disabled={downloadingPdf}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
+            title="Download PDF"
+          >
+            <Download size={12} />
+            <span>{downloadingPdf ? 'Downloading...' : 'PDF'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Realistic A4 Document Paper Canvas */}
+      <div className="w-full flex justify-center items-start">
+        <div className="w-full max-w-[820px] bg-white rounded-lg shadow-xl border border-slate-300/80 overflow-hidden transition-all duration-200">
+          <iframe
+            ref={iframeRef}
+            title="Prescription PDF Preview"
+            srcDoc={renderedHtml}
+            className="w-full border-none block"
+            style={{
+              width: '100%',
+              height: `${iframeHeight}px`,
+              minHeight: '1150px',
+            }}
+            onLoad={onIframeLoad}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function ViewPrescriptionModal({
+  prescription,
+  open,
+  onClose,
+  onEdit,
+}: ViewPrescriptionModalProps) {
+  const {
+    activeRx,
+    renderedHtml,
+    downloadingPdf,
+    iframeHeight,
+    iframeRef,
+    handleDownloadPdf,
+    handlePrint,
+    handleIframeLoad,
+  } = usePrescriptionDocumentPreview(prescription, open);
 
   if (!activeRx) return null;
 
@@ -458,61 +660,15 @@ export default function ViewPrescriptionModal({
         </div>
       }
     >
-      <div className="flex flex-col items-center justify-start w-full">
-        {/* Paper Container Header Ribbon */}
-        <div className="w-full max-w-[820px] mb-3 flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
-              <FileCheck size={13} className="text-blue-600" />
-              Official A4 Letterhead Preview
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
-              Exact replica of downloaded PDF
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
-              title="Print letterhead"
-            >
-              <Printer size={12} />
-              <span>Print</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                void handleDownloadPdf();
-              }}
-              disabled={downloadingPdf}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 shadow-2xs transition-colors cursor-pointer disabled:opacity-60"
-              title="Download PDF"
-            >
-              <Download size={12} />
-              <span>{downloadingPdf ? 'Downloading...' : 'PDF'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Realistic A4 Document Paper Canvas */}
-        <div className="w-full flex justify-center items-start">
-          <div className="w-full max-w-[820px] bg-white rounded-lg shadow-xl border border-slate-300/80 overflow-hidden transition-all duration-200">
-            <iframe
-              ref={iframeRef}
-              title="Prescription PDF Preview"
-              srcDoc={renderedHtml}
-              className="w-full border-none block"
-              style={{
-                width: '100%',
-                height: `${iframeHeight}px`,
-                minHeight: '1150px',
-              }}
-              onLoad={handleIframeLoad}
-            />
-          </div>
-        </div>
-      </div>
+      <PrescriptionLetterheadPreview
+        renderedHtml={renderedHtml}
+        downloadingPdf={downloadingPdf}
+        iframeHeight={iframeHeight}
+        iframeRef={iframeRef}
+        onPrint={handlePrint}
+        onDownloadPdf={handleDownloadPdf}
+        onIframeLoad={handleIframeLoad}
+      />
     </Drawer>
   );
 }

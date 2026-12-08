@@ -1,3 +1,5 @@
+import { getApiBaseUrl } from './appUrl';
+
 /**
  * Resolves an image URL through the backend media proxy.
  *
@@ -39,7 +41,7 @@ export function getMediaProxyUrl(url: string | null | undefined): string {
   }
 
   // Get base API URL (e.g. 'http://localhost:5000/api' or '/api')
-  const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
+  const apiBase = getApiBaseUrl() || '/api';
   const cleanBase = apiBase.replace(/\/+$/, '');
 
   return `${cleanBase}/proxy/image?url=${encodeURIComponent(trimmed)}`;

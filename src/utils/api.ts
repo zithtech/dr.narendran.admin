@@ -1,28 +1,55 @@
 import axios from 'axios';
+import { getApiBaseUrl } from './appUrl';
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/',
+  baseURL: getApiBaseUrl(),
 });
 
-// Request interceptor for adding the auth token
+function readStoredToken(key: string): string | null {
+  const val = localStorage.getItem(key);
+  if (!val || val === 'null' || val === 'undefined') {
+    return null;
+  }
+  return val;
+}
+
+function isLabClientRoute(pathname: string): boolean {
+  return pathname === '/client' || pathname.startsWith('/client/');
+}
+
+function isPartnerPortalRoute(pathname: string): boolean {
+  return pathname === '/portal' || pathname.startsWith('/portal/');
+}
+
+// Request interceptor for adding the auth token strictly scoped to the active portal/endpoint
 api.interceptors.request.use(
   (config) => {
-    const isClientContext =
-      window.location.pathname.startsWith('/portal') ||
-      window.location.pathname.startsWith('/client');
-    const clientToken =
-      localStorage.getItem('labClientToken') || localStorage.getItem('clientPortalToken');
-    const adminToken = localStorage.getItem('adminToken');
+    const pathname = window.location.pathname;
+    const requestUrl = String(config.url || '');
 
-    const token = isClientContext ? (clientToken || adminToken) : (adminToken || clientToken);
+    const labToken = readStoredToken('labClientToken');
+    const partnerToken = readStoredToken('clientPortalToken');
+    const adminToken = readStoredToken('adminToken');
+
+    let token: string | null = null;
+    if (requestUrl.includes('lab-portal')) {
+      token = labToken;
+    } else if (isPartnerPortalRoute(pathname)) {
+      token = partnerToken;
+    } else if (isLabClientRoute(pathname)) {
+      token = labToken;
+    } else {
+      token = adminToken;
+    }
+
     if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+      config.headers.set('Authorization', `Bearer ${token}`);
     }
     return config;
   },
   (error) => {
     return Promise.reject(error);
-  }
+  },
 );
 
 // Response interceptor for handling errors globally
@@ -30,18 +57,43 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      const isClientContext =
-        window.location.pathname.startsWith('/portal') ||
-        window.location.pathname.startsWith('/client');
+      const requestUrl = String(error.config?.url || '');
+      const errorMsg = String((error.response?.data as { error?: string } | undefined)?.error || '');
+
+      if (
+        requestUrl.includes('auth/login') ||
+        (requestUrl.includes('auth/change-password') &&
+          errorMsg.toLowerCase().includes('current password'))
+      ) {
+        return Promise.reject(error);
+      }
+
+      const pathname = window.location.pathname;
+      const onLabRoute = isLabClientRoute(pathname);
+      const onPartnerRoute = isPartnerPortalRoute(pathname);
+      const isClientContext = onLabRoute || onPartnerRoute;
 
       if (isClientContext) {
-        localStorage.removeItem('labClientToken');
-        localStorage.removeItem('clientPortalToken');
-        if (window.location.pathname !== '/client/login') {
+        if (onLabRoute) {
+          if (!requestUrl.includes('lab-portal')) {
+            return Promise.reject(error);
+          }
+          localStorage.removeItem('labClientToken');
+        } else {
+          if (requestUrl.includes('lab-portal')) {
+            return Promise.reject(error);
+          }
+          localStorage.removeItem('clientPortalToken');
+        }
+        if (pathname !== '/client/login') {
           window.location.assign('/client/login');
         }
       } else {
+        if (requestUrl.includes('lab-portal') || requestUrl.includes('client-portals')) {
+          return Promise.reject(error);
+        }
         localStorage.removeItem('adminToken');
+        localStorage.removeItem('adminUserId');
         if (window.location.pathname !== '/login') {
           window.location.assign('/login');
         }
@@ -49,7 +101,7 @@ api.interceptors.response.use(
     }
 
     return Promise.reject(error);
-  }
+  },
 );
 
 export default api;

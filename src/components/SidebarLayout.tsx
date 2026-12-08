@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { App, Button, Space } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import api from '../utils/api';
@@ -12,7 +13,30 @@ import {
   type NavModule,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
+import { chatSocket } from '../features/chat/services/chatSocket';
 import { TopNavbar } from './navigation/TopNavbar';
+import { NotificationBell } from '../features/notifications/components/NotificationBell';
+import {
+  useNotificationRealtime,
+  useUnreadCount,
+} from '../features/notifications/hooks/useNotifications';
+import { useOpenNotification } from '../features/notifications/hooks/useOpenNotification';
+import {
+  claimNotification,
+  desktopPermission,
+  requestDesktopPermission,
+  showDesktopNotification,
+  tabIsInFront,
+} from '../features/notifications/lib/desktopNotifications';
+import {
+  flashTabTitle,
+  resetTabAttention,
+  setTabUnreadCount,
+} from '../features/notifications/lib/tabAttention';
+import { displayTitle } from '../features/notifications/components/NotificationItem';
+import type { AppNotification } from '../features/notifications/api/notificationsApi';
+
+const DESKTOP_PROMPTED_KEY = 'hmsDesktopAlertsPrompted';
 
 export default function SidebarLayout() {
   const navigate = useNavigate();
@@ -38,6 +62,143 @@ export default function SidebarLayout() {
     return (first ? first.slice(0, 2) : 'SA').toUpperCase();
   }, [currentUsername]);
 
+  // Live notifications over the existing socket, for the whole signed-in session.
+  const { notification: toast } = App.useApp();
+  const openNotification = useOpenNotification();
+  const showToast = useCallback(
+    (n: AppNotification) => {
+      toast.info({
+        message: displayTitle(n.title),
+        description: n.body,
+        placement: 'bottomRight',
+        duration: 5,
+      });
+    },
+    [toast],
+  );
+  // Arrived while this tab was hidden and could not be alerted on the desktop
+  // (permission not given): shown as soon as the user comes back.
+  const missedRef = useRef<AppNotification[]>([]);
+  const announce = useCallback(
+    (n: AppNotification) => {
+      const visible = document.visibilityState === 'visible';
+      if (visible && location.pathname !== '/notifications') showToast(n);
+      if (tabIsInFront()) {
+        // The user is looking at this tab: no desktop alert here or in other tabs.
+        claimNotification(n.id);
+        return;
+      }
+      // Another tab, another window or a minimised browser: alert on the desktop,
+      // and make the tab itself blink in the tab strip.
+      if (!visible) flashTabTitle(displayTitle(n.title));
+      void showDesktopNotification(n, () => {
+        void openNotification(n);
+      }).then((result) => {
+        if (result === 'unavailable' && !visible) missedRef.current.push(n);
+      });
+    },
+    [showToast, location.pathname, openNotification],
+  );
+  useNotificationRealtime(Boolean(localStorage.getItem('adminToken')), announce);
+
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible' || missedRef.current.length === 0) return;
+      const missed = missedRef.current;
+      missedRef.current = [];
+      if (location.pathname === '/notifications') return;
+      const key = 'notifications-missed';
+      // A click here is the user gesture browsers require to ask for permission.
+      const enableDesktop =
+        desktopPermission() === 'default' ? (
+          <Button
+            size="small"
+            onClick={() => {
+              toast.destroy(key);
+              void requestDesktopPermission();
+            }}
+          >
+            Turn on desktop alerts
+          </Button>
+        ) : null;
+      if (missed.length === 1) {
+        toast.info({
+          key,
+          message: displayTitle(missed[0]!.title),
+          description: missed[0]!.body,
+          placement: 'bottomRight',
+          duration: enableDesktop ? 8 : 5,
+          actions: enableDesktop,
+        });
+        return;
+      }
+      toast.info({
+        key,
+        message: `${missed.length} new notifications while you were away`,
+        description: displayTitle(missed[missed.length - 1]!.title),
+        placement: 'bottomRight',
+        duration: 8,
+        actions: (
+          <Space size={8}>
+            {enableDesktop}
+            <Button
+              type="primary"
+              size="small"
+              onClick={() => {
+                toast.destroy(key);
+                void navigate('/notifications');
+              }}
+            >
+              View all
+            </Button>
+          </Space>
+        ),
+      });
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    return () => document.removeEventListener('visibilitychange', onReturn);
+  }, [location.pathname, navigate, toast]);
+
+  // Unread count in the tab title and a dot on the favicon, so the tab strip
+  // shows it from any other tab or window.
+  const unreadCount = useUnreadCount().data ?? 0;
+  useEffect(() => setTabUnreadCount(unreadCount), [unreadCount]);
+  useEffect(() => resetTabAttention, []);
+
+  // Desktop alerts are the only way to show a notification on top of another
+  // tab or window, and browsers allow them only after the user agrees, from a
+  // click. Offer it once after sign-in (the bell and preferences offer it too).
+  useEffect(() => {
+    if (desktopPermission() !== 'default' || localStorage.getItem(DESKTOP_PROMPTED_KEY)) return;
+    const key = 'desktop-alerts-offer';
+    const decide = (turnOn: boolean) => {
+      localStorage.setItem(DESKTOP_PROMPTED_KEY, '1');
+      toast.destroy(key);
+      if (turnOn) void requestDesktopPermission();
+    };
+    const timer = setTimeout(() => {
+      toast.open({
+        key,
+        message: 'Get notified in other tabs and windows',
+        description:
+          'Allow desktop alerts to see new notifications even while you are using another tab or window.',
+        placement: 'bottomRight',
+        duration: 0,
+        actions: (
+          <Space size={8}>
+            <Button size="small" onClick={() => decide(false)}>
+              Not now
+            </Button>
+            <Button type="primary" size="small" onClick={() => decide(true)}>
+              Turn on
+            </Button>
+          </Space>
+        ),
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
 
@@ -46,10 +207,25 @@ export default function SidebarLayout() {
     [permissions, canView],
   );
 
+  const deniedSlugs = useMemo(
+    () =>
+      Object.keys(permissions)
+        .filter((slug) => !canView(slug))
+        .map((slug) => slug.toUpperCase()),
+    [permissions, canView],
+  );
+
   // Filtered categories based on RBAC permissions
   const visibleCategories = useMemo(
-    () => filterNavigationByPermissions(NAVIGATION_CATEGORIES, allowedSlugs, isSystemAdmin),
-    [allowedSlugs, isSystemAdmin],
+    () =>
+      filterNavigationByPermissions(
+        NAVIGATION_CATEGORIES,
+        allowedSlugs,
+        isSystemAdmin,
+        deniedSlugs,
+        canView,
+      ),
+    [allowedSlugs, isSystemAdmin, deniedSlugs, canView],
   );
 
   // Determine active category and active module based on current URL path
@@ -196,6 +372,11 @@ export default function SidebarLayout() {
   };
 
   const handleLogout = () => {
+    try {
+      chatSocket.disconnect();
+    } catch {
+      // ignore
+    }
     localStorage.removeItem('adminToken');
     localStorage.removeItem('adminUsername');
     localStorage.removeItem('adminRole');
@@ -240,6 +421,7 @@ export default function SidebarLayout() {
           onLogout={handleLogout}
           isMobileMenuOpen={isMobileMenuOpen}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+          trailingActions={<NotificationBell />}
         />
 
         <main className={`ui-main ${isSeamlessMain ? 'ui-main-seamless' : ''}`}>

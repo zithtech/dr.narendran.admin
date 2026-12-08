@@ -627,12 +627,12 @@ export default function LabDashboardPage() {
                         <th className="py-2 px-3">Investigation Name</th>
                         <th className="py-2 px-3 text-right">Standard Price</th>
                         <th className="py-2 px-3 text-center">Status</th>
-                        <th className="py-2 px-3 text-right">Action</th>
+                        <th className="py-2 px-3 text-right whitespace-nowrap sticky top-0 right-0 z-20 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {recentServices.slice(0, 5).map((service) => (
-                        <tr key={service.id} className="hover:bg-slate-50/70 transition-colors">
+                        <tr key={service.id} className="group hover:bg-slate-50/70 transition-colors">
                           <td className="py-2 px-3 font-semibold text-slate-800">
                             <div className="font-semibold text-slate-900">{service.name}</div>
                             {service.description && (
@@ -657,7 +657,7 @@ export default function LabDashboardPage() {
                               {service.status}
                             </span>
                           </td>
-                          <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <td className="py-2 px-3 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
                             <div className="inline-flex items-center gap-2 justify-end">
                               <button
                                 type="button"

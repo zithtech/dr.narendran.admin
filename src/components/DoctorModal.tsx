@@ -16,6 +16,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { type Branch } from './BranchModal';
 import { type Hospital } from './HospitalModal';
@@ -28,6 +29,7 @@ import { getDoctorDefaultAvatar } from '../utils/doctorAvatar';
 
 export interface Doctor {
   id: string;
+  doctor_code?: string | null;
   user_account_id: string | null;
   hospital_id: string;
   hospital_name?: string;
@@ -974,8 +976,16 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     }}
                     type="email"
                     value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        const sanitized = cleaned.slice(0, 150);
+                        setEmail(sanitized);
+                        setErrors((prev) => ({ ...prev, email: validateDoctorEmail(sanitized) }));
+                      })
+                    }
                     onChange={(e) => {
-                      const sanitized = e.target.value.trim().slice(0, 150);
+                      const sanitized = stripEmailSpaces(e.target.value).slice(0, 150);
                       setEmail(sanitized);
                       setErrors((prev) => ({ ...prev, email: validateDoctorEmail(sanitized) }));
                     }}

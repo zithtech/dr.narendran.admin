@@ -162,10 +162,10 @@ export const DoctorQualificationTable: React.FC<DoctorQualificationTableProps> =
   const hasMore = quals.length > maxVisible;
 
   return (
-    <span className="inline-flex items-center gap-1.5 flex-nowrap max-w-full">
+    <span className="inline-flex items-center gap-1.5 flex-nowrap max-w-full min-w-0">
       {quals.length > 0 && (
         <span
-          className="inline-flex items-center text-slate-700 font-medium truncate"
+          className="inline-flex items-center text-slate-700 font-medium shrink-0 whitespace-nowrap"
           title={quals.join(', ')}
         >
           <span className="sr-only">{qualification}</span>
@@ -181,7 +181,7 @@ export const DoctorQualificationTable: React.FC<DoctorQualificationTableProps> =
         </span>
       )}
       {contact && (
-        <span className="text-slate-500 text-[11px] truncate">
+        <span className="text-slate-500 text-[11px] truncate min-w-0" title={contact}>
           {quals.length > 0 && <span className="text-slate-300 mr-1.5">·</span>}
           {contact}
         </span>

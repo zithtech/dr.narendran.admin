@@ -1063,19 +1063,27 @@ export default function DoctorAvailabilityPage() {
             }
           }}
           extraActions={
-            isCreatable ? (
-              <button
-                type="button"
-                onClick={() => handleOpenBlockModal(null)}
-                disabled={!selectedDoctorId && doctors.length === 0}
-                aria-label="Block Date / Time"
-                className="inline-flex items-center justify-center gap-1.5 h-7.5 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <CalendarX size={13} className="shrink-0" />
-                <span className="hidden sm:inline">Block Date / Time</span>
-                <span className="sm:hidden">Block Date</span>
-              </button>
-            ) : null
+            <>
+              {viewMode === 'table' && (
+                <ViewModeSwitcher
+                  viewMode={slotsPresentation}
+                  onViewModeChange={setSlotsPresentation}
+                />
+              )}
+              {isCreatable ? (
+                <button
+                  type="button"
+                  onClick={() => handleOpenBlockModal(null)}
+                  disabled={!selectedDoctorId && doctors.length === 0}
+                  aria-label="Block Date / Time"
+                  className="inline-flex items-center justify-center gap-1.5 h-7.5 px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <CalendarX size={13} className="shrink-0" />
+                  <span className="hidden sm:inline">Block Date / Time</span>
+                  <span className="sm:hidden">Block Date</span>
+                </button>
+              ) : null}
+            </>
           }
           {...(isCreatable
             ? {
@@ -1474,13 +1482,6 @@ export default function DoctorAvailabilityPage() {
                   <span className="sm:hidden">Table</span>
                 </button>
               </div>
-
-              {viewMode === 'table' && (
-                <ViewModeSwitcher
-                  viewMode={slotsPresentation}
-                  onViewModeChange={setSlotsPresentation}
-                />
-              )}
             </div>
           </div>
 

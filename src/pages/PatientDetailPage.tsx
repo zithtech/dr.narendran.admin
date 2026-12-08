@@ -38,6 +38,7 @@ import ViewPrescriptionModal from '../features/prescriptions/components/ViewPres
 import { MedicalRecordPreviewDrawer } from '../features/medical_records/components/MedicalRecordPreviewDrawer';
 import type { MedicalRecord } from '../features/medical_records/types/medicalRecords';
 import { TimelineEventItem } from '../features/timelines/components/TimelineEventItem';
+import { resolveImageUrl, toApiUrl, DEFAULT_PATIENT_AVATAR } from '../utils/doctorAvatar';
 import { TimelineFilterBar } from '../features/timelines/components/TimelineFilterBar';
 import { patientTimelinesApi } from '../features/timelines/services/patientTimelinesApi';
 import type {
@@ -95,7 +96,6 @@ type PatientTab =
   | 'documents'
   | 'timeline';
 
-const DEFAULT_PATIENT_AVATAR = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><rect width="320" height="200" fill="%23ffffff"/><circle cx="160" cy="78" r="44" fill="%23cbd5e1"/><path d="M72 200c0-48.6 39.4-88 88-88s88 39.4 88 88z" fill="%2394a3b8"/></svg>`;
 
 export default function PatientDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
@@ -108,7 +108,8 @@ export default function PatientDetailPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<PatientTab>('overview');
-  const [imgError, setImgError] = useState(false);
+  const [currentImageSrc, setCurrentImageSrc] = useState<string>(DEFAULT_PATIENT_AVATAR);
+  const [triedProxy, setTriedProxy] = useState<boolean>(false);
 
   // Modals state
   const [isCreateRxOpen, setIsCreateRxOpen] = useState(false);
@@ -116,10 +117,6 @@ export default function PatientDetailPage() {
   const [previewRecord, setPreviewRecord] = useState<MedicalRecord | null>(null);
   const [isSummaryPdfModalOpen, setIsSummaryPdfModalOpen] = useState(false);
 
-  // Reset img error on patient change
-  useEffect(() => {
-    setImgError(false);
-  }, [patient?.id, patient?.profile_image_url]);
 
   // Tab data
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
@@ -302,24 +299,43 @@ export default function PatientDetailPage() {
     return patient ? readContacts(patient.emergency_contacts) : [];
   }, [patient]);
 
-  const displayImageSrc = useMemo(() => {
-    if (imgError || !patient?.profile_image_url || typeof patient.profile_image_url !== 'string') {
-      return DEFAULT_PATIENT_AVATAR;
-    }
-    const trimmed = patient.profile_image_url.trim();
-    if (!trimmed) return DEFAULT_PATIENT_AVATAR;
-    // Pure email address without URL scheme or image extension is not an image URL
+  const rawPhoto = useMemo(() => {
+    if (!patient) return null;
+    return (
+      patient.profile_image_url ||
+      (patient as any).avatar_url ||
+      (patient as any).profileImageUrl ||
+      (patient as any).image_url ||
+      (patient as any).photo ||
+      null
+    );
+  }, [patient]);
+
+  useEffect(() => {
+    const resolved = resolveImageUrl(rawPhoto);
+    setCurrentImageSrc(resolved || DEFAULT_PATIENT_AVATAR);
+    setTriedProxy(
+      Boolean(
+        resolved?.includes('/api/proxy/image') ||
+        resolved?.includes('/api/patients/proxy-image')
+      )
+    );
+  }, [patient?.id, rawPhoto]);
+
+  const handleImageError = useCallback(() => {
+    if (currentImageSrc === DEFAULT_PATIENT_AVATAR) return;
     if (
-      trimmed.includes('@') &&
-      !trimmed.startsWith('http://') &&
-      !trimmed.startsWith('https://') &&
-      !trimmed.startsWith('/') &&
-      !trimmed.startsWith('data:image/')
+      !triedProxy &&
+      currentImageSrc &&
+      !currentImageSrc.includes('/api/proxy/image') &&
+      !currentImageSrc.includes('/api/patients/proxy-image')
     ) {
-      return DEFAULT_PATIENT_AVATAR;
+      setTriedProxy(true);
+      setCurrentImageSrc(toApiUrl(`/api/proxy/image?url=${encodeURIComponent(currentImageSrc)}`));
+    } else {
+      setCurrentImageSrc(DEFAULT_PATIENT_AVATAR);
     }
-    return trimmed;
-  }, [patient?.profile_image_url, imgError]);
+  }, [currentImageSrc, triedProxy]);
 
   const isActive = Boolean(
     (!patient?.status || String(patient.status).toUpperCase() === 'ACTIVE') &&
@@ -465,10 +481,10 @@ export default function PatientDetailPage() {
             {/* Patient Profile Photo Header */}
             <div className="patient-card-photo-hero">
               <img
-                src={displayImageSrc}
+                src={currentImageSrc}
                 alt={patient.name}
                 className="patient-card-photo"
-                onError={() => setImgError(true)}
+                onError={handleImageError}
               />
               <div className="patient-card-photo-badge">
                 <HeartPulse size={12} />
@@ -483,7 +499,7 @@ export default function PatientDetailPage() {
                 <h1 className="patient-card-name">{formatPatientDisplayName(patient.name, patient.patient_id)}</h1>
 
                 <div className="patient-card-badges-row">
-                  {patient.patient_id && (
+                  {(patient.patient_code || patient.patient_id) && (
                     <span
                       style={{
                         display: 'inline-flex',
@@ -497,10 +513,30 @@ export default function PatientDetailPage() {
                         color: '#0369a1',
                         border: '1px solid #bae6fd',
                       }}
-                      title="Unique Patient Identifier"
+                      title="Patient Code"
                     >
                       <ShieldCheck size={11} />
-                      <span>{patient.patient_id}</span>
+                      <span>{patient.patient_code || patient.patient_id}</span>
+                    </span>
+                  )}
+
+                  {patient.legacy_patient_code && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '2px 8px',
+                        borderRadius: 12,
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        background: '#f1f5f9',
+                        color: '#475569',
+                        border: '1px solid #cbd5e1',
+                      }}
+                      title={`Migrated from legacy Patient Code: ${patient.legacy_patient_code}`}
+                    >
+                      {/* <span>Old: {patient.legacy_patient_code}</span> */}
                     </span>
                   )}
 
