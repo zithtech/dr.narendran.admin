@@ -95,6 +95,8 @@ export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> =
             <iframe
               title="Prescription Preview"
               srcDoc={resolved.renderedHtml}
+              // Display only: nothing reads or prints this frame, so grant nothing.
+              sandbox=""
               className="w-full min-h-[1050px] border-none"
               style={{ width: '100%', height: '1100px' }}
             />

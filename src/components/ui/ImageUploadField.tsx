@@ -6,10 +6,11 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import api from '../../utils/api';
 import { Avatar } from './primitives';
 import { resolveImageUrl } from '../../utils/doctorAvatar';
+import { getUploadSizeError } from '../../utils/uploadLimits';
 
 export interface ImageUploadFieldProps {
   id?: string | undefined;
@@ -54,6 +55,12 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
 
   const displayImage = previewBlobUrl || value;
 
+  // Free each local preview blob once it is replaced, cleared, or the field unmounts.
+  useEffect(() => {
+    if (!previewBlobUrl) return undefined;
+    return () => URL.revokeObjectURL(previewBlobUrl);
+  }, [previewBlobUrl]);
+
   const handleUploadFile = async (file: File) => {
     // 1. Client-side validations
     if (!file.type.startsWith('image/')) {
@@ -61,8 +68,9 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('Image size exceeds 10MB limit. Please choose a smaller image.');
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      setUploadError(sizeError);
       return;
     }
 

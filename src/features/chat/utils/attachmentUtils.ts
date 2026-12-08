@@ -1,6 +1,7 @@
+import { MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from '../../../utils/uploadLimits';
 import type { AttachmentCategory } from '../types/chat';
 
-export const MAX_ATTACHMENT_SIZE = 15 * 1024 * 1024; // 15 MB
+export const MAX_ATTACHMENT_SIZE = MAX_UPLOAD_SIZE_BYTES;
 
 export const ALLOWED_EXTENSIONS = [
   // Images
@@ -172,7 +173,7 @@ export function validateAttachment(file: File): { valid: boolean; error?: string
   if (file.size > MAX_ATTACHMENT_SIZE) {
     return {
       valid: false,
-      error: `File "${file.name}" exceeds the 15 MB limit (${formatFileSize(file.size)}).`,
+      error: `File "${file.name}" exceeds the ${MAX_UPLOAD_SIZE_MB} MB limit (${formatFileSize(file.size)}).`,
     };
   }
 

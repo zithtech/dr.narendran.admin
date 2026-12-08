@@ -3,7 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { createLogger, defineConfig } from 'vite';
+import { createLogger, defineConfig, type Plugin } from 'vite';
 
 /** Backend dev server pointing to dr.narendran.adminbackend on port 5000 */
 const API_DEV_TARGET = 'http://localhost:5000';
@@ -24,9 +24,33 @@ customLogger.error = (msg, options) => {
   originalLoggerError(msg, options);
 };
 
+/**
+ * Fails `vite build` when VITE_API_BASE_URL is missing, instead of shipping a
+ * bundle that silently calls localhost. Production builds also refuse a
+ * localhost API. Same rule as src/shared/config/env.ts, enforced at build time.
+ */
+function requireApiBaseUrl(): Plugin {
+  return {
+    name: 'require-api-base-url',
+    apply: 'build',
+    configResolved(config) {
+      const url = (config.env['VITE_API_BASE_URL'] as string | undefined)?.trim();
+      if (!url) {
+        throw new Error(
+          'VITE_API_BASE_URL is not set. Set it in the build environment or .env.' + config.mode + '.',
+        );
+      }
+      if (config.mode === 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url)) {
+        throw new Error(`VITE_API_BASE_URL points at ${url} in a production build.`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   customLogger,
   plugins: [
+    requireApiBaseUrl(),
     react(),
     // Tailwind v4 runs as a Vite plugin. There is no tailwind.config.js and no
     // PostCSS chain any more - theme tokens live in src/styles/index.css

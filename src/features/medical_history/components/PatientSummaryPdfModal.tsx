@@ -381,6 +381,8 @@ export const PatientSummaryPdfModal: React.FC<PatientSummaryPdfModalProps> = ({
                 ref={iframeRef}
                 title="Patient Dossier PDF Preview"
                 srcDoc={htmlContent}
+                // No scripts. Same-origin + modals so the Print button can call contentWindow.print().
+                sandbox="allow-same-origin allow-modals"
                 style={{
                   width: '100%',
                   minHeight: '1050px',

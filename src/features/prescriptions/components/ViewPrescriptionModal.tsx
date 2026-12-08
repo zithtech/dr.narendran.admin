@@ -526,6 +526,8 @@ export function PrescriptionLetterheadPreview({
             ref={iframeRef}
             title="Prescription PDF Preview"
             srcDoc={renderedHtml}
+            // No scripts. Same-origin so the modal can size and print the frame; modals so print() works.
+            sandbox="allow-same-origin allow-modals"
             className="w-full border-none block"
             style={{
               width: '100%',

@@ -64,9 +64,14 @@ import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPa
 import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
 import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
 import PatientPrescriptionViewPage from './pages/patient/PatientPrescriptionViewPage';
+import { getUsableToken } from './utils/authToken';
+
+/** Removed together with an expired/malformed admin token. */
+const ADMIN_SESSION_KEYS = ['adminUserId', 'adminRole'] as const;
+const LAB_CLIENT_SESSION_KEYS = ['labClientUser'] as const;
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('adminToken');
+  const token = getUsableToken('adminToken', ADMIN_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -79,7 +84,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for Patient Portal routes (requires valid session with Patient role) */
 function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('adminToken');
+  const token = getUsableToken('adminToken', ADMIN_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -92,7 +97,7 @@ function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for Lab Client Portal routes with first-time password enforcement */
 function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('labClientToken');
+  const token = getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
   const location = useLocation();
 
   if (!token) {
@@ -114,7 +119,8 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for External Client / Partner Portal routes (legacy) */
 function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('clientPortalToken') || localStorage.getItem('labClientToken');
+  const token =
+    getUsableToken('clientPortalToken') ?? getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/client/login" replace />;
   }

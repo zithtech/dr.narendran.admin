@@ -15,7 +15,8 @@ function getSocketUrl(): string {
     return window.location.origin;
   }
 
-  return 'http://localhost:4000';
+  // No silent localhost fallback: a misconfigured build must fail visibly.
+  throw new Error('Cannot determine the chat socket URL: set VITE_SOCKET_URL or VITE_API_BASE_URL.');
 }
 
 class ChatSocketService {

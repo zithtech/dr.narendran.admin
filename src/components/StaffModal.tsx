@@ -48,6 +48,7 @@ import type { Hospital } from './HospitalModal';
 import { Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../utils/uploadLimits';
 
 interface StaffModalProps {
   isOpen: boolean;
@@ -137,7 +138,6 @@ export function getShiftDuration(val?: string | null): string | null {
 }
 
 const ALLOWED_FILE_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.doc', '.docx'];
-const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
 export interface FormErrors {
   name?: string | undefined;
@@ -357,8 +357,9 @@ export function validateDocumentFile(file: File): string | undefined {
   if (!ALLOWED_FILE_EXTENSIONS.includes(ext)) {
     return `Unsupported file format (${ext}). Supported formats: PDF, PNG, JPG, JPEG, DOC, DOCX.`;
   }
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return `File exceeds maximum allowed size of 20MB (${formatFileSize(file.size)}).`;
+  const sizeError = getUploadSizeError(file);
+  if (sizeError) {
+    return sizeError;
   }
   return undefined;
 }
@@ -2449,7 +2450,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                         Click to browse or drop document here
                       </div>
                       <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                        PDF, PNG, JPG, or DOCX (Up to 20MB) · Select multiple or add one by one
+                        PDF, PNG, JPG, or DOCX (Up to {MAX_UPLOAD_SIZE_MB}MB) · Select multiple or add one by one
                       </div>
                     </div>
                   )}

@@ -17,6 +17,7 @@ import defaultBrandLogo from '../assets/brand-logo.png';
 import { ImageCropModal } from '../components/ui/ImageCropModal';
 import api from '../utils/api';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../utils/uploadLimits';
 
 export default function SettingsPage() {
   const { message } = App.useApp();
@@ -159,8 +160,9 @@ export default function SettingsPage() {
       message.error('Please upload a valid image file (PNG, JPG, JPEG, SVG, WebP).');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      message.error('Logo file size must not exceed 10 MB.');
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      message.error(sizeError);
       return;
     }
 
@@ -502,7 +504,7 @@ export default function SettingsPage() {
                   Click to choose logo or drag &amp; drop
                 </span>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  Supports PNG, JPG, JPEG, WebP, or SVG (Max 10 MB)
+                  Supports PNG, JPG, JPEG, WebP, or SVG (Max {MAX_UPLOAD_SIZE_MB} MB)
                 </p>
               </div>
 

@@ -31,6 +31,7 @@ import { usePermission } from '../context/PermissionContext';
 import { Drawer } from './ui/Drawer';
 import { Modal } from './ui/Modal';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
+import { getUploadSizeError } from '../utils/uploadLimits';
 
 const DRAWER_DOC_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: 'ID_PROOF', label: 'ID Proof', badge: 'ID' },
@@ -119,8 +120,12 @@ export default function StaffDrawer({
       link.download = doc.fileName || `${doc.name}.pdf`;
       document.body.appendChild(link);
       link.click();
-      window.URL.revokeObjectURL(downloadUrl);
       document.body.removeChild(link);
+      // Revoking synchronously after click() can cancel the download in some
+      // browsers; give it a moment to start, as prescriptionsApi.ts does.
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(downloadUrl);
+      }, 1000);
       message?.success?.(`Downloaded "${doc.name}" successfully.`);
     } catch (err) {
       console.error('Download error:', err);
@@ -143,6 +148,10 @@ export default function StaffDrawer({
       const blob = new Blob([res.data], { type: doc.mimeType || 'application/pdf' });
       const viewUrl = window.URL.createObjectURL(blob);
       window.open(viewUrl, '_blank');
+      // The new tab has loaded the document well before this; free the blob.
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(viewUrl);
+      }, 60_000);
     } catch (err) {
       console.error('View error:', err);
       if (doc.fileUrl && doc.fileUrl.startsWith('http') && !doc.fileUrl.includes('s3.local')) {
@@ -988,6 +997,13 @@ export default function StaffDrawer({
                   className="ui-input"
                   onChange={(e) => {
                     const file = e.target.files?.[0] || null;
+                    const sizeError = file ? getUploadSizeError(file) : null;
+                    if (sizeError) {
+                      message.error(sizeError);
+                      e.target.value = '';
+                      setDocFile(null);
+                      return;
+                    }
                     setDocFile(file);
                     if (file && !docName) {
                       setDocName(file.name.replace(/\.[^/.]+$/, ''));

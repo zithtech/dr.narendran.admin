@@ -158,8 +158,14 @@ export function resolveImageUrl(url?: string | null): string | null {
   ) {
     return toApiUrl(`/api/proxy/image?url=${encodeURIComponent(normalizedUrl)}`);
   }
-  // If starts with /api/, /uploads/, or /branding/, resolve against API origin
-  if (normalizedUrl.startsWith('/api/') || normalizedUrl.startsWith('/uploads/') || normalizedUrl.startsWith('/branding/')) {
+  // Legacy local paths (/uploads/..., /branding/...): files now live only in object
+  // storage and the backend no longer serves /uploads statically, so stream them
+  // through the authenticated storage proxy by key.
+  if (normalizedUrl.startsWith('/uploads/') || normalizedUrl.startsWith('/branding/')) {
+    return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(normalizedUrl.replace(/^\/+/, ''))}`);
+  }
+  // API routes resolve against the API origin
+  if (normalizedUrl.startsWith('/api/')) {
     return toApiUrl(normalizedUrl);
   }
   // Bare storage keys without leading slash (e.g. 'uploads/prescription_templates/...', 'branding/...', etc.)

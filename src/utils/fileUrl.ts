@@ -74,7 +74,8 @@ export function getAuthenticatedFileUrl(rawUrl?: string | null, download?: boole
       ? undefined
       : typeof window !== 'undefined'
       ? window.location.origin
-      : 'http://localhost:5173';
+      : // Only used to parse a relative path; the origin is dropped below.
+        'http://relative.invalid';
     const parsed = new URL(trimmed, base);
 
     if (!parsed.searchParams.has('token')) {

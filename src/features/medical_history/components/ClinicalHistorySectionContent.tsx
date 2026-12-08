@@ -46,6 +46,7 @@ import {
   type PreviousDisease,
   type Surgery,
 } from '../types/medicalHistory.types';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../../utils/uploadLimits';
 
 export interface ClinicalHistorySectionHandle {
   save: () => Promise<PatientMedicalHistoryRecord>;
@@ -4369,6 +4370,12 @@ export const ClinicalHistorySectionContent = forwardRef<
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) {
+                      const sizeError = getUploadSizeError(f);
+                      if (sizeError) {
+                        message.error(sizeError);
+                        e.target.value = '';
+                        return;
+                      }
                       setDocFile(f);
                       if (!docTitle) {
                         const clean = f.name.replace(/\.[^/.]+$/, '').replace(/[_.-]+/g, ' ');
@@ -4402,7 +4409,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       Click or drag file here to attach
                     </div>
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                      Supports PDF, PNG, JPG, WEBP, DOCX (up to 25MB)
+                      Supports PDF, PNG, JPG, WEBP, DOCX (up to {MAX_UPLOAD_SIZE_MB}MB)
                     </div>
                   </div>
                 )}

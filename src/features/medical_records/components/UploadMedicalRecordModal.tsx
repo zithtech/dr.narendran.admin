@@ -15,6 +15,7 @@ import { Inbox, Loader2, UploadCloud } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Drawer } from '../../../components/ui/Drawer';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../../utils/uploadLimits';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord, PrescribedPendingTest } from '../types/medicalRecords';
 
@@ -508,9 +509,9 @@ export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> =
                 void message.error('You can only upload PDF, PNG, or JPG files!');
                 return Upload.LIST_IGNORE;
               }
-              const isLt15M = file.size / 1024 / 1024 < 15;
-              if (!isLt15M) {
-                void message.error('File must be smaller than 15MB!');
+              const sizeError = getUploadSizeError(file);
+              if (sizeError) {
+                void message.error(sizeError);
                 return Upload.LIST_IGNORE;
               }
               setSelectedFile(file);
@@ -540,7 +541,7 @@ export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> =
             </p>
             <p className="ant-upload-text">Click or drag document to this area to upload</p>
             <p className="ant-upload-hint">
-              Supported formats: PDF, PNG, JPG, JPEG (Max 15MB)
+              Supported formats: PDF, PNG, JPG, JPEG (Max {MAX_UPLOAD_SIZE_MB}MB)
             </p>
           </Upload.Dragger>
         </Form.Item>

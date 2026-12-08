@@ -1,7 +1,11 @@
 import axios from 'axios';
 
+import { API_BASE_URL } from '@/shared/config/env';
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/',
+  // Required: env.ts throws when VITE_API_BASE_URL is missing, and the build
+  // fails before that (vite.config.ts). Never fall back to localhost.
+  baseURL: API_BASE_URL,
 });
 
 // Request interceptor for adding the auth token

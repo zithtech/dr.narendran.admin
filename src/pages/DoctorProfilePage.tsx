@@ -39,6 +39,7 @@ import { DoctorQualificationView } from '../components/DoctorQualificationBadge'
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import type { Doctor } from '../components/DoctorModal';
+import { getUploadSizeError } from '../utils/uploadLimits';
 
 interface Slot {
   id: string;
@@ -318,8 +319,9 @@ export default function DoctorProfilePage() {
       message.error('Please select a valid image file (JPG, PNG, or WebP).');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      message.error('Photo size exceeds 10MB limit.');
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      message.error(sizeError);
       return;
     }
 
