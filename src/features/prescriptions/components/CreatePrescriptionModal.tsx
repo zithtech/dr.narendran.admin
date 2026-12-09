@@ -403,7 +403,7 @@ export default function CreatePrescriptionModal({
       setPackagesLoading(true);
       try {
         const [docsRes, labsRes, servicesRes, packagesRes] = await Promise.all([
-          api.get('doctors'),
+          api.get('doctors', { params: { status: 'ACTIVE' } }),
           api.get('labs').catch(() => ({ data: [] })),
           api.get('lab-services').catch(() => ({ data: [] })),
           medicinePackagesApi.getAll().catch(() => []),
@@ -411,11 +411,14 @@ export default function CreatePrescriptionModal({
 
         setAvailablePackages(packagesRes);
 
-        const docsList = (docsRes.data?.data || docsRes.data || []).map((d: any) => ({
-          id: d.id,
-          name: d.name,
-          specialization: d.specialization,
-        }));
+        const rawDocs = docsRes.data?.data || docsRes.data || [];
+        const docsList = rawDocs
+          .filter((d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false)
+          .map((d: any) => ({
+            id: d.id,
+            name: d.name,
+            specialization: d.specialization,
+          }));
         setDoctors(docsList);
 
         if (appointmentDoctorId) {

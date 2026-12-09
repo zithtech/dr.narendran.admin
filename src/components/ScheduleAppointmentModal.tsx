@@ -130,7 +130,11 @@ export default function ScheduleAppointmentModal({
   // Doctor state
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [doctorsLoading, setDoctorsLoading] = useState(false);
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(preselectedDoctorId || '');
+  // Set once the active doctor list has loaded (see fetchDoctors), so an
+  // inactive preselection is never used, even for one slot request.
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
+  /** Why the preselected doctor was replaced. Separate from `error`, which slot loading clears. */
+  const [doctorNotice, setDoctorNotice] = useState('');
 
   // Schedule date & slots
   const [appointmentDate, setAppointmentDate] = useState(todayStr);
@@ -152,18 +156,35 @@ export default function ScheduleAppointmentModal({
   const fetchDoctors = useCallback(async () => {
     setDoctorsLoading(true);
     try {
-      const res = await api.get<Doctor[]>('doctors');
-      const docList = Array.isArray(res.data) ? res.data : (res.data as any).data || [];
+      const res = await api.get<Doctor[]>('doctors', { params: { status: 'ACTIVE' } });
+      const rawList = Array.isArray(res.data) ? res.data : (res.data as any).data || [];
+      const docList = rawList.filter(
+        (d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false
+      );
       setDoctors(docList);
-      if (!selectedDoctorId && docList.length > 0) {
-        setSelectedDoctorId(docList[0].id);
+      // Decide the selection once per load. This callback must not depend on
+      // selectedDoctorId: the opening effect depends on it, so changing the
+      // selection here re-ran that effect, which refetched, cleared the form and
+      // put the inactive preselection back, over and over.
+      if (preselectedDoctorId) {
+        const isPreselectedActive = docList.some((d: Doctor) => d.id === preselectedDoctorId);
+        if (isPreselectedActive) {
+          setSelectedDoctorId(preselectedDoctorId);
+        } else {
+          setSelectedDoctorId(docList[0]?.id || '');
+          setDoctorNotice('The preselected doctor is inactive and cannot be assigned to new appointments.');
+        }
+      } else {
+        // Keep the current choice if it is still an active doctor.
+        const activeIds: string[] = (docList as Doctor[]).map((d) => d.id);
+        setSelectedDoctorId((prev) => (prev && activeIds.includes(prev) ? prev : (activeIds[0] ?? '')));
       }
     } catch (err: unknown) {
       console.error('Failed to load doctors:', err);
     } finally {
       setDoctorsLoading(false);
     }
-  }, [selectedDoctorId]);
+  }, [preselectedDoctorId]);
 
   const fetchPatients = useCallback(async () => {
     setPatientsLoading(true);
@@ -227,20 +248,24 @@ export default function ScheduleAppointmentModal({
     }
   }, []);
 
-  // Initialize data when modal opens
+  // Initialize data when the modal opens or its preselection changes. Runs once
+  // per opening: fetchDoctors/fetchPatients only change with the preselected ids.
   useEffect(() => {
     if (isOpen) {
       void fetchDoctors();
       void fetchPatients();
       setAppointmentDate(todayStr);
       setError('');
+      setDoctorNotice('');
       setErrors({});
       setDateBlockedReason('');
       setPurpose('General Consultation');
       setPatientNote('');
       setSelectedSlotId('');
+      // The doctor is chosen by fetchDoctors once the active list is known; a
+      // preselected doctor is not applied before it is confirmed active.
       if (preselectedDoctorId) {
-        setSelectedDoctorId(preselectedDoctorId);
+        setSelectedDoctorId('');
       }
       if (!preselectedPatientId) {
         setSelectedPatient(null);
@@ -248,7 +273,7 @@ export default function ScheduleAppointmentModal({
       setNewPatientName('');
       setNewPatientPhone('');
     }
-  }, [isOpen, fetchDoctors, fetchPatients, todayStr, preselectedPatientId]);
+  }, [isOpen, fetchDoctors, fetchPatients, todayStr, preselectedDoctorId, preselectedPatientId]);
 
   // Fetch slots when doctor or date changes
   useEffect(() => {
@@ -297,8 +322,15 @@ export default function ScheduleAppointmentModal({
       validationErrors.newPatientPhone = validateAppointmentPatientPhone(newPatientPhone, true);
     }
 
+    const chosenDoctor = doctors.find((d) => d.id === selectedDoctorId);
     if (!selectedDoctorId) {
       validationErrors.selectedDoctorId = 'Please select a doctor.';
+    } else if (
+      !chosenDoctor ||
+      (chosenDoctor.status && String(chosenDoctor.status).toUpperCase() !== 'ACTIVE') ||
+      chosenDoctor.is_active === false
+    ) {
+      validationErrors.selectedDoctorId = 'Selected doctor is inactive and cannot be assigned to new appointments.';
     }
 
     if (dateBlockedReason) {
@@ -619,6 +651,7 @@ export default function ScheduleAppointmentModal({
           }
         `}</style>
         <div className="ui-modal-body">
+          {doctorNotice && <Alert>{doctorNotice}</Alert>}
           {error && <Alert>{error}</Alert>}
 
           {/* Section 1: Patient Selection */}
@@ -1024,13 +1057,15 @@ export default function ScheduleAppointmentModal({
                   searchable={true}
                   placeholder="Select a doctor..."
                   searchPlaceholder="Search doctor or specialty..."
-                  options={doctors.map((doc) => ({
-                    value: doc.id,
-                    label: doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`,
-                    sublabel: doc.specialization || 'General',
-                    badge: doc.branch_name || doc.hospital_name || undefined,
-                    badgeTone: 'violet' as const,
-                  }))}
+                  options={doctors
+                    .filter((doc) => (!doc.status || String(doc.status).toUpperCase() === 'ACTIVE') && doc.is_active !== false)
+                    .map((doc) => ({
+                      value: doc.id,
+                      label: doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`,
+                      sublabel: doc.specialization || 'General',
+                      badge: doc.branch_name || doc.hospital_name || undefined,
+                      badgeTone: 'violet' as const,
+                    }))}
                 />
               </Field>
 

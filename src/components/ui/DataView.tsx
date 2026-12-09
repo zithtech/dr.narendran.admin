@@ -937,15 +937,31 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   setPage(1);
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full h-10 md:h-8 pl-8 pr-3 md:pr-9 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                className="w-full h-10 md:h-8 pl-8 pr-8 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
                 aria-label={`Search ${nounPlural}`}
               />
-              <span
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 pointer-events-none select-none font-medium hidden md:inline"
-                aria-hidden="true"
-              >
-                ⌘K
-              </span>
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setPage(1);
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                  aria-label="Clear search"
+                  data-testid="clear-search-button"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ) : (
+                <span
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 pointer-events-none select-none font-medium hidden md:inline"
+                  aria-hidden="true"
+                >
+                  ⌘K
+                </span>
+              )}
             </div>
 
             {/* Phones: one "Filters" button opens the bottom sheet */}
@@ -1036,6 +1052,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   : 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-60',
               )}
               title="Reset all filters"
+              data-testid="data-view-reset-filters"
             >
               <span>Reset</span>
               <X size={12} className="text-slate-500" aria-hidden="true" />

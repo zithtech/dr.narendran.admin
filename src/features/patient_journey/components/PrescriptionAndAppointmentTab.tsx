@@ -69,6 +69,8 @@ export interface DoctorOption {
   specialty?: string;
   specialization?: string;
   department?: string;
+  status?: string;
+  is_active?: boolean;
 }
 
 export interface PrescriptionAndAppointmentTabProps {
@@ -158,12 +160,17 @@ export function PrescriptionAndAppointmentTab({
     let active = true;
     void (async () => {
       try {
-        const res = await api.get('doctors');
-        const list = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
+        const res = await api.get('doctors', { params: { status: 'ACTIVE' } });
+        const rawList = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
+        const list = rawList.filter(
+          (d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false
+        );
         if (active) {
           setDoctors(list);
-          if (list.length > 0 && !selectedDoctorId) {
+          if (list.length > 0 && (!selectedDoctorId || !list.some((d: any) => d.id === selectedDoctorId))) {
             setSelectedDoctorId(list[0].id);
+          } else if (list.length === 0) {
+            setSelectedDoctorId('');
           }
         }
       } catch (err) {
@@ -303,8 +310,17 @@ export function PrescriptionAndAppointmentTab({
 
       // 5. If appointment booking is checked, schedule it
       if (bookAppointment && appointmentDate) {
+        const selectedDoc = doctors.find((d) => d.id === selectedDoctorId);
+        if (
+          !selectedDoc ||
+          (selectedDoc.status && String(selectedDoc.status).toUpperCase() !== 'ACTIVE') ||
+          selectedDoc.is_active === false
+        ) {
+          staticMessage.error('Selected doctor is inactive and cannot be assigned to new appointments.');
+          setSaving(false);
+          return;
+        }
         try {
-          const selectedDoc = doctors.find((d) => d.id === selectedDoctorId);
           await api.post('appointments', {
             doctorId: selectedDoctorId || undefined,
             patientId: resolvedPatientId,
@@ -334,11 +350,13 @@ export function PrescriptionAndAppointmentTab({
     }
   };
 
-  const doctorOptions: SearchableSelectOption[] = doctors.map((d) => ({
-    value: d.id,
-    label: d.name,
-    sublabel: [d.specialty, d.specialization, d.department].filter(Boolean).join(' · '),
-  }));
+  const doctorOptions: SearchableSelectOption[] = doctors
+    .filter((d) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false)
+    .map((d) => ({
+      value: d.id,
+      label: d.name,
+      sublabel: [d.specialty, d.specialization, d.department].filter(Boolean).join(' · '),
+    }));
 
   return (
     <div className="prescription-appointment-tab-root" style={{ padding: '20px 24px', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 20 }}>

@@ -26,6 +26,8 @@ export interface DoctorOption {
   specialty?: string;
   specialization?: string;
   department?: string;
+  status?: string;
+  is_active?: boolean;
 }
 
 export interface PatientAppointmentsTabProps {
@@ -110,18 +112,25 @@ export function PatientAppointmentsTab({
   const fetchDoctors = useCallback(async () => {
     setDoctorsLoading(true);
     try {
-      const res = await api.get('doctors');
-      const list = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
+      const res = await api.get('doctors', { params: { status: 'ACTIVE' } });
+      const rawList = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
+      const list = rawList.filter(
+        (d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false
+      );
       const mapped = list.map((d: any) => ({
         id: d.id,
         name: d.name || `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim(),
         specialty: d.specialty || d.specialization || d.department,
         specialization: d.specialization,
         department: d.department,
+        status: d.status,
+        is_active: d.is_active,
       }));
       setDoctors(mapped);
-      if (mapped.length > 0 && !selectedDoctorId) {
+      if (mapped.length > 0 && (!selectedDoctorId || !mapped.some((m: any) => m.id === selectedDoctorId))) {
         setSelectedDoctorId(mapped[0].id);
+      } else if (mapped.length === 0) {
+        setSelectedDoctorId('');
       }
     } catch {
       // Fallback
@@ -199,11 +208,13 @@ export function PatientAppointmentsTab({
   }, [selectedDoctorId, appointmentDate, fetchDoctorSlots]);
 
   const doctorOptions = useMemo<SearchableSelectOption[]>(() => {
-    return doctors.map((d) => ({
-      value: d.id,
-      label: d.name,
-      sublabel: [d.specialty, d.specialization, d.department].filter(Boolean).join(' · '),
-    }));
+    return doctors
+      .filter((d) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false)
+      .map((d) => ({
+        value: d.id,
+        label: d.name,
+        sublabel: [d.specialty, d.specialization, d.department].filter(Boolean).join(' · '),
+      }));
   }, [doctors]);
 
   // Quick Date presets
@@ -240,6 +251,15 @@ export function PatientAppointmentsTab({
       }
 
       const selectedDoc = doctors.find((d) => d.id === selectedDoctorId);
+      if (
+        !selectedDoc ||
+        (selectedDoc.status && String(selectedDoc.status).toUpperCase() !== 'ACTIVE') ||
+        selectedDoc.is_active === false
+      ) {
+        staticMessage.error('Selected doctor is inactive and cannot be assigned to new appointments.');
+        setSubmitting(false);
+        return;
+      }
 
       const payload: Record<string, any> = {
         patientId: resolvedPatientId,
