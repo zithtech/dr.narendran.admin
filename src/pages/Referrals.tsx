@@ -1,12 +1,11 @@
 import { App } from 'antd';
 import { Briefcase, Calendar, Mail, MapPin, Pencil, Phone, Trash2, UserCheck } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import ReferralModal, { type Referral } from '../components/ReferralModal';
 import {
   type Column,
   DataView,
-  DeleteCancelledError,
   type Facet,
   PrimaryCell,
 } from '../components/ui/DataView';
@@ -30,7 +29,7 @@ const FACETS: Facet<Referral>[] = [
 
 export default function Referrals() {
   const resource = useResource<Referral>('referrals', 'referrals');
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const { canCreate, canUpdate, canDelete } = usePermission();
 
   const isCreatable = canCreate('REFERRALS');
@@ -46,49 +45,14 @@ export default function Referrals() {
     setIsModalOpen(true);
   };
 
-  // Referrals whose final confirmation is open or whose delete request is running;
-  // a repeated click must not stack another confirmation or send a second request.
-  const deletingIds = useRef(new Set<string>());
-
   /**
-   * Second (final) confirmation, run after DataView's own "Delete referral?" dialog.
-   * Resolves only once the API has deleted the record. Cancel rejects with
-   * DeleteCancelledError so DataView keeps the row and reports nothing; an API error
-   * rejects with that error so DataView shows it instead of a success message.
+   * DataView asks for confirmation ("Delete referral?") before calling this,
+   * and guards against repeated clicks while the request runs. Resolves with
+   * nothing so DataView shows its own "Referral deleted" message; an API error
+   * rejects so DataView shows it instead.
    */
-  const deleteReferral = (r: Referral): Promise<void> => {
-    if (deletingIds.current.has(r.id)) return Promise.reject(new DeleteCancelledError());
-    deletingIds.current.add(r.id);
-
-    return new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const finish = (error?: unknown) => {
-        if (settled) return;
-        settled = true;
-        deletingIds.current.delete(r.id);
-        if (error === undefined) resolve();
-        else reject(error instanceof Error ? error : new Error(String(error)));
-      };
-
-      modal.confirm({
-        title: `Delete referral partner ${r.name}?`,
-        content: 'Are you sure you want to delete this referral record? This action cannot be undone.',
-        okText: 'Delete',
-        okType: 'danger',
-        // Esc, the close icon and the mask all count as Cancel; only OK deletes.
-        onOk: async () => {
-          try {
-            await api.delete(`referrals/${r.id}`);
-            finish();
-          } catch (err) {
-            finish(err);
-          }
-        },
-        onCancel: () => finish(new DeleteCancelledError()),
-        // Covers a dialog destroyed without either button (e.g. navigating away).
-        afterClose: () => finish(new DeleteCancelledError()),
-      });
-    });
+  const deleteReferral = async (r: Referral): Promise<void> => {
+    await api.delete(`referrals/${r.id}`);
   };
 
   const columns: Column<Referral>[] = [
