@@ -14,6 +14,7 @@ import DoctorProfilePage from './pages/DoctorProfilePage';
 import DoctorAvailabilityPage from './pages/DoctorAvailabilityPage';
 import Users from './pages/Users';
 import Patients from './pages/Patients';
+import ExistingPatientsPage from './pages/ExistingPatientsPage';
 import PatientDetailPage from './pages/PatientDetailPage';
 import PatientFormPage from './pages/PatientFormPage';
 import PatientTimelinesPage from './pages/PatientTimelinesPage';
@@ -374,6 +375,15 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          <Route
+            path="/existing-patients"
+            element={
+              <ModuleRouteGuard module="PATIENTS" title="Existing Patients">
+                <ExistingPatientsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route path="/patients/existing" element={<Navigate to="/existing-patients" replace />} />
           <Route
             path="/patients/new"
             element={

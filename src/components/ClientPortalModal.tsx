@@ -145,7 +145,8 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
       setError('Username must be at least 3 characters.');
       return;
     }
-    if (!email.trim() || !email.includes('@')) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -167,7 +168,7 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
         data: {
           ...(labId ? { lab_id: labId } : {}),
           username: username.trim(),
-          email: email.trim(),
+          email: cleanEmail,
           password: password || undefined,
           status,
           portalBaseUrl: getAppOrigin(),
@@ -175,7 +176,7 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
       });
 
       if (!user) {
-        void message.success(`Client portal created for linked lab! Link sent to ${email}`);
+        void message.success(`Client portal created for linked lab! Link sent to ${cleanEmail}`);
       } else {
         void message.success('Client portal account updated successfully.');
       }

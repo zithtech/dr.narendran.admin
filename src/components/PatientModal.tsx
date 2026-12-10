@@ -833,8 +833,11 @@ export default function PatientModal({
       hospital_name?: string | null;
       branch_name?: string | null;
       status: string;
+      is_active?: boolean | null;
     }>
   >([]);
+  /** Every doctor, active or not: used only to show a patient's historical referrer. */
+  const [allDoctorList, setAllDoctorList] = useState<typeof doctorList>([]);
   const [allianceDoctorList, setAllianceDoctorList] = useState<AllianceDoctor[]>([]);
 
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
@@ -904,6 +907,8 @@ export default function PatientModal({
             api.get('hospitals'),
             api.get('branches'),
             api.get('user-accounts'),
+            // All doctors: active ones are offered below; an inactive one is kept only as
+            // the patient's unchanged historical referrer.
             api.get('doctors').catch(() => ({ data: [] })),
             api.get('referrals').catch(() => ({ data: [] })),
             api.get('alliances/doctors?limit=1000').catch(() => ({ data: [] })),
@@ -912,17 +917,18 @@ export default function PatientModal({
           setBranches(bRes.data);
           const allUsers: UserAccount[] = uRes.data;
           setUsers(allUsers.filter((u) => u.role === 'PATIENT' && u.status === 'ACTIVE'));
-          const rawDocs = docRes.data;
-          setDoctorList(Array.isArray(rawDocs) ? rawDocs : Array.isArray(rawDocs?.data) ? rawDocs.data : []);
+          const rawDocs = docRes.data as typeof doctorList | { data?: typeof doctorList } | null;
+          const parsedDocs: typeof doctorList = Array.isArray(rawDocs) ? rawDocs : (rawDocs?.data ?? []);
+          const isActiveDoc = (d: { status?: string | null; is_active?: boolean | null }) =>
+            (!d.status || d.status.toUpperCase() === 'ACTIVE') && d.is_active !== false;
+          setDoctorList(parsedDocs.filter(isActiveDoc));
+          setAllDoctorList(parsedDocs);
           const rawRefs = refRes.data;
           setReferralList(Array.isArray(rawRefs) ? rawRefs : Array.isArray(rawRefs?.data) ? rawRefs.data : []);
           const rawAlliance = allianceRes.data;
+          const parsedAlliance = Array.isArray(rawAlliance) ? rawAlliance : Array.isArray(rawAlliance?.data) ? rawAlliance.data : [];
           setAllianceDoctorList(
-            Array.isArray(rawAlliance)
-              ? rawAlliance
-              : Array.isArray(rawAlliance?.data)
-                ? rawAlliance.data
-                : [],
+            parsedAlliance.filter((d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false)
           );
         } catch (err) {
           console.error('Failed to fetch required data for patient modal', err);
@@ -1126,9 +1132,35 @@ export default function PatientModal({
     [referredByType, referralId, referralList],
   );
 
+  /**
+   * The patient's saved referring doctor (same rule the form uses to load it):
+   * an unchanged referrer is accepted even if that doctor is now inactive.
+   */
+  const originalReferralDoctorId =
+    patient && patient.referred_by !== 'ALLIANCE' && (patient.referred_by === 'DOCTOR' || patient.referral_doctor_id)
+      ? (patient.referral_doctor_id ?? '')
+      : '';
+
+  /** That doctor, when no longer active (so absent from doctorList); never offered for new assignments. */
+  const historicalReferralDoctor = useMemo(
+    () =>
+      originalReferralDoctorId && !doctorList.some((d) => d.id === originalReferralDoctorId)
+        ? (allDoctorList.find((d) => d.id === originalReferralDoctorId) ?? null)
+        : null,
+    [originalReferralDoctorId, doctorList, allDoctorList],
+  );
+
+  const referralDoctorOptions = useMemo(
+    () => (historicalReferralDoctor ? [...doctorList, historicalReferralDoctor] : doctorList),
+    [doctorList, historicalReferralDoctor],
+  );
+
   const selectedDoctor = useMemo(
-    () => (referredByType === 'DOCTOR' && referralDoctorId ? doctorList.find((d) => d.id === referralDoctorId) : null),
-    [referredByType, referralDoctorId, doctorList],
+    () =>
+      referredByType === 'DOCTOR' && referralDoctorId
+        ? referralDoctorOptions.find((d) => d.id === referralDoctorId)
+        : null,
+    [referredByType, referralDoctorId, referralDoctorOptions],
   );
 
   const selectedAllianceDoctor = useMemo(
@@ -1289,6 +1321,15 @@ export default function PatientModal({
 
     setErrors(validationErrors);
 
+    let referralDocErr: string | undefined;
+    // Only a new or changed referrer must be active; the unchanged historical one is kept.
+    if (referredByType === 'DOCTOR' && referralDoctorId && referralDoctorId !== originalReferralDoctorId) {
+      const doc = doctorList.find((d) => d.id === referralDoctorId);
+      if (!doc || (doc.status && String(doc.status).toUpperCase() !== 'ACTIVE') || doc.is_active === false) {
+        referralDocErr = 'Selected referring doctor is inactive and cannot be assigned.';
+      }
+    }
+
     const firstMsg =
       nameErr ||
       hospErr ||
@@ -1307,7 +1348,8 @@ export default function PatientModal({
       emNameErr ||
       emPhoneErr ||
       emRelErr ||
-      imgErr;
+      imgErr ||
+      referralDocErr;
 
     if (firstMsg) {
       setError(firstMsg);
@@ -2783,12 +2825,13 @@ export default function PatientModal({
                       id="patient-referral-target"
                       value={referralDoctorId}
                       onChange={(val) => setReferralDoctorId(val)}
-                      options={doctorList.map((doc) => ({
+                      options={referralDoctorOptions.map((doc) => ({
                         value: doc.id,
                         label: doc.name,
                         sublabel: [doc.specialization, doc.hospital_name, doc.branch_name].filter(Boolean).join(' · '),
-                        badge: doc.status === 'ACTIVE' ? 'Active' : 'Inactive',
-                        badgeTone: doc.status === 'ACTIVE' ? 'green' : 'neutral',
+                        // The historical referrer is the only inactive entry; label it as such.
+                        badge: doc === historicalReferralDoctor ? 'Inactive' : 'Active',
+                        badgeTone: doc === historicalReferralDoctor ? 'neutral' : 'green',
                         icon: <Stethoscope size={14} />,
                       }))}
                       placeholder="Select doctor…"

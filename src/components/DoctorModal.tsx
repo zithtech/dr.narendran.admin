@@ -102,7 +102,7 @@ export function validateDoctorPhone(val: string): string | undefined {
   return undefined;
 }
 
-export function validateDoctorEmail(val: string): string | undefined {
+export function validateDoctorEmail(val: string, existingEmails?: string[]): string | undefined {
   const trimmed = val.trim();
   if (!trimmed) return undefined;
   if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(trimmed)) {
@@ -110,6 +110,9 @@ export function validateDoctorEmail(val: string): string | undefined {
   }
   if (trimmed.length > 150) {
     return 'Email address cannot exceed 150 characters.';
+  }
+  if (existingEmails && existingEmails.map((e) => e.trim().toLowerCase()).includes(trimmed.toLowerCase())) {
+    return 'A doctor with this email address already exists.';
   }
   return undefined;
 }
@@ -288,6 +291,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
+  const [existingDoctors, setExistingDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -295,15 +299,19 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
     if (isOpen) {
       const fetchData = async () => {
         try {
-          const [hRes, bRes, uRes] = await Promise.all([
+          const [hRes, bRes, uRes, docsRes] = await Promise.all([
             api.get('hospitals'),
             api.get('branches'),
             api.get('user-accounts'),
+            api.get('doctors').catch(() => ({ data: [] })),
           ]);
           setHospitals(hRes.data);
           setBranches(bRes.data);
           const allUsers: UserAccount[] = uRes.data;
           setUsers(allUsers.filter((u) => u.role === 'DOCTOR' && u.status === 'ACTIVE'));
+          const rawDocs = docsRes.data;
+          const parsedDocs = Array.isArray(rawDocs) ? rawDocs : Array.isArray(rawDocs?.data) ? rawDocs.data : [];
+          setExistingDoctors(parsedDocs);
         } catch (err) {
           console.error('Failed to fetch required data for doctor modal', err);
         }
@@ -447,7 +455,10 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
     const nameErr = validateDoctorName(name);
     const hospErr = validateDoctorHospital(hospitalId);
     const phoneErr = validateDoctorPhone(phone);
-    const emailErr = validateDoctorEmail(email);
+    const existingEmails = existingDoctors
+      .filter((d) => (!doctor || d.id !== doctor.id) && d.email)
+      .map((d) => d.email as string);
+    const emailErr = validateDoctorEmail(email, existingEmails);
     const specErr = validateDoctorSpecialization(specialization);
     const qualErr = validateDoctorQualification(qualification);
     const regErr = validateDoctorRegistrationNumber(medicalRegistrationNumber);
@@ -551,7 +562,11 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
 
       onSave();
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to save doctor.'));
+      const errorMsg = getErrorMessage(err, 'Failed to save doctor.');
+      if (errorMsg.toLowerCase().includes('email')) {
+        setErrors((prev) => ({ ...prev, email: errorMsg }));
+      }
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -899,11 +914,14 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     fontSize: 12,
                     fontWeight: 600,
                     color: '#334155',
-                    display: 'block',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
                     marginBottom: 5,
                   }}
                 >
-                  Phone Number
+                  <span>Phone Number</span>
+                  <span style={{ color: '#ef4444' }} aria-hidden="true">*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Phone
@@ -918,6 +936,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                   />
                   <input
                     id="doctor-phone"
+                    aria-label="Phone Number"
                     className="ui-input"
                     style={{
                       paddingLeft: 34,
@@ -949,11 +968,14 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     fontSize: 12,
                     fontWeight: 600,
                     color: '#334155',
-                    display: 'block',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
                     marginBottom: 5,
                   }}
                 >
-                  Email Address
+                  <span>Email Address</span>
+                  <span style={{ color: '#ef4444' }} aria-hidden="true">*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Mail
@@ -968,6 +990,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                   />
                   <input
                     id="doctor-email"
+                    aria-label="Email Address"
                     className="ui-input"
                     style={{
                       paddingLeft: 34,
@@ -987,7 +1010,13 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     onChange={(e) => {
                       const sanitized = stripEmailSpaces(e.target.value).slice(0, 150);
                       setEmail(sanitized);
-                      setErrors((prev) => ({ ...prev, email: validateDoctorEmail(sanitized) }));
+                      const existingEmails = existingDoctors
+                        .filter((d) => (!doctor || d.id !== doctor.id) && d.email)
+                        .map((d) => d.email as string);
+                      setErrors((prev) => ({
+                        ...prev,
+                        email: validateDoctorEmail(sanitized, existingEmails),
+                      }));
                     }}
                     placeholder="e.g. doctor@hospital.com"
                   />
