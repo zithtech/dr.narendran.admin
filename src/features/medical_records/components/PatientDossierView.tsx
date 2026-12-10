@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { getAuthenticatedFileUrl } from '@/utils/fileUrl';
+import { downloadFile } from '@/utils/fileUrl';
 
 import { Avatar, Badge, cx } from '../../../components/ui/primitives';
 import { usePermission } from '../../../context/PermissionContext';
@@ -324,7 +324,7 @@ export const PatientDossierView: React.FC<PatientDossierViewProps> = ({
                           <button
                             type="button"
                             className="p-1.5 min-w-[28px] min-h-[28px] sm:min-w-[24px] sm:min-h-[24px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                            onClick={() => window.open(getAuthenticatedFileUrl(rec.documentUrl, true), '_blank', 'noopener,noreferrer')}
+                            onClick={() => { void downloadFile(rec.documentUrl, rec.fileName); }}
                             title="Download document"
                             aria-label={`Download ${rec.testName}`}
                           >

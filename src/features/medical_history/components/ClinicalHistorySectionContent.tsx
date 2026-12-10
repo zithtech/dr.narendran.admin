@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
-import { getAuthenticatedFileUrl } from '../../../utils/fileUrl';
+import { downloadFile, openFile } from '../../../utils/fileUrl';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import { medicalHistoryApi } from '../services/medicalHistoryApi';
 import {
@@ -4480,7 +4480,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                           size="small"
                           type="text"
                           icon={<Eye size={13} />}
-                          onClick={() => window.open(getAuthenticatedFileUrl(doc.file_url, false), '_blank')}
+                          onClick={() => { void openFile(doc.file_url, doc.file_name); }}
                         >
                           View
                         </Button>
@@ -4488,7 +4488,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                           size="small"
                           type="text"
                           icon={<Download size={13} />}
-                          onClick={() => window.open(getAuthenticatedFileUrl(doc.file_url, true), '_blank')}
+                          onClick={() => { void downloadFile(doc.file_url, doc.file_name); }}
                         >
                           Download
                         </Button>

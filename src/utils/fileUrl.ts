@@ -1,101 +1,138 @@
-import { getAppOrigin } from './appUrl';
+import { message } from 'antd';
+
+import api from './api';
 
 /**
- * Helpers for authenticating and resolving media/document file URLs.
+ * Opening and downloading protected files.
+ *
+ * Files behind the API are fetched with the Authorization header (added by the
+ * `api` client) and shown from a blob. The login token must never be put in a
+ * URL: URLs end up in browser history, server logs and proxy logs.
  */
+
+/** API routes that stream files and need a login. */
+const PROTECTED_PATH = /^\/api\/(?:medical-records|prescriptions|staff)(?:\/|$)/;
+
+/** How long a blob URL stays valid after it was handed to a tab or a download. */
+const BLOB_URL_LIFETIME_MS = 60_000;
 
 /**
- * Retrieves the active authentication token from localStorage.
+ * Types that cannot run script. A blob URL has this app's origin, so an HTML or
+ * SVG upload opened from one could read the session; those are downloaded instead.
  */
-export function getAuthToken(): string {
-  if (typeof window === 'undefined') return '';
+const SAFE_INLINE_TYPE = /^(?:application\/pdf|text\/plain|image\/(?:png|jpe?g|webp|gif|bmp))\s*(?:;|$)/i;
 
-  const pathname = window.location.pathname;
-  const isLabRoute = pathname === '/client' || pathname.startsWith('/client/');
-  const isPartnerRoute = pathname === '/portal' || pathname.startsWith('/portal/');
-  const isClientContext = isLabRoute || isPartnerRoute;
-  const clientToken = isPartnerRoute
-    ? localStorage.getItem('clientPortalToken') || localStorage.getItem('labClientToken')
-    : localStorage.getItem('labClientToken') || localStorage.getItem('clientPortalToken');
-  const adminToken = localStorage.getItem('adminToken');
-  const masterToken = localStorage.getItem('hms_master_token');
-
-  // Check any tenant token if present
-  let tenantToken = '';
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key?.startsWith('tenant_') && key.endsWith('_token')) {
-      tenantToken = localStorage.getItem(key) || '';
-      break;
-    }
+/**
+ * The path to request through `api` when `url` is a protected API file, else
+ * null. Only the path is kept, so the token is only ever sent to our own API.
+ */
+function toApiRequestPath(url: string): string | null {
+  const isAbsolute = /^https?:\/\//i.test(url);
+  if (!isAbsolute && !url.startsWith('/api/')) return null;
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (isAbsolute && !PROTECTED_PATH.test(parsed.pathname)) return null;
+    // Links saved by older versions may still carry a login token.
+    parsed.searchParams.delete('token');
+    return parsed.pathname.slice('/api'.length) + parsed.search;
+  } catch {
+    return null;
   }
-
-  if (isClientContext) {
-    return clientToken || adminToken || masterToken || tenantToken || '';
-  }
-  return adminToken || clientToken || masterToken || tenantToken || '';
 }
 
-/**
- * Returns an authenticated URL with the active token in the query params if needed.
- * This is crucial for direct browser navigations (window.open, <a href>, <iframe>, <img>)
- * accessing protected endpoints like /api/medical-records/:id/file where custom
- * Authorization headers cannot be passed by the browser.
- */
-export function getAuthenticatedFileUrl(rawUrl?: string | null, download?: boolean): string {
-  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
-  const trimmed = rawUrl.trim();
+export function isProtectedFileUrl(url?: string | null): boolean {
+  return Boolean(url && toApiRequestPath(url.trim()));
+}
 
-  // If this is a data or blob URL, return as-is
-  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
-    return trimmed;
-  }
+/** Fetches a protected API file with the Authorization header. */
+export async function fetchProtectedFile(url: string): Promise<Blob> {
+  const path = toApiRequestPath(url.trim());
+  if (!path) throw new Error('Not a protected API file.');
+  const res = await api.get<Blob>(path, { responseType: 'blob' });
+  return res.data;
+}
 
-  // If external non-API URL (e.g. S3 presigned URL with signature), return as-is
-  if (
-    (trimmed.startsWith('http://') || trimmed.startsWith('https://')) &&
-    !trimmed.includes('/api/medical-records') &&
-    !trimmed.includes('/api/prescriptions') &&
-    !trimmed.includes('/api/staff')
-  ) {
-    return trimmed;
-  }
-
-  const token = getAuthToken();
-  if (!token) {
-    // Even without token, if download is requested, attach download=true
-    if (download && !trimmed.includes('download=')) {
-      const sep = trimmed.includes('?') ? '&' : '?';
-      return `${trimmed}${sep}download=true`;
-    }
-    return trimmed;
-  }
-
+/** A readable reason for a failed document request (the API answers { error, code }). */
+export async function describeDocumentError(err: unknown): Promise<string> {
+  const response = (err as { response?: { status?: number; data?: unknown } } | null)?.response;
+  if (!response) return 'Could not reach the server to load this document. Check your connection and try again.';
+  let reason = '';
+  const data = response.data;
   try {
-    const isFullUrl = trimmed.startsWith('http://') || trimmed.startsWith('https://');
-    const base = isFullUrl ? undefined : getAppOrigin();
-    const parsed = new URL(trimmed, base);
-
-    if (!parsed.searchParams.has('token')) {
-      parsed.searchParams.set('token', token);
+    const parsed: unknown = data instanceof Blob ? JSON.parse(await data.text()) : data;
+    if (parsed && typeof parsed === 'object') {
+      const body = parsed as { error?: unknown; message?: unknown };
+      const text = body.error ?? body.message;
+      reason = typeof text === 'string' ? text : '';
     }
-    if (download && !parsed.searchParams.has('download')) {
-      parsed.searchParams.set('download', 'true');
-    }
-
-    if (isFullUrl) {
-      return parsed.toString();
-    }
-    return parsed.pathname + parsed.search + parsed.hash;
   } catch {
-    const sep = trimmed.includes('?') ? '&' : '?';
-    let res = trimmed;
-    if (!res.includes('token=')) {
-      res = `${res}${sep}token=${encodeURIComponent(token)}`;
+    // Not JSON: fall back to the status below.
+  }
+  if (reason) return reason;
+  switch (response.status) {
+    case 403:
+      return 'You do not have permission to view this document.';
+    case 404:
+      return 'This document could not be found.';
+    case 409:
+      return 'This document is not stored in S3 and requires migration to S3 before it can be opened.';
+    default:
+      return 'The document could not be loaded from storage. Please try again.';
+  }
+}
+
+function saveBlob(blob: Blob, fileName: string): void {
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), BLOB_URL_LIFETIME_MS);
+}
+
+/** Opens a file in a new tab. Shows a message when it cannot be loaded. */
+export async function openFile(rawUrl?: string | null, fileName = 'document'): Promise<void> {
+  const url = rawUrl?.trim();
+  if (!url) return;
+  if (!isProtectedFileUrl(url)) {
+    // Pre-signed S3 links and other public files need no login.
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  // Opened before the request: browsers block a tab opened after an await.
+  const tab = window.open('', '_blank');
+  if (tab) tab.opener = null;
+  try {
+    const blob = await fetchProtectedFile(url);
+    if (!tab || !SAFE_INLINE_TYPE.test(blob.type)) {
+      tab?.close();
+      saveBlob(blob, fileName);
+      return;
     }
-    if (download && !res.includes('download=')) {
-      res = `${res}&download=true`;
-    }
-    return res;
+    const blobUrl = URL.createObjectURL(blob);
+    tab.location.href = blobUrl;
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), BLOB_URL_LIFETIME_MS);
+  } catch (err) {
+    tab?.close();
+    void message.error(await describeDocumentError(err));
+  }
+}
+
+/** Downloads a file. Shows a message when it cannot be loaded. */
+export async function downloadFile(rawUrl?: string | null, fileName = 'document'): Promise<void> {
+  const url = rawUrl?.trim();
+  if (!url) return;
+  if (!isProtectedFileUrl(url)) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  try {
+    saveBlob(await fetchProtectedFile(url), fileName);
+  } catch (err) {
+    void message.error(await describeDocumentError(err));
   }
 }

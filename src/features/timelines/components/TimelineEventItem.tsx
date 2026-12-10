@@ -1,4 +1,4 @@
-import { Button, Image, Tag } from 'antd';
+import { Button, Image, message, Tag } from 'antd';
 import {
   Activity,
   Calendar,
@@ -10,9 +10,16 @@ import {
   Pill,
   User,
 } from 'lucide-react';
-import React, { useState } from 'react';
-import { getAuthenticatedFileUrl } from '@/utils/fileUrl';
+import React, { useEffect, useState } from 'react';
+import {
+  describeDocumentError,
+  downloadFile,
+  fetchProtectedFile,
+  isProtectedFileUrl,
+  openFile,
+} from '@/utils/fileUrl';
 
+import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import type { TimelineEvent } from '../types/patientTimelines';
 
 interface TimelineMedicineItem {
@@ -38,6 +45,15 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [previewVisible, setPreviewVisible] = useState<boolean>(false);
+  // Blob URL of a protected image: an <img> request cannot send the Authorization header.
+  const [protectedImageSrc, setProtectedImageSrc] = useState<string>('');
+
+  useEffect(
+    () => () => {
+      if (protectedImageSrc) URL.revokeObjectURL(protectedImageSrc);
+    },
+    [protectedImageSrc],
+  );
 
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -186,17 +202,34 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
   const isLocalApi = typeof rawDoc === 'string' && rawDoc.startsWith('/api/');
   const isAbsolute = typeof rawDoc === 'string' && (rawDoc.startsWith('http://') || rawDoc.startsWith('https://') || rawDoc.startsWith('data:') || rawDoc.startsWith('blob:'));
   const documentUrl = typeof rawDoc === 'string' && rawDoc.trim()
-    ? isAbsolute
-      ? (rawDoc.includes('/api/') ? getAuthenticatedFileUrl(rawDoc.trim()) : rawDoc.trim())
-      : isLocalApi
-      ? getAuthenticatedFileUrl(rawDoc.trim())
-      : `https://zithtech-s3-bucket-431451850777-eu-north-1-an.s3.eu-north-1.amazonaws.com/${rawDoc.trim().replace(/^\/+/, '')}`
+    ? isAbsolute || isLocalApi
+      ? rawDoc.trim()
+      : resolveImageUrl(rawDoc) ?? undefined
     : undefined;
 
   const isImage = typeof documentUrl === 'string' && (
     /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(documentUrl) ||
     String(details.file_type ?? details.fileType ?? '').toLowerCase().startsWith('image/')
   );
+  const documentName = details.fileName ? String(details.fileName) : undefined;
+  const imageSrc = isProtectedFileUrl(documentUrl) ? protectedImageSrc : documentUrl;
+
+  const handleViewDocument = async () => {
+    if (!documentUrl) return;
+    if (!isImage) {
+      await openFile(documentUrl, documentName);
+      return;
+    }
+    if (!imageSrc) {
+      try {
+        setProtectedImageSrc(URL.createObjectURL(await fetchProtectedFile(documentUrl)));
+      } catch (err) {
+        void message.error(await describeDocumentError(err));
+        return;
+      }
+    }
+    setPreviewVisible(true);
+  };
 
   return (
     <div className="relative pl-7 sm:pl-9 pb-3 sm:pb-3.5">
@@ -292,13 +325,13 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
             {/* Document button if present */}
             {documentUrl && (
               <div className="flex items-center gap-2">
-                {isImage && (
+                {isImage && imageSrc && (
                   <Image
                     style={{ display: 'none' }}
-                    src={documentUrl}
+                    src={imageSrc}
                     preview={{
                       visible: previewVisible,
-                      src: documentUrl,
+                      src: imageSrc,
                       onVisibleChange: (value) => setPreviewVisible(value),
                     }}
                   />
@@ -307,11 +340,7 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isImage) {
-                      setPreviewVisible(true);
-                    } else {
-                      window.open(documentUrl, '_blank', 'noopener,noreferrer');
-                    }
+                    void handleViewDocument();
                   }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-md border border-blue-200 transition-colors cursor-pointer"
                 >
@@ -457,13 +486,7 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
                     <Button
                       size="small"
                       type="link"
-                      onClick={() => {
-                        if (isImage) {
-                          setPreviewVisible(true);
-                        } else {
-                          window.open(documentUrl, '_blank', 'noopener,noreferrer');
-                        }
-                      }}
+                      onClick={() => { void handleViewDocument(); }}
                       icon={<ExternalLink className="w-3.5 h-3.5" />}
                       className="!p-0 text-blue-700 font-semibold"
                     >
@@ -472,9 +495,7 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
                     <Button
                       size="small"
                       type="link"
-                      href={getAuthenticatedFileUrl(documentUrl, true)}
-                      target="_blank"
-                      download
+                      onClick={() => { void downloadFile(documentUrl, documentName); }}
                       icon={<Download className="w-3.5 h-3.5" />}
                       className="!p-0 text-teal-700 font-semibold"
                     >

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import type { ChatMessage } from '../types/chat';
+import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
 import { formatDuration } from '../utils/attachmentUtils';
 
 export interface ChatVoiceMessagePlayerProps {
@@ -18,7 +19,12 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
   const progressBarRef = useRef<HTMLDivElement | null>(null);
 
   const rawUrl = message.attachment_url || message.attachmentUrl;
-  const resolvedUrl = rawUrl ? resolveImageUrl(rawUrl) || rawUrl : '';
+  const [freshLink, setFreshLink] = useState<{ from: string; url: string } | null>(null);
+  const resolvedUrl = !rawUrl
+    ? ''
+    : freshLink?.from === rawUrl
+      ? freshLink.url
+      : resolveImageUrl(rawUrl) || rawUrl;
   const initialDuration = message.duration ? Number(message.duration) : 0;
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -85,13 +91,26 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
     };
   }, [isLoading]);
 
-  const togglePlay = () => {
+  /** Replaces an expired link, keeping the position in the recording. */
+  const renewLink = async () => {
+    const url = await fetchFreshLink(message);
+    const audio = audioRef.current;
+    if (!url || !rawUrl || !audio) return;
+    const position = audio.currentTime;
+    audio.src = url;
+    audio.currentTime = position;
+    setFreshLink({ from: rawUrl, url });
+  };
+
+  const togglePlay = async () => {
     if (!audioRef.current || hasError || !resolvedUrl) return;
 
     if (isPlaying) {
       audioRef.current.pause();
     } else {
       setIsLoading(true);
+      if (isLinkExpired(resolvedUrl)) await renewLink();
+      if (!audioRef.current) return;
       audioRef.current.playbackRate = playbackSpeed;
       audioRef.current.play().catch(() => {
         setIsLoading(false);
@@ -122,7 +141,8 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
     }
   };
 
-  const handleRetry = () => {
+  const handleRetry = async () => {
+    if (isLinkExpired(resolvedUrl)) await renewLink();
     setHasError(false);
     if (audioRef.current) {
       audioRef.current.load();
@@ -159,7 +179,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
           </div>
           <button
             type="button"
-            onClick={handleRetry}
+            onClick={() => void handleRetry()}
             title="Retry loading audio"
             className={`p-1 rounded text-xs flex items-center gap-1 cursor-pointer ${
               mine ? 'bg-blue-700 hover:bg-blue-800 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -174,7 +194,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
           {/* Play/Pause Button */}
           <button
             type="button"
-            onClick={togglePlay}
+            onClick={() => void togglePlay()}
             disabled={isLoading && !isPlaying}
             title={isPlaying ? 'Pause' : 'Play voice message'}
             className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-2xs transition-transform active:scale-95 cursor-pointer ${
@@ -243,7 +263,14 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
                   className={`hover:opacity-100 opacity-70 transition-opacity ${
                     mine ? 'text-white' : 'text-slate-500'
                   }`}
-                  onClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isLinkExpired(resolvedUrl)) return;
+                    e.preventDefault();
+                    void fetchFreshLink(message).then((url) => {
+                      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                    });
+                  }}
                 >
                   <Download size={11} />
                 </a>

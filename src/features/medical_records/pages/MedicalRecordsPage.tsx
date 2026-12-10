@@ -34,7 +34,7 @@ import { MedicalRecordPreviewDrawer } from '../components/MedicalRecordPreviewDr
 import { PatientDossierView } from '../components/PatientDossierView';
 import { UploadMedicalRecordModal } from '../components/UploadMedicalRecordModal';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
-import { getAuthenticatedFileUrl } from '@/utils/fileUrl';
+import { downloadFile } from '@/utils/fileUrl';
 import type {
   MedicalRecord,
   PatientDossier,
@@ -718,13 +718,7 @@ export default function MedicalRecordsPage() {
                           <button
                             type="button"
                             className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 border border-slate-200/60 cursor-pointer"
-                            onClick={() =>
-                              window.open(
-                                getAuthenticatedFileUrl(rec.documentUrl, true),
-                                '_blank',
-                                'noopener,noreferrer',
-                              )
-                            }
+                            onClick={() => { void downloadFile(rec.documentUrl, rec.fileName); }}
                             title="Download document"
                             aria-label={`Download ${rec.testName}`}
                           >
@@ -920,7 +914,7 @@ export default function MedicalRecordsPage() {
                             <button
                               type="button"
                               className="p-1.5 min-w-[28px] min-h-[28px] sm:min-w-[24px] sm:min-h-[24px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                              onClick={() => window.open(getAuthenticatedFileUrl(rec.documentUrl, true), '_blank', 'noopener,noreferrer')}
+                              onClick={() => { void downloadFile(rec.documentUrl, rec.fileName); }}
                               title="Download document"
                               aria-label={`Download ${rec.testName}`}
                             >
