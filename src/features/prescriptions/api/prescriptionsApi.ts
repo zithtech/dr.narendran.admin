@@ -192,11 +192,6 @@ export const prescriptionsApi = {
     return res.data?.data;
   },
 
-  getPdfDownloadUrl(id: string): string {
-    const token = localStorage.getItem('adminToken') || '';
-    return `/api/prescriptions/${id}/pdf?token=${encodeURIComponent(token)}`;
-  },
-
   async downloadPdf(id: string, filenameFallback?: string): Promise<void> {
     const res = await api.get<Blob>(`/prescriptions/${id}/pdf`, {
       responseType: 'blob',
@@ -224,10 +219,5 @@ export const prescriptionsApi = {
     window.setTimeout(() => {
       window.URL.revokeObjectURL(blobUrl);
     }, 1000);
-  },
-
-  getHtmlPreviewUrl(id: string): string {
-    const token = localStorage.getItem('adminToken') || '';
-    return `/api/prescriptions/${id}/html?token=${encodeURIComponent(token)}`;
   },
 };

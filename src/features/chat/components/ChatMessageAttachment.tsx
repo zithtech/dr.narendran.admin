@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import type { AttachmentCategory, ChatMessage } from '../types/chat';
+import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
 import { formatFileSize, getFileCategory } from '../utils/attachmentUtils';
 import { ChatImageLightboxModal } from './ChatImageLightboxModal';
 import { ChatVoiceMessagePlayer } from './ChatVoiceMessagePlayer';
@@ -39,6 +40,7 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
 }) => {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [freshLink, setFreshLink] = useState<{ from: string; url: string } | null>(null);
 
   const rawUrl = message.attachment_url || message.attachmentUrl;
   const fileName =
@@ -64,7 +66,22 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
     return null;
   }
 
-  const resolvedUrl = resolveImageUrl(rawUrl) || rawUrl;
+  // A fetched link is only used until the message itself brings a newer one.
+  const resolvedUrl = freshLink?.from === rawUrl ? freshLink.url : resolveImageUrl(rawUrl) || rawUrl;
+
+  const renewUrl = async (): Promise<string> => {
+    const url = await fetchFreshLink(message);
+    if (!url) return resolvedUrl;
+    setFreshLink({ from: rawUrl, url });
+    return url;
+  };
+
+  const handleImageError = async () => {
+    const url = isLinkExpired(resolvedUrl) ? await fetchFreshLink(message) : null;
+    if (url) setFreshLink({ from: rawUrl, url });
+    else setImageError(true);
+  };
+
   const category = getFileCategory(fileName, fileType);
   const isImage = category === 'image' && !imageError;
   const isVoice =
@@ -76,10 +93,12 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
     return <ChatVoiceMessagePlayer message={message} mine={mine} />;
   }
 
-  const handleDownload = (e: React.MouseEvent) => {
+  const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    // Not awaited when the link still works, so the click counts as the user's own.
+    const url = isLinkExpired(resolvedUrl) ? await renewUrl() : resolvedUrl;
     const a = document.createElement('a');
-    a.href = resolvedUrl;
+    a.href = url;
     a.download = fileName;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -88,9 +107,10 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
     document.body.removeChild(a);
   };
 
-  const handleImageClick = () => {
+  const handleImageClick = async () => {
+    const url = isLinkExpired(resolvedUrl) ? await renewUrl() : resolvedUrl;
     if (onOpenImage) {
-      onOpenImage(resolvedUrl, fileName);
+      onOpenImage(url, fileName);
     } else {
       setIsLightboxOpen(true);
     }
@@ -101,13 +121,13 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
     return (
       <div className="mt-1 mb-1">
         <div
-          onClick={handleImageClick}
+          onClick={() => void handleImageClick()}
           className="relative group rounded-xl overflow-hidden border border-black/10 bg-black/5 cursor-pointer max-w-[280px] sm:max-w-[320px] shadow-xs"
         >
           <img
             src={resolvedUrl}
             alt={fileName}
-            onError={() => setImageError(true)}
+            onError={() => void handleImageError()}
             className="w-full max-h-[220px] object-cover rounded-xl transition-transform duration-200 group-hover:scale-[1.02]"
             loading="lazy"
           />
@@ -120,7 +140,7 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={handleDownload}
+                onClick={(e) => void handleDownload(e)}
                 title="Download"
                 className="p-1 rounded-md bg-white/20 hover:bg-white/30 backdrop-blur-xs text-white transition-colors cursor-pointer"
               >
@@ -128,7 +148,7 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleImageClick}
+                onClick={() => void handleImageClick()}
                 title="Preview"
                 className="p-1 rounded-md bg-white/20 hover:bg-white/30 backdrop-blur-xs text-white transition-colors cursor-pointer"
               >
@@ -154,7 +174,7 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
   // Document / Spreadsheet Attachment Card
   return (
     <div
-      onClick={handleDownload}
+      onClick={(e) => void handleDownload(e)}
       className={`mt-1.5 mb-1 p-2.5 rounded-xl border flex items-center justify-between gap-3 max-w-[300px] sm:max-w-[340px] transition-all cursor-pointer select-none group shadow-2xs ${
         mine
           ? 'bg-blue-700/60 hover:bg-blue-700/80 border-blue-400/30 text-white'
@@ -196,7 +216,7 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
 
       <button
         type="button"
-        onClick={handleDownload}
+        onClick={(e) => void handleDownload(e)}
         title={`Download ${fileName}`}
         className={`p-1.5 rounded-lg transition-colors shrink-0 ${
           mine

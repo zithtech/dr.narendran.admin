@@ -161,8 +161,8 @@ export default function SettingsPage() {
 
   // Handle Logo File Selection
   const handleFileChange = (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      message.error('Please upload a valid image file (PNG, JPG, JPEG, SVG, WebP).');
+    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type.toLowerCase())) {
+      message.error('Please upload a valid image file (PNG, JPG, JPEG or WebP).');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -497,7 +497,7 @@ export default function SettingsPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                    accept="image/png,image/jpeg,image/jpg,image/webp"
                     className="hidden"
                     onChange={(e) => {
                       if (e.target.files && e.target.files[0]) {
@@ -513,7 +513,7 @@ export default function SettingsPage() {
                     Click to choose logo or drag &amp; drop
                   </span>
                   <p className="text-[11px] text-slate-400 mt-1">
-                    Supports PNG, JPG, JPEG, WebP, or SVG (Max 10 MB)
+                    Supports PNG, JPG, JPEG or WebP (Max 10 MB)
                   </p>
                 </div>
               )}

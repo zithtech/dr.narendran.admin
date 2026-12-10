@@ -1,41 +1,11 @@
 import { Button, Drawer, Space, Spin, Tag, Typography } from 'antd';
 import { AlertTriangle, Calendar, Download, ExternalLink, FileText, Stethoscope, User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { toApiUrl } from '../../../utils/doctorAvatar';
-import { getAuthenticatedFileUrl } from '../../../utils/fileUrl';
+import { describeDocumentError, downloadFile, openFile } from '../../../utils/fileUrl';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord } from '../types/medicalRecords';
 
 const { Text, Title } = Typography;
-
-/** A readable reason for a failed document request (the API answers { error, code }). */
-async function describeDocumentError(err: unknown): Promise<string> {
-  const response = (err as { response?: { status?: number; data?: unknown } } | null)?.response;
-  if (!response) return 'Could not reach the server to load this document. Check your connection and try again.';
-  let reason = '';
-  const data = response.data;
-  try {
-    const parsed: unknown = data instanceof Blob ? JSON.parse(await data.text()) : data;
-    if (parsed && typeof parsed === 'object') {
-      const body = parsed as { error?: unknown; message?: unknown };
-      const text = body.error ?? body.message;
-      reason = typeof text === 'string' ? text : '';
-    }
-  } catch {
-    // Not JSON: fall back to the status below.
-  }
-  if (reason) return reason;
-  switch (response.status) {
-    case 403:
-      return 'You do not have permission to view this document.';
-    case 404:
-      return 'This document could not be found.';
-    case 409:
-      return 'This document is not stored in S3 and requires migration to S3 before it can be opened.';
-    default:
-      return 'The document could not be loaded from storage. Please try again.';
-  }
-}
 
 interface LoadedDocument {
   key: string;
@@ -112,20 +82,18 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   };
 
-  // Always the API's own proxy endpoint, on the API's origin (not the web app's).
-  const rawUrl = toApiUrl(`/api/medical-records/${record.id}/file`);
-  const viewUrl = getAuthenticatedFileUrl(rawUrl, false);
-  const downloadUrl = getAuthenticatedFileUrl(rawUrl, true);
+  // Always the API's own proxy endpoint.
+  const fileUrl = `/api/medical-records/${record.id}/file`;
 
   const handleOpenNewTab = () => {
     // The S3 link while it is valid for at least 30 more seconds; otherwise the API's authenticated stream.
     const liveS3Url =
       isCurrent && loaded.url && loaded.s3ExpiresAt && loaded.s3ExpiresAt - Date.now() > 30_000 ? loaded.url : undefined;
-    window.open(liveS3Url ?? viewUrl, '_blank', 'noopener,noreferrer');
+    void openFile(liveS3Url ?? fileUrl, record.fileName);
   };
 
   const handleDownload = () => {
-    window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+    void downloadFile(fileUrl, record.fileName);
   };
 
   return (

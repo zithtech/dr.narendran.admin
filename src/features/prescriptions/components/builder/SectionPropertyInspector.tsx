@@ -116,8 +116,8 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
 
   const handleUploadFile = async (file: File) => {
     // 1. Validate file format
-    const validMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/svg+xml'];
-    if (!validMimes.includes(file.type.toLowerCase()) && !file.type.startsWith('image/')) {
+    const validMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!validMimes.includes(file.type.toLowerCase())) {
       setUploadError('Please select a valid image file (PNG, JPG, or WEBP).');
       return;
     }
@@ -194,7 +194,7 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp"
         style={{ display: 'none' }}
         onChange={handleFileChange}
         disabled={isUploading}

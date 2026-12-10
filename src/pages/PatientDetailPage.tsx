@@ -51,7 +51,7 @@ import { PatientSummaryPdfModal } from '../features/medical_history/components/P
 import { formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
-import { getAuthenticatedFileUrl } from '../utils/fileUrl';
+import { downloadFile } from '../utils/fileUrl';
 
 interface EmergencyContact {
   name?: string;
@@ -1124,7 +1124,6 @@ export default function PatientDetailPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                     {medicalRecords.map((rec) => {
                       const docUrl = rec.documentUrl || rec.file_url || (rec.id ? `/api/medical-records/${rec.id}/file` : '');
-                      const downloadUrl = getAuthenticatedFileUrl(docUrl, true);
                       const title = rec.testName || rec.fileName || rec.title || rec.document_name || 'Medical Document';
                       const recordType = rec.isExternal ? 'External Record' : (rec.record_type || rec.type || 'Prescribed Lab Test');
                       const uploadDate = rec.createdAt || rec.created_at || rec.reportDate;
@@ -1154,15 +1153,14 @@ export default function PatientDetailPage() {
                                 </button>
                               )}
                               {docUrl && (
-                                <a
-                                  href={downloadUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => { void downloadFile(docUrl, rec.fileName ?? rec.file_name ?? title); }}
                                   className="patient-action-pill-btn"
-                                  style={{ textDecoration: 'none' }}
+                                  style={{ cursor: 'pointer' }}
                                 >
                                   <Download size={12} /> Download
-                                </a>
+                                </button>
                               )}
                             </div>
                           </div>
