@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Save,
   Trash2,
-  X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -17,7 +16,36 @@ import defaultBrandLogo from '../assets/brand-logo.png';
 import { ImageCropModal } from '../components/ui/ImageCropModal';
 import { usePermission } from '../context/PermissionContext';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
+
+interface SettingsResponse {
+  firstName?: string;
+  lastName?: string;
+  fullName?: string;
+  logoUrl?: string | null;
+}
+
+interface LogoUploadResponse {
+  logoUrl?: string;
+}
+
+/** Browser-only previews (not yet stored on the server). */
+const isLocalPreview = (url: string) => url.startsWith('data:') || url.startsWith('blob:');
+
+/** A saved logo URL from localStorage, ignoring previews and the bundled default logo. */
+const storedLogo = (key: string): string => {
+  const value = (localStorage.getItem(key) ?? '').trim();
+  return value && !isLocalPreview(value) && !value.includes('brand-logo.png') ? value : '';
+};
+
+const setLocal = (key: string, value: string) => {
+  if (value) {
+    localStorage.setItem(key, value);
+  } else {
+    localStorage.removeItem(key);
+  }
+};
 
 export default function SettingsPage() {
   const { message } = App.useApp();
@@ -39,9 +67,8 @@ export default function SettingsPage() {
   const [croppedLogoUrl, setCroppedLogoUrl] = useState<string>('');
   const [activeVersion, setActiveVersion] = useState<'original' | 'cropped'>('original');
 
-  // Pending files to upload
-  const [selectedOriginalFile, setSelectedOriginalFile] = useState<File | null>(null);
-  const [pendingCroppedFile, setPendingCroppedFile] = useState<File | null>(null);
+  // File currently being uploaded (logos are stored on the server as soon as they are chosen)
+  const [uploadingFile, setUploadingFile] = useState<File | null>(null);
 
   // Crop Modal state
   const [isCropModalOpen, setIsCropModalOpen] = useState<boolean>(false);
@@ -58,7 +85,7 @@ export default function SettingsPage() {
       : originalLogoUrl || '';
 
   const activeDisplayLogo = activeLogo
-    ? activeLogo.startsWith('data:') || activeLogo.startsWith('blob:')
+    ? isLocalPreview(activeLogo)
       ? activeLogo
       : getMediaProxyUrl(activeLogo)
     : defaultBrandLogo;
@@ -67,43 +94,53 @@ export default function SettingsPage() {
     setLivePreviewError(false);
   }, [activeDisplayLogo]);
 
+  /** Stores the logo versions and tells the layout (sidebar, navbar) to refresh. */
+  const persistLogoState = (original: string, cropped: string, version: 'original' | 'cropped') => {
+    const active = version === 'cropped' && cropped ? cropped : original;
+    setLocal('adminOriginalLogoUrl', original);
+    setLocal('adminCroppedLogoUrl', cropped);
+    setLocal('adminLogoUrl', active);
+    if (active) {
+      localStorage.setItem('adminLogoActiveVersion', version);
+    } else {
+      localStorage.removeItem('adminLogoActiveVersion');
+    }
+    window.dispatchEvent(new Event('admin-logo-changed'));
+    window.dispatchEvent(new Event('admin-settings-changed'));
+  };
+
   // Fetch current settings on mount
   const fetchSettings = async () => {
     setLoading(true);
     try {
-      const res = await api.get('settings');
+      const res = await api.get<SettingsResponse>('settings');
       if (res.data) {
         setFirstName(res.data.firstName || '');
         setLastName(res.data.lastName || '');
 
-        const backendLogo = res.data.logoUrl || '';
-        let storedActive = localStorage.getItem('adminLogoUrl') || backendLogo;
-        let storedOriginal = localStorage.getItem('adminOriginalLogoUrl') || backendLogo;
-        let storedCropped = localStorage.getItem('adminCroppedLogoUrl') || '';
+        // The server is the source of truth for the active logo. Local copies only
+        // remember which stored version (original / cropped) the server URL is.
+        const backendLogo = res.data.logoUrl?.trim() ?? '';
+        let original = storedLogo('adminOriginalLogoUrl');
+        let cropped = storedLogo('adminCroppedLogoUrl');
+        let version: 'original' | 'cropped' = 'original';
 
-        // Discard expired session blob: URLs or default logo references from previous tests
-        if (storedOriginal.startsWith('blob:') || storedOriginal.includes('brand-logo.png')) {
-          storedOriginal = backendLogo;
-        }
-        if (storedCropped.startsWith('blob:') || storedCropped.includes('brand-logo.png')) {
-          storedCropped = '';
-        }
-        if (storedActive.startsWith('blob:') || storedActive.includes('brand-logo.png')) {
-          storedActive = storedCropped || storedOriginal;
+        if (!backendLogo) {
+          original = '';
+          cropped = '';
+        } else if (cropped && cropped === backendLogo) {
+          version = 'cropped';
+          if (!original) original = backendLogo;
+        } else if (original !== backendLogo) {
+          original = backendLogo;
+          cropped = '';
         }
 
-        const storedVersion = (localStorage.getItem('adminLogoActiveVersion') as 'original' | 'cropped') ||
-          (storedCropped && storedActive === storedCropped ? 'cropped' : 'original');
+        setOriginalLogoUrl(original);
+        setCroppedLogoUrl(cropped);
+        setActiveVersion(version);
+        persistLogoState(original, cropped, version);
 
-        setOriginalLogoUrl(storedOriginal);
-        setCroppedLogoUrl(storedCropped);
-        setActiveVersion(storedVersion);
-
-        if (storedActive) {
-          localStorage.setItem('adminLogoUrl', storedActive);
-        } else {
-          localStorage.removeItem('adminLogoUrl');
-        }
         if (res.data.firstName) {
           localStorage.setItem('adminFirstName', res.data.firstName);
         }
@@ -116,26 +153,14 @@ export default function SettingsPage() {
         window.dispatchEvent(new Event('admin-settings-changed'));
       }
     } catch {
-      // Fallback to localStorage values
+      // Fallback to the last values saved from the server
       const storedFirst = localStorage.getItem('adminFirstName') || '';
       const storedLast = localStorage.getItem('adminLastName') || '';
-      let storedActive = localStorage.getItem('adminLogoUrl') || '';
-      let storedOriginal = localStorage.getItem('adminOriginalLogoUrl') || storedActive;
-      let storedCropped = localStorage.getItem('adminCroppedLogoUrl') || '';
-
-      // Discard expired session blob: URLs or default logo references
-      if (storedOriginal.startsWith('blob:') || storedOriginal.includes('brand-logo.png')) {
-        storedOriginal = '';
-      }
-      if (storedCropped.startsWith('blob:') || storedCropped.includes('brand-logo.png')) {
-        storedCropped = '';
-      }
-      if (storedActive.startsWith('blob:') || storedActive.includes('brand-logo.png')) {
-        storedActive = storedCropped || storedOriginal;
-      }
-
-      const storedVersion = (localStorage.getItem('adminLogoActiveVersion') as 'original' | 'cropped') ||
-        (storedCropped && storedActive === storedCropped ? 'cropped' : 'original');
+      const storedActive = storedLogo('adminLogoUrl');
+      const storedOriginal = storedLogo('adminOriginalLogoUrl') || storedActive;
+      const storedCropped = storedLogo('adminCroppedLogoUrl');
+      const storedVersion: 'original' | 'cropped' =
+        storedCropped && storedActive === storedCropped ? 'cropped' : 'original';
       const storedUser = localStorage.getItem('adminUsername') || 'adminweb123@gmail.com';
 
       if (storedFirst || storedLast) {
@@ -159,8 +184,20 @@ export default function SettingsPage() {
     void fetchSettings();
   }, []);
 
-  // Handle Logo File Selection
-  const handleFileChange = (file: File) => {
+  /** Uploads a logo file; the server stores it and makes it the active logo. */
+  const uploadLogoFile = async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('logo', file);
+    const res = await api.post<LogoUploadResponse>('settings/logo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    const url = res.data.logoUrl?.trim() ?? '';
+    if (!url) throw new Error('The server did not return the uploaded logo.');
+    return url;
+  };
+
+  // Handle Logo File Selection: upload straight away so the logo survives a reload
+  const handleFileChange = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       message.error('Please upload a valid image file (PNG, JPG, JPEG, SVG, WebP).');
       return;
@@ -169,27 +206,32 @@ export default function SettingsPage() {
       message.error('Logo file size must not exceed 10 MB.');
       return;
     }
+    if (uploadingFile) return;
 
-    setSelectedOriginalFile(file);
+    const previous = { original: originalLogoUrl, cropped: croppedLogoUrl, version: activeVersion };
+    const preview = URL.createObjectURL(file);
+    setUploadingFile(file);
+    setOriginalLogoUrl(preview);
+    setActiveVersion('original');
 
-    // Read as persistent base64 Data URL so it never expires across reloads
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = (e.target?.result as string) || '';
-      if (!dataUrl) return;
-
-      setOriginalLogoUrl(dataUrl);
+    try {
+      const url = await uploadLogoFile(file);
+      // A new original replaces any crop made from the previous image
+      setOriginalLogoUrl(url);
+      setCroppedLogoUrl('');
       setActiveVersion('original');
-
-      localStorage.setItem('adminOriginalLogoUrl', dataUrl);
-      localStorage.setItem('adminLogoUrl', dataUrl);
-      localStorage.setItem('adminLogoActiveVersion', 'original');
-      window.dispatchEvent(new Event('admin-logo-changed'));
-      window.dispatchEvent(new Event('admin-settings-changed'));
-    };
-    reader.readAsDataURL(file);
-
-    message.success('New logo selected as original. You can also crop & zoom it.');
+      persistLogoState(url, '', 'original');
+      message.success('Logo uploaded. It is now used across the application.');
+    } catch (err) {
+      setOriginalLogoUrl(previous.original);
+      setCroppedLogoUrl(previous.cropped);
+      setActiveVersion(previous.version);
+      message.error(getErrorMessage(err, 'Failed to upload the logo.'));
+    } finally {
+      URL.revokeObjectURL(preview);
+      setUploadingFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   // Open Crop Modal
@@ -199,47 +241,52 @@ export default function SettingsPage() {
     setIsCropModalOpen(true);
   };
 
-  // Apply Crop Callback from ImageCropModal
-  const handleApplyCrop = (croppedDataUrl: string, croppedFile: File) => {
+  // Apply Crop Callback from ImageCropModal: upload the cropped version and make it active
+  const handleApplyCrop = async (croppedDataUrl: string, croppedFile: File) => {
+    if (uploadingFile) return;
+    const previous = { cropped: croppedLogoUrl, version: activeVersion };
+    setUploadingFile(croppedFile);
     setCroppedLogoUrl(croppedDataUrl);
-    setPendingCroppedFile(croppedFile);
     setActiveVersion('cropped');
 
-    // Automatically set cropped version as active in localStorage and dispatch
-    localStorage.setItem('adminCroppedLogoUrl', croppedDataUrl);
-    localStorage.setItem('adminLogoUrl', croppedDataUrl);
-    localStorage.setItem('adminLogoActiveVersion', 'cropped');
-    window.dispatchEvent(new Event('admin-logo-changed'));
-    window.dispatchEvent(new Event('admin-settings-changed'));
+    try {
+      const url = await uploadLogoFile(croppedFile);
+      setCroppedLogoUrl(url);
+      setActiveVersion('cropped');
+      persistLogoState(originalLogoUrl, url, 'cropped');
+      message.success('Cropped logo saved and set as active!');
+    } catch (err) {
+      setCroppedLogoUrl(previous.cropped);
+      setActiveVersion(previous.version);
+      message.error(getErrorMessage(err, 'Failed to save the cropped logo.'));
+    } finally {
+      setUploadingFile(null);
+    }
+  };
 
-    message.success('Cropped logo version saved and set as active!');
+  /** Makes an already uploaded logo URL the active one on the server. */
+  const saveActiveLogoUrl = async (url: string) => {
+    await api.put('settings/profile', {
+      firstName,
+      lastName,
+      logoUrl: url,
+    });
   };
 
   // Set Active Logo Version (Original vs Cropped)
   const handleSetActiveVersion = async (version: 'original' | 'cropped') => {
-    setActiveVersion(version);
     const targetUrl = version === 'cropped' ? croppedLogoUrl : originalLogoUrl;
+    if (!targetUrl || isLocalPreview(targetUrl)) return;
 
-    if (!targetUrl) return;
-
-    localStorage.setItem('adminLogoUrl', targetUrl);
-    localStorage.setItem('adminLogoActiveVersion', version);
-    window.dispatchEvent(new Event('admin-logo-changed'));
-    window.dispatchEvent(new Event('admin-settings-changed'));
-
-    // If targetUrl is an existing S3 URL, sync with backend immediately
-    if (targetUrl.startsWith('http') && !targetUrl.startsWith('blob:')) {
-      try {
-        await api.put('settings/profile', {
-          firstName,
-          lastName,
-          logoUrl: targetUrl,
-        });
-      } catch {
-        // silent local sync
-      }
+    try {
+      await saveActiveLogoUrl(targetUrl);
+    } catch (err) {
+      message.error(getErrorMessage(err, 'Failed to change the active logo.'));
+      return;
     }
 
+    setActiveVersion(version);
+    persistLogoState(originalLogoUrl, croppedLogoUrl, version);
     message.success(
       version === 'cropped'
         ? 'Cropped version is now active in the sidebar layout!'
@@ -248,46 +295,39 @@ export default function SettingsPage() {
   };
 
   // Delete/Discard Cropped Version
-  const handleRemoveCroppedVersion = () => {
+  const handleRemoveCroppedVersion = async () => {
+    if (activeVersion === 'cropped' && originalLogoUrl && !isLocalPreview(originalLogoUrl)) {
+      try {
+        await saveActiveLogoUrl(originalLogoUrl);
+      } catch (err) {
+        message.error(getErrorMessage(err, 'Failed to remove the cropped version.'));
+        return;
+      }
+    }
+
     setCroppedLogoUrl('');
-    setPendingCroppedFile(null);
     setActiveVersion('original');
-
-    localStorage.removeItem('adminCroppedLogoUrl');
-    localStorage.setItem('adminLogoActiveVersion', 'original');
-    localStorage.setItem('adminLogoUrl', originalLogoUrl);
-    window.dispatchEvent(new Event('admin-logo-changed'));
-    window.dispatchEvent(new Event('admin-settings-changed'));
-
+    persistLogoState(originalLogoUrl, '', 'original');
     message.info('Cropped version removed. Reverted to original logo.');
   };
 
   // Handle Remove/Revert to Default
   const handleRemoveAllLogos = async () => {
-    setOriginalLogoUrl('');
-    setCroppedLogoUrl('');
-    setSelectedOriginalFile(null);
-    setPendingCroppedFile(null);
-    setActiveVersion('original');
-
-    localStorage.removeItem('adminLogoUrl');
-    localStorage.removeItem('adminOriginalLogoUrl');
-    localStorage.removeItem('adminCroppedLogoUrl');
-    localStorage.removeItem('adminLogoActiveVersion');
-    window.dispatchEvent(new Event('admin-settings-changed'));
-    window.dispatchEvent(new Event('admin-logo-changed'));
-
     try {
       await api.delete('settings/logo');
     } catch {
       try {
-        await api.put('settings/profile', {
-          firstName,
-          lastName,
-          logoUrl: '',
-        });
-      } catch (_err) {}
+        await saveActiveLogoUrl('');
+      } catch (err) {
+        message.error(getErrorMessage(err, 'Failed to reset the logo.'));
+        return;
+      }
     }
+
+    setOriginalLogoUrl('');
+    setCroppedLogoUrl('');
+    setActiveVersion('original');
+    persistLogoState('', '', 'original');
     message.info('Reverted to default system logo.');
   };
 
@@ -303,48 +343,12 @@ export default function SettingsPage() {
     try {
       const cleanFirst = firstName.trim();
       const cleanLast = lastName.trim();
-      let finalActiveLogoUrl = activeLogo;
 
-      // 1. Upload active file to S3 if pending
-      if (activeVersion === 'cropped' && pendingCroppedFile) {
-        const formData = new FormData();
-        formData.append('logo', pendingCroppedFile);
-
-        const res = await api.post('settings/logo', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-
-        if (res.data?.logoUrl) {
-          finalActiveLogoUrl = res.data.logoUrl;
-          setCroppedLogoUrl(finalActiveLogoUrl);
-          setPendingCroppedFile(null);
-          localStorage.setItem('adminCroppedLogoUrl', finalActiveLogoUrl);
-          localStorage.setItem('adminLogoUrl', finalActiveLogoUrl);
-          window.dispatchEvent(new Event('admin-logo-changed'));
-        }
-      } else if (activeVersion === 'original' && selectedOriginalFile) {
-        const formData = new FormData();
-        formData.append('logo', selectedOriginalFile);
-
-        const res = await api.post('settings/logo', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-
-        if (res.data?.logoUrl) {
-          finalActiveLogoUrl = res.data.logoUrl;
-          setOriginalLogoUrl(finalActiveLogoUrl);
-          setSelectedOriginalFile(null);
-          localStorage.setItem('adminOriginalLogoUrl', finalActiveLogoUrl);
-          localStorage.setItem('adminLogoUrl', finalActiveLogoUrl);
-          window.dispatchEvent(new Event('admin-logo-changed'));
-        }
-      }
-
-      // 2. Update profile with names and active logo
+      // Logos are uploaded when chosen; only send the active one if it is a stored URL
       await api.put('settings/profile', {
         firstName: cleanFirst,
         lastName: cleanLast,
-        ...(finalActiveLogoUrl ? { logoUrl: finalActiveLogoUrl } : {}),
+        ...(activeLogo && !isLocalPreview(activeLogo) ? { logoUrl: activeLogo } : {}),
       });
 
       // Update localStorage & notify layout
@@ -403,7 +407,7 @@ export default function SettingsPage() {
             <button
               type="submit"
               form="settings-form"
-              disabled={saving}
+              disabled={saving || Boolean(uploadingFile)}
               className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
               title="Save Changes"
             >
@@ -484,10 +488,13 @@ export default function SettingsPage() {
                     e.preventDefault();
                     setIsDragOver(false);
                     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                      handleFileChange(e.dataTransfer.files[0]);
+                      void handleFileChange(e.dataTransfer.files[0]);
                     }
                   }}
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => {
+                    if (!uploadingFile) fileInputRef.current?.click();
+                  }}
+                  aria-busy={uploadingFile ? true : undefined}
                   className={`flex-1 min-h-[160px] flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-5 text-center transition-all cursor-pointer ${
                     isDragOver
                       ? 'border-blue-500 bg-blue-50/50'
@@ -501,7 +508,7 @@ export default function SettingsPage() {
                     className="hidden"
                     onChange={(e) => {
                       if (e.target.files && e.target.files[0]) {
-                        handleFileChange(e.target.files[0]);
+                        void handleFileChange(e.target.files[0]);
                       }
                     }}
                   />
@@ -518,34 +525,25 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {/* Selected File Details */}
-              {selectedOriginalFile && (
-                <div className="flex items-center justify-between p-2.5 bg-blue-50/70 border border-blue-200/80 rounded-xl mt-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <ImageIcon size={14} className="text-blue-600 shrink-0" />
-                    <span className="text-xs font-medium text-slate-800 truncate">
-                      {selectedOriginalFile.name}
-                    </span>
-                    <span className="text-[11px] text-slate-400 shrink-0">
-                      ({(selectedOriginalFile.size / 1024).toFixed(1)} KB)
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedOriginalFile(null);
-                    }}
-                    className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-white transition-colors cursor-pointer"
-                    title="Remove selected file"
-                  >
-                    <X size={14} />
-                  </button>
+              {/* Upload in progress */}
+              {uploadingFile && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 p-2.5 bg-blue-50/70 border border-blue-200/80 rounded-xl mt-2 min-w-0"
+                >
+                  <Spin size="small" />
+                  <ImageIcon size={14} className="text-blue-600 shrink-0" />
+                  <span className="text-xs font-medium text-slate-800 truncate">
+                    Uploading {uploadingFile.name}
+                  </span>
+                  <span className="text-[11px] text-slate-400 shrink-0">
+                    ({(uploadingFile.size / 1024).toFixed(1)} KB)
+                  </span>
                 </div>
               )}
 
               {/* Status Info */}
-              {originalLogoUrl && !selectedOriginalFile && (
+              {originalLogoUrl && !uploadingFile && (
                 <div className="flex items-center justify-between p-2.5 bg-emerald-50/70 border border-emerald-200/80 rounded-xl mt-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
@@ -838,7 +836,7 @@ export default function SettingsPage() {
                         {isSettingsDeletable && (
                           <button
                             type="button"
-                            onClick={handleRemoveCroppedVersion}
+                            onClick={() => void handleRemoveCroppedVersion()}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                             title="Delete cropped version"
                           >
@@ -877,7 +875,9 @@ export default function SettingsPage() {
         isOpen={isCropModalOpen}
         imageSrc={imageToCrop}
         onClose={() => setIsCropModalOpen(false)}
-        onApplyCrop={handleApplyCrop}
+        onApplyCrop={(url, file) => {
+          void handleApplyCrop(url, file);
+        }}
       />
     </div>
   );
