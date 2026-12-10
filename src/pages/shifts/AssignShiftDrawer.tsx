@@ -82,8 +82,8 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
   /** A person's own shift; falls back to the shared one when unset. */
   const [personSlots, setPersonSlots] = useState<Record<string, Slot>>({});
   const [notes, setNotes] = useState('');
-  const [replaceExisting, setReplaceExisting] = useState(false);
-  const [conflicts, setConflicts] = useState<AssignmentConflict[]>([]);
+  /** Conflicts found for exactly the assignment in `key`, and whether replacing them was confirmed. */
+  const [review, setReview] = useState<{ key: string; conflicts: AssignmentConflict[]; replace: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -109,8 +109,7 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
       setExcluded(new Set());
       setPersonSlots({});
       setNotes('');
-      setReplaceExisting(false);
-      setConflicts([]);
+      setReview(null);
       setError(null);
     }
   }
@@ -149,8 +148,9 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
       return next;
     });
 
-  const buildBody = (dryRun: boolean) => {
-    const body: Record<string, unknown> = { type, notes: notes.trim() || null, replaceExisting, dryRun };
+  /** Who gets which shift, and when: everything that decides which assignments overlap. */
+  const buildAssignment = () => {
+    const body: Record<string, unknown> = { type };
     if (perPerson) body.perUser = chosen.map((p) => ({ userId: p.user_id, ...slotBody(slotFor(p.user_id)) }));
     else body.userIds = chosen.map((p) => p.user_id);
     switch (type) {
@@ -183,6 +183,14 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
     return body;
   };
 
+  // A reviewed conflict list, and the consent to replace it, hold only for the
+  // assignment they were shown for. Any change to it drops both.
+  const assignmentKey = JSON.stringify(buildAssignment());
+  if (review && review.key !== assignmentKey) setReview(null);
+  const reviewed = review?.key === assignmentKey ? review : null;
+  const conflicts = reviewed?.conflicts ?? [];
+  const replaceExisting = conflicts.length > 0 && Boolean(reviewed?.replace);
+
   const localError = (): string | null => {
     if (targetMode === 'roles' && roles.length === 0) return 'Choose at least one role.';
     if (chosen.length === 0) return 'Choose at least one person.';
@@ -207,10 +215,15 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
     setSaving(true);
     setError(null);
     try {
-      const res = await api.post<{ data: AssignmentResult }>('shifts/assignments', buildBody(dryRun));
+      const res = await api.post<{ data: AssignmentResult }>('shifts/assignments', {
+        ...buildAssignment(),
+        notes: notes.trim() || null,
+        replaceExisting,
+        dryRun,
+      });
       const result = res.data.data;
       if (dryRun) {
-        setConflicts(result.conflicts);
+        setReview({ key: assignmentKey, conflicts: result.conflicts, replace: false });
         void message.info(
           result.conflicts.length
             ? `${result.conflicts.length} conflict(s) found for ${result.users} person(s).`
@@ -226,7 +239,7 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
       onSaved();
     } catch (err) {
       if (axios.isAxiosError<{ details?: { conflicts?: AssignmentConflict[] } }>(err) && err.response?.status === 409) {
-        setConflicts(err.response.data?.details?.conflicts ?? []);
+        setReview({ key: assignmentKey, conflicts: err.response.data?.details?.conflicts ?? [], replace: false });
       }
       setError(getErrorMessage(err, 'Could not save the assignment.'));
     } finally {
@@ -332,10 +345,7 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
           <SearchableSelect
             aria-label="Assignment type"
             value={type}
-            onChange={(v) => {
-              setType((v || 'DAILY') as AssignmentType);
-              setConflicts([]);
-            }}
+            onChange={(v) => setType((v || 'DAILY') as AssignmentType)}
             options={ASSIGNMENT_TYPES.map((t) => ({ value: t, label: ASSIGNMENT_TYPE_LABEL[t] }))}
             searchable={false}
           />
@@ -649,7 +659,15 @@ export default function AssignShiftDrawer({ open, onClose, onSaved, meta, shifts
             ))}
           </ul>
           <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
-            <input type="checkbox" className="ui-checkbox" checked={replaceExisting} onChange={(e) => setReplaceExisting(e.target.checked)} />
+            <input
+              type="checkbox"
+              className="ui-checkbox"
+              checked={replaceExisting}
+              onChange={(e) => {
+                const replace = e.target.checked;
+                setReview((r) => r && { ...r, replace });
+              }}
+            />
             Replace the overlapping days of these assignments
           </label>
         </div>

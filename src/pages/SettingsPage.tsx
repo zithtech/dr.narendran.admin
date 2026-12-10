@@ -198,6 +198,7 @@ export default function SettingsPage() {
 
   // Handle Logo File Selection: upload straight away so the logo survives a reload
   const handleFileChange = async (file: File) => {
+    if (!isSettingsEditable) return;
     if (!file.type.startsWith('image/')) {
       message.error('Please upload a valid image file (PNG, JPG, JPEG, SVG, WebP).');
       return;
@@ -234,8 +235,12 @@ export default function SettingsPage() {
     }
   };
 
+  /** Cropping replaces the saved logo, so it needs the same permission as uploading one. */
+  const canCropActiveLogo = Boolean(activeLogo) && isSettingsEditable;
+
   // Open Crop Modal
   const handleOpenCropModal = (imageSource?: string) => {
+    if (!isSettingsEditable) return;
     const target = imageSource || originalLogoUrl || activeDisplayLogo || defaultBrandLogo;
     setImageToCrop(target);
     setIsCropModalOpen(true);
@@ -243,7 +248,7 @@ export default function SettingsPage() {
 
   // Apply Crop Callback from ImageCropModal: upload the cropped version and make it active
   const handleApplyCrop = async (croppedDataUrl: string, croppedFile: File) => {
-    if (uploadingFile) return;
+    if (!isSettingsEditable || uploadingFile) return;
     const previous = { cropped: croppedLogoUrl, version: activeVersion };
     setUploadingFile(croppedFile);
     setCroppedLogoUrl(croppedDataUrl);
@@ -315,13 +320,9 @@ export default function SettingsPage() {
   const handleRemoveAllLogos = async () => {
     try {
       await api.delete('settings/logo');
-    } catch {
-      try {
-        await saveActiveLogoUrl('');
-      } catch (err) {
-        message.error(getErrorMessage(err, 'Failed to reset the logo.'));
-        return;
-      }
+    } catch (err) {
+      message.error(getErrorMessage(err, 'Failed to reset the logo.'));
+      return;
     }
 
     setOriginalLogoUrl('');
@@ -589,9 +590,15 @@ export default function SettingsPage() {
                   <div className="w-full flex flex-col sm:flex-row items-center justify-center gap-4 p-4 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
                     {/* Hospital Emblem Avatar */}
                     <div
-                      className={`relative group shrink-0 ${activeLogo ? 'cursor-pointer' : ''}`}
-                      onClick={() => activeLogo && handleOpenCropModal(activeDisplayLogo)}
-                      title={activeLogo ? 'Click to crop and adjust emblem' : 'Default Brand Logo (Eclat Medi)'}
+                      className={`relative group shrink-0 ${canCropActiveLogo ? 'cursor-pointer' : ''}`}
+                      onClick={canCropActiveLogo ? () => handleOpenCropModal(activeDisplayLogo) : undefined}
+                      title={
+                        canCropActiveLogo
+                          ? 'Click to crop and adjust emblem'
+                          : activeLogo
+                            ? 'Hospital logo'
+                            : 'Default Brand Logo (Eclat Medi)'
+                      }
                     >
                       <div className="w-20 h-20 rounded-xl overflow-hidden border-2 border-slate-200 bg-white p-1 flex items-center justify-center transition-transform group-hover:scale-105 shadow-2xs">
                         <img
@@ -601,7 +608,7 @@ export default function SettingsPage() {
                           onError={() => setLivePreviewError(true)}
                         />
                       </div>
-                      {activeLogo && (
+                      {canCropActiveLogo && (
                         <>
                           <div className="absolute inset-0 rounded-xl bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[9px] font-semibold pointer-events-none">
                             <Camera size={16} className="text-white mb-0.5" />
@@ -635,7 +642,7 @@ export default function SettingsPage() {
                           ? 'Custom uploaded logo active across navigation, sidebar, and headers.'
                           : 'Official ECLAT MEDI default logo active. Upload a custom logo above to replace it.'}
                       </p>
-                      {activeLogo && isSettingsEditable && (
+                      {canCropActiveLogo && (
                         <button
                           type="button"
                           onClick={() => handleOpenCropModal(activeDisplayLogo)}
@@ -833,7 +840,8 @@ export default function SettingsPage() {
                           </button>
                         )}
 
-                        {isSettingsDeletable && (
+                        {/* While the crop is active, removing it also changes the active logo (an update). */}
+                        {isSettingsDeletable && (activeVersion !== 'cropped' || isSettingsEditable) && (
                           <button
                             type="button"
                             onClick={() => void handleRemoveCroppedVersion()}
@@ -846,7 +854,7 @@ export default function SettingsPage() {
                       </div>
                     </div>
                   </div>
-                ) : (
+                ) : isSettingsEditable ? (
                   <div
                     onClick={() => handleOpenCropModal(originalLogoUrl)}
                     className="p-4 rounded-xl border-2 border-dashed border-slate-200 hover:border-blue-400 bg-slate-50/40 hover:bg-blue-50/10 flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[170px]"
@@ -863,6 +871,10 @@ export default function SettingsPage() {
                       <span>Crop / Edit Logo</span>
                     </span>
                   </div>
+                ) : (
+                  <div className="p-4 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/40 flex items-center justify-center text-center min-h-[170px]">
+                    <span className="text-xs font-medium text-slate-500">No cropped version</span>
+                  </div>
                 )}
               </div>
             </div>
@@ -872,7 +884,7 @@ export default function SettingsPage() {
 
       {/* Interactive Crop & Zoom Modal */}
       <ImageCropModal
-        isOpen={isCropModalOpen}
+        isOpen={isCropModalOpen && isSettingsEditable}
         imageSrc={imageToCrop}
         onClose={() => setIsCropModalOpen(false)}
         onApplyCrop={(url, file) => {

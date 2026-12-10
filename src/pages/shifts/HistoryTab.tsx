@@ -36,13 +36,17 @@ export default function HistoryTab({
   tabs,
   canAssign,
   onAssign,
-  canManage,
+  canEdit,
+  canCancel,
   reloadKey,
 }: {
   tabs: ReactNode;
   canAssign: boolean;
   onAssign: (preset: AssignPreset | null) => void;
-  canManage: boolean;
+  /** Change the end date (SHIFT_ASSIGNMENTS update). */
+  canEdit: boolean;
+  /** Cancel an assignment (SHIFT_ASSIGNMENTS delete). */
+  canCancel: boolean;
   reloadKey: number;
 }) {
   const { message } = App.useApp();
@@ -168,9 +172,9 @@ export default function HistoryTab({
           ) : undefined
         }
         rowActions={(a) =>
-          canManage && a.status === 'ACTIVE' ? (
+          (canEdit || canCancel) && a.status === 'ACTIVE' ? (
             <div className="inline-flex items-center gap-1">
-              {!a.specific_date && a.assignment_type !== 'DAILY' && a.assignment_type !== 'EXCEPTION' && (
+              {canEdit && !a.specific_date && a.assignment_type !== 'DAILY' && a.assignment_type !== 'EXCEPTION' && (
                 <button
                   type="button"
                   className={`${iconBtn} hover:text-blue-600 hover:bg-blue-50`}
@@ -184,18 +188,20 @@ export default function HistoryTab({
                   <CalendarClock size={14} />
                 </button>
               )}
-              <button
-                type="button"
-                className={`${iconBtn} hover:text-rose-600 hover:bg-rose-50`}
-                title="Cancel assignment"
-                aria-label={`Cancel assignment for ${a.user_name}`}
-                onClick={() => {
-                  setCancelling(a);
-                  setReason('');
-                }}
-              >
-                <Ban size={14} />
-              </button>
+              {canCancel && (
+                <button
+                  type="button"
+                  className={`${iconBtn} hover:text-rose-600 hover:bg-rose-50`}
+                  title="Cancel assignment"
+                  aria-label={`Cancel assignment for ${a.user_name}`}
+                  onClick={() => {
+                    setCancelling(a);
+                    setReason('');
+                  }}
+                >
+                  <Ban size={14} />
+                </button>
+              )}
             </div>
           ) : null
         }

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import AssignShiftDrawer from '../pages/shifts/AssignShiftDrawer';
+import AssignShiftDrawer, { type AssignPreset } from '../pages/shifts/AssignShiftDrawer';
 import type { DirectoryUser, Shift, ShiftMeta } from '../pages/shifts/shiftTypes';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
@@ -49,9 +49,9 @@ function pickOption(combobox: HTMLElement, label: RegExp) {
   fireEvent.click(options[options.length - 1]!);
 }
 
-const renderDrawer = () =>
+const renderDrawer = (preset?: AssignPreset) =>
   renderWithProviders(
-    <AssignShiftDrawer open onClose={vi.fn()} onSaved={vi.fn()} meta={meta} shifts={shifts} people={people} />
+    <AssignShiftDrawer open onClose={vi.fn()} onSaved={vi.fn()} meta={meta} shifts={shifts} people={people} preset={preset ?? null} />
   );
 
 // antd Selects are slow to open in jsdom.
@@ -104,5 +104,48 @@ describe('AssignShiftDrawer: a separate shift per person of a role', { timeout: 
     fireEvent.click(screen.getByRole('button', { name: 'Save assignment' }));
     expect(await screen.findByText(/for each person in the list/)).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('AssignShiftDrawer: consent to replace existing assignments', { timeout: 30000 }, () => {
+  const conflict = { assignment_id: 'a-1', user_id: 'doc-1', user_name: 'Dr. Priyan', existing: 'daily Night', incoming: 'daily Morning' };
+  const lastBody = () => vi.mocked(api.post).mock.calls.at(-1)![1] as Record<string, unknown>;
+  const consent = () => screen.findByRole('checkbox', { name: /Replace the overlapping days/ });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(api.post).mockResolvedValue({
+      data: { data: { dryRun: true, users: 1, assignments: 1, conflicts: [conflict] } },
+    });
+    renderDrawer({ userIds: ['doc-1'], date: '2026-12-15', shiftId: 'morning' });
+    fireEvent.click(screen.getByRole('button', { name: 'Check for conflicts' }));
+    fireEvent.click(await consent());
+    expect(screen.getByRole('button', { name: 'Save and replace' })).toBeInTheDocument();
+  });
+
+  it('is sent for the assignment that was reviewed; editing the notes keeps it', async () => {
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'agreed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and replace' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(lastBody()).toMatchObject({ replaceExisting: true, dryRun: false, notes: 'agreed' });
+  });
+
+  it.each([
+    ['the type', () => choose('Assignment type', 'DATE_RANGE')],
+    ['the shift', () => choose('Shift for everyone', 'night')],
+    ['the date', () => fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-12-16' } })],
+  ])('is dropped when %s changes, and must be given again', async (_what, change) => {
+    change();
+    expect(screen.queryByRole('checkbox', { name: /Replace the overlapping days/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save assignment' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(lastBody()).toMatchObject({ replaceExisting: false });
+  });
+
+  it('does not come back when the change is undone', async () => {
+    choose('Shift for everyone', 'night');
+    choose('Shift for everyone', 'morning');
+    fireEvent.click(screen.getByRole('button', { name: 'Check for conflicts' }));
+    expect(await consent()).not.toBeChecked();
   });
 });

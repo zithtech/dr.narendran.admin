@@ -19,11 +19,13 @@ import { type ModuleTab, ShiftTabs } from './shiftUi';
 type Tab = 'shifts' | 'people' | 'calendar' | 'history';
 
 export default function ShiftManagementPage() {
-  const { canView, canCreate, canUpdate } = usePermission();
+  const { canView, canCreate, canUpdate, canDelete } = usePermission();
   const canSeeShifts = canView('SHIFT_MANAGEMENT');
   const canSeeAssignments = canView('SHIFT_ASSIGNMENTS');
   const canAssign = canCreate('SHIFT_ASSIGNMENTS');
-  const canManageAssignments = canUpdate('SHIFT_ASSIGNMENTS');
+  // Separate permissions on the server too: editing needs update, cancelling needs delete.
+  const canEditAssignments = canUpdate('SHIFT_ASSIGNMENTS');
+  const canCancelAssignments = canDelete('SHIFT_ASSIGNMENTS');
 
   const [tab, setTab] = useState<Tab>(canSeeShifts ? 'shifts' : 'people');
   const [meta, setMeta] = useState<ShiftMeta | null>(null);
@@ -112,7 +114,7 @@ export default function ShiftManagementPage() {
           meta={meta}
         />
       ) : tab === 'history' ? (
-        <HistoryTab {...shared} canManage={canManageAssignments} reloadKey={reloadKey} />
+        <HistoryTab {...shared} canEdit={canEditAssignments} canCancel={canCancelAssignments} reloadKey={reloadKey} />
       ) : tab === 'calendar' ? (
         <CalendarTab {...shared} meta={meta} reloadKey={reloadKey} />
       ) : (
