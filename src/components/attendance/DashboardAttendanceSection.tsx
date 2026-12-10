@@ -29,6 +29,8 @@ export function DashboardAttendanceSection({
   const [punching, setPunching] = useState<boolean>(false);
   const [isCheckedIn, setIsCheckedIn] = useState<boolean>(false);
   const [isOnBreak, setIsOnBreak] = useState<boolean>(false);
+  // Clocked out for today: show "Shift Completed" instead of another clock-in.
+  const [isShiftCompleted, setIsShiftCompleted] = useState<boolean>(false);
   const [activeShift, setActiveShift] = useState<any>(null);
   const [, setPunches] = useState<PunchRecord[]>([]);
   const [firstPunchInTime, setFirstPunchInTime] = useState<string | null>(null);
@@ -42,6 +44,8 @@ export function DashboardAttendanceSection({
         const d = statusRes.data.data;
         setIsCheckedIn(!!d.isCheckedIn);
         setIsOnBreak(!!d.isOnBreak);
+        const status = d as { isCheckedIn?: boolean; record?: { check_out_time?: string | null } | null };
+        setIsShiftCompleted(!status.isCheckedIn && !!status.record?.check_out_time);
         setActiveShift(d.activeShift || null);
         setPunches(d.punches || []);
         setElapsedMinutes(d.elapsedWorkingMinutes || 0);
@@ -79,9 +83,10 @@ export function DashboardAttendanceSection({
     if (!activeShift?.start_time) return 0;
 
     const inDate = new Date(firstPunchInTime);
-    const parts = activeShift.start_time.split(':');
+    const [h, m] = String(activeShift.start_time).split(':').map((v) => parseInt(v, 10));
+    if (h === undefined || Number.isNaN(h)) return 0;
     const shiftStart = new Date(inDate);
-    shiftStart.setHours(parseInt(parts[0] || '9', 10), parseInt(parts[1] || '0', 10), 0, 0);
+    shiftStart.setHours(h, m !== undefined && !Number.isNaN(m) ? m : 0, 0, 0);
 
     const diffMs = inDate.getTime() - shiftStart.getTime();
     return diffMs > 0 ? Math.floor(diffMs / 60000) : 0;
@@ -215,7 +220,17 @@ export function DashboardAttendanceSection({
       <div className="border-t border-slate-100 my-3" />
 
       {/* 4. Footer Controls: Reduced-Height Action Buttons */}
-      {!isCheckedIn ? (
+      {isShiftCompleted ? (
+        // DONE State: clocked out for today, no second clock-in on the same day
+        <div
+          role="status"
+          aria-label="Shift completed for today"
+          className="w-full h-9 sm:h-9.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 select-none"
+        >
+          <CheckSquare size={16} className="stroke-[2.2]" />
+          <span>Shift Completed</span>
+        </div>
+      ) : !isCheckedIn ? (
         // BEFORE State: Single Full-width Blue Button [▷ Start Working Day]
         <button
           type="button"
