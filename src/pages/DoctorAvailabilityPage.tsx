@@ -43,6 +43,7 @@ import { ViewModeSwitcher } from '../components/ui/ViewModeSwitcher';
 import { titleCase } from '../lib/format';
 import { usePermission } from '../context/PermissionContext';
 import api from '../utils/api';
+import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
 
 export interface DoctorOption {
@@ -448,31 +449,29 @@ export default function DoctorAvailabilityPage() {
       return;
     }
 
-    // Check for duplicate or overlapping schedule on target day(s)
-    if (formStatus === 'ACTIVE') {
-      const targetDays = editingSlot ? [formDay] : [formDay, ...formCopyDays];
-      for (const day of targetDays) {
-        const overlap = slots.find((s) => {
-          if (editingSlot && s.id === editingSlot.id) return false;
-          if (s.day_of_week !== day || s.status !== 'ACTIVE') return false;
-          const sStart = s.start_time.slice(0, 5);
-          const sEnd = s.end_time.slice(0, 5);
-          return formStartTime < sEnd && formEndTime > sStart;
-        });
-        if (overlap) {
-          const isExact =
-            overlap.start_time.slice(0, 5) === formStartTime &&
-            overlap.end_time.slice(0, 5) === formEndTime;
-          message.error(
-            isExact
-              ? `Schedule for ${titleCase(day)} (${formStartTime} - ${formEndTime}) already exists. Duplicate schedules are not allowed.`
-              : `Schedule for ${titleCase(day)} overlaps with an existing schedule (${overlap.start_time.slice(0, 5)} - ${overlap.end_time.slice(0, 5)}). Overlapping schedules are not allowed.`
-          );
-          return;
-        }
+    // The server checks this again; here it stops the save before any day is written.
+    const targetDays = editingSlot
+      ? [formDay]
+      : [formDay, ...formCopyDays.filter((d) => d !== formDay)];
+    for (const day of targetDays) {
+      const conflict = findAvailabilityConflict(
+        slots,
+        {
+          branch_id: formBranchId,
+          day_of_week: day,
+          start_time: formStartTime,
+          end_time: formEndTime,
+          status: formStatus,
+        },
+        editingSlot?.id
+      );
+      if (conflict) {
+        message.error(conflict);
+        return;
       }
     }
 
+    const savedDays: DayOfWeek[] = [];
     setSavingSlot(true);
     try {
       const payload: CreateAvailabilityPayload = {
@@ -489,27 +488,31 @@ export default function DoctorAvailabilityPage() {
         await doctorAvailabilityApi.update(editingSlot.id, payload);
         message.success('Availability updated successfully in Doctor Profile!');
       } else {
-        await doctorAvailabilityApi.create(payload);
-
-        if (formCopyDays.length > 0) {
-          for (const copyDay of formCopyDays) {
-            await doctorAvailabilityApi.create({
-              ...payload,
-              day_of_week: copyDay,
-            });
-          }
-          message.success(
-            `Availability configured across ${formCopyDays.length + 1} days in Doctor Profile!`
-          );
-        } else {
-          message.success('Availability added to Doctor Profile!');
+        for (const day of targetDays) {
+          await doctorAvailabilityApi.create({ ...payload, day_of_week: day });
+          savedDays.push(day);
         }
+        message.success(
+          targetDays.length > 1
+            ? `Availability configured across ${targetDays.length} days in Doctor Profile!`
+            : 'Availability added to Doctor Profile!'
+        );
       }
 
       setIsEditorOpen(false);
       void fetchDoctorAvailability(selectedDoctorId);
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, 'Failed to save availability'));
+      const reason = getErrorMessage(err, 'Failed to save availability');
+      if (savedDays.length > 0) {
+        message.error(`Saved ${savedDays.map(titleCase).join(', ')} only. ${reason}`);
+        // Leave only the unsaved days in the form, so a retry does not repeat the saved ones.
+        const [nextDay = formDay, ...rest] = targetDays.filter((d) => !savedDays.includes(d));
+        setFormDay(nextDay);
+        setFormCopyDays(rest);
+      } else {
+        message.error(reason);
+      }
+      void fetchDoctorAvailability(selectedDoctorId);
     } finally {
       setSavingSlot(false);
     }
