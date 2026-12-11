@@ -1,39 +1,27 @@
 import { App } from 'antd';
-import {
-  BookOpen,
-  CheckCircle,
-  HelpCircle,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  ThumbsDown,
-  ThumbsUp,
-  Trash2,
-  X,
-} from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookOpen, HelpCircle, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
+import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 
-import {
-  CommonFilterBar,
-  CommonPagination,
-  CommonTable,
-  type CommonTableColumn,
-  type FilterDropdownOption,
-  type FilterTabOption,
-  StatusPill,
-} from '../../../components/ui/CommonTable';
+import { DataView, type Facet } from '../../../components/ui/DataView';
 import { Drawer, DrawerSection } from '../../../components/ui/Drawer';
 import { ConfirmDialog } from '../../../components/ui/Modal';
-import { ActivityCell, Badge, cx } from '../../../components/ui/primitives';
+import { Badge } from '../../../components/ui/primitives';
+import { StatStrip } from '../../../components/ui/StatStrip';
+import { usePermission } from '../../../context/PermissionContext';
 import { timeAgo } from '../../../lib/format';
 import { getErrorMessage } from '../../../utils/errors';
-import { usePermission } from '../../../context/PermissionContext';
 import { adminSupportApi } from '../api/adminSupportApi';
+import {
+  ARTICLE_COLUMN_GROUPS,
+  ArticleActions,
+  ArticleCard,
+  articleColumns,
+} from '../components/ArticleListParts';
+import { QuickSelect } from '../components/QuickSelect';
+import { useSupportArticles } from '../hooks/useSupportArticles';
+import { ARTICLE_STATUS_LABELS, labelOf, type SupportAudience } from '../lib/supportLabels';
+import { articleStats, type ArticleView, inArticleView } from '../lib/supportStats';
 import type { SupportKnowledgeArticle, TicketCategory } from '../types/support';
-
-export interface KnowledgeBaseTabProps {
-  userType?: 'PATIENT' | 'DOCTOR' | 'ALL';
-}
 
 interface ArticleFormValues {
   title: string;
@@ -72,14 +60,46 @@ const ALL_CATEGORIES: { value: TicketCategory; label: string }[] = [
   ...PATIENT_CATEGORIES.filter((p) => !DOCTOR_CATEGORIES.some((d) => d.value === p.value)),
 ];
 
-const categoryLabelMap = new Map<string, string>(ALL_CATEGORIES.map((c) => [c.value, c.label]));
-const formatCategory = (cat: string) => categoryLabelMap.get(cat) || cat.replace(/_/g, ' ');
+const labelsOf = (categories: { value: string; label: string }[]) =>
+  Object.fromEntries(categories.map((c) => [c.value, c.label]));
 
-export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
-  userType = 'ALL',
-}) => {
-  const isDoctorView = userType === 'DOCTOR';
-  const isPatientView = userType === 'PATIENT';
+/** The wording of the page first; the other one covers categories only it has. */
+const CATEGORY_LABELS: Record<SupportAudience, Record<string, string>> = {
+  DOCTOR: labelsOf(ALL_CATEGORIES),
+  PATIENT: labelsOf([...ALL_CATEGORIES, ...PATIENT_CATEGORIES]),
+  ALL: labelsOf(ALL_CATEGORIES),
+};
+
+const VIEWS: Record<ArticleView, string> = { FAQ: 'FAQ cards', ...ARTICLE_STATUS_LABELS };
+
+const SEARCH_PLACEHOLDERS: Record<SupportAudience, string> = {
+  DOCTOR: 'Search doctor guides, keywords…',
+  PATIENT: 'Search patient FAQs, keywords…',
+  ALL: 'Search articles, keywords…',
+};
+
+const searchFields = (a: SupportKnowledgeArticle) => [
+  a.title,
+  a.slug,
+  a.content,
+  ...(a.keywords ?? []),
+];
+
+/** The knowledge base of a support page. Give it a `key` per audience. */
+export function KnowledgeBaseTab({
+  audience,
+  title,
+  subtitle,
+  nav,
+}: {
+  audience: SupportAudience;
+  title: string;
+  subtitle: string;
+  nav: ReactNode;
+}) {
+  const isDoctorView = audience === 'DOCTOR';
+  const isPatientView = audience === 'PATIENT';
+  const formatCategory = (category: string) => labelOf(CATEGORY_LABELS[audience], category);
 
   const { message } = App.useApp();
   const { canCreate, canUpdate, canDelete } = usePermission();
@@ -96,18 +116,11 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
   const activeCategoryList = isDoctorView
     ? DOCTOR_CATEGORIES
     : isPatientView
-    ? PATIENT_CATEGORIES
-    : ALL_CATEGORIES;
+      ? PATIENT_CATEGORIES
+      : ALL_CATEGORIES;
 
-  const [loading, setLoading] = useState(false);
-  const [articles, setArticles] = useState<SupportKnowledgeArticle[]>([]);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string | undefined>(undefined);
-  const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
-  const [activeQuickTab, setActiveQuickTab] = useState<'all' | 'faq' | 'published' | 'draft'>('all');
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
-  const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
+  const resource = useSupportArticles();
+  const [view, setView] = useState<ArticleView | ''>('');
 
   // Common Drawer State
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -126,107 +139,45 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   // Delete Confirmation
-  const [deleteConfirmArticle, setDeleteConfirmArticle] = useState<SupportKnowledgeArticle | null>(null);
+  const [deleteConfirmArticle, setDeleteConfirmArticle] = useState<SupportKnowledgeArticle | null>(
+    null,
+  );
 
-  const fetchArticles = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await adminSupportApi.getArticles({
-        category: categoryFilter,
-        search: search.trim() ? search.trim() : undefined,
-      });
-      setArticles(Array.isArray(data) ? data : []);
-    } catch (err: unknown) {
-      setArticles([]);
-      void message.error(getErrorMessage(err, 'Failed to load articles'));
-    } finally {
-      setLoading(false);
-    }
-  }, [categoryFilter, search, message]);
-
-  useEffect(() => {
-    void fetchArticles();
-  }, [fetchArticles]);
-
-  // Metrics
-  const totalArticles = articles.length;
-  const faqCount = useMemo(() => articles.filter((a) => a.is_faq).length, [articles]);
-  const publishedCount = useMemo(() => articles.filter((a) => a.status === 'PUBLISHED').length, [articles]);
-  const draftCount = useMemo(() => articles.filter((a) => a.status === 'DRAFT').length, [articles]);
-  const helpfulCount = useMemo(() => articles.reduce((acc, a) => acc + (a.helpful_count || 0), 0), [articles]);
-  const notHelpfulCount = useMemo(() => articles.reduce((acc, a) => acc + (a.not_helpful_count || 0), 0), [articles]);
-  const totalFeedback = helpfulCount + notHelpfulCount;
-  const positiveRate = totalFeedback > 0 ? Math.round((helpfulCount / totalFeedback) * 100) : 100;
-
-  // Filtered & Sorted
-  const filteredArticles = useMemo(() => {
-    return articles.filter((a) => {
-      if (activeQuickTab === 'faq' && !a.is_faq) return false;
-      if (activeQuickTab === 'published' && a.status !== 'PUBLISHED') return false;
-      if (activeQuickTab === 'draft' && a.status !== 'DRAFT') return false;
-      if (statusFilter && a.status !== statusFilter) return false;
-      if (categoryFilter && a.category !== categoryFilter) return false;
-
-      if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        const matchesTitle = (a.title || '').toLowerCase().includes(q);
-        const matchesSlug = (a.slug || '').toLowerCase().includes(q);
-        const matchesContent = (a.content || '').toLowerCase().includes(q);
-        const matchesKeywords = (a.keywords || []).some((kw) => kw.toLowerCase().includes(q));
-        if (!matchesTitle && !matchesSlug && !matchesContent && !matchesKeywords) return false;
-      }
-      return true;
-    });
-  }, [articles, activeQuickTab, statusFilter, categoryFilter, search]);
-
-  const sortedArticles = useMemo(() => {
-    if (!sort) return filteredArticles;
-    return [...filteredArticles].sort((a, b) => {
-      let aVal: string | number = '';
-      let bVal: string | number = '';
-
-      if (sort.id === 'title') {
-        aVal = a.title.toLowerCase();
-        bVal = b.title.toLowerCase();
-      } else if (sort.id === 'category') {
-        aVal = a.category;
-        bVal = b.category;
-      } else if (sort.id === 'status') {
-        aVal = a.status;
-        bVal = b.status;
-      } else if (sort.id === 'feedback') {
-        aVal = a.helpful_count || 0;
-        bVal = b.helpful_count || 0;
-      } else if (sort.id === 'updated_at') {
-        aVal = new Date(a.updated_at || a.created_at).getTime();
-        bVal = new Date(b.updated_at || b.created_at).getTime();
-      }
-
-      if (typeof aVal === 'string' && typeof bVal === 'string') {
-        return sort.dir === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
-      }
-      return sort.dir === 'asc' ? Number(aVal) - Number(bVal) : Number(bVal) - Number(aVal);
-    });
-  }, [filteredArticles, sort]);
-
-  const handleSortChange = (colId: string) => {
-    setSort((prev) => {
-      if (prev?.id === colId) {
-        if (prev.dir === 'asc') return { id: colId, dir: 'desc' };
-        return null;
-      }
-      return { id: colId, dir: 'asc' };
-    });
-  };
-
-  const totalCount = sortedArticles.length;
-  const pageCount = Math.max(1, Math.ceil(totalCount / limit));
-  const startIdx = totalCount > 0 ? (page - 1) * limit + 1 : 0;
-  const endIdx = Math.min(totalCount, page * limit);
-  const paginatedArticles = useMemo(() => {
-    const from = (page - 1) * limit;
-    return sortedArticles.slice(from, from + limit);
-  }, [sortedArticles, page, limit]);
+  const facets = useMemo<Facet<SupportKnowledgeArticle>[]>(
+    () => [
+      {
+        id: 'category',
+        label: 'Category',
+        allLabel: 'All categories',
+        quick: true,
+        value: (a) => a.category,
+        optionLabel: (v) => labelOf(CATEGORY_LABELS[audience], v),
+      },
+      {
+        id: 'type',
+        label: 'Type',
+        allLabel: 'FAQs and guides',
+        value: (a) => (a.is_faq ? 'FAQ' : 'GUIDE'),
+        optionLabel: (v) => (v === 'FAQ' ? 'FAQ card' : 'Guide'),
+        order: ['FAQ', 'GUIDE'],
+      },
+      {
+        id: 'feedback',
+        label: 'Feedback',
+        allLabel: 'Any feedback',
+        value: (a) =>
+          a.helpful_count || a.not_helpful_count
+            ? a.not_helpful_count > a.helpful_count
+              ? 'NOT_HELPFUL'
+              : 'HELPFUL'
+            : 'NONE',
+        optionLabel: (v) =>
+          ({ HELPFUL: 'Mostly helpful', NOT_HELPFUL: 'Mostly not helpful' })[v] ?? 'No ratings yet',
+        order: ['HELPFUL', 'NOT_HELPFUL', 'NONE'],
+      },
+    ],
+    [audience],
+  );
 
   // Drawer Handlers
   const handleOpenCreateDrawer = () => {
@@ -277,7 +228,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
     }));
   };
 
-  const handleFormSubmit = async (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!formValues.title.trim()) {
       void message.error('Please enter an article title');
@@ -318,7 +269,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
         );
       }
       setDrawerVisible(false);
-      await fetchArticles();
+      await resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to save article'));
     } finally {
@@ -331,518 +282,92 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
       await adminSupportApi.deleteArticle(id);
       void message.success('Article removed successfully');
       setDrawerVisible(false);
-      await fetchArticles();
+      await resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to delete article'));
     }
   };
 
-  // Filter Bar Options
-  const filterTabs: FilterTabOption[] = [
-    {
-      id: 'all',
-      label: 'All Articles',
-      count: totalArticles,
-      active: activeQuickTab === 'all',
-      onClick: () => {
-        setActiveQuickTab('all');
-        setPage(1);
-      },
-    },
-    {
-      id: 'faq',
-      label: 'FAQ Cards',
-      count: faqCount,
-      active: activeQuickTab === 'faq',
-      onClick: () => {
-        setActiveQuickTab('faq');
-        setPage(1);
-      },
-    },
-    {
-      id: 'published',
-      label: 'Published',
-      count: publishedCount,
-      active: activeQuickTab === 'published',
-      onClick: () => {
-        setActiveQuickTab('published');
-        setPage(1);
-      },
-    },
-    {
-      id: 'draft',
-      label: 'Drafts',
-      count: draftCount,
-      active: activeQuickTab === 'draft',
-      onClick: () => {
-        setActiveQuickTab('draft');
-        setPage(1);
-      },
-    },
-  ];
-
-  const filterDropdowns: FilterDropdownOption[] = [
-    {
-      id: 'category',
-      label: 'Category',
-      allLabel: 'All Categories',
-      value: categoryFilter ?? '',
-      onChange: (val) => {
-        setCategoryFilter(val || undefined);
-        setPage(1);
-      },
-      options: activeCategoryList.map((c) => ({ value: c.value, label: c.label })),
-    },
-    {
-      id: 'status',
-      label: 'Status',
-      allLabel: 'All Statuses',
-      value: statusFilter ?? '',
-      onChange: (val) => {
-        setStatusFilter(val || undefined);
-        setPage(1);
-      },
-      options: [
-        { value: 'PUBLISHED', label: 'Published' },
-        { value: 'DRAFT', label: 'Draft' },
-        { value: 'ARCHIVED', label: 'Archived' },
-      ],
-    },
-  ];
-
-  const hasActiveFilters = Boolean(
-    activeQuickTab !== 'all' || categoryFilter || statusFilter || search.trim(),
-  );
-
-  const handleResetFilters = () => {
-    setActiveQuickTab('all');
-    setCategoryFilter(undefined);
-    setStatusFilter(undefined);
-    setSearch('');
-    setPage(1);
+  const createLabel = isDoctorView
+    ? 'New Doctor Article'
+    : isPatientView
+      ? 'New Patient Article'
+      : 'New Article';
+  const actions = {
+    onOpen: handleOpenEditDrawer,
+    onEdit: isUpdatable ? handleOpenEditDrawer : undefined,
+    onDelete: isDeletable ? setDeleteConfirmArticle : undefined,
   };
-
-  // Columns
-  const columns: CommonTableColumn<SupportKnowledgeArticle>[] = [
-    {
-      id: 'title',
-      header: isDoctorView ? 'Doctor Guide / Article' : isPatientView ? 'Patient Guide / Article' : 'Article / Guide',
-      sort: (a) => a.title.toLowerCase(),
-      cell: (article) => (
-        <div className="max-w-[340px]">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => handleOpenEditDrawer(article)}
-              className="text-xs font-semibold text-slate-900 hover:text-blue-600 transition-colors text-left cursor-pointer"
-            >
-              {article.title}
-            </button>
-            {article.is_faq && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200/60 uppercase tracking-wider">
-                FAQ Card
-              </span>
-            )}
-          </div>
-          <div className="text-[11px] text-slate-400 font-mono mt-0.5 truncate">
-            /{article.slug || article.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}
-          </div>
-        </div>
-      ),
-    },
-    {
-      id: 'category',
-      header: 'Category',
-      sort: (a) => a.category,
-      width: 190,
-      cell: (article) => <Badge tone="blue">{formatCategory(article.category)}</Badge>,
-    },
-    {
-      id: 'keywords',
-      header: 'Keywords',
-      width: 190,
-      cell: (article) => {
-        const kws = article.keywords || [];
-        return (
-          <div className="flex items-center gap-1 flex-wrap max-w-[190px]">
-            {kws.slice(0, 3).map((kw, i) => (
-              <span key={i} className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10.5px]">
-                {kw}
-              </span>
-            ))}
-            {kws.length > 3 && (
-              <span className="text-[10px] text-slate-400">+{kws.length - 3}</span>
-            )}
-            {kws.length === 0 && <span className="text-[11px] text-slate-400 italic">No tags</span>}
-          </div>
-        );
-      },
-    },
-    {
-      id: 'status',
-      header: 'Status',
-      sort: (a) => a.status,
-      width: 130,
-      cell: (article) => {
-        if (article.status === 'PUBLISHED') return <StatusPill label="Published" tone="green" />;
-        if (article.status === 'DRAFT') return <StatusPill label="Draft" tone="amber" />;
-        return <StatusPill label="Archived" tone="gray" />;
-      },
-    },
-    {
-      id: 'feedback',
-      header: 'Feedback',
-      sort: (a) => a.helpful_count || 0,
-      width: 130,
-      cell: (article) => (
-        <div className="flex items-center gap-2.5 text-xs font-medium">
-          <span className="inline-flex items-center gap-1 text-emerald-600" title="Helpful count">
-            <ThumbsUp size={12} className="shrink-0" />
-            <span>{article.helpful_count || 0}</span>
-          </span>
-          <span className="inline-flex items-center gap-1 text-rose-500" title="Not helpful count">
-            <ThumbsDown size={12} className="shrink-0" />
-            <span>{article.not_helpful_count || 0}</span>
-          </span>
-        </div>
-      ),
-    },
-    {
-      id: 'updated_at',
-      header: 'Last Updated',
-      sort: (a) => new Date(a.updated_at || a.created_at).getTime(),
-      width: 140,
-      cell: (article) => (
-        <ActivityCell
-          label="Updated"
-          when={timeAgo(article.updated_at || article.created_at)}
-        />
-      ),
-    },
-  ];
+  // Also set by the stats cards, so it lives outside the facets.
+  const quickSelect = {
+    label: 'Article view',
+    allLabel: 'All articles',
+    labels: VIEWS,
+    value: view,
+    onChange: setView,
+  };
+  const activeId = drawerVisible ? (editingArticle?.id ?? null) : null;
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* 1. KPI Metric Cards matching Dashboard design & layout */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {/* Total Articles */}
-        <div
-          className={cx(
-            'ui-dash-stat-card',
-            activeQuickTab === 'all' && !categoryFilter && !statusFilter && 'ring-2 ring-blue-500/40 border-blue-400 bg-blue-50/20',
-          )}
-          onClick={() => {
-            setActiveQuickTab('all');
-            setCategoryFilter(undefined);
-            setStatusFilter(undefined);
-            setPage(1);
-          }}
-          role="button"
-          tabIndex={0}
-          title="All Knowledge Articles"
-        >
-          <div className="ui-dash-stat-top">
-            <div className="ui-dash-stat-label-wrap">
-              <BookOpen size={16} strokeWidth={2} className="ui-dash-stat-icon text-blue-600" />
-              <span className="ui-dash-stat-title">
-                {isDoctorView ? 'Doctor Articles' : isPatientView ? 'Patient Articles' : 'Total Articles'}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="ui-dash-stat-menu-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleResetFilters();
-              }}
-              aria-label="All articles options"
-            >
-              <MoreHorizontal size={15} />
-            </button>
-          </div>
-
-          <div className="ui-dash-stat-mid">
-            <span className="ui-dash-stat-value">
-              {loading && articles.length === 0 ? '…' : totalArticles.toLocaleString()}
-            </span>
-            <span className="ui-dash-stat-badge is-blue">
-              <BookOpen size={10} strokeWidth={2.5} />
-              <span>Library</span>
-            </span>
-          </div>
-
-          <div className="ui-dash-stat-sub">
-            {isDoctorView ? 'Clinician guidance & protocols' : 'Patient assistance & triage'}
-          </div>
-        </div>
-
-        {/* FAQs */}
-        <div
-          className={cx(
-            'ui-dash-stat-card',
-            activeQuickTab === 'faq' && 'ring-2 ring-purple-500/40 border-purple-400 bg-purple-50/20',
-          )}
-          onClick={() => {
-            setActiveQuickTab(activeQuickTab === 'faq' ? 'all' : 'faq');
-            setPage(1);
-          }}
-          role="button"
-          tabIndex={0}
-          title="Filter by FAQ Quick Cards"
-        >
-          <div className="ui-dash-stat-top">
-            <div className="ui-dash-stat-label-wrap">
-              <HelpCircle size={16} strokeWidth={2} className="ui-dash-stat-icon text-purple-600" />
-              <span className="ui-dash-stat-title">
-                {isDoctorView ? 'Doctor FAQs' : isPatientView ? 'Patient FAQs' : 'FAQ Quick Cards'}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="ui-dash-stat-menu-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveQuickTab('faq');
-                setPage(1);
-              }}
-              aria-label="FAQ options"
-            >
-              <MoreHorizontal size={15} />
-            </button>
-          </div>
-
-          <div className="ui-dash-stat-mid">
-            <span className="ui-dash-stat-value">
-              {loading && articles.length === 0 ? '…' : faqCount.toLocaleString()}
-            </span>
-            <span className="ui-dash-stat-badge is-purple">
-              <HelpCircle size={10} strokeWidth={2.5} />
-              <span>Quick FAQ</span>
-            </span>
-          </div>
-
-          <div className="ui-dash-stat-sub">
-            {isDoctorView ? 'Featured in Doctor Portal' : 'Featured in Patient App'}
-          </div>
-        </div>
-
-        {/* Published Guides */}
-        <div
-          className={cx(
-            'ui-dash-stat-card',
-            activeQuickTab === 'published' && 'ring-2 ring-emerald-500/40 border-emerald-400 bg-emerald-50/20',
-          )}
-          onClick={() => {
-            setActiveQuickTab(activeQuickTab === 'published' ? 'all' : 'published');
-            setPage(1);
-          }}
-          role="button"
-          tabIndex={0}
-          title="Filter by Published Articles"
-        >
-          <div className="ui-dash-stat-top">
-            <div className="ui-dash-stat-label-wrap">
-              <CheckCircle size={16} strokeWidth={2} className="ui-dash-stat-icon text-emerald-600" />
-              <span className="ui-dash-stat-title">Published Guides</span>
-            </div>
-            <button
-              type="button"
-              className="ui-dash-stat-menu-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveQuickTab('published');
-                setPage(1);
-              }}
-              aria-label="Published options"
-            >
-              <MoreHorizontal size={15} />
-            </button>
-          </div>
-
-          <div className="ui-dash-stat-mid">
-            <span className="ui-dash-stat-value">
-              {loading && articles.length === 0 ? '…' : publishedCount.toLocaleString()}
-            </span>
-            <span className="ui-dash-stat-badge is-green">
-              <CheckCircle size={10} strokeWidth={2.5} />
-              <span>Active</span>
-            </span>
-          </div>
-
-          <div className="ui-dash-stat-sub">Live for AI Chatbot grounding</div>
-        </div>
-
-        {/* Helpful Ratings */}
-        <div
-          className="ui-dash-stat-card"
-          onClick={() => {
-            setSort({ id: 'feedback', dir: 'desc' });
-            setPage(1);
-          }}
-          role="button"
-          tabIndex={0}
-          title="Sort by Most Helpful"
-        >
-          <div className="ui-dash-stat-top">
-            <div className="ui-dash-stat-label-wrap">
-              <ThumbsUp size={16} strokeWidth={2} className="ui-dash-stat-icon text-amber-600" />
-              <span className="ui-dash-stat-title">Helpful Ratings</span>
-            </div>
-            <button
-              type="button"
-              className="ui-dash-stat-menu-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSort({ id: 'feedback', dir: 'desc' });
-                setPage(1);
-              }}
-              aria-label="Feedback options"
-            >
-              <MoreHorizontal size={15} />
-            </button>
-          </div>
-
-          <div className="ui-dash-stat-mid">
-            <span className="ui-dash-stat-value">
-              {loading && articles.length === 0 ? '…' : helpfulCount.toLocaleString()}
-            </span>
-            <span className="ui-dash-stat-badge is-amber">
-              <ThumbsUp size={10} strokeWidth={2.5} />
-              <span>{positiveRate}%</span>
-            </span>
-          </div>
-
-          <div className="ui-dash-stat-sub">Positive user responses</div>
-        </div>
-      </div>
-
-      {/* 2. Unified Container: Filters + Table + Pagination */}
-      <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col">
-        {/* Toolbar with Filter Bar and Create Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 bg-white">
-          <div className="flex-1">
-            <CommonFilterBar
-              tabs={filterTabs}
-              search={search}
-              onSearchChange={(val) => {
-                setSearch(val);
-                setPage(1);
-              }}
-              searchPlaceholder={
-                isDoctorView
-                  ? 'Search doctor guides, schedules, policies...'
-                  : isPatientView
-                  ? 'Search patient FAQs, medications, tests...'
-                  : 'Search articles, keywords, guidelines...'
-              }
-              dropdowns={filterDropdowns}
-              onReset={handleResetFilters}
-              hasActiveFilters={hasActiveFilters}
-              className="border-b-0"
-            />
-          </div>
-
-          {isCreatable && (
-            <div className="px-3.5 py-2 sm:py-0 shrink-0 flex items-center justify-end">
-              <button
-                type="button"
-                onClick={handleOpenCreateDrawer}
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              >
-                <Plus size={13} strokeWidth={2.4} />
-                <span>
-                  {isDoctorView ? 'New Doctor Article' : isPatientView ? 'New Patient Article' : 'New Article'}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Common Table matching Doctors page layout */}
-        <CommonTable
-          columns={columns}
-          data={paginatedArticles}
-          loading={loading}
-          onRowClick={(a) => handleOpenEditDrawer(a)}
-          sort={sort}
-          onSortChange={handleSortChange}
-          rowActions={(article) => (
-            <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-              {isUpdatable && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenEditDrawer(article)}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 transition-colors shadow-2xs cursor-pointer"
-                  title="Open in Drawer"
-                >
-                  <Pencil size={13} />
-                </button>
-              )}
-              {isDeletable && (
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirmArticle(article)}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50/50 transition-colors shadow-2xs cursor-pointer"
-                  title="Delete Article"
-                >
-                  <Trash2 size={13} />
-                </button>
-              )}
-            </div>
-          )}
-          emptyState={
-            <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center mb-3">
-                <BookOpen size={24} />
-              </div>
-              <h4 className="text-sm font-bold text-slate-800">
-                {isDoctorView ? 'No doctor knowledge articles found' : isPatientView ? 'No patient knowledge articles found' : 'No knowledge articles found'}
-              </h4>
-              <p className="text-xs text-slate-500 max-w-sm mt-1 mb-4">
-                {hasActiveFilters
-                  ? 'No articles match your active filter criteria. Try resetting filters or adjusting search.'
-                  : `Start building ${isDoctorView ? 'doctor' : isPatientView ? 'patient' : ''} clinical guidance and FAQ articles for AI assistant grounding.`}
-              </p>
-              {hasActiveFilters ? (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-2xs"
-                >
-                  Reset all filters
-                </button>
-              ) : isCreatable ? (
-                <button
-                  type="button"
-                  onClick={handleOpenCreateDrawer}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 cursor-pointer shadow-2xs"
-                >
-                  <Plus size={13} strokeWidth={2.4} />
-                  <span>
-                    {isDoctorView ? 'Create Doctor Article' : isPatientView ? 'Create Patient Article' : 'Create Article'}
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          }
-        />
-
-        {/* Common Pagination */}
-        <CommonPagination
-          total={totalCount}
-          startIdx={startIdx}
-          endIdx={endIdx}
-          nounPlural="articles"
-          page={page}
-          pageCount={pageCount}
-          perPage={limit}
-          onPageChange={(p) => setPage(p)}
-          onPerPageChange={(l) => {
-            setLimit(l);
-            setPage(1);
-          }}
-        />
-      </div>
+    <>
+      <DataView<SupportKnowledgeArticle>
+        prefsKey={`${audience}_SUPPORT_ARTICLES`}
+        layout="workspace"
+        accent="teal"
+        title={title}
+        subtitle={subtitle}
+        icon={BookOpen}
+        noun="article"
+        nounPlural="articles"
+        resource={resource}
+        summary={
+          <>
+            {nav}
+            {/* Nothing to count when the list itself failed to load; the table shows the error. */}
+            {resource.error && !resource.syncedAt ? null : (
+              <StatStrip
+                label="Knowledge base summary"
+                items={articleStats(resource.items, view, setView)}
+                loading={resource.loading && !resource.syncedAt}
+              />
+            )}
+            <QuickSelect placement="phone" {...quickSelect} />
+          </>
+        }
+        searchPlaceholder={SEARCH_PLACEHOLDERS[audience]}
+        searchFields={searchFields}
+        facets={facets}
+        dateOf={(a) => a.updated_at || a.created_at}
+        dateLabel="Updated"
+        activeTab={view}
+        onTabChange={() => setView('')}
+        tabFilter={inArticleView}
+        scope={view}
+        toolbarExtra={<QuickSelect placement="toolbar" {...quickSelect} />}
+        columnGroups={ARTICLE_COLUMN_GROUPS}
+        columns={articleColumns(formatCategory, handleOpenEditDrawer)}
+        createLabel={createLabel}
+        onCreate={handleOpenCreateDrawer}
+        canCreate={isCreatable}
+        canUpdate={isUpdatable}
+        canDelete={isDeletable}
+        onRowClick={handleOpenEditDrawer}
+        activeId={activeId}
+        rowActions={(a) => <ArticleActions article={a} actions={actions} />}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(a) => (
+          <ArticleCard
+            key={a.id}
+            article={a}
+            category={formatCategory(a.category)}
+            actions={actions}
+            isActive={activeId === a.id}
+          />
+        )}
+        emptyTitle="No articles yet"
+        emptyHint="Articles and FAQs written here are also used by the AI assistant."
+      />
 
       {/* 3. Common Drawer for Create / Edit Article (Replacing Center Modal) */}
       <Drawer
@@ -852,35 +377,35 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
           isDoctorView
             ? 'DOCTOR SUPPORT KNOWLEDGE BASE'
             : isPatientView
-            ? 'PATIENT SUPPORT KNOWLEDGE BASE'
-            : 'SUPPORT KNOWLEDGE BASE'
+              ? 'PATIENT SUPPORT KNOWLEDGE BASE'
+              : 'SUPPORT KNOWLEDGE BASE'
         }
         title={
           editingArticle
             ? isDoctorView
               ? 'Edit Doctor Knowledge Article'
               : isPatientView
-              ? 'Edit Patient Knowledge Article'
-              : 'Edit Knowledge Article'
+                ? 'Edit Patient Knowledge Article'
+                : 'Edit Knowledge Article'
             : isDoctorView
-            ? 'New Doctor Knowledge Article'
-            : isPatientView
-            ? 'New Patient Knowledge Article'
-            : 'New Knowledge Article'
+              ? 'New Doctor Knowledge Article'
+              : isPatientView
+                ? 'New Patient Knowledge Article'
+                : 'New Knowledge Article'
         }
         subtitle="Clinical guidelines, FAQs, and AI grounding text for patient and doctor assistance"
         icon={<BookOpen size={20} className="text-blue-600" />}
         size="lg"
         tags={
           editingArticle ? (
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Badge
                 tone={
                   editingArticle.status === 'PUBLISHED'
                     ? 'green'
                     : editingArticle.status === 'DRAFT'
-                    ? 'amber'
-                    : 'neutral'
+                      ? 'amber'
+                      : 'neutral'
                 }
               >
                 {editingArticle.status}
@@ -906,10 +431,12 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                 {
                   label: 'Satisfaction',
                   value: `${
-                    (editingArticle.helpful_count || 0) + (editingArticle.not_helpful_count || 0) > 0
+                    (editingArticle.helpful_count || 0) + (editingArticle.not_helpful_count || 0) >
+                    0
                       ? Math.round(
                           ((editingArticle.helpful_count || 0) /
-                            ((editingArticle.helpful_count || 0) + (editingArticle.not_helpful_count || 0))) *
+                            ((editingArticle.helpful_count || 0) +
+                              (editingArticle.not_helpful_count || 0))) *
                             100,
                         )
                       : 100
@@ -923,13 +450,13 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
             : undefined
         }
         footer={
-          <div className="flex items-center justify-between w-full gap-2">
+          <div className="flex w-full items-center justify-between gap-2">
             <div>
               {editingArticle && isDeletable && (
                 <button
                   type="button"
                   onClick={() => setDeleteConfirmArticle(editingArticle)}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-600 shadow-2xs transition-colors hover:bg-rose-50"
                 >
                   <Trash2 size={13} />
                   <span>Delete</span>
@@ -966,14 +493,19 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
       >
         <form
           id="knowledge-article-drawer-form"
-          onSubmit={handleFormSubmit}
-          className="p-4 space-y-4"
+          onSubmit={(e) => {
+            void handleFormSubmit(e);
+          }}
+          className="space-y-4 p-4"
         >
           {/* Section 1: Article Identity & Target */}
           <DrawerSection title="Article Identity & Scope">
             <div className="space-y-3.5">
               <div>
-                <label htmlFor="article-title-input" className="block text-xs font-semibold text-slate-700 mb-1">
+                <label
+                  htmlFor="article-title-input"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
                   Article Title <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -987,13 +519,13 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                       ? 'e.g. Doctor guidelines for emergency slot blocking & rescheduling'
                       : 'e.g. How to prepare for fasting blood sugar test & timings'
                   }
-                  className="w-full h-8.5 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                  className="h-8.5 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 placeholder-slate-400 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Target Support Queue <span className="text-rose-500">*</span>
                   </label>
                   <select
@@ -1004,7 +536,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                         audience: e.target.value as 'DOCTOR' | 'PATIENT' | 'ALL',
                       }))
                     }
-                    className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs cursor-pointer"
+                    className="h-8.5 w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
                   >
                     <option value="DOCTOR">Doctor Support (Clinicians & Staff)</option>
                     <option value="PATIENT">Patient Support (Patients & Caretakers)</option>
@@ -1013,15 +545,18 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Clinical Category <span className="text-rose-500">*</span>
                   </label>
                   <select
                     value={formValues.category}
                     onChange={(e) =>
-                      setFormValues((prev) => ({ ...prev, category: e.target.value as TicketCategory }))
+                      setFormValues((prev) => ({
+                        ...prev,
+                        category: e.target.value as TicketCategory,
+                      }))
                     }
-                    className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs cursor-pointer"
+                    className="h-8.5 w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
                   >
                     {activeCategoryList.map((cat) => (
                       <option key={cat.value} value={cat.value}>
@@ -1032,9 +567,9 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Publication Status <span className="text-rose-500">*</span>
                   </label>
                   <select
@@ -1045,7 +580,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                         status: e.target.value as 'DRAFT' | 'PUBLISHED' | 'ARCHIVED',
                       }))
                     }
-                    className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs cursor-pointer"
+                    className="h-8.5 w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
                   >
                     <option value="PUBLISHED">Published (Active for AI &amp; Portal)</option>
                     <option value="DRAFT">Draft (Under Internal Review)</option>
@@ -1054,7 +589,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Custom URL Slug (Optional)
                   </label>
                   <input
@@ -1062,7 +597,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                     value={formValues.slug}
                     onChange={(e) => setFormValues((prev) => ({ ...prev, slug: e.target.value }))}
                     placeholder="e.g. slot-blocking-guidelines"
-                    className="w-full h-8.5 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs font-mono"
+                    className="h-8.5 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-800 placeholder-slate-400 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
                   />
                 </div>
               </div>
@@ -1072,7 +607,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
           {/* Section 2: Clinical Content & AI Grounding */}
           <DrawerSection title="Content & AI Grounding Guidelines">
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="mb-1.5 flex items-center justify-between">
                 <label className="text-xs font-semibold text-slate-700">
                   Article Body &amp; Clinical Knowledge <span className="text-rose-500">*</span>
                 </label>
@@ -1088,7 +623,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                     ? 'Provide clear, unambiguous clinical protocols, cancellation cut-offs, settlement schedules, or EHR guidelines. The AI assistant uses this exact reference to answer doctor inquiries.'
                     : 'Provide clear, easy-to-read instructions for patients regarding appointments, fasting requirements, prescription downloads, or clinic directions. Used directly by the AI chatbot.'
                 }
-                className="w-full p-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs resize-y leading-relaxed"
+                className="w-full resize-y rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-800 placeholder-slate-400 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
               />
             </div>
           </DrawerSection>
@@ -1097,7 +632,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
           <DrawerSection title="Search Indexing & Quick Cards">
             <div className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Search Keywords &amp; Aliases
                 </label>
                 <div className="flex items-center gap-2">
@@ -1112,29 +647,29 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                       }
                     }}
                     placeholder="Type keyword and press Enter or click Add Tag..."
-                    className="flex-1 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                    className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 placeholder-slate-400 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleAddKeyword}
-                    className="h-8 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs transition-colors shrink-0"
+                    className="h-8 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-100"
                   >
                     Add Tag
                   </button>
                 </div>
 
                 {formValues.keywords.length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {formValues.keywords.map((kw) => (
                       <span
                         key={kw}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/60 text-xs font-medium"
+                        className="inline-flex items-center gap-1 rounded-md border border-blue-200/60 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700"
                       >
                         <span>{kw}</span>
                         <button
                           type="button"
                           onClick={() => handleRemoveKeyword(kw)}
-                          className="text-blue-500 hover:text-blue-800 cursor-pointer"
+                          className="cursor-pointer text-blue-500 hover:text-blue-800"
                           title="Remove tag"
                         >
                           <X size={11} />
@@ -1145,13 +680,13 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                 )}
               </div>
 
-              <div className="p-3 rounded-xl border border-purple-200/80 bg-purple-50/40 flex items-center justify-between">
+              <div className="flex items-center justify-between rounded-xl border border-purple-200/80 bg-purple-50/40 p-3">
                 <div>
-                  <span className="text-xs font-bold text-purple-900 block flex items-center gap-1.5">
+                  <span className="block flex items-center gap-1.5 text-xs font-bold text-purple-900">
                     <HelpCircle size={14} className="text-purple-600" />
                     <span>Promote to Quick FAQ Card</span>
                   </span>
-                  <span className="text-[11px] text-purple-700 block mt-0.5">
+                  <span className="mt-0.5 block text-[11px] text-purple-700">
                     {isDoctorView
                       ? 'Displays as a prominent quick-answer card in the Doctor Portal & App'
                       : 'Displays as a prominent quick-answer card in the Patient Support Center'}
@@ -1161,7 +696,7 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
                   type="checkbox"
                   checked={formValues.isFaq}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, isFaq: e.target.checked }))}
-                  className="w-4.5 h-4.5 rounded border-purple-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                  className="h-4.5 w-4.5 cursor-pointer rounded border-purple-300 text-purple-600 focus:ring-purple-500"
                 />
               </div>
             </div>
@@ -1186,8 +721,6 @@ export const KnowledgeBaseTab: React.FC<KnowledgeBaseTabProps> = ({
         }}
         onClose={() => setDeleteConfirmArticle(null)}
       />
-    </div>
+    </>
   );
-};
-
-export default KnowledgeBaseTab;
+}

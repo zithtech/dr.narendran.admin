@@ -1,0 +1,235 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { adminSupportApi } from '../features/support/api/adminSupportApi';
+import { articleStats, NO_TICKET_COUNTS, ticketStats } from '../features/support/lib/supportStats';
+import { SupportCenterPage } from '../features/support/pages/SupportCenterPage';
+import type { SupportKnowledgeArticle, SupportTicket } from '../features/support/types/support';
+import { renderWithProviders } from './renderWithProviders';
+
+vi.mock('../features/support/api/adminSupportApi', () => ({
+  adminSupportApi: {
+    getMetrics: vi.fn(),
+    getAgents: vi.fn(),
+    getTickets: vi.fn(),
+    getTicketDetails: vi.fn(),
+    assignTicket: vi.fn(),
+    getArticles: vi.fn(),
+    deleteArticle: vi.fn(),
+  },
+}));
+const allowed = vi.hoisted(() => ({ update: true }));
+vi.mock('../context/PermissionContext', () => ({
+  usePermission: () => ({
+    canView: () => true,
+    canCreate: () => true,
+    canUpdate: () => allowed.update,
+    canDelete: () => allowed.update,
+    canManage: () => true,
+  }),
+}));
+
+const mocked = vi.mocked(adminSupportApi);
+const created_at = '2026-12-03T00:00:00.000Z';
+
+const ticket: SupportTicket = {
+  id: 't1',
+  ticket_number: '#DOC-1001',
+  user_id: 'u1',
+  user_type: 'DOCTOR',
+  user_name: 'Demo Doctor',
+  subject: 'Slots are missing',
+  category: 'SCHEDULE_AVAILABILITY',
+  priority: 'HIGH',
+  status: 'OPEN',
+  // Assigned to someone who is no longer among the active agents.
+  assigned_to: 'gone',
+  assigned_agent_name: 'Former Agent',
+  latest_message: 'Please check the calendar',
+  created_at,
+  updated_at: created_at,
+};
+
+const article = (id: string, more: Partial<SupportKnowledgeArticle>): SupportKnowledgeArticle => ({
+  id,
+  title: `Article ${id}`,
+  slug: `article-${id}`,
+  category: 'APPOINTMENTS',
+  content: 'Text',
+  keywords: [],
+  is_faq: false,
+  status: 'PUBLISHED',
+  helpful_count: 0,
+  not_helpful_count: 0,
+  created_at,
+  updated_at: created_at,
+  ...more,
+});
+const articles = [
+  article('a', { is_faq: true, helpful_count: 3, not_helpful_count: 1, keywords: ['slots'] }),
+  article('b', { status: 'DRAFT' }),
+  article('c', { status: 'ARCHIVED' }),
+];
+
+/** The last request for a page of the list (the count request asks for one row). */
+const lastQuery = () =>
+  mocked.getTickets.mock.calls.map(([params]) => params).findLast((p) => p?.limit !== 1);
+
+const openList = async () => {
+  renderWithProviders(<SupportCenterPage defaultUserType="DOCTOR" />);
+  await screen.findByText('Slots are missing');
+};
+
+const openArticles = async () => {
+  renderWithProviders(<SupportCenterPage defaultUserType="PATIENT" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Knowledge Base & FAQs' }));
+  await screen.findByText('Article a');
+};
+
+const stat = (label: string) =>
+  within(screen.getByRole('list', { name: /summary$/ }))
+    .getByText(label)
+    .closest('li')!;
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  allowed.update = true;
+  mocked.getMetrics.mockResolvedValue({
+    totalOpenTickets: 6,
+    inProgressTickets: 3,
+    unassignedTickets: 2,
+    awaitingDoctorResponse: 4,
+    awaitingPatientResponse: 1,
+    resolvedToday: 5,
+  });
+  mocked.getAgents.mockResolvedValue([
+    { id: 'agent-1', name: 'Demo Agent', username: 'demo', role: 'SUPPORT', status: 'ACTIVE' },
+  ]);
+  mocked.getTickets.mockResolvedValue({ tickets: [ticket], total: 24 });
+  mocked.getTicketDetails.mockReturnValue(new Promise(() => undefined));
+  mocked.assignTicket.mockResolvedValue(ticket);
+  mocked.getArticles.mockResolvedValue(articles);
+  mocked.deleteArticle.mockResolvedValue({ success: true });
+});
+
+describe('support tickets', () => {
+  it('lists the tickets of the page with their last message and number', async () => {
+    await openList();
+    expect(lastQuery()).toMatchObject({ userType: 'DOCTOR', page: 1 });
+    expect(screen.getByText('Dr. Demo Doctor')).toBeInTheDocument();
+    expect(screen.getByText('DOC-1001')).toBeInTheDocument();
+    expect(screen.getByText('Schedule & Slots · Please check the calendar')).toBeInTheDocument();
+    await waitFor(() => expect(stat('Total tickets')).toHaveTextContent('24'));
+    expect(stat('Open tickets')).toHaveTextContent('25% of tickets');
+    expect(stat('Awaiting doctor')).toHaveTextContent('4');
+  });
+
+  it('filters by status from a stats card, and shows everything again on a second click', async () => {
+    await openList();
+    const card = () => within(stat('In progress')).getByRole('button');
+    fireEvent.click(card());
+    await waitFor(() => expect(lastQuery()).toMatchObject({ status: 'IN_PROGRESS', page: 1 }));
+    fireEvent.click(card());
+    await waitFor(() => expect(lastQuery()?.status).toBeUndefined());
+  });
+
+  it('searches a ticket number without its "#"', async () => {
+    await openList();
+    fireEvent.change(screen.getByPlaceholderText(/Search ticket #/), {
+      target: { value: '#DOC-1001' },
+    });
+    await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'DOC-1001' }));
+  });
+
+  it('keeps showing an agent who is no longer active, and assigns another one', async () => {
+    await openList();
+    const select = await screen.findByRole('combobox', { name: 'Agent for ticket DOC-1001' });
+    expect(select).toHaveDisplayValue('Former Agent');
+    await within(select).findByRole('option', { name: 'Demo Agent' });
+    const before = mocked.getTickets.mock.calls.length;
+    fireEvent.change(select, { target: { value: 'agent-1' } });
+    await waitFor(() => expect(mocked.assignTicket).toHaveBeenCalledWith('t1', 'agent-1'));
+    await waitFor(() => expect(mocked.getTickets.mock.calls.length).toBeGreaterThan(before));
+    // Choosing an agent must not open the ticket.
+    expect(mocked.getTicketDetails).not.toHaveBeenCalled();
+  });
+
+  it('shows the agent as plain text without update permission', async () => {
+    allowed.update = false;
+    await openList();
+    expect(screen.getByText('Former Agent')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /Agent for ticket/ })).not.toBeInTheDocument();
+  });
+
+  it('opens the ticket drawer from the row button', async () => {
+    await openList();
+    fireEvent.click(screen.getByRole('button', { name: 'Open ticket DOC-1001' }));
+    await waitFor(() => expect(mocked.getTicketDetails).toHaveBeenCalledWith('t1'));
+  });
+
+  it('starts afresh for the other audience', async () => {
+    await openList();
+    fireEvent.click(within(stat('Open tickets')).getByRole('button'));
+    await waitFor(() => expect(lastQuery()?.status).toBe('OPEN'));
+    fireEvent.click(screen.getByRole('button', { name: 'All Tickets' }));
+    await waitFor(() => expect(lastQuery()?.page).toBe(1));
+    await waitFor(() => expect(lastQuery()?.userType).toBeUndefined());
+    expect(lastQuery()?.status).toBeUndefined();
+    expect(await screen.findByText('4 doctor, 1 patient')).toBeInTheDocument();
+  });
+
+  it('reports a list that cannot be loaded', async () => {
+    mocked.getTickets.mockRejectedValue(new Error('Server is down'));
+    renderWithProviders(<SupportCenterPage defaultUserType="DOCTOR" />);
+    expect(await screen.findByText(/Server is down/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Knowledge Base & FAQs' })).toBeInTheDocument();
+  });
+});
+
+describe('knowledge base', () => {
+  it('filters the articles from the stats cards', async () => {
+    await openArticles();
+    fireEvent.click(within(stat('Drafts')).getByRole('button'));
+    await waitFor(() => expect(screen.queryByText('Article a')).not.toBeInTheDocument());
+    expect(screen.getByText('Article b')).toBeInTheDocument();
+    fireEvent.click(within(stat('FAQ cards')).getByRole('button'));
+    expect(await screen.findByText('Article a')).toBeInTheDocument();
+    expect(screen.queryByText('Article b')).not.toBeInTheDocument();
+  });
+
+  it('deletes an article after confirming, and reloads the list', async () => {
+    await openArticles();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Article a' }));
+    const confirm = await screen.findByRole('button', { name: 'Delete Article' });
+    await act(async () => {
+      fireEvent.click(confirm);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(mocked.deleteArticle).toHaveBeenCalledWith('a'));
+    await waitFor(() => expect(mocked.getArticles).toHaveBeenCalledTimes(2));
+  });
+
+  it('hides the edit and delete buttons without permission', async () => {
+    allowed.update = false;
+    await openArticles();
+    expect(screen.queryByRole('button', { name: 'Edit Article a' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete Article a' })).not.toBeInTheDocument();
+  });
+});
+
+describe('support figures', () => {
+  it('shows unknown ticket figures as unknown, not as zero', () => {
+    const items = ticketStats(NO_TICKET_COUNTS, 'ALL', '', vi.fn());
+    expect(items).toHaveLength(6);
+    expect(items.every((i) => i.value === null)).toBe(true);
+    expect(items.find((i) => i.id === 'waiting')?.note).toBe('Not available');
+  });
+
+  it('counts articles and ratings', () => {
+    const items = articleStats(articles, '', vi.fn());
+    expect(items.map((i) => i.value)).toEqual([3, 1, 1, 1, 1, 3]);
+    expect(items.at(-1)?.note).toBe('75% of 4 ratings');
+    expect(articleStats([], '', vi.fn()).at(-1)?.note).toBe('No ratings yet');
+  });
+});

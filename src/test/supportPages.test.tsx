@@ -96,10 +96,9 @@ describe('Doctor & Patient Support Unified UI Pages', () => {
   it('renders Patient Support page with common table, header, KPI cards, and filter bar', async () => {
     renderWithProviders(<SupportCenterPage defaultUserType="PATIENT" />);
 
-    // Header matching Doctor page layout (clean title, no overline, live sync label)
+    // The subtitle is the tooltip of the title in the workspace layout.
     expect(screen.getByRole('heading', { level: 1, name: 'Patient Support' })).toBeInTheDocument();
-    expect(screen.getByText(/Patient triage, consultation assistance/i)).toBeInTheDocument();
-    expect(screen.getByText(/Live Support Queue/i)).toBeInTheDocument();
+    expect(screen.getByTitle(/Patient triage, consultation assistance/i)).toBeInTheDocument();
 
     // KPI Metrics Cards matching Dashboard style
     expect(screen.getByText(/Open Tickets/i)).toBeInTheDocument();
@@ -108,9 +107,11 @@ describe('Doctor & Patient Support Unified UI Pages', () => {
 
     // Filter Bar & Table
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(/Search ticket #, patient name, doctor, subject/i)).toBeInTheDocument();
-      expect(screen.getByText('#DOC-1001')).toBeInTheDocument();
-      expect(screen.getByText('#PAT-2002')).toBeInTheDocument();
+      expect(
+        screen.getByPlaceholderText(/Search ticket #, patient name, subject/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText('DOC-1001')).toBeInTheDocument();
+      expect(screen.getByText('PAT-2002')).toBeInTheDocument();
       expect(screen.getByText('Ramesh Kumar')).toBeInTheDocument();
       expect(screen.getByText('Schedule blocked date not reflecting in app')).toBeInTheDocument();
     });
@@ -120,11 +121,15 @@ describe('Doctor & Patient Support Unified UI Pages', () => {
     renderWithProviders(<SupportCenterPage defaultUserType="DOCTOR" />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Doctor Support' })).toBeInTheDocument();
-    expect(screen.getByText(/Doctor queries, schedule changes, clinical escalations/i)).toBeInTheDocument();
+    expect(
+      screen.getByTitle(/Doctor queries, schedule changes, clinical escalations/i),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Awaiting Doctor/i)).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(/Search ticket #, doctor name, subject/i)).toBeInTheDocument();
+      expect(
+        screen.getByPlaceholderText(/Search ticket #, doctor name, subject/i),
+      ).toBeInTheDocument();
     });
   });
 
@@ -135,22 +140,28 @@ describe('Doctor & Patient Support Unified UI Pages', () => {
 
     // Click Patient Support toggle button in the header switcher
     const toggleButtons = screen.getAllByRole('button');
-    const patBtn = toggleButtons.find((b) => b.textContent?.includes('Patient Support') && b.tagName === 'BUTTON');
+    const patBtn = toggleButtons.find(
+      (b) => b.textContent?.includes('Patient Support') && b.tagName === 'BUTTON',
+    );
     expect(patBtn).toBeDefined();
     fireEvent.click(patBtn!);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1, name: 'Patient Support' })).toBeInTheDocument();
-      expect(screen.getByText(/Patient triage, consultation assistance/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Patient Support' }),
+      ).toBeInTheDocument();
+      expect(screen.getByTitle(/Patient triage, consultation assistance/i)).toBeInTheDocument();
     });
 
-    const allBtn = toggleButtons.find((b) => b.textContent?.includes('All Tickets') && b.tagName === 'BUTTON');
-    expect(allBtn).toBeDefined();
-    fireEvent.click(allBtn!);
+    fireEvent.click(screen.getByRole('button', { name: 'All Tickets' }));
+    // The list starts afresh; the switch keeps the keyboard focus.
+    expect(screen.getByRole('button', { name: 'All Tickets' })).toHaveFocus();
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 1, name: 'Support Center' })).toBeInTheDocument();
-      expect(screen.getByText(/Unified support workspace for clinic doctors/i)).toBeInTheDocument();
+      expect(
+        screen.getByTitle(/Unified support workspace for clinic doctors/i),
+      ).toBeInTheDocument();
     });
   });
 
@@ -162,18 +173,21 @@ describe('Doctor & Patient Support Unified UI Pages', () => {
 
     await waitFor(() => {
       expect(adminSupportApi.getArticles).toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: /New Patient Article/i })).toBeInTheDocument();
+      // In the header and, as there are no articles yet, in the empty state.
+      expect(screen.getAllByRole('button', { name: /New Patient Article/i })).toHaveLength(2);
     });
 
     // Click New Patient Article button to verify Common Drawer opens
-    const newArticleBtn = screen.getByRole('button', { name: /New Patient Article/i });
-    fireEvent.click(newArticleBtn);
+    const [newArticleBtn] = screen.getAllByRole('button', { name: /New Patient Article/i });
+    fireEvent.click(newArticleBtn!);
 
     await waitFor(() => {
       // Common Drawer should be open with title and fields
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(screen.getByText(/PATIENT SUPPORT KNOWLEDGE/i)).toBeInTheDocument();
-      expect(screen.getByRole('heading', { level: 2, name: /New Patient Knowledge Article/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 2, name: /New Patient Knowledge Article/i }),
+      ).toBeInTheDocument();
       expect(screen.getByLabelText(/Article Title/i)).toBeInTheDocument();
     });
   });
