@@ -18,6 +18,13 @@ import {
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import api from '../../../utils/api';
 import { noSpaceEmailHandlers } from '../../../utils/emailInput';
+import {
+  MOBILE_PLACEHOLDER,
+  storedMobileInput,
+  toMobileInput,
+  validateMobile,
+  validateTenDigits,
+} from '../../../utils/mobileInput';
 import { getErrorMessage } from '../../../utils/errors';
 
 const BLOOD_GROUPS: SearchableSelectOption[] = [
@@ -53,7 +60,7 @@ export function BasicDetailsStep({
   const [name, setName] = useState(initialPatient?.name || '');
   const [hospitalId, setHospitalId] = useState(initialPatient?.hospital_id || '');
   const [branchId, setBranchId] = useState(initialPatient?.branch_id || '');
-  const [phone, setPhone] = useState(initialPatient?.phone || '');
+  const [phone, setPhone] = useState(storedMobileInput(initialPatient?.phone));
   const [email, setEmail] = useState(initialPatient?.email || '');
   const [dateOfBirth, setDateOfBirth] = useState(() => {
     if (initialPatient?.date_of_birth) {
@@ -117,6 +124,14 @@ export function BasicDetailsStep({
     }
     if (!hospitalId) {
       setError('Please select an affiliated Hospital.');
+      return;
+    }
+    // A number already on file is only checked once it is changed.
+    const phoneError =
+      (phone !== storedMobileInput(initialPatient?.phone) ? validateMobile(phone) : undefined) ||
+      validateTenDigits(emergencyPhone, 'Emergency contact phone');
+    if (phoneError) {
+      setError(phoneError);
       return;
     }
 
@@ -347,12 +362,14 @@ export function BasicDetailsStep({
               <input
                 type="tel"
                 className="patient-form-input"
-                placeholder="e.g. +91 98765 43210"
+                inputMode="numeric"
+                placeholder={MOBILE_PLACEHOLDER}
                 value={phone}
                 onChange={(e) => {
-                  setPhone(e.target.value);
+                  const next = toMobileInput(e.target.value);
+                  setPhone(next);
                   if (error === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
-                    const normPat = normalizePhoneNumber(e.target.value);
+                    const normPat = normalizePhoneNumber(next);
                     const normEm = normalizePhoneNumber(emergencyPhone);
                     if (!normPat || !normEm || normPat !== normEm) {
                       setError('');
@@ -472,10 +489,11 @@ export function BasicDetailsStep({
                   placeholder="Emergency phone number"
                   value={emergencyPhone}
                   onChange={(e) => {
-                    setEmergencyPhone(e.target.value);
+                    const next = toMobileInput(e.target.value);
+                    setEmergencyPhone(next);
                     if (error === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
                       const normPat = normalizePhoneNumber(phone);
-                      const normEm = normalizePhoneNumber(e.target.value);
+                      const normEm = normalizePhoneNumber(next);
                       if (!normPat || !normEm || normPat !== normEm) {
                         setError('');
                       }

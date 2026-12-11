@@ -35,6 +35,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
+import {
+  MOBILE_PLACEHOLDER,
+  storedMobileInput,
+  toMobileInput,
+  validateMobile,
+  validateTenDigits,
+} from '../utils/mobileInput';
 import { formatPatientDisplayName } from '../lib/format';
 import { type Branch } from './BranchModal';
 import { type Hospital } from './HospitalModal';
@@ -228,22 +235,7 @@ export function validatePatientAndEmergencyPhones(
 }
 
 export function validatePatientPhone(val: string): string | undefined {
-  const trimmed = val.trim();
-  if (!trimmed) return undefined;
-  if (/[a-zA-Z]/.test(val)) {
-    return 'Letters are not allowed in phone number.';
-  }
-  if (/[^0-9+\s-]/.test(val)) {
-    return 'Special characters are not allowed in phone number.';
-  }
-  const digits = val.replace(/\D/g, '');
-  if (digits.length < 7) {
-    return 'Phone number must be at least 7 digits.';
-  }
-  if (digits.length > 15) {
-    return 'Phone number cannot exceed 15 digits.';
-  }
-  return undefined;
+  return validateMobile(val);
 }
 
 export function validatePatientEmail(val: string): string | undefined {
@@ -364,22 +356,7 @@ export function validatePatientEmergencyName(val: string): string | undefined {
 }
 
 export function validatePatientEmergencyPhone(val: string): string | undefined {
-  const trimmed = val.trim();
-  if (!trimmed) return undefined;
-  if (/[a-zA-Z]/.test(val)) {
-    return 'Letters are not allowed in emergency contact phone.';
-  }
-  if (/[^0-9+\s-]/.test(val)) {
-    return 'Special characters are not allowed in emergency contact phone.';
-  }
-  const digits = val.replace(/\D/g, '');
-  if (digits.length < 7) {
-    return 'Emergency contact phone must be at least 7 digits.';
-  }
-  if (digits.length > 15) {
-    return 'Emergency contact phone cannot exceed 15 digits.';
-  }
-  return undefined;
+  return validateTenDigits(val, 'Emergency contact phone');
 }
 
 export function validatePatientEmergencyRelation(val: string): string | undefined {
@@ -855,11 +832,25 @@ export default function PatientModal({
     };
   }, []);
 
+  // A number already on file that is not 10 digits must not block other edits;
+  // it only has to be corrected when it is changed.
+  const storedPhone = storedMobileInput((activePatient || patient)?.phone);
+  const storedContacts: unknown = (activePatient || patient)?.emergency_contacts;
+  const storedContact = (Array.isArray(storedContacts) ? storedContacts[0] : storedContacts) as
+    | { phone?: string }
+    | null
+    | undefined;
+  const storedEmergencyPhone = storedMobileInput(storedContact?.phone);
+  const validatePhone = useCallback(
+    (val: string) => (val && val === storedPhone ? undefined : validatePatientPhone(val)),
+    [storedPhone],
+  );
+
   const checkDuplicatePhone = useCallback(
     async (phoneVal: string): Promise<boolean> => {
       const trimmed = phoneVal.trim();
       if (!trimmed) return true;
-      const formatErr = validatePatientPhone(trimmed);
+      const formatErr = validatePhone(trimmed);
       if (formatErr) return false;
 
       try {
@@ -896,7 +887,7 @@ export default function PatientModal({
         return true;
       }
     },
-    [activePatient, patient],
+    [activePatient, patient, validatePhone],
   );
 
   useEffect(() => {
@@ -944,7 +935,7 @@ export default function PatientModal({
       setHospitalId(patient.hospital_id);
       setBranchId(patient.branch_id || '');
       setUserAccountId(patient.user_account_id || '');
-      setPhone(patient.phone || '');
+      setPhone(storedMobileInput(patient.phone));
       setEmail(patient.email || '');
       const dobVal = patient.date_of_birth
         ? new Date(patient.date_of_birth).toISOString().split('T')[0] || ''
@@ -1005,7 +996,7 @@ export default function PatientModal({
         const list = Array.isArray(raw) ? raw : [raw];
         if (list.length > 0 && typeof list[0] === 'object' && list[0] !== null) {
           setEmergencyName(list[0].name || '');
-          setEmergencyPhone(list[0].phone || '');
+          setEmergencyPhone(storedMobileInput(list[0].phone));
           setEmergencyRelation(list[0].relation || '');
         } else {
           setEmergencyName('');
@@ -1279,7 +1270,7 @@ export default function PatientModal({
     const phoneErr =
       errors.phone === DUPLICATE_PHONE_MESSAGE
         ? DUPLICATE_PHONE_MESSAGE
-        : validatePatientPhone(phone);
+        : validatePhone(phone);
     const emailErr = validatePatientEmail(email);
     const addr1Err = validatePatientAddressLine(addressLine1, 'Address line 1');
     const addr2Err = validatePatientAddressLine(addressLine2, 'Address line 2');
@@ -1293,7 +1284,9 @@ export default function PatientModal({
     const tempErr = validatePatientBodyTemperature(bodyTemperature);
     const emNameErr = validatePatientEmergencyName(emergencyName);
     const emPhoneErr =
-      validatePatientEmergencyPhone(emergencyPhone) ||
+      (emergencyPhone === storedEmergencyPhone
+        ? undefined
+        : validatePatientEmergencyPhone(emergencyPhone)) ||
       validatePatientAndEmergencyPhones(phone, emergencyPhone);
     const emRelErr = validatePatientEmergencyRelation(emergencyRelation);
     const imgErr = validatePatientImageUrl(profileImageUrl);
@@ -3201,9 +3194,9 @@ export default function PatientModal({
                       type="tel"
                       value={phone}
                       onChange={(e) => {
-                        const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
+                        const sanitized = toMobileInput(e.target.value);
                         setPhone(sanitized);
-                        const formatErr = validatePatientPhone(sanitized);
+                        const formatErr = validatePhone(sanitized);
                         setErrors((prev) => {
                           const next: Record<string, string | undefined> = { ...prev, phone: formatErr };
                           if (prev.emergencyPhone === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
@@ -3224,11 +3217,12 @@ export default function PatientModal({
                         }
                       }}
                       onBlur={() => {
-                        if (phone.trim() && !validatePatientPhone(phone)) {
+                        if (phone.trim() && !validatePhone(phone)) {
                           void checkDuplicatePhone(phone);
                         }
                       }}
-                      placeholder="e.g. +91 98765 43210"
+                      placeholder={MOBILE_PLACEHOLDER}
+                      inputMode="numeric"
                     />
                   </div>
                   {errors.phone && (
@@ -3615,7 +3609,7 @@ export default function PatientModal({
                     type="tel"
                     value={emergencyPhone}
                     onChange={(e) => {
-                      const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
+                      const sanitized = toMobileInput(e.target.value);
                       handlePrimaryEmergencyChange(emergencyName, sanitized, emergencyRelation);
                       const baseErr = validatePatientEmergencyPhone(sanitized);
                       const sameErr = !baseErr ? validatePatientAndEmergencyPhones(phone, sanitized) : undefined;
@@ -3624,7 +3618,8 @@ export default function PatientModal({
                         emergencyPhone: baseErr || sameErr,
                       }));
                     }}
-                    placeholder="e.g. +91 98765 43210"
+                    placeholder={MOBILE_PLACEHOLDER}
+                    inputMode="numeric"
                   />
                   {errors.emergencyPhone && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>

@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Appointment, AppointmentSlot, AppointmentStatus, DateSlotSummary } from '../types/appointment';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { storedMobileInput, toMobileInput } from '../utils/mobileInput';
 import type { Doctor } from './DoctorModal';
 import {
   validateAppointmentNote,
@@ -169,7 +170,7 @@ export default function EditAppointmentModal({
       setPatientNote(appointment.patientNote || '');
       setStatus(appointment.status || 'scheduled');
       setPatientName(appointment.patientName || '');
-      setPatientPhone(appointment.patientPhone || '');
+      setPatientPhone(storedMobileInput(appointment.patientPhone));
       setRescheduleReason(appointment.rescheduleReason || '');
       setCancellationReason(appointment.cancellationReason || '');
       setError('');
@@ -235,7 +236,8 @@ export default function EditAppointmentModal({
       validationErrors.patientName = validateAppointmentPatientName(patientName);
     }
 
-    if (patientPhone.trim()) {
+    // A number already on file is only checked once it is changed.
+    if (patientPhone.trim() && patientPhone !== storedMobileInput(appointment?.patientPhone)) {
       validationErrors.patientPhone = validateAppointmentPatientPhone(patientPhone, false);
     }
 
@@ -871,13 +873,14 @@ export default function EditAppointmentModal({
                     boxShadow: errors.patientPhone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
                   }}
                   onChange={(e) => {
-                    const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
+                    const sanitized = toMobileInput(e.target.value);
                     setPatientPhone(sanitized);
                     setErrors((prev) => ({
                       ...prev,
                       patientPhone: sanitized ? validateAppointmentPatientPhone(sanitized, false) : undefined,
                     }));
                   }}
+                  inputMode="numeric"
                   placeholder="Contact phone number"
                 />
                 {errors.patientPhone && (

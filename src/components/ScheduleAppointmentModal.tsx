@@ -18,6 +18,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AppointmentSlot, DateSlotSummary } from '../types/appointment';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { toMobileInput, validateMobile } from '../utils/mobileInput';
 import type { Doctor } from './DoctorModal';
 import type { Patient } from './PatientModal';
 import { formatPatientDisplayName } from '../lib/format';
@@ -55,24 +56,10 @@ export function validateAppointmentPatientName(val: string): string | undefined 
 }
 
 export function validateAppointmentPatientPhone(val: string, isRequired = true): string | undefined {
-  const trimmed = val.trim();
-  if (!trimmed) {
+  if (!val.trim()) {
     return isRequired ? 'Patient phone number is required.' : undefined;
   }
-  if (/[a-zA-Z]/.test(val)) {
-    return 'Letters are not allowed in phone number.';
-  }
-  if (/[^0-9+\s-]/.test(val)) {
-    return 'Special characters are not allowed in phone number.';
-  }
-  const digits = val.replace(/\D/g, '');
-  if (digits.length < 7) {
-    return 'Phone number must be at least 7 digits.';
-  }
-  if (digits.length > 15) {
-    return 'Phone number cannot exceed 15 digits.';
-  }
-  return undefined;
+  return validateMobile(val);
 }
 
 export function validateAppointmentPurpose(val: string): string | undefined {
@@ -1002,6 +989,7 @@ export default function ScheduleAppointmentModal({
                   <input
                     type="tel"
                     className="ui-input"
+                    inputMode="numeric"
                     placeholder="Enter contact number"
                     value={newPatientPhone}
                     style={{
@@ -1009,7 +997,7 @@ export default function ScheduleAppointmentModal({
                       boxShadow: errors.newPatientPhone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
                     }}
                     onChange={(e) => {
-                      const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
+                      const sanitized = toMobileInput(e.target.value);
                       setNewPatientPhone(sanitized);
                       setErrors((prev) => ({ ...prev, newPatientPhone: validateAppointmentPatientPhone(sanitized, true) }));
                     }}
