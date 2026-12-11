@@ -325,7 +325,7 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/staff',
         icon: Users,
         slug: 'STAFF',
-        description: 'Hospital staff roster, duties, documents & shift timings',
+        description: 'Hospital staff profiles, roles, work days & documents',
       },
       {
         name: 'Attendance & Shifts',

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StaffModal, {
   validateAddress,
   validateCustomRole,
-  validateCustomShift,
   validateDocumentFile,
   validateDocumentTitle,
   validateJoiningDate,
@@ -195,19 +194,13 @@ describe('Staff Validation Unit & Integration Suite', () => {
     });
   });
 
-  describe('validateCustomRole & validateCustomShift', () => {
+  describe('validateCustomRole', () => {
     it('validates custom role when active', () => {
       expect(validateCustomRole(false, '')).toBeUndefined();
       expect(validateCustomRole(true, '')).toBe('Custom role title is required.');
       expect(validateCustomRole(true, 'A')).toBe('Role title must be at least 2 characters.');
       expect(validateCustomRole(true, 'Role 123')).toBe('Numbers are not allowed in role title.');
       expect(validateCustomRole(true, 'Ward Head')).toBeUndefined();
-    });
-
-    it('validates custom shift when active', () => {
-      expect(validateCustomShift('Morning', '')).toBeUndefined();
-      expect(validateCustomShift('Custom Shift', '')).toContain('Custom shift working hours are required');
-      expect(validateCustomShift('Custom Shift', '08:00 AM - 04:00 PM')).toBeUndefined();
     });
   });
 

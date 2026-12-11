@@ -1,29 +1,20 @@
-import { App, Modal as AntdModal, TimePicker } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
-import customParseFormat from 'dayjs/plugin/customParseFormat';
-
-dayjs.extend(customParseFormat);
+import { App } from 'antd';
 import {
   AlertCircle,
   Briefcase,
   Building2,
   Calendar,
-  Check,
   CheckCircle2,
-  Clock,
   FileText,
   FileUp,
   GitBranch,
   Loader2,
   Mail,
   MapPin,
-  Moon,
   Pencil,
   Phone,
   Plus,
   ShieldCheck,
-  Sun,
-  Sunset,
   Trash2,
   UploadCloud,
   User,
@@ -34,7 +25,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   DEFAULT_WORK_DAYS,
-  SHIFT_TIMINGS,
   STAFF_ROLES,
   WORK_DAY_OPTIONS,
   WORK_DAY_PRESETS,
@@ -95,48 +85,6 @@ const DOCUMENT_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: 'OTHER', label: 'Other Verification Document', badge: 'Other' },
 ];
 
-export const CUSTOM_SHIFT_PRESETS = [
-  { label: '06:00 AM - 02:00 PM', desc: 'Early Morning (8 hrs)' },
-  { label: '08:00 AM - 04:00 PM', desc: 'General Shift (8 hrs)' },
-  { label: '09:00 AM - 05:00 PM', desc: 'Standard Day (8 hrs)' },
-  { label: '10:00 AM - 06:00 PM', desc: 'Mid Day (8 hrs)' },
-  { label: '02:00 PM - 10:00 PM', desc: 'Evening Shift (8 hrs)' },
-  { label: '08:00 PM - 08:00 AM', desc: '12-Hour Night Shift' },
-  { label: '10:00 PM - 06:00 AM', desc: 'Night Roster (8 hrs)' },
-] as const;
-
-export function parseTimePart(str?: string | null): Dayjs | null {
-  if (!str) return null;
-  const s = str.trim();
-  const formats = ['hh:mm A', 'h:mm A', 'hh:mm a', 'h:mm a', 'HH:mm', 'H:mm'];
-  for (const f of formats) {
-    const d = dayjs(s, f);
-    if (d.isValid()) return d;
-  }
-  return null;
-}
-
-export function parseShiftRange(val?: string | null): [Dayjs | null, Dayjs | null] {
-  if (!val || !val.includes('-')) return [null, null];
-  const parts = val.split('-');
-  const start = parseTimePart(parts[0]);
-  const end = parseTimePart(parts.slice(1).join('-'));
-  return [start, end];
-}
-
-export function getShiftDuration(val?: string | null): string | null {
-  if (!val || !val.includes('-')) return null;
-  const [start, end] = parseShiftRange(val);
-  if (!start || !end) return null;
-  const startMins = start.hour() * 60 + start.minute();
-  const endMins = end.hour() * 60 + end.minute();
-  let diff = endMins - startMins;
-  if (diff <= 0) diff += 24 * 60; // Overnight
-  const hrs = Math.floor(diff / 60);
-  const mins = diff % 60;
-  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs} hours`;
-}
-
 const ALLOWED_FILE_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.doc', '.docx'];
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
@@ -152,7 +100,6 @@ export interface FormErrors {
   state?: string | undefined;
   pincode?: string | undefined;
   customRole?: string | undefined;
-  customShiftDetails?: string | undefined;
   documentTitle?: string | undefined;
   documentFile?: string | undefined;
 }
@@ -315,24 +262,6 @@ export function validateCustomRole(isCustom: boolean, val: string): string | und
   return undefined;
 }
 
-export function validateCustomShift(shift: string, details: string): string | undefined {
-  if (shift !== 'Custom Shift') return undefined;
-  const trimmed = details.trim();
-  if (!trimmed) {
-    return 'Custom shift working hours are required (e.g. 06:00 AM - 02:00 PM).';
-  }
-  if (trimmed.length < 4) {
-    return 'Custom shift details must be at least 4 characters.';
-  }
-  if (trimmed.length > 100) {
-    return 'Custom shift details cannot exceed 100 characters.';
-  }
-  if (/[^a-zA-Z0-9\s:(),./&-]/i.test(trimmed)) {
-    return 'Custom shift details can only contain letters, numbers, spaces, and time punctuation (e.g. 08:00 AM - 04:00 PM).';
-  }
-  return undefined;
-}
-
 export function validateDocumentTitle(val: string): string | undefined {
   const trimmed = val.trim();
   if (!trimmed) {
@@ -384,12 +313,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
   const [hospitalId, setHospitalId] = useState<string>('');
   const [branchId, setBranchId] = useState<string>('');
 
-  // Shift & Status
-  const [shiftTiming, setShiftTiming] = useState<string>('Morning');
-  const [customShiftDetails, setCustomShiftDetails] = useState('');
-  const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
-  const [modalStartTime, setModalStartTime] = useState<Dayjs | null>(null);
-  const [modalEndTime, setModalEndTime] = useState<Dayjs | null>(null);
+  // Work days & Status
   const [workDays, setWorkDays] = useState<string[]>(DEFAULT_WORK_DAYS);
   const [joiningDate, setJoiningDate] = useState(new Date().toISOString().split('T')[0] ?? '');
   const [status, setStatus] = useState<StaffStatus>('ACTIVE');
@@ -455,8 +379,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
 
       setHospitalId(staff.hospitalId || staff.hospital_id || '');
       setBranchId(staff.branchId || staff.branch_id || '');
-      setShiftTiming(staff.shiftTiming || staff.shift_timing || 'Morning');
-      setCustomShiftDetails(staff.customShiftDetails || staff.custom_shift_details || '');
 
       const rawDays = staff.workDays || staff.work_days;
       if (rawDays) {
@@ -487,8 +409,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
       setCustomRole('');
       setHospitalId('');
       setBranchId('');
-      setShiftTiming('Morning');
-      setCustomShiftDetails('');
       setWorkDays(DEFAULT_WORK_DAYS);
       setJoiningDate(new Date().toISOString().split('T')[0] ?? '');
       setStatus('ACTIVE');
@@ -627,85 +547,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
     setCustomRole(sanitized);
     if (touched.customRole) {
       setErrors((prev) => ({ ...prev, customRole: validateCustomRole(true, sanitized) }));
-    }
-  };
-
-  // Handlers for custom shift details (not typeable via keyboard)
-  const handleCustomShiftKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Tab' || e.key === 'Escape' || e.ctrlKey || e.metaKey) {
-      return;
-    }
-    // Prevent direct typing - time must be chosen via Ant Design TimePicker or Modal
-    e.preventDefault();
-  };
-
-  const handleCustomShiftChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    const sanitized = raw.replace(/[^a-zA-Z0-9\s:(),./&-]/g, '');
-    setCustomShiftDetails(sanitized);
-    if (touched.customShiftDetails) {
-      setErrors((prev) => ({ ...prev, customShiftDetails: validateCustomShift(shiftTiming, sanitized) }));
-    }
-  };
-
-  // Memoized RangePicker value parsed from customShiftDetails string
-  const shiftRangeValue = useMemo<[Dayjs | null, Dayjs | null]>(() => {
-    return parseShiftRange(customShiftDetails);
-  }, [customShiftDetails]);
-
-  // Computed shift duration for display
-  const currentShiftDuration = useMemo(() => {
-    return getShiftDuration(customShiftDetails);
-  }, [customShiftDetails]);
-
-  // Open the Ant Design modal to pick time
-  const handleOpenTimeModal = () => {
-    const [start, end] = parseShiftRange(customShiftDetails);
-    setModalStartTime(start || dayjs('08:00 AM', 'hh:mm A'));
-    setModalEndTime(end || dayjs('04:00 PM', 'hh:mm A'));
-    setIsTimeModalOpen(true);
-  };
-
-  // Modal duration preview
-  const modalDuration = useMemo(() => {
-    if (!modalStartTime || !modalEndTime) return null;
-    const sMins = modalStartTime.hour() * 60 + modalStartTime.minute();
-    const eMins = modalEndTime.hour() * 60 + modalEndTime.minute();
-    let diff = eMins - sMins;
-    if (diff <= 0) diff += 24 * 60;
-    const h = Math.floor(diff / 60);
-    const m = diff % 60;
-    return m > 0 ? `${h}h ${m}m` : `${h} hours`;
-  }, [modalStartTime, modalEndTime]);
-
-  // Apply time selected inside the Ant Design modal
-  const handleApplyModalTime = () => {
-    if (!modalStartTime || !modalEndTime) {
-      message?.warning?.('Please select both start time and end time.');
-      return;
-    }
-    const formatted = `${modalStartTime.format('hh:mm A')} - ${modalEndTime.format('hh:mm A')}`;
-    setCustomShiftDetails(formatted);
-    setTouched((prev) => ({ ...prev, customShiftDetails: true }));
-    setErrors((prev) => ({ ...prev, customShiftDetails: validateCustomShift(shiftTiming, formatted) }));
-    setIsTimeModalOpen(false);
-    message?.success?.(`Custom shift set to ${formatted}`);
-  };
-
-  // Ant Design RangePicker change handler (inputReadOnly ensures not typeable)
-  const handleTimePickerRangeChange = (
-    _dates: [Dayjs | null, Dayjs | null] | null,
-    dateStrings: [string, string]
-  ) => {
-    if (dateStrings[0] && dateStrings[1]) {
-      const formatted = `${dateStrings[0]} - ${dateStrings[1]}`;
-      setCustomShiftDetails(formatted);
-      setTouched((prev) => ({ ...prev, customShiftDetails: true }));
-      setErrors((prev) => ({ ...prev, customShiftDetails: validateCustomShift(shiftTiming, formatted) }));
-    } else if (!dateStrings[0] && !dateStrings[1]) {
-      setCustomShiftDetails('');
-      setTouched((prev) => ({ ...prev, customShiftDetails: true }));
-      setErrors((prev) => ({ ...prev, customShiftDetails: validateCustomShift(shiftTiming, '') }));
     }
   };
 
@@ -868,14 +709,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
     }));
   }, [filteredBranches]);
 
-  const shiftTimingOptions = useMemo<SearchableSelectOption[]>(() => {
-    return SHIFT_TIMINGS.map((s) => ({
-      value: s.id,
-      label: s.label,
-      sublabel: s.period,
-    }));
-  }, []);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -899,7 +732,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
       .join(', ');
     const addressErr = address ? validateAddress(address) : undefined;
     const roleErr = isCustomRole ? validateCustomRole(true, customRole) : undefined;
-    const shiftErr = shiftTiming === 'Custom Shift' ? validateCustomShift(shiftTiming, customShiftDetails) : undefined;
     const docTitleErr = selectedFile
       ? validateDocumentTitle(documentName.trim() || selectedFile.name.replace(/\.[^/.]+$/, '').trim())
       : undefined;
@@ -916,7 +748,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
       state: stateErr,
       pincode: pinErr,
       customRole: roleErr,
-      customShiftDetails: shiftErr,
       documentTitle: docTitleErr,
     };
 
@@ -935,7 +766,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
         state: true,
         pincode: true,
         customRole: true,
-        customShiftDetails: true,
         documentTitle: Boolean(selectedFile),
       });
       const firstMsg =
@@ -950,7 +780,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
         pinErr ||
         addressErr ||
         roleErr ||
-        shiftErr ||
         docTitleErr;
       setError(firstMsg || 'Please correct the highlighted validation errors.');
       return;
@@ -979,8 +808,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
         role: finalRole,
         hospitalId: hospitalId || undefined,
         branchId: branchId || undefined,
-        shiftTiming,
-        customShiftDetails: shiftTiming === 'Custom Shift' ? customShiftDetails.trim() || undefined : undefined,
         workDays: workDays.length > 0 ? workDays : DEFAULT_WORK_DAYS,
         joiningDate: joiningDate || undefined,
         status,
@@ -1086,8 +913,8 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
                 {staff
-                  ? 'Update staff profile details, shift assignments, and credentials.'
-                  : 'Enter staff profile details, department assignments, shift schedule & verification documents.'}
+                  ? 'Update staff profile details, work days, and credentials.'
+                  : 'Enter staff profile details, department assignments, work days & verification documents.'}
               </div>
             </div>
           </div>
@@ -1178,41 +1005,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
             border-color: #2563eb !important;
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
             outline: none;
-          }
-          .shift-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 8px;
-          }
-          @media (max-width: 600px) {
-            .shift-grid {
-              grid-template-columns: repeat(2, 1fr);
-            }
-          }
-          .shift-card-btn {
-            padding: 10px 12px;
-            border-radius: 9px;
-            cursor: pointer;
-            text-align: left;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            gap: 5px;
-            transition: all 0.15s ease;
-            position: relative;
-          }
-          .shift-card-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 1px 3px rgba(37, 99, 235, 0.12);
-          }
-          .shift-card-btn:not(.is-active) {
-            border: 1px solid #e2e8f0;
-            background: #ffffff;
-          }
-          .shift-card-btn:not(.is-active):hover {
-            background: #fafafa;
-            border-color: #cbd5e1;
           }
           .staff-status-btn {
             flex: 1;
@@ -1693,7 +1485,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                 </div>
                 <div>
                   <div className="staff-section-tag">
-                    Role, Hospital & Shift Assignment
+                    Role, Hospital & Work Days
                   </div>
                 </div>
               </div>
@@ -1807,308 +1599,9 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                 </div>
               </div>
 
-              {/* Shift Timing Selection (SearchableSelect + Visual Interactive Cards) */}
               <div>
-                <div style={{ position: 'relative', marginBottom: 8 }}>
-                  <label
-                    htmlFor="staff-shift-timing"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      marginBottom: 5,
-                    }}
-                  >
-                    <Clock size={13} style={{ color: '#94a3b8' }} />
-                    <span>Shift Timing</span>
-                    <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <SearchableSelect
-                    id="staff-shift-timing"
-                    name="shiftTiming"
-                    aria-label="Shift Timing"
-                    options={shiftTimingOptions}
-                    value={shiftTiming}
-                    onChange={(val) => setShiftTiming(val)}
-                    searchable={false}
-                    placeholder="Select shift timing..."
-                    required
-                  />
-                  <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
-                    Profile preference only. The shift used for attendance is assigned in Shift Management.
-                  </p>
-                </div>
-
-                {/* Interactive Shift Cards */}
-                <div className="shift-grid">
-                  {SHIFT_TIMINGS.map((shift) => {
-                    const isSelected = shiftTiming === shift.id;
-                    let ShiftIcon = Sun;
-                    if (shift.id === 'Evening') ShiftIcon = Sunset;
-                    else if (shift.id === 'Night') ShiftIcon = Moon;
-                    else if (shift.id === 'Custom Shift') ShiftIcon = Clock;
-
-                    return (
-                      <button
-                        type="button"
-                        key={shift.id}
-                        onClick={() => setShiftTiming(shift.id)}
-                        className={`shift-card-btn ${isSelected ? 'is-active' : ''}`}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                          <ShiftIcon size={15} style={{ color: isSelected ? '#2563eb' : '#64748b' }} />
-                          {isSelected && (
-                            <span
-                              style={{
-                                width: 15,
-                                height: 15,
-                                borderRadius: '50%',
-                                background: '#2563eb',
-                                color: '#ffffff',
-                                display: 'grid',
-                                placeItems: 'center',
-                              }}
-                            >
-                              <Check size={10} strokeWidth={3} />
-                            </span>
-                          )}
-                        </div>
-                        <div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: isSelected ? '#1d4ed8' : '#1e293b' }}>
-                            {shift.id}
-                          </div>
-                          <div style={{ fontSize: 10, color: isSelected ? '#2563eb' : '#64748b', marginTop: 1 }}>
-                            {shift.period}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {shiftTiming === 'Custom Shift' && (
-                  <div
-                    style={{
-                      marginTop: 12,
-                      padding: 12,
-                      borderRadius: 10,
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        marginBottom: 8,
-                        flexWrap: 'wrap',
-                        gap: 6,
-                      }}
-                    >
-                      <label
-                        htmlFor="staff-custom-shift-details"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#334155',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          margin: 0,
-                        }}
-                      >
-                        <Clock size={13} style={{ color: '#64748b' }} />
-                        <span>Custom Shift Timing Details</span>
-                        <span style={{ color: '#ef4444' }}>*</span>
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={handleOpenTimeModal}
-                        style={{
-                          border: '1px solid #cbd5e1',
-                          background: '#f1f5f9',
-                          color: '#0f172a',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          borderRadius: 6,
-                          padding: '3px 10px',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                        }}
-                        title="Open Ant Design Time Modal"
-                      >
-                        <Clock size={12} />
-                        <span>Choose in Time Modal</span>
-                      </button>
-                    </div>
-
-                    {/* Primary interactive TimePicker.RangePicker (inputReadOnly prevents manual typing) */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <div style={{ flex: 1, minWidth: 220 }}>
-                        <TimePicker.RangePicker
-                          format="hh:mm A"
-                          use12Hours
-                          minuteStep={5}
-                          inputReadOnly={true}
-                          value={shiftRangeValue}
-                          onChange={handleTimePickerRangeChange}
-                          placeholder={['Start Time', 'End Time']}
-                          style={{
-                            width: '100%',
-                            borderRadius: 8,
-                            height: 38,
-                            borderColor: errors.customShiftDetails ? '#ef4444' : '#cbd5e1',
-                          }}
-                          needConfirm={false}
-                          aria-label="Custom Shift Time Picker"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleOpenTimeModal}
-                        className="ui-btn"
-                        style={{
-                          height: 38,
-                          padding: '0 12px',
-                          borderRadius: 8,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          background: '#f1f5f9',
-                          color: '#0f172a',
-                          border: '1px solid #cbd5e1',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        <Clock size={13} />
-                        <span>Time Modal</span>
-                      </button>
-                    </div>
-
-                    {/* Non-typeable display input (readOnly ensures not typeable, click opens modal) */}
-                    <div style={{ marginTop: 8 }}>
-                      <input
-                        id="staff-custom-shift-details"
-                        type="text"
-                        className={`ui-input${errors.customShiftDetails ? ' has-error' : ''}`}
-                        placeholder="e.g. 06:00 AM - 02:00 PM or 12hr Rotating Roster"
-                        value={customShiftDetails}
-                        readOnly={true}
-                        onClick={handleOpenTimeModal}
-                        onChange={handleCustomShiftChange}
-                        onKeyDown={handleCustomShiftKeyDown}
-                        onBlur={() => {
-                          setTouched((prev) => ({ ...prev, customShiftDetails: true }));
-                          setErrors((prev) => ({
-                            ...prev,
-                            customShiftDetails: validateCustomShift(shiftTiming, customShiftDetails),
-                          }));
-                        }}
-                        style={{
-                          borderColor: errors.customShiftDetails ? '#ef4444' : undefined,
-                          boxShadow: errors.customShiftDetails ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                          cursor: 'pointer',
-                          background: '#ffffff',
-                          fontSize: 12,
-                          fontWeight: customShiftDetails ? 600 : 400,
-                          color: customShiftDetails ? '#1e293b' : '#64748b',
-                        }}
-                        title="Click to choose time in modal"
-                        required
-                      />
-                    </div>
-
-                    {errors.customShiftDetails && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          marginTop: 6,
-                          color: '#dc2626',
-                          fontSize: 11,
-                        }}
-                      >
-                        <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                        <span>{errors.customShiftDetails}</span>
-                      </div>
-                    )}
-
-                    {/* Quick Shift Presets */}
-                    <div style={{ marginTop: 10 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          marginBottom: 6,
-                        }}
-                      >
-                        <span style={{ fontSize: 11, fontWeight: 600, color: '#475569' }}>
-                          Quick Presets:
-                        </span>
-                        {currentShiftDuration && (
-                          <span
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 600,
-                              color: '#0f172a',
-                              background: '#f1f5f9',
-                              padding: '1px 8px',
-                              borderRadius: 10,
-                            }}
-                          >
-                            Duration: {currentShiftDuration}
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {CUSTOM_SHIFT_PRESETS.map((preset) => {
-                          const isActive = customShiftDetails === preset.label;
-                          return (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              onClick={() => {
-                                setCustomShiftDetails(preset.label);
-                                setTouched((prev) => ({ ...prev, customShiftDetails: true }));
-                                setErrors((prev) => ({ ...prev, customShiftDetails: undefined }));
-                              }}
-                              style={{
-                                fontSize: 11,
-                                padding: '3px 8px',
-                                borderRadius: 6,
-                                border: isActive ? '1px solid #2563eb' : '1px solid #cbd5e1',
-                                background: isActive ? '#2563eb' : '#ffffff',
-                                color: isActive ? '#ffffff' : '#334155',
-                                cursor: 'pointer',
-                                fontWeight: isActive ? 600 : 500,
-                                transition: 'all 0.15s ease',
-                              }}
-                              title={preset.desc}
-                            >
-                              {preset.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
                 {/* Work Days Selection */}
-                <div style={{ marginTop: 14 }}>
+                <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
                     <label
                       style={{
@@ -2203,6 +1696,9 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                       <span>Please select at least one work day.</span>
                     </div>
                   )}
+                  <div style={{ marginTop: 6, fontSize: 11, color: '#64748b' }}>
+                    Shifts are assigned in Shift Management.
+                  </div>
                 </div>
               </div>
             </div>
@@ -2747,203 +2243,6 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
           </div>
         </form>
       </Modal>
-
-      {/* Ant Design Modal for Custom Shift Timing (not typeable, chooses time in modal) */}
-      <AntdModal
-        open={isTimeModalOpen}
-        onCancel={() => setIsTimeModalOpen(false)}
-        onOk={handleApplyModalTime}
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingBottom: 4 }}>
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#f1f5f9',
-                display: 'grid',
-                placeItems: 'center',
-                color: '#0f172a',
-              }}
-            >
-              <Clock size={18} />
-            </div>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>
-                Choose Custom Shift Timing
-              </div>
-              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 400 }}>
-                Select start & end time using Ant Design time pickers
-              </div>
-            </div>
-          </div>
-        }
-        okText="Apply Shift Timing"
-        cancelText="Cancel"
-        okButtonProps={{
-          style: {
-            background: '#2563eb',
-            borderColor: '#2563eb',
-            borderRadius: 6,
-            fontWeight: 600,
-          },
-        }}
-        cancelButtonProps={{
-          style: {
-            borderRadius: 6,
-          },
-        }}
-        width={460}
-        centered
-      >
-        <div style={{ paddingTop: 14, paddingBottom: 6 }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 14,
-              background: '#f8fafc',
-              padding: 14,
-              borderRadius: 10,
-              border: '1px solid #e2e8f0',
-              marginBottom: 14,
-            }}
-          >
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  color: '#475569',
-                  marginBottom: 5,
-                }}
-              >
-                Start Time <span style={{ color: '#ef4444' }}>*</span>
-              </label>
-              <TimePicker
-                format="hh:mm A"
-                use12Hours
-                minuteStep={5}
-                inputReadOnly={true}
-                value={modalStartTime}
-                onChange={(val) => setModalStartTime(val)}
-                placeholder="Start Time"
-                style={{ width: '100%', borderRadius: 6, height: 38 }}
-                needConfirm={false}
-              />
-            </div>
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  color: '#475569',
-                  marginBottom: 5,
-                }}
-              >
-                End Time <span style={{ color: '#ef4444' }}>*</span>
-              </label>
-              <TimePicker
-                format="hh:mm A"
-                use12Hours
-                minuteStep={5}
-                inputReadOnly={true}
-                value={modalEndTime}
-                onChange={(val) => setModalEndTime(val)}
-                placeholder="End Time"
-                style={{ width: '100%', borderRadius: 6, height: 38 }}
-                needConfirm={false}
-              />
-            </div>
-          </div>
-
-          {/* Live Duration and Shift Preview Card */}
-          {modalStartTime && modalEndTime && (
-            <div
-              style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 8,
-                padding: '10px 14px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 14,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Clock size={16} style={{ color: '#475569' }} />
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-                    {modalStartTime.format('hh:mm A')} - {modalEndTime.format('hh:mm A')}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Selected Custom Shift</div>
-                </div>
-              </div>
-              {modalDuration && (
-                <span
-                  style={{
-                    background: '#2563eb',
-                    color: '#ffffff',
-                    padding: '3px 10px',
-                    borderRadius: 12,
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                >
-                  {modalDuration}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Presets in Modal */}
-          <div>
-            <div style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', marginBottom: 6 }}>
-              Quick Shift Presets:
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
-              {CUSTOM_SHIFT_PRESETS.map((preset) => {
-                const [pStart, pEnd] = parseShiftRange(preset.label);
-                const isMatch =
-                  modalStartTime?.format('hh:mm A') === pStart?.format('hh:mm A') &&
-                  modalEndTime?.format('hh:mm A') === pEnd?.format('hh:mm A');
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setModalStartTime(pStart);
-                      setModalEndTime(pEnd);
-                    }}
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: 6,
-                      border: isMatch ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                      background: isMatch ? '#eff6ff' : '#ffffff',
-                      color: isMatch ? '#1d4ed8' : '#334155',
-                      fontSize: 11.5,
-                      fontWeight: isMatch ? 700 : 500,
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <span>{preset.label}</span>
-                    <span style={{ fontSize: 10, color: isMatch ? '#2563eb' : '#94a3b8' }}>
-                      {preset.desc}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </AntdModal>
     </>
   );
 }

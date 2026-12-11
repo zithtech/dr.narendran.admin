@@ -29,7 +29,7 @@ const mockSlots = [
   {
     id: 'slot-1',
     doctorId: 'doctor-1',
-    slotTime: '2026-11-06T09:30:00',
+    slotTime: '2099-11-06T09:30:00',
     start_time: '09:30:00',
     end_time: '10:00:00',
     session: 'morning' as const,
@@ -149,6 +149,34 @@ describe('ScheduleAppointmentModal Real-time Typing Sanitization and Form Valida
       }
       return Promise.resolve({ data: [] });
     });
+  });
+
+  it('offers only active doctors, and picks up status changes each time it opens', async () => {
+    const all = Array.from({ length: 9 }, (_, i) => ({
+      id: `d-${i + 1}`,
+      name: `Dr. Number ${i + 1}`,
+      status: i === 8 ? 'INACTIVE' : 'ACTIVE',
+      is_active: i !== 8,
+    }));
+    const base = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url === 'doctors' ? Promise.resolve({ data: { data: all.map((d) => ({ ...d })) } }) : base(url)
+    );
+    const listed = () =>
+      Array.from(document.querySelectorAll('option'))
+        .map((o) => o.textContent ?? '')
+        .filter((t) => t.startsWith('Dr. Number'));
+    const open = () => renderWithProviders(<ScheduleAppointmentModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    const first = open();
+    await waitFor(() => expect(listed()).toHaveLength(8));
+    expect(listed().some((t) => t.includes('Number 9'))).toBe(false);
+    expect(api.get).toHaveBeenCalledWith('doctors', { params: { status: 'ACTIVE' } });
+    first.unmount();
+
+    Object.assign(all[0]!, { status: 'INACTIVE', is_active: false });
+    open();
+    await waitFor(() => expect(listed()).toHaveLength(7));
   });
 
   it('strips letters and special characters typed into the new patient phone field', async () => {

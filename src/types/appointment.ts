@@ -45,6 +45,8 @@ export interface AppointmentSlot {
   session: 'morning' | 'afternoon' | 'evening';
   maxCapacity: number;
   isBooked: boolean;
+  /** Set by the server once the slot has ended. */
+  isPast?: boolean;
   start_time?: string;
   end_time?: string;
   location_id?: string;

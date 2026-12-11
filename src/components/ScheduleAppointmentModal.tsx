@@ -15,9 +15,11 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { useNow } from '../hooks/useNow';
 import type { AppointmentSlot, DateSlotSummary } from '../types/appointment';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { istDateKey, isPastSlot, PAST_SLOT_MESSAGE } from '../utils/slotTime';
 import type { Doctor } from './DoctorModal';
 import type { Patient } from './PatientModal';
 import { formatPatientDisplayName } from '../lib/format';
@@ -113,7 +115,8 @@ export default function ScheduleAppointmentModal({
   zIndex,
 }: ScheduleAppointmentModalProps) {
   const { message } = App.useApp();
-  const todayStr = new Date().toISOString().split('T')[0] ?? '';
+  const now = useNow(isOpen);
+  const todayStr = istDateKey(new Date(now));
 
   // Mode: existing vs new patient
   const [patientMode, setPatientMode] = useState<'existing' | 'new'>('existing');
@@ -254,7 +257,7 @@ export default function ScheduleAppointmentModal({
     if (isOpen) {
       void fetchDoctors();
       void fetchPatients();
-      setAppointmentDate(todayStr);
+      setAppointmentDate(istDateKey());
       setError('');
       setDoctorNotice('');
       setErrors({});
@@ -273,7 +276,7 @@ export default function ScheduleAppointmentModal({
       setNewPatientName('');
       setNewPatientPhone('');
     }
-  }, [isOpen, fetchDoctors, fetchPatients, todayStr, preselectedDoctorId, preselectedPatientId]);
+  }, [isOpen, fetchDoctors, fetchPatients, preselectedDoctorId, preselectedPatientId]);
 
   // Fetch slots when doctor or date changes
   useEffect(() => {
@@ -338,8 +341,13 @@ export default function ScheduleAppointmentModal({
       return;
     }
 
+    const chosenSlot = slots.find((s) => s.id === selectedSlotId);
     if (!selectedSlotId) {
       validationErrors.selectedSlotId = 'Please select an available time slot for the appointment.';
+    } else if (chosenSlot && isPastSlot(chosenSlot, Date.now())) {
+      // The slot was free when picked but ended while the form was open.
+      validationErrors.selectedSlotId = PAST_SLOT_MESSAGE;
+      setSelectedSlotId('');
     }
 
     validationErrors.purpose = validateAppointmentPurpose(purpose);
@@ -404,8 +412,10 @@ export default function ScheduleAppointmentModal({
   const eveningSlots = slots.filter((s) => s.session === 'evening');
 
   const renderSlotButton = (slot: AppointmentSlot) => {
-    const isSelected = selectedSlotId === slot.id;
     const isBooked = slot.isBooked;
+    const isPast = isPastSlot(slot, now);
+    const unavailable = isBooked || isPast;
+    const isSelected = selectedSlotId === slot.id && !unavailable;
 
     const timeLabel = slot.start_time
       ? new Date(`2000-01-01T${slot.start_time}`).toLocaleTimeString('en-US', {
@@ -425,14 +435,14 @@ export default function ScheduleAppointmentModal({
       <button
         key={slot.id}
         type="button"
-        disabled={isBooked || submitting}
+        disabled={unavailable || submitting}
         onClick={() => {
-          if (!isBooked) {
+          if (!unavailable) {
             setSelectedSlotId(slot.id);
             setError('');
           }
         }}
-        title={isBooked ? 'Slot already booked (Double booking prevented)' : `Book for ${timeLabel}`}
+        title={isBooked ? 'Slot already booked (Double booking prevented)' : isPast ? 'This time has already passed' : `Book for ${timeLabel}`}
         style={{
           padding: '8px 10px',
           borderRadius: 8,
@@ -440,22 +450,22 @@ export default function ScheduleAppointmentModal({
           fontWeight: isSelected ? 700 : 500,
           border: isSelected
             ? '1.5px solid #2563eb'
-            : isBooked
+            : unavailable
               ? '1px dashed #cbd5e1'
               : '1px solid #e2e8f0',
           background: isSelected
             ? '#eff6ff'
-            : isBooked
-              ? '#f8fafc'
+            : unavailable
+              ? '#f1f5f9'
               : '#ffffff',
           color: isSelected
             ? '#1d4ed8'
-            : isBooked
+            : unavailable
               ? '#94a3b8'
               : '#1e293b',
           boxShadow: isSelected ? '0 2px 6px rgba(37, 99, 235, 0.18)' : 'none',
-          cursor: isBooked ? 'not-allowed' : 'pointer',
-          opacity: isBooked ? 0.6 : 1,
+          cursor: unavailable ? 'not-allowed' : 'pointer',
+          opacity: unavailable ? 0.6 : 1,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -467,6 +477,10 @@ export default function ScheduleAppointmentModal({
         {isBooked ? (
           <span style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#ef4444', fontWeight: 600 }}>
             Booked
+          </span>
+        ) : isPast ? (
+          <span style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#64748b', fontWeight: 600 }}>
+            Passed
           </span>
         ) : (
           <span style={{ fontSize: 9.5, color: '#10b981', fontWeight: 500 }}>
@@ -1184,6 +1198,9 @@ export default function ScheduleAppointmentModal({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {slots.every((s) => isPastSlot(s, now)) && (
+                  <Alert>All slots for this date have passed. Please choose another date.</Alert>
+                )}
                 {morningSlots.length > 0 && (
                   <div>
                     <div
