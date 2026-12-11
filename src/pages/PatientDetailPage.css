@@ -1,0 +1,821 @@
+/*
+ * Patient record page: a fixed header, the patient's profile card on the left, and on the
+ * right underlined tabs and white cards holding light grey value boxes.
+ * Everything is scoped to .patient-record because other screens reuse some class names.
+ */
+.patient-record {
+  --line: #e2e8f0;
+  --line-soft: #f1f5f9;
+  --box: #f8fafc;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --gutter: 16px;
+  --gap: 12px;
+
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: calc(100vh - 52px);
+  overflow: hidden;
+  background: #f8fafc;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.patient-page-container .patient-error-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+/* ── Header ── */
+.patient-record .patient-record-header {
+  z-index: 20;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--gutter);
+  border-bottom: 1px solid var(--line);
+  background: #ffffff;
+}
+.patient-record .patient-back-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.patient-record .patient-back-btn:hover {
+  border-color: #bfdbfe;
+  background: #dbeafe;
+}
+.patient-record .patient-record-sep {
+  color: #94a3b8;
+}
+.patient-record .patient-record-current {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.patient-record .patient-record-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.patient-record .patient-export-btn {
+  border-color: #ddd6fe;
+  background: #fdf4ff;
+  color: #67358f;
+}
+.patient-record .patient-export-btn:hover {
+  background: #fae8ff;
+}
+
+/* ── Profile card (left) and record (right), each with its own scroll ── */
+.patient-record .patient-record-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: var(--gutter);
+  min-height: 0;
+  padding: 0 var(--gutter);
+}
+.patient-record .patient-record-main,
+.patient-record .patient-profile-card {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.patient-record .patient-record-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--gutter);
+}
+.patient-record .patient-profile-card {
+  align-self: start;
+  max-height: calc(100% - var(--gap) - var(--gutter));
+  margin-top: var(--gap);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+.patient-record .patient-profile-photo {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 176px;
+  padding: 12px 16px 28px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.patient-record .patient-profile-photo > button:not(.patient-photo-camera) {
+  display: flex;
+  max-width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  cursor: zoom-in;
+}
+.patient-record .patient-profile-photo img {
+  max-width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.patient-record .patient-verified {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 10%);
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+/* The camera shows on hover or keyboard focus; always on touch screens. */
+.patient-record .patient-photo-camera {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #ffffff;
+  color: #334155;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.patient-record .patient-profile-photo:hover .patient-photo-camera,
+.patient-record .patient-photo-camera:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .patient-record .patient-photo-camera {
+    opacity: 1;
+  }
+}
+.patient-record .patient-photo-camera:hover {
+  border-color: #bfdbfe;
+  color: #2563eb;
+}
+.patient-record .patient-profile-name {
+  padding: 12px 16px;
+  text-align: center;
+}
+.patient-record .patient-profile-name h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.patient-record .patient-profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.patient-record .patient-profile-section {
+  margin: 0 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+}
+/* Everything under a section title lines up with the title's text, not its icon. */
+.patient-record .patient-profile-section > :not(h2) {
+  margin: 0 0 0 21px;
+}
+.patient-record .patient-profile-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 18px;
+}
+.patient-record .patient-profile-section h2 svg {
+  flex-shrink: 0;
+  color: #2563eb;
+}
+.patient-record .patient-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3.5px 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+.patient-record .patient-row dt {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.patient-record .patient-row dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.patient-record .patient-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--line-soft);
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.patient-record .patient-badge.is-code {
+  font-variant-numeric: tabular-nums;
+}
+.patient-record .patient-badge.is-positive {
+  background: #f0fdf4;
+  color: #15803d;
+}
+.patient-record .patient-badge.is-negative,
+.patient-record .patient-badge.is-blood {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.patient-record .patient-badge.is-warning {
+  background: #fffbeb;
+  color: #b45309;
+}
+.patient-record .patient-badge.is-info {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.patient-record .patient-profile-badges .is-code {
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+}
+/* The copy button stays visible here: hidden, it would leave a gap in the pill. */
+.patient-record .patient-profile-badges .is-code button {
+  opacity: 1;
+}
+.patient-record .patient-badge.is-status::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94a3b8;
+  content: '';
+}
+.patient-record .patient-badge.is-status.is-active::before {
+  background: #22c55e;
+}
+
+/* ── Figures at the end of the profile card: label over note, value on the right ── */
+.patient-record .patient-tiles {
+  margin: 0 16px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.patient-record .patient-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.patient-record .patient-tile:hover {
+  background: #eff6ff;
+}
+.patient-record .patient-tile-label,
+.patient-record .patient-tile-note {
+  grid-column: 1;
+  overflow: hidden;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.patient-record .patient-tile-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.patient-record .patient-tile-note {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.patient-record .patient-tile-value {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ── Tabs: stay at the top while the record scrolls ── */
+.patient-record .patient-tabs-bar {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  margin-bottom: var(--gap);
+  border-bottom: 1px solid var(--line);
+  background: #f8fafc;
+}
+.patient-record .patient-tabs-row {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.patient-record .patient-tabs-row::-webkit-scrollbar {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .patient-record .patient-tabs-row {
+    scroll-behavior: smooth;
+  }
+}
+.patient-record .patient-tabs-arrow {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+}
+.patient-record .patient-tabs-arrow:first-child {
+  margin-right: 6px;
+}
+.patient-record .patient-tabs-arrow:last-child {
+  margin-left: 6px;
+}
+.patient-record .patient-tabs-arrow:hover:not(:disabled) {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #2563eb;
+}
+.patient-record .patient-tabs-arrow:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.patient-record .patient-tab-btn {
+  position: relative;
+  display: inline-flex;
+  /* Spare width is shared out, so the last tab ends at the right edge. */
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 10px;
+  border-bottom: 2px solid transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* Divider between two tabs */
+.patient-record .patient-tab-btn + .patient-tab-btn::before {
+  position: absolute;
+  top: 13px;
+  left: 0;
+  width: 1px;
+  height: 16px;
+  background: #cbd5e1;
+  content: '';
+}
+.patient-record .patient-tab-btn:hover {
+  color: var(--text);
+}
+.patient-record .patient-tab-btn.is-active {
+  border-bottom-color: #2563eb;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+.patient-record .patient-tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #e9eef5;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.patient-record
+  :is(
+    .patient-tab-btn,
+    .patient-tabs-arrow,
+    .patient-back-btn,
+    .patient-profile-photo button,
+    .patient-tile,
+    .patient-text-btn,
+    .patient-action-pill-btn
+  ):focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: -2px;
+}
+
+/* ── Cards ── */
+.patient-record .patient-tab-content,
+.patient-record .patient-columns > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.patient-record .patient-tab-content.is-card,
+.patient-record .patient-tab-toolbar,
+.patient-record .patient-card-block {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+.patient-record .patient-tab-content.is-card,
+.patient-record .patient-card-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+}
+.patient-record .patient-tab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 16px;
+}
+.patient-record .patient-tab-toolbar .ant-select {
+  font-size: 12px;
+}
+/* Title with a line of explanation under it on the left, the card's action on the right. */
+.patient-record .patient-tab-header-row,
+.patient-record .patient-card-block-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.patient-record .patient-tab-header-row > div:first-child,
+.patient-record .patient-card-block-header > div:first-child {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.patient-record .patient-tab-heading,
+.patient-record .patient-card-block-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.patient-record .patient-tab-subheading,
+.patient-record .patient-card-block-subtitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.patient-record .patient-record-link {
+  color: #2563eb;
+  font-weight: 500;
+}
+.patient-record .patient-record-link:hover {
+  text-decoration: underline;
+}
+.patient-record .patient-muted {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.patient-record .patient-text-btn {
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+}
+.patient-record .patient-text-btn:hover {
+  text-decoration: underline;
+}
+
+/* ── Overview ── */
+.patient-record .patient-overview {
+  container-type: inline-size;
+}
+.patient-record .patient-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+@container (max-width: 700px) {
+  .patient-record .patient-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.patient-record .patient-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.patient-record .patient-progress {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e9eef5;
+}
+.patient-record .patient-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #16a34a;
+}
+.patient-record .patient-progress.is-missing span {
+  background: #d97706;
+}
+.patient-record .patient-activity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.patient-record .patient-activity li + li {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+.patient-record .patient-activity strong {
+  display: block;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.patient-record .patient-activity span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+/* ── Grey value boxes ── */
+.patient-record .patient-info-item,
+.patient-record .patient-inset,
+.patient-record .patient-kpi-card,
+.patient-record .patient-record-list > li {
+  min-width: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--box);
+}
+.patient-record .patient-info-label,
+.patient-record .patient-kpi-label {
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.patient-record .patient-info-item .patient-info-label {
+  display: block;
+}
+.patient-record .patient-info-val {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.patient-record .patient-grid-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(240px, calc(50% - 5px)), 1fr));
+  gap: 10px;
+}
+.patient-record .patient-inset.is-positive {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+.patient-record .patient-inset-row + .patient-inset-row {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.patient-record .patient-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+.patient-record .patient-kpi-card {
+  padding: 8px 11px;
+}
+.patient-record .patient-kpi-label {
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.patient-record .patient-kpi-val {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+}
+.patient-record .patient-kpi-sub {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+/* ── Prescriptions, appointments, documents ── */
+.patient-record .patient-record-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.patient-record .patient-record-list > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.patient-record .patient-record-main-text {
+  flex: 1;
+  min-width: 0;
+}
+.patient-record .patient-record-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.patient-record .patient-record-sub {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.patient-record .patient-record-row-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+.patient-record .patient-action-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.patient-record .patient-action-pill-btn:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+.patient-record .patient-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 16px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 9px;
+  text-align: center;
+}
+.patient-record .patient-empty-box h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.patient-record .patient-empty-box p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* ── Timeline ── */
+/* The filter bar is shared with the Patient Timelines page, where it is a card of its own. */
+.patient-record .patient-timeline-filters > div {
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--box);
+  box-shadow: none;
+}
+
+/* ── Narrower screens ── */
+@media (max-width: 1199px) {
+  .patient-record .patient-record-body {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+}
+/* One column: the whole body scrolls and the profile card comes first. */
+@media (max-width: 900px) {
+  .patient-record {
+    --gutter: 12px;
+  }
+  .patient-record .patient-record-body {
+    display: block;
+    overflow-y: auto;
+  }
+  .patient-record .patient-profile-card,
+  .patient-record .patient-record-main {
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (max-width: 640px) {
+  .patient-record .patient-record-header {
+    flex-wrap: wrap;
+  }
+  .patient-record .patient-record-current {
+    flex: 1;
+  }
+  .patient-record .patient-record-actions {
+    width: 100%;
+  }
+  .patient-record .patient-record-actions button {
+    flex: 1 1 auto;
+    padding: 0 8px;
+  }
+  .patient-record :is(.patient-back-btn, .patient-record-actions button) {
+    height: 40px;
+  }
+  .patient-record .patient-record-list > li {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .patient-record .patient-record-list .patient-record-main-text {
+    flex-basis: 100%;
+  }
+  .patient-record .patient-record-list .patient-record-row-actions {
+    margin-left: auto;
+  }
+  .patient-record .patient-action-pill-btn {
+    height: 36px;
+    padding: 0 12px;
+  }
+}

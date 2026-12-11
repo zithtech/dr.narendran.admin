@@ -392,7 +392,7 @@ export default function SidebarLayout() {
     (location.pathname.startsWith('/patients/') && location.pathname !== '/patients');
 
   return (
-    <div className="ui-app-layout">
+    <div className="ui-app-layout ui-nav-dark">
       {/* 1. Left Full-Height Sidebar with Brand Header at Top and User Profile + Sign Out at Bottom */}
       <SubNavbar
         activeCategory={currentCategory}

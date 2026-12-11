@@ -1,32 +1,60 @@
 import { App } from 'antd';
-import {
-  Clock,
-  ExternalLink,
-  Mail,
-  MapPin,
-  Pencil,
-  Phone,
-  Stethoscope,
-  Trash2,
-} from 'lucide-react';
-import { useState } from 'react';
+import { Stethoscope } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import LinkedMedicalModal, { type LinkedMedical } from '../components/LinkedMedicalModal';
-import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
+import {
+  AddressCell,
+  ChangeCell,
+  hoursOf,
+  lastChangeOf,
+  NetworkCard,
+  NetworkNameCell,
+} from '../components/NetworkListParts';
+import { PatientContactCell } from '../components/PatientListParts';
+import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
-import { cx, StatusDot } from '../components/ui/primitives';
+import { StatusDot } from '../components/ui/primitives';
+import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { formatDate, formatExportDate, timeAgo } from '../lib/format';
+import { addressLines } from '../lib/address';
+import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
+import { medicalStats } from './networkStats';
 
 const FACETS: Facet<LinkedMedical>[] = [
-  statusFacet<LinkedMedical>(),
+  { ...statusFacet<LinkedMedical>(), quick: true },
+  {
+    id: 'city',
+    label: 'City',
+    allLabel: 'All cities',
+    quick: true,
+    value: (m) => m.city?.trim(),
+  },
   addedFacet<LinkedMedical>(),
 ];
 
-export default function LinkedMedicals() {
+const COLUMN_GROUPS = [
+  {
+    id: 'details',
+    label: 'Medical details',
+    description: 'Opening hours, address and how to reach it.',
+  },
+  {
+    id: 'record',
+    label: 'Status & changes',
+    description: 'Whether it is active, and recent changes.',
+  },
+];
+
+/** `inClientPortal`: the portal keeps its own layout and colours. */
+export default function LinkedMedicals({ inClientPortal = false }: { inClientPortal?: boolean }) {
   const resource = useResource<LinkedMedical>('linked-medicals', 'linked medicals');
+  const stats = useMemo(
+    () => medicalStats(resource.items, new Date(resource.syncedAt ?? 0)),
+    [resource.items, resource.syncedAt],
+  );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
   const isCreatable = canCreate('LINKED_MEDICALS');
@@ -46,61 +74,45 @@ export default function LinkedMedicals() {
   const columns: Column<LinkedMedical>[] = [
     {
       id: 'name',
-      header: 'Pharmacy / Medical Name',
+      header: 'Pharmacy / medical',
+      group: 'details',
+      hideable: false,
       sort: (m) => m.name.toLowerCase(),
+      exportAs: [
+        { header: 'Medical Name', value: (m) => m.name },
+        { header: 'Opening Hours', value: hoursOf },
+      ],
       cell: (m) => (
-        <PrimaryCell
+        <NetworkNameCell
           name={m.name}
-          sub={
-            m.start_time && m.end_time ? `${m.start_time} - ${m.end_time}` : undefined
-          }
-          {...(isUpdatable ? { onOpen: () => openEditor(m) } : {})}
+          sub={hoursOf(m) ?? 'No opening hours'}
+          onOpen={isUpdatable ? () => openEditor(m) : undefined}
         />
       ),
     },
     {
       id: 'contact',
-      header: 'Contact details',
-      exportValue: (m) =>
-        [m.phone, [m.city, m.state].filter(Boolean).join(', ')].filter(Boolean).join(' | '),
-      cell: (m) => (
-        <div className="flex flex-col gap-1 text-sm text-gray-500">
-          {m.phone && (
-            <div className="flex items-center gap-1.5">
-              <Phone className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-              <a
-                href={`tel:${m.phone}`}
-                className="hover:text-purple-600 transition-colors"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {m.phone}
-              </a>
-            </div>
-          )}
-          {m.city && (
-            <div className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-              <span>{m.city}{m.state ? `, ${m.state}` : ''}</span>
-              {m.map_link && (
-                <a
-                  href={m.map_link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-blue-500 hover:text-blue-700 ml-1 inline-flex items-center"
-                  title="View on Google Maps"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
-          )}
-        </div>
-      ),
+      header: 'Contact',
+      group: 'details',
+      sort: (m) => [m.phone, m.email].find(Boolean) ?? '',
+      exportAs: [
+        { header: 'Phone Number', value: (m) => m.phone },
+        { header: 'Email', value: (m) => m.email },
+      ],
+      cell: (m) => <PatientContactCell phone={m.phone} email={m.email} />,
+    },
+    {
+      id: 'address',
+      header: 'Address',
+      group: 'details',
+      sort: (m) => (m.city ?? '').toLowerCase(),
+      exportValue: (m) => addressLines(m).full,
+      cell: (m) => <AddressCell place={m} mapLink={m.map_link} />,
     },
     {
       id: 'status',
       header: 'Status',
+      group: 'record',
       sort: (m) => m.status,
       exportValue: (m) => (m.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (m) => <StatusDot active={m.status === 'ACTIVE'} />,
@@ -108,10 +120,21 @@ export default function LinkedMedicals() {
     {
       id: 'added',
       header: 'Added on',
-      hideBelow: 'lg',
+      group: 'record',
+      hideBelow: '2xl',
       sort: (m) => new Date(m.created_at).getTime(),
       exportValue: (m) => formatExportDate(m.created_at),
-      cell: (m) => <span className="text-gray-500">{formatDate(m.created_at)}</span>,
+      cell: (m) => formatDate(m.created_at),
+    },
+    {
+      id: 'activity',
+      header: 'Last activity',
+      group: 'record',
+      hideBelow: '2xl',
+      sort: (m) => new Date(lastChangeOf(m)).getTime(),
+      exportValue: (m) =>
+        `Medical ${lastChangeOf(m) === m.created_at ? 'added' : 'updated'} ${formatExportDate(lastChangeOf(m), true)}`,
+      cell: (m) => <ChangeCell record={m} noun="Medical" />,
     },
   ];
 
@@ -119,14 +142,28 @@ export default function LinkedMedicals() {
     <>
       <DataView
         moduleSlug="LINKED_MEDICALS"
+        {...(!inClientPortal && {
+          layout: 'workspace',
+          accent: 'teal',
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          summary:
+            resource.error && !resource.syncedAt ? null : (
+              <StatStrip
+                label="Linked medical summary"
+                items={stats}
+                loading={!resource.syncedAt}
+              />
+            ),
+        })}
+        columnGroups={COLUMN_GROUPS}
         title="Linked Medicals"
         subtitle="Manage pharmacies and medical shops connected to the platform."
         icon={Stethoscope}
         noun="medical"
         nounPlural="medicals"
         resource={resource}
-        searchPlaceholder="Search pharmacy name..."
-        searchFields={(m) => [m.name, m.city || '', m.phone || '', m.state || '', m.email || '']}
+        searchPlaceholder="Search name, city, phone…"
+        searchFields={(m) => [m.name, m.city, m.phone, m.state, m.email]}
         facets={FACETS}
         dateOf={(m) => m.created_at}
         columns={columns}
@@ -138,182 +175,25 @@ export default function LinkedMedicals() {
         nameOf={(m) => m.name}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(m, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
-          const fullAddr = [m.address_line_1, m.address_line_2, m.city, m.state, m.pincode]
-            .filter(Boolean)
-            .join(', ');
-
-          return (
-            <div
-              key={m.id}
-              data-testid={`medical-card-${m.id}`}
-              className={cx(
-                'group relative flex flex-col gap-3 rounded-xl border p-3.5 sm:p-4 h-full min-w-0 transition-all duration-200',
-                'bg-white hover:border-slate-300 hover:shadow-xs',
-                isSel ? 'border-purple-300 bg-purple-50/20' : 'border-slate-200/80',
-              )}
-            >
-              {/* Header: Store Name, Status Pill, Select Checkbox */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  {showCheckCol && (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${m.name}`}
-                      checked={isSel}
-                      onChange={toggleRow}
-                      className="mt-1 h-4 w-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500 cursor-pointer shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => openEditor(m)}
-                        disabled={!isUpdatable}
-                        className={cx(
-                          'text-[15px] font-bold text-left leading-snug break-words min-w-0 tracking-tight',
-                          isUpdatable
-                            ? 'text-slate-900 hover:text-purple-600 cursor-pointer'
-                            : 'text-slate-900 cursor-default',
-                        )}
-                      >
-                        {m.name}
-                      </button>
-                      <span
-                        className={cx(
-                          'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0',
-                          m.status === 'ACTIVE'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200',
-                        )}
-                      >
-                        <span
-                          className={cx(
-                            'w-1.5 h-1.5 rounded-full',
-                            m.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400',
-                          )}
-                        />
-                        {m.status === 'ACTIVE' ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
-
-                    {/* City / Hours Subtitle */}
-                    <div className="flex items-center gap-2 text-xs text-slate-500 mt-1 flex-wrap">
-                      {m.city && (
-                        <span className="font-medium text-slate-700">
-                          {m.city}{m.state ? `, ${m.state}` : ''}
-                        </span>
-                      )}
-                      {m.start_time && m.end_time && (
-                        <span className="flex items-center gap-1 text-slate-500">
-                          {m.city ? <span className="text-slate-300">•</span> : null}
-                          <Clock size={11} className="text-slate-400 shrink-0" />
-                          <span>{m.start_time} - {m.end_time}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Contact Links: Phone and Email */}
-              <div className="flex flex-col gap-1.5 text-xs min-w-0">
-                {m.phone ? (
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Phone size={12} className="text-purple-600 shrink-0" />
-                    <a
-                      href={`tel:${m.phone}`}
-                      className="text-purple-700 hover:text-purple-900 font-semibold hover:underline truncate"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {m.phone}
-                    </a>
-                  </div>
-                ) : (
-                  <div className="text-slate-400 italic text-[11px] flex items-center gap-1.5">
-                    <Phone size={12} className="text-slate-300 shrink-0" />
-                    <span>No phone provided</span>
-                  </div>
-                )}
-                {m.email ? (
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Mail size={12} className="text-slate-400 shrink-0" />
-                    <a
-                      href={`mailto:${m.email}`}
-                      className="text-slate-700 hover:text-purple-600 font-medium truncate"
-                      title={m.email}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {m.email}
-                    </a>
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Physical Address & Google Maps Link */}
-              <div className="flex items-start justify-between gap-2 text-slate-600 bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 min-w-0">
-                <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                  <MapPin size={13} className="text-slate-400 shrink-0 mt-0.5" />
-                  <span className="text-[11.5px] leading-relaxed text-slate-700 break-words min-w-0 flex-1">
-                    {fullAddr.trim() ? fullAddr : <span className="text-slate-400 italic">No address provided</span>}
-                  </span>
-                </div>
-                {m.map_link && (
-                  <a
-                    href={m.map_link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700 shrink-0 px-2 py-0.5 rounded bg-blue-50 border border-blue-200"
-                    title="Open in Google Maps"
-                  >
-                    <span>Map</span>
-                    <ExternalLink size={10} />
-                  </a>
-                )}
-              </div>
-
-              {/* Card Footer: Added Tenure and Touch Actions */}
-              <div className="mt-auto flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs flex-wrap">
-                <div className="flex items-center gap-2 text-slate-500 text-[11px] flex-wrap">
-                  <span>Added {formatDate(m.created_at)}</span>
-                  {m.updated_at && m.updated_at !== m.created_at && (
-                    <>
-                      <span className="text-slate-300">•</span>
-                      <span>Updated {timeAgo(m.updated_at)}</span>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  {isUpdateAllowed && onEdit && (
-                    <button
-                      type="button"
-                      onClick={onEdit}
-                      aria-label={`Edit ${m.name}`}
-                      title="Edit Linked Medical"
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-50 transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  )}
-                  {isDeleteAllowed && onDelete && (
-                    <button
-                      type="button"
-                      onClick={onDelete}
-                      aria-label={`Delete ${m.name}`}
-                      title="Delete Linked Medical"
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        }}
+        renderMobileCard={(m, helpers) => (
+          <NetworkCard
+            key={m.id}
+            testId={`medical-card-${m.id}`}
+            record={m}
+            noun="Linked Medical"
+            icon={Stethoscope}
+            sub={[m.city, m.state].filter(Boolean).join(', ') || undefined}
+            details={[
+              { label: 'Opening hours', value: hoursOf(m) ?? 'Not added' },
+              { label: 'Added on', value: formatDate(m.created_at) },
+            ]}
+            phone={m.phone}
+            email={m.email}
+            mapLink={m.map_link}
+            helpers={helpers}
+            onOpen={isUpdatable ? () => openEditor(m) : undefined}
+          />
+        )}
       />
 
       <LinkedMedicalModal
@@ -322,7 +202,9 @@ export default function LinkedMedicals() {
         medical={editingMedical}
         onSave={() => {
           setIsModalOpen(false);
-          void message.success(editingMedical ? 'Linked medical updated' : 'Linked medical created');
+          void message.success(
+            editingMedical ? 'Linked medical updated' : 'Linked medical created',
+          );
           void resource.refresh();
         }}
       />

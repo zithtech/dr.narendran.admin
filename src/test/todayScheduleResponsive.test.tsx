@@ -1,16 +1,14 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import DoctorTodayAppointments from '../pages/DoctorTodayAppointments';
+import { scheduleStats } from '../pages/scheduleStats';
+import type { AppointmentStatus, DoctorScheduleSummary } from '../types/appointment';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
-  default: {
-    get: vi.fn(),
-    post: vi.fn(),
-    put: vi.fn(),
-    delete: vi.fn(),
-  },
+  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
 vi.mock('../services/aiPrescriptionService', () => ({
@@ -18,208 +16,193 @@ vi.mock('../services/aiPrescriptionService', () => ({
   searchMedicinesCatalog: vi.fn().mockResolvedValue([]),
 }));
 
-const mockDoctorSchedules = {
-  date: '2026-11-30',
-  doctors: [
-    {
-      id: 'doc-1',
-      name: 'Dr. Narendran',
-      specialization: 'Cardiology',
-      phone: '9876543210',
-      email: 'narendran@test.com',
-      hospitalName: 'Main Hospital',
-      branchName: 'Downtown Branch',
-      stats: { total: 2, scheduled: 1, completed: 1, cancelled: 0 },
-      appointments: [
-        {
-          id: 'appt-1',
-          tokenNumber: 1,
-          time: '09:30 AM',
-          patientName: 'Jane Smith',
-          patientPhone: '9876543210',
-          patientEmail: 'jane@test.com',
-          purpose: 'Cardiology Consultation',
-          status: 'scheduled',
-          date: '2026-11-30',
-          doctorId: 'doc-1',
-          doctorName: 'Dr. Narendran',
-        },
-        {
-          id: 'appt-2',
-          tokenNumber: 2,
-          time: '10:00 AM',
-          patientName: 'John Doe',
-          patientPhone: '9876543211',
-          patientEmail: 'john@test.com',
-          purpose: 'Follow-up',
-          status: 'completed',
-          date: '2026-11-30',
-          doctorId: 'doc-1',
-          doctorName: 'Dr. Narendran',
-        },
-      ],
-    },
-  ],
-};
+const appointment = (
+  id: string,
+  patientName: string,
+  time: string,
+  status: AppointmentStatus,
+  doctorId: string,
+) => ({
+  id,
+  patientId: `patient-${id}`,
+  patientName,
+  patientPhone: '9000000000',
+  doctorId,
+  scheduledStart: `2026-11-30T${time}:00.000Z`,
+  scheduledEnd: `2026-11-30T${time}:00.000Z`,
+  date: 'Nov 30, 2026',
+  time,
+  tokenNumber: `#${id}`,
+  purpose: 'Consultation',
+  status,
+  createdAt: '2026-11-01T00:00:00.000Z',
+});
 
-describe('Today Schedule Responsive Layout & Filter Minimization', () => {
+const doctor = (
+  id: string,
+  name: string,
+  appointments: DoctorScheduleSummary['appointments'],
+): DoctorScheduleSummary => ({
+  id,
+  name,
+  specialization: `Speciality of ${id}`,
+  branchName: `Branch of ${id}`,
+  stats: { total: appointments.length, scheduled: 0, completed: 0, cancelled: 0 },
+  appointments,
+});
+
+const DOCTORS = [
+  doctor('doc-1', 'Dr. First', [
+    appointment('11', 'Zara Demo (PA_011)', '09:30', 'scheduled', 'doc-1'),
+    appointment('12', 'Adam Demo', '10:00', 'completed', 'doc-1'),
+  ]),
+  doctor('doc-2', 'Dr. Second', [appointment('21', 'Mia Demo', '08:00', 'rescheduled', 'doc-2')]),
+  doctor('doc-3', 'Dr. Free', []),
+];
+
+const scheduleCalls = () =>
+  vi.mocked(api.get).mock.calls.filter(([url]) => url === 'appointments/doctor-schedules');
+const answer = (doctors: DoctorScheduleSummary[]) => ({
+  data: { status: 'success', data: { date: '', totalAppointments: 0, doctors } },
+});
+
+/** Doctor headings and patient names of the table, top to bottom. */
+const tableOrder = () =>
+  within(screen.getByRole('table'))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => /Dr\. (First|Second|Free)|(Zara|Adam|Mia) Demo/.exec(row.textContent)?.[0]);
+
+async function openPage() {
+  renderWithProviders(<DoctorTodayAppointments />);
+  await screen.findByText('Dr. First');
+}
+
+describe("Today's Schedule", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.includes('doctor-schedules')) {
-        return Promise.resolve({ data: { status: 'success', data: mockDoctorSchedules } });
-      }
-      return Promise.resolve({ data: [] });
-    });
+    localStorage.clear();
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve(url.includes('doctor-schedules') ? answer(DOCTORS) : { data: [] }),
+    );
   });
 
-  it('renders Today Schedule with minimized filter header and summary pill when closed', async () => {
-    renderWithProviders(<DoctorTodayAppointments />);
+  it('shows the day as figures and lists the appointments under their doctor', async () => {
+    await openPage();
 
-    await waitFor(() => {
-      expect(screen.getByText('Doctors Today Appointments')).toBeInTheDocument();
-      expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    });
+    expect(screen.getByRole('heading', { name: "Today's Schedule" })).toBeInTheDocument();
+    expect(screen.getByTestId('workspace-count')).toHaveTextContent('3');
+    const summary = screen.getByRole('list', { name: 'Schedule summary' });
+    expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
 
-    // Check Filter header
-    expect(screen.getByText('Filters')).toBeInTheDocument();
-
-    // Toggle button exists with aria-label
-    const toggleBtn = document.querySelector('.dta-filters-mobile-toggle') as HTMLButtonElement;
-    expect(toggleBtn).toBeInTheDocument();
-    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
-
-    // Check filter card has is-collapsed class initially
-    const filterCard = toggleBtn.closest('.dta-filters-card');
-    expect(filterCard).toHaveClass('is-collapsed');
+    expect(tableOrder()).toEqual(['Dr. First', 'Zara Demo', 'Adam Demo', 'Dr. Second', 'Mia Demo']);
+    expect(screen.getByText('Speciality of doc-1')).toBeInTheDocument();
+    expect(screen.getByText('Branch of doc-1')).toBeInTheDocument();
+    expect(screen.getByText('PA_011')).toBeInTheDocument();
+    for (const name of [
+      /time & token/i,
+      /patient/i,
+      /contact/i,
+      /purpose/i,
+      /status/i,
+      /actions/i,
+    ]) {
+      expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
+    }
   });
 
-  it('toggles mobile filter panel when Show/Hide button is clicked', async () => {
-    renderWithProviders(<DoctorTodayAppointments />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Doctors Today Appointments')).toBeInTheDocument();
-    });
-
-    const toggleBtn = document.querySelector('.dta-filters-mobile-toggle') as HTMLButtonElement;
-    const filterCard = toggleBtn.closest('.dta-filters-card');
-
-    // Click to open filters
-    fireEvent.click(toggleBtn);
-    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
-    expect(filterCard).not.toHaveClass('is-collapsed');
-
-    // Click again to close filters
-    fireEvent.click(toggleBtn);
-    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
-    expect(filterCard).toHaveClass('is-collapsed');
+  it('sorts inside each doctor and keeps the doctors in place', async () => {
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Patient' }));
+    expect(tableOrder()).toEqual(['Dr. First', 'Adam Demo', 'Zara Demo', 'Dr. Second', 'Mia Demo']);
   });
 
-  it('provides compact horizontal date navigation and date picker', async () => {
-    renderWithProviders(<DoctorTodayAppointments />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    });
-
-    // Check date navigation controls exist
-    const prevDayBtn = screen.getByTitle('Previous Day');
-    const nextDayBtn = screen.getByTitle('Next Day');
-    const todayBtn = screen.getByRole('button', { name: /today/i });
-    const dateInput = document.getElementById('doctor-today-date-input');
-
-    expect(prevDayBtn).toBeInTheDocument();
-    expect(nextDayBtn).toBeInTheDocument();
-    expect(todayBtn).toBeInTheDocument();
-    expect(dateInput).toBeInTheDocument();
-
-    // Click previous day
-    fireEvent.click(prevDayBtn);
-    await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith(
-        'appointments/doctor-schedules',
-        expect.objectContaining({
-          params: expect.objectContaining({ date: expect.any(String) }),
-        })
-      );
-    });
+  it('searches by doctor and hides the doctors without a match', async () => {
+    await openPage();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'dr. second' } });
+    expect(tableOrder()).toEqual(['Dr. Second', 'Mia Demo']);
   });
 
-  it('renders compact appointment status filters and allows filtering', async () => {
+  it('lists doctors without appointments on request, also when nobody has any', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('doctor-schedules') ? answer([doctor('doc-3', 'Dr. Free', [])]) : { data: [] },
+      ),
+    );
     renderWithProviders(<DoctorTodayAppointments />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    });
-
-    // Status filter buttons
-    expect(screen.getByRole('button', { name: /all statuses/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /scheduled \/ active/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /completed/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /cancelled/i })).toBeInTheDocument();
-
-    // Click "Completed" filter
-    fireEvent.click(screen.getByRole('button', { name: /completed/i }));
-
-    // Active status filter should update UI
-    await waitFor(() => {
-      const activeBtn = screen.getByRole('button', { name: /completed/i });
-      expect(activeBtn).toHaveClass('is-active');
-    });
+    expect(await screen.findByText(/^No appointments on \w{3},/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /doctors without appointments/i }));
+    expect(screen.getByText('Dr. Free')).toBeInTheDocument();
+    expect(screen.getByText('No appointments on this day')).toBeInTheDocument();
   });
 
-  it('renders Doctors with Appointments section with compact banner and responsive doctor card', async () => {
-    renderWithProviders(<DoctorTodayAppointments />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Doctors with Appointments')).toBeInTheDocument();
-    });
-
-    // Banner counts
-    expect(screen.getByText('1 Doctor')).toBeInTheDocument();
-    expect(screen.getByText('2 Appointments')).toBeInTheDocument();
-
-    // Doctor card details
-    expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    expect(screen.getByText('Cardiology')).toBeInTheDocument();
-    expect(screen.getByText('Downtown Branch')).toBeInTheDocument();
-
-    // Doctor stats pills
-    expect(screen.getByText('2 total')).toBeInTheDocument();
-    expect(screen.getByText('1 scheduled')).toBeInTheDocument();
-    expect(screen.getByText('1 done')).toBeInTheDocument();
-
-    // "Book For Doctor" button
-    expect(screen.getByRole('button', { name: /book for doctor/i })).toBeInTheDocument();
+  it('opens the booking form for the doctor whose Book button is pressed', async () => {
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Book for Dr. Second' }));
+    expect(await screen.findByText('Schedule New Appointment')).toBeInTheDocument();
   });
 
-  it('renders all table columns clearly with clean patient formatting and no hidden columns', async () => {
+  it('steps through the days and returns to today', async () => {
+    await openPage();
+    const dateInput = screen.getByLabelText<HTMLInputElement>('Date');
+    const today = dateInput.value;
+    expect(scheduleCalls()).toHaveLength(1);
+    expect(scheduleCalls()[0]?.[1]).toEqual({ params: { date: today } });
+
+    fireEvent.click(screen.getByTitle('Previous Day'));
+    expect(dateInput.value < today).toBe(true);
+    // Yesterday's rows are not here yet, so today's must not stand under the new date.
+    expect(screen.queryByText('Dr. First')).not.toBeInTheDocument();
+    await screen.findByText('Dr. First');
+    expect(scheduleCalls()[1]?.[1]).toEqual({ params: { date: dateInput.value } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    expect(dateInput.value).toBe(today);
+    await screen.findByText('Dr. First');
+  });
+
+  it('ignores the late answer for a day that was left', async () => {
+    await openPage();
+    let answerLate: (value: unknown) => void = () => undefined;
+    vi.mocked(api.get).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerLate = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByTitle('Previous Day'));
+    fireEvent.click(screen.getByTitle('Next Day'));
+    await screen.findByText('Dr. First');
+
+    answerLate(answer([doctor('doc-9', 'Dr. Late', [DOCTORS[0]!.appointments[0]!])]));
+    await waitFor(() => expect(scheduleCalls()).toHaveLength(3));
+    expect(screen.getByText('Dr. First')).toBeInTheDocument();
+    expect(screen.queryByText('Dr. Late')).not.toBeInTheDocument();
+  });
+
+  it('shows the error and no figures when the day cannot be loaded', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url.includes('doctor-schedules')
+        ? Promise.reject(new Error('Server is down'))
+        : Promise.resolve({ data: [] }),
+    );
     renderWithProviders(<DoctorTodayAppointments />);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Schedule summary' })).not.toBeInTheDocument();
+  });
+});
 
-    await waitFor(() => {
-      expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    });
-
-    // Check that all 6 table column headers are rendered
-    expect(screen.getByRole('columnheader', { name: /time & token/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /patient/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /contact/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /purpose \/ remarks/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /status/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /actions/i })).toBeInTheDocument();
-
-    // Check table scroll container
-    const scrollContainer = document.querySelector('.dta-table-scroll-container');
-    expect(scrollContainer).toBeInTheDocument();
-    expect(scrollContainer).not.toHaveClass('no-scrollbar');
-
-    // Patient name formatting: "John Doe" should be displayed cleanly
-    expect(screen.getByText('John Doe')).toBeInTheDocument();
-    expect(screen.getByText('Jane Smith')).toBeInTheDocument();
-
-    // Token & Time are rendered
-    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
-    expect(screen.getByText('09:30 AM')).toBeInTheDocument();
-    expect(screen.getByText('10:00 AM')).toBeInTheDocument();
+describe('scheduleStats', () => {
+  it('counts the day', () => {
+    const stats = scheduleStats(DOCTORS, new Date('2026-11-30T09:00:00.000Z'));
+    expect(stats.map((s) => [s.id, s.value, s.note])).toEqual([
+      ['total', 3, '3 patients'],
+      ['doctors', 2, '1 without appointments'],
+      ['scheduled', 2, '1 still to come'],
+      ['completed', 1, '33% of the day'],
+      ['cancelled', 0, '0 no-show'],
+      ['overdue', 1, 'Time passed, still open'],
+    ]);
   });
 });

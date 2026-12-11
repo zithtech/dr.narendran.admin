@@ -151,6 +151,7 @@ export interface Role {
   description: string;
   is_system_role: boolean;
   permissions: Permission[];
+  created_at?: string | null;
 }
 
 export interface ModuleDef {

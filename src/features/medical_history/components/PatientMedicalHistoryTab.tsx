@@ -1,16 +1,11 @@
 import { App, Button, Popconfirm, Select, Spin, Tag, Tooltip } from 'antd';
 import {
-  Activity,
   AlertCircle,
   Eye,
-  FileText,
-  History,
   Pencil,
   Plus,
   Trash2,
   Upload,
-  User,
-  Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -129,12 +124,7 @@ export function PatientMedicalHistoryTab({
 
   const renderVitalsRibbon = () => (
     <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-        gap: 10,
-        marginBottom: 14,
-      }}
+      className="patient-kpi-grid"
     >
       <div className="patient-kpi-card">
         <div className="patient-kpi-label">Height</div>
@@ -191,22 +181,9 @@ export function PatientMedicalHistoryTab({
   );
 
   return (
-    <div className="patient-tab-content" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="patient-tab-content">
       {/* ── Top Bar: Historical Record Selector & Actions ── */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          padding: '12px 16px',
-          backgroundColor: '#ffffff',
-          borderRadius: 8,
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
-        }}
-      >
+      <div className="patient-tab-toolbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {histories.length > 0 ? (
             <Select
@@ -219,7 +196,7 @@ export function PatientMedicalHistoryTab({
               }))}
             />
           ) : (
-            <span style={{ fontSize: 12.5, color: '#94a3b8', fontStyle: 'italic' }}>
+            <span style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>
               No previous history records recorded yet.
             </span>
           )}
@@ -278,9 +255,6 @@ export function PatientMedicalHistoryTab({
           {/* ══════════════ 1. PREVIOUS MEDICAL HISTORY & CHRONIC DISEASES ══════════════ */}
           <div className="patient-card-block">
             <div className="patient-card-block-header">
-              <div className="patient-card-block-badge">
-                <History size={15} />
-              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="patient-card-block-title">1. Previous Medical History &amp; Chronic Diseases</div>
                 <div className="patient-card-block-subtitle">
@@ -293,7 +267,7 @@ export function PatientMedicalHistoryTab({
             {renderVitalsRibbon()}
 
             {/* Chronic Conditions Tags */}
-            <div style={{ marginBottom: 14 }}>
+            <div style={{ marginBottom: 4 }}>
               <span className="patient-info-label">Chronic Conditions on File</span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
                 {currentRecord?.previous_medical_history?.chronic_diseases &&
@@ -314,11 +288,11 @@ export function PatientMedicalHistoryTab({
             {/* Allergies Critical Banner */}
             <div
               style={{
-                padding: '12px 14px',
+                padding: '8px 10px',
                 backgroundColor: '#fef2f2',
-                borderRadius: 8,
+                borderRadius: 6,
                 border: '1px solid #fecaca',
-                marginBottom: 14,
+                marginBottom: 4,
               }}
             >
               <div style={{ fontSize: 13, fontWeight: 700, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
@@ -328,19 +302,19 @@ export function PatientMedicalHistoryTab({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
                 <div>
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#7f1d1d', textTransform: 'uppercase' }}>Medicine</span>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#991b1b' }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#991b1b' }}>
                     {currentRecord?.previous_medical_history?.allergies?.medicine_allergies || 'No known drug allergies (NKDA)'}
                   </div>
                 </div>
                 <div>
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#7f1d1d', textTransform: 'uppercase' }}>Food</span>
-                  <div style={{ fontSize: 12.5, color: '#7f1d1d' }}>
+                  <div style={{ fontSize: 12, color: '#7f1d1d' }}>
                     {currentRecord?.previous_medical_history?.allergies?.food_allergies || 'None reported'}
                   </div>
                 </div>
                 <div>
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#7f1d1d', textTransform: 'uppercase' }}>Other</span>
-                  <div style={{ fontSize: 12.5, color: '#7f1d1d' }}>
+                  <div style={{ fontSize: 12, color: '#7f1d1d' }}>
                     {currentRecord?.previous_medical_history?.allergies?.other_allergies || 'None reported'}
                   </div>
                 </div>
@@ -348,58 +322,58 @@ export function PatientMedicalHistoryTab({
             </div>
 
             {/* Previous Diseases Table */}
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', marginBottom: 6 }}>
+            <div style={{ marginBottom: 4 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4 }}>
                 Previous Diseases &amp; Medical Conditions
               </div>
               {currentRecord?.previous_medical_history?.previous_diseases &&
               currentRecord.previous_medical_history.previous_diseases.length > 0 ? (
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                     <thead>
                       <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
-                        <th style={{ padding: '6px 8px' }}>Disease / Condition</th>
-                        <th style={{ padding: '6px 8px' }}>Diagnosis Date</th>
-                        <th style={{ padding: '6px 8px' }}>Treatment</th>
-                        <th style={{ padding: '6px 8px' }}>Current Status</th>
-                        <th style={{ padding: '6px 8px' }}>Remarks</th>
+                        <th style={{ padding: '4px 8px' }}>Disease / Condition</th>
+                        <th style={{ padding: '4px 8px' }}>Diagnosis Date</th>
+                        <th style={{ padding: '4px 8px' }}>Treatment</th>
+                        <th style={{ padding: '4px 8px' }}>Current Status</th>
+                        <th style={{ padding: '4px 8px' }}>Remarks</th>
                       </tr>
                     </thead>
                     <tbody>
                       {currentRecord.previous_medical_history.previous_diseases.map((d, i) => (
                         <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '6px 8px', fontWeight: 600, color: '#0f172a' }}>{d.disease_name}</td>
-                          <td style={{ padding: '6px 8px' }}>{d.diagnosis_date ? formatDate(d.diagnosis_date) : '—'}</td>
-                          <td style={{ padding: '6px 8px' }}>{d.treatment_details || '—'}</td>
-                          <td style={{ padding: '6px 8px' }}>
+                          <td style={{ padding: '4px 8px', fontWeight: 600, color: '#0f172a' }}>{d.disease_name}</td>
+                          <td style={{ padding: '4px 8px' }}>{d.diagnosis_date ? formatDate(d.diagnosis_date) : '—'}</td>
+                          <td style={{ padding: '4px 8px' }}>{d.treatment_details || '—'}</td>
+                          <td style={{ padding: '4px 8px' }}>
                             <Tag color={d.current_status === 'Active' ? 'red' : 'green'}>{d.current_status || 'Resolved'}</Tag>
                           </td>
-                          <td style={{ padding: '6px 8px', color: '#64748b' }}>{d.remarks || '—'}</td>
+                          <td style={{ padding: '4px 8px', color: '#64748b' }}>{d.remarks || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>
+                <div className="patient-muted">
                   No previous illness entries recorded.
                 </div>
               )}
             </div>
 
             {/* Surgeries & Blood Transfusion (Hospital Admissions REMOVED per user request) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 8 }}>
               {/* Surgeries */}
-              <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
+              <div className="patient-inset">
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a', marginBottom: 4 }}>
                   Previous Surgeries &amp; Operations
                 </div>
                 {currentRecord?.previous_medical_history?.surgeries &&
                 currentRecord.previous_medical_history.surgeries.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {currentRecord.previous_medical_history.surgeries.map((s, i) => (
-                      <div key={i} style={{ padding: 8, backgroundColor: '#fff', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 650, fontSize: 12.5 }}>
+                      <div key={i} className="patient-inset-row">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 650, fontSize: 12 }}>
                           <span>{s.surgery_name}</span>
                           <span style={{ fontSize: 11.5, color: '#64748b' }}>{s.surgery_date ? formatDate(s.surgery_date) : ''}</span>
                         </div>
@@ -411,13 +385,13 @@ export function PatientMedicalHistoryTab({
                     ))}
                   </div>
                 ) : (
-                  <div style={{ fontSize: 11.5, color: '#94a3b8', fontStyle: 'italic' }}>No surgeries recorded.</div>
+                  <div className="patient-muted">No surgeries recorded.</div>
                 )}
               </div>
 
               {/* Blood Transfusions (Hospital Admissions REMOVED per user request) */}
-              <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
+              <div className="patient-inset">
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a', marginBottom: 4 }}>
                   Blood Transfusion History
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -427,7 +401,7 @@ export function PatientMedicalHistoryTab({
                   </Tag>
                 </div>
                 {currentRecord?.previous_medical_history?.blood_transfusions?.had_transfusion === 'Yes' ? (
-                  <div style={{ padding: 8, backgroundColor: '#fff', borderRadius: 6, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                       <span style={{ fontWeight: 600, color: '#475569' }}>Transfusion Date:</span>
                       <span style={{ fontWeight: 600, color: '#0f172a' }}>
@@ -452,7 +426,7 @@ export function PatientMedicalHistoryTab({
                     )}
                   </div>
                 ) : (
-                  <div style={{ fontSize: 11.5, color: '#94a3b8', fontStyle: 'italic' }}>
+                  <div className="patient-muted">
                     No blood transfusions reported on record.
                   </div>
                 )}
@@ -460,15 +434,15 @@ export function PatientMedicalHistoryTab({
             </div>
 
             {/* Current Ongoing Medications */}
-            <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', marginBottom: 6 }}>
+            <div style={{ marginTop: 4 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4 }}>
                 Current Medications
               </div>
               {currentRecord?.previous_medical_history?.current_medications &&
               currentRecord.previous_medical_history.current_medications.length > 0 ? (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
                   {currentRecord.previous_medical_history.current_medications.map((m, i) => (
-                    <div key={i} style={{ padding: 8, backgroundColor: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                    <div key={i} className="patient-inset">
                       <div style={{ fontWeight: 650, fontSize: 13, color: '#0f172a' }}>{m.medicine_name}</div>
                       <div style={{ fontSize: 12, color: '#2563eb' }}>
                         {m.dosage} {m.frequency ? `· ${m.frequency}` : ''}
@@ -478,7 +452,7 @@ export function PatientMedicalHistoryTab({
                   ))}
                 </div>
               ) : (
-                <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>
+                <div className="patient-muted">
                   No current medications recorded.
                 </div>
               )}
@@ -488,9 +462,6 @@ export function PatientMedicalHistoryTab({
           {/* ══════════════ 2. FAMILY MEDICAL HISTORY ══════════════ */}
           <div className="patient-card-block">
             <div className="patient-card-block-header">
-              <div className="patient-card-block-badge">
-                <Users size={15} />
-              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="patient-card-block-title">2. Family Medical History</div>
                 <div className="patient-card-block-subtitle">
@@ -507,37 +478,37 @@ export function PatientMedicalHistoryTab({
             {currentRecord?.family_medical_history?.members &&
             currentRecord.family_medical_history.members.length > 0 ? (
               <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead>
                     <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
-                      <th style={{ padding: '6px 8px' }}>Relationship</th>
-                      <th style={{ padding: '6px 8px' }}>Disease / Condition</th>
-                      <th style={{ padding: '6px 8px' }}>Age at Diagnosis</th>
-                      <th style={{ padding: '6px 8px' }}>Health Status</th>
-                      <th style={{ padding: '6px 8px' }}>Cause of Death</th>
-                      <th style={{ padding: '6px 8px' }}>Remarks</th>
+                      <th style={{ padding: '4px 8px' }}>Relationship</th>
+                      <th style={{ padding: '4px 8px' }}>Disease / Condition</th>
+                      <th style={{ padding: '4px 8px' }}>Age at Diagnosis</th>
+                      <th style={{ padding: '4px 8px' }}>Health Status</th>
+                      <th style={{ padding: '4px 8px' }}>Cause of Death</th>
+                      <th style={{ padding: '4px 8px' }}>Remarks</th>
                     </tr>
                   </thead>
                   <tbody>
                     {currentRecord.family_medical_history.members.map((m, i) => (
                       <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '6px 8px', fontWeight: 600, color: '#0f172a' }}>{m.relationship}</td>
-                        <td style={{ padding: '6px 8px', fontWeight: 600, color: '#2563eb' }}>{m.disease_name}</td>
-                        <td style={{ padding: '6px 8px' }}>{m.age_at_diagnosis ? `${m.age_at_diagnosis} yrs` : '—'}</td>
-                        <td style={{ padding: '6px 8px' }}>
+                        <td style={{ padding: '4px 8px', fontWeight: 600, color: '#0f172a' }}>{m.relationship}</td>
+                        <td style={{ padding: '4px 8px', fontWeight: 600, color: '#2563eb' }}>{m.disease_name}</td>
+                        <td style={{ padding: '4px 8px' }}>{m.age_at_diagnosis ? `${m.age_at_diagnosis} yrs` : '—'}</td>
+                        <td style={{ padding: '4px 8px' }}>
                           <Tag color={m.current_health_status === 'Deceased' ? 'default' : 'green'}>
                             {m.current_health_status || 'Alive'}
                           </Tag>
                         </td>
-                        <td style={{ padding: '6px 8px', color: '#991b1b' }}>{m.cause_of_death || '—'}</td>
-                        <td style={{ padding: '6px 8px', color: '#64748b' }}>{m.remarks || '—'}</td>
+                        <td style={{ padding: '4px 8px', color: '#991b1b' }}>{m.cause_of_death || '—'}</td>
+                        <td style={{ padding: '4px 8px', color: '#64748b' }}>{m.remarks || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             ) : (
-              <div style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic', padding: '6px 0' }}>
+              <div className="patient-muted">
                 No significant family medical history recorded.
               </div>
             )}
@@ -547,9 +518,6 @@ export function PatientMedicalHistoryTab({
           {(currentRecord?.reproductive_history?.is_applicable !== false || (patient.gender || '').toUpperCase() === 'FEMALE') && (
             <div className="patient-card-block">
               <div className="patient-card-block-header">
-                <div className="patient-card-block-badge">
-                  <User size={15} />
-                </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="patient-card-block-title">3. Reproductive &amp; Obstetric History</div>
                   <div className="patient-card-block-subtitle">
@@ -558,7 +526,7 @@ export function PatientMedicalHistoryTab({
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
                 <div className="patient-info-item">
                   <span className="patient-info-label">Menarche Age</span>
                   <span className="patient-info-val">
@@ -620,9 +588,6 @@ export function PatientMedicalHistoryTab({
           {/* ══════════════ 4. LIFESTYLE HISTORY ══════════════ */}
           <div className="patient-card-block">
             <div className="patient-card-block-header">
-              <div className="patient-card-block-badge">
-                <Activity size={15} />
-              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="patient-card-block-title">4. Lifestyle History &amp; Habits</div>
                 <div className="patient-card-block-subtitle">
@@ -631,7 +596,7 @@ export function PatientMedicalHistoryTab({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
               <div className="patient-info-item">
                 <span className="patient-info-label">Smoking Status</span>
                 <span className="patient-info-val">
@@ -692,9 +657,6 @@ export function PatientMedicalHistoryTab({
           {/* ══════════════ 5. MEDICAL DOCUMENTS & REPORTS ══════════════ */}
           <div className="patient-card-block">
             <div className="patient-card-block-header">
-              <div className="patient-card-block-badge">
-                <FileText size={15} />
-              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="patient-card-block-title">
                   5. Medical Documents &amp; Reports ({documents.length})
@@ -705,17 +667,16 @@ export function PatientMedicalHistoryTab({
               </div>
               <Button
                 type="primary"
-                size="small"
                 icon={<Upload size={13} />}
                 onClick={() => setIsUploadDocOpen(true)}
-                style={{ backgroundColor: '#2563eb' }}
+                style={{ backgroundColor: '#2563eb', fontSize: 12, fontWeight: 600 }}
               >
                 Upload Report
               </Button>
             </div>
 
             {/* Category Filter Chips */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
               <button
                 type="button"
                 onClick={() => {
@@ -723,8 +684,8 @@ export function PatientMedicalHistoryTab({
                   fetchDocuments('ALL');
                 }}
                 style={{
-                  padding: '4px 10px',
-                  borderRadius: 14,
+                  padding: '2px 8px',
+                  borderRadius: 6,
                   fontSize: 11.5,
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -746,8 +707,8 @@ export function PatientMedicalHistoryTab({
                       fetchDocuments(type);
                     }}
                     style={{
-                      padding: '4px 10px',
-                      borderRadius: 14,
+                      padding: '2px 8px',
+                      borderRadius: 6,
                       fontSize: 11.5,
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -768,16 +729,16 @@ export function PatientMedicalHistoryTab({
                 <Spin size="small" />
               </div>
             ) : documents.length === 0 ? (
-              <div style={{ padding: '24px 0', textAlign: 'center', color: '#94a3b8', fontStyle: 'italic' }}>
+              <div className="patient-empty-box patient-muted">
                 No medical documents uploaded in this category. Click "Upload Report" to attach scanned files.
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 8 }}>
                 {documents.map((doc) => (
                   <div
                     key={doc.id}
                     style={{
-                      padding: 12,
+                      padding: '8px 10px',
                       backgroundColor: '#f8fafc',
                       borderRadius: 8,
                       border: '1px solid #e2e8f0',

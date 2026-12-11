@@ -1,11 +1,11 @@
 import { HeartPulse, LogOut, User } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import brandLogoImg from '../../assets/brand-logo.png';
-import { cx } from '../ui/primitives';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
 import type { NavCategory, NavModule } from './navigationConfig';
+import { SidebarNavList } from './SidebarNavList';
 
 interface SubNavbarProps {
   activeCategory: NavCategory | null;
@@ -31,7 +31,6 @@ export function SubNavbar({
   brandLogoUrl,
 }: SubNavbarProps) {
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [logoError, setLogoError] = useState<boolean>(false);
 
@@ -107,59 +106,11 @@ export function SubNavbar({
       </div>
 
       {/* 3. Submodules Navigation List */}
-      <nav className="ui-sidebar-nav-list">
-        {activeCategory?.modules.map((mod) => {
-          const isCurrentModule =
-            activeModule?.path === mod.path ||
-            Boolean(mod.aliases?.some((a) => a === activeModule?.path));
-          const hasChildren = Boolean(mod.children && mod.children.length > 0);
-          const isChildActive = (childPath: string) =>
-            location.pathname === childPath || location.pathname.startsWith(`${childPath}/`);
-          const isAnyChildActive = hasChildren && Boolean(mod.children?.some((c) => isChildActive(c.path)));
-          const isActive = isCurrentModule || isAnyChildActive;
-          const ModIcon = mod.icon;
-
-          return (
-            <div key={mod.path} className="ui-sidebar-nav-group">
-              <button
-                type="button"
-                className={cx('ui-sidebar-nav-item', isActive && 'is-active')}
-                onClick={() => onSelectModule(mod)}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <span className="ui-sidebar-nav-icon">
-                  <ModIcon size={17} strokeWidth={isActive ? 2.2 : 1.8} />
-                </span>
-                <span className="ui-sidebar-nav-label" style={{ flex: 1 }}>{mod.name}</span>
-                {isActive && !hasChildren && <span className="ui-sidebar-active-indicator" />}
-              </button>
-
-              {hasChildren && (
-                <div className="ui-sidebar-nav-child-list">
-                  {mod.children?.map((child) => {
-                    const isChildCurrent = isChildActive(child.path);
-                    return (
-                      <button
-                        key={child.path}
-                        type="button"
-                        className={cx('ui-sidebar-nav-child-item', isChildCurrent && 'is-active')}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void navigate(child.path);
-                        }}
-                      >
-                        <span className="ui-sidebar-nav-child-dot" />
-                        <span className="ui-sidebar-nav-child-label">{child.name}</span>
-                        {isChildCurrent && <span className="ui-sidebar-active-indicator" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </nav>
+      <SidebarNavList
+        modules={activeCategory?.modules ?? []}
+        activeModule={activeModule}
+        onSelectModule={onSelectModule}
+      />
 
       {/* 4. Footer at the end of sidenav */}
       <div className="ui-sidebar-footer">

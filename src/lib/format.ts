@@ -237,3 +237,16 @@ export function formatPatientDisplayName(name?: string | null, patientId?: strin
   }
   return trimmedName;
 }
+
+/** 1234.5 → "₹1,234.50"; a missing or invalid amount gives "₹0.00". */
+export function formatRupees(value: number | string | null | undefined, decimals = 2): string {
+  const amount = Number(value ?? 0);
+  return `₹${(Number.isNaN(amount) ? 0 : amount).toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}
+
+/** The trimmed text, or undefined when it is missing or blank; pairs with `??`. */
+export const filled = (value: string | null | undefined): string | undefined =>
+  value?.trim() ? value.trim() : undefined;

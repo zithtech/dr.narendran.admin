@@ -1,18 +1,23 @@
 import { App } from 'antd';
-import { Calendar, Pencil, Trash2, UserCog } from 'lucide-react';
-import { useState } from 'react';
+import { Pencil, Trash2, UserCog } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
+import { lastChangeOf, NetworkNameCell } from '../components/NetworkListParts';
+import { RecordAction, RecordCard } from '../components/RecordCard';
+import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
-import { ActivityCell, Badge, type BadgeTone, cx, StatusDot } from '../components/ui/primitives';
+import { ActivityCell, Badge, type BadgeTone, StatusDot } from '../components/ui/primitives';
+import { StatStrip } from '../components/ui/StatStrip';
 import UserModal, { type UserAccount } from '../components/UserModal';
 import { usePermission } from '../context/PermissionContext';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
+import { ONBOARDING_STATUS_LABEL } from '../features/onboarding/OnboardingEmailStatusCell';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
 import { useResource } from '../hooks/useResource';
-import { formatDate, timeAgo, titleCase } from '../lib/format';
+import { formatDate, formatExportDate, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
+import { userStats } from './adminStats';
 
 const ROLE_TONE: Record<string, BadgeTone> = {
   ADMIN: 'violet',
@@ -21,8 +26,8 @@ const ROLE_TONE: Record<string, BadgeTone> = {
   PATIENT: 'green',
 };
 
-function getRoleTone(role: string): BadgeTone {
-  return ROLE_TONE[(role || '').toUpperCase()] ?? 'amber';
+function RoleBadge({ role }: { role: string }) {
+  return <Badge tone={ROLE_TONE[role.toUpperCase()] ?? 'amber'}>{titleCase(role)}</Badge>;
 }
 
 const FACETS: Facet<UserAccount>[] = [
@@ -30,17 +35,36 @@ const FACETS: Facet<UserAccount>[] = [
     id: 'role',
     label: 'Roles',
     allLabel: 'All roles',
+    quick: true,
     value: (u) => u.role,
     optionLabel: titleCase,
     order: ['ADMIN', 'DOCTOR', 'PATIENT'],
   },
-  statusFacet<UserAccount>(),
+  { ...statusFacet<UserAccount>(), quick: true },
   addedFacet<UserAccount>(),
 ];
+
+const COLUMN_GROUPS = [
+  { id: 'account', label: 'Account details', description: 'Who logs in, and with which role.' },
+  {
+    id: 'record',
+    label: 'Status & changes',
+    description: 'Whether it is active, and recent changes.',
+  },
+  { id: 'email', label: 'Onboarding email', description: 'Whether the welcome email went out.' },
+];
+
+const changeLabel = (u: UserAccount) =>
+  lastChangeOf(u) === u.created_at ? 'Account created' : 'Account updated';
 
 export default function Users() {
   const resource = useResource<UserAccount>('user-accounts', 'user accounts');
   const onboardingStatus = useOnboardingEmailStatus('user-accounts', resource.syncedAt);
+  const { statusOf } = onboardingStatus;
+  const stats = useMemo(
+    () => userStats(resource.items, (id) => statusOf(id)?.status, new Date(resource.syncedAt ?? 0)),
+    [resource.items, resource.syncedAt, statusOf],
+  );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
   const isCreatable = canCreate('USERS');
@@ -54,53 +78,64 @@ export default function Users() {
     setIsModalOpen(true);
   };
 
+  const emailLabel = (u: UserAccount) => {
+    const status = statusOf(u.id)?.status;
+    return status ? ONBOARDING_STATUS_LABEL[status] : '—';
+  };
+
   const columns: Column<UserAccount>[] = [
     {
       id: 'username',
       header: 'Account',
+      group: 'account',
+      hideable: false,
       sort: (u) => u.username.toLowerCase(),
+      exportValue: (u) => u.username,
       cell: (u) => (
-        <PrimaryCell
+        <NetworkNameCell
           name={u.username}
           sub={`${titleCase(u.role)} login`}
-          {...(isUpdatable ? { onOpen: () => openEditor(u) } : {})}
+          onOpen={isUpdatable ? () => openEditor(u) : undefined}
         />
       ),
     },
     {
       id: 'role',
       header: 'Role',
+      group: 'account',
       sort: (u) => u.role,
-      cell: (u) => <Badge tone={getRoleTone(u.role)}>{titleCase(u.role)}</Badge>,
+      exportValue: (u) => titleCase(u.role),
+      cell: (u) => <RoleBadge role={u.role} />,
     },
     {
       id: 'status',
       header: 'Status',
+      group: 'record',
       sort: (u) => u.status,
+      exportValue: (u) => (u.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (u) => <StatusDot active={u.status === 'ACTIVE'} />,
     },
     {
       id: 'created',
-      header: 'Created',
+      header: 'Created on',
+      group: 'record',
       hideBelow: 'lg',
       sort: (u) => new Date(u.created_at).getTime(),
+      exportValue: (u) => formatExportDate(u.created_at),
       cell: (u) => formatDate(u.created_at),
     },
     ...onboardingEmailColumns<UserAccount>(onboardingStatus, {
       canSend: isUpdatable,
       nameOf: (u) => u.username,
-    }),
+    }).map((c) => ({ ...c, group: 'email' })),
     {
       id: 'activity',
       header: 'Last activity',
+      group: 'record',
       hideBelow: 'xl',
-      sort: (u) => new Date(u.updated_at || u.created_at).getTime(),
-      cell: (u) =>
-        u.updated_at && u.updated_at !== u.created_at ? (
-          <ActivityCell label="Account updated" when={timeAgo(u.updated_at)} />
-        ) : (
-          <ActivityCell label="Account created" when={timeAgo(u.created_at)} />
-        ),
+      sort: (u) => new Date(lastChangeOf(u)).getTime(),
+      exportValue: (u) => `${changeLabel(u)} ${formatExportDate(lastChangeOf(u), true)}`,
+      cell: (u) => <ActivityCell label={changeLabel(u)} when={timeAgo(lastChangeOf(u))} />,
     },
   ];
 
@@ -108,6 +143,19 @@ export default function Users() {
     <>
       <DataView
         moduleSlug="USERS"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip
+              label="User account summary"
+              items={stats}
+              loading={!resource.syncedAt || !onboardingStatus.loaded}
+            />
+          )
+        }
         title="User Accounts"
         subtitle="Login credentials and roles for the apps."
         icon={UserCog}
@@ -121,7 +169,12 @@ export default function Users() {
         dateLabel="Created"
         columns={columns}
         createLabel="Add User Account"
-        extraActions={<SendAllPendingEmailsButton onFinished={onboardingStatus.refresh} />}
+        extraActions={
+          <SendAllPendingEmailsButton
+            onFinished={onboardingStatus.refresh}
+            labelClassName="hidden xl:inline"
+          />
+        }
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={(u) => api.delete(`user-accounts/${u.id}`)}
@@ -130,84 +183,37 @@ export default function Users() {
         minTableWidth={720}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(u, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => (
-          <div
+        renderMobileCard={(u, h) => (
+          <RecordCard
             key={u.id}
-            data-testid={`user-card-${u.id}`}
-            className={cx(
-              'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
-              isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
-            )}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                {showCheckCol && (
-                  <input
-                    type="checkbox"
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5 shrink-0"
-                    checked={isSel}
-                    onChange={toggleRow}
-                    aria-label={`Select ${u.username}`}
-                  />
+            testId={`user-card-${u.id}`}
+            icon={UserCog}
+            name={u.username}
+            sub={`${titleCase(u.role)} login`}
+            badge={
+              <>
+                <StatusDot active={u.status === 'ACTIVE'} />
+                <RoleBadge role={u.role} />
+              </>
+            }
+            details={[
+              { label: 'Created on', value: formatDate(u.created_at) },
+              { label: 'Onboarding email', value: emailLabel(u) },
+            ]}
+            footer={`${changeLabel(u)} ${timeAgo(lastChangeOf(u))}`}
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
+            onOpen={isUpdatable ? () => openEditor(u) : undefined}
+            actions={
+              <>
+                {h.isUpdateAllowed && h.onEdit && (
+                  <RecordAction icon={Pencil} label={`Edit ${u.username}`} onClick={h.onEdit} />
                 )}
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 mt-0.5">
-                  <UserCog size={16} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => openEditor(u)}
-                    className="font-semibold text-slate-900 hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-words min-w-0 block cursor-pointer"
-                  >
-                    {u.username}
-                  </button>
-                  <div className="mt-1">
-                    <Badge tone={getRoleTone(u.role)}>{titleCase(u.role)}</Badge>
-                  </div>
-                </div>
-              </div>
-              <StatusDot active={u.status === 'ACTIVE'} />
-            </div>
-
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-2 border-t border-slate-100">
-              <Calendar size={12} className="text-slate-400 shrink-0" />
-              <span>Created {formatDate(u.created_at)}</span>
-            </div>
-
-            <div className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-              <div className="text-[11px] text-slate-400">
-                {u.updated_at && u.updated_at !== u.created_at ? (
-                  <ActivityCell label="Account updated" when={timeAgo(u.updated_at)} />
-                ) : (
-                  <ActivityCell label="Account created" when={timeAgo(u.created_at)} />
+                {h.isDeleteAllowed && h.onDelete && (
+                  <RecordAction icon={Trash2} label={`Delete ${u.username}`} onClick={h.onDelete} />
                 )}
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                {isUpdateAllowed && onEdit && (
-                  <button
-                    type="button"
-                    onClick={onEdit}
-                    aria-label={`Edit ${u.username}`}
-                    title="Edit Account"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                )}
-                {isDeleteAllowed && onDelete && (
-                  <button
-                    type="button"
-                    onClick={onDelete}
-                    aria-label={`Delete ${u.username}`}
-                    title="Delete Account"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+              </>
+            }
+          />
         )}
       />
 

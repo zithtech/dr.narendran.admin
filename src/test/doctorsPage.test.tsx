@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Doctor } from '../components/DoctorModal';
@@ -67,5 +67,48 @@ describe('Doctors Page Actions', () => {
     const deleteBtn = screen.getByRole('button', { name: /Delete Dr. Ramesh Kumar/i });
     expect(deleteBtn).toBeInTheDocument();
     expect(deleteBtn.textContent?.trim()).toBe('');
+  });
+
+  it('shows the summary cards and one combined column for name and code, and for contact', async () => {
+    const doctors = [
+      { ...mockDoctor, doctor_code: 'DOC_001' },
+      { ...mockDoctor, id: 'doc-002', name: 'Dr. Second', status: 'INACTIVE', user_account_id: 'u1' },
+    ];
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === 'doctors'
+            ? doctors
+            : url.startsWith('onboarding-emails')
+              ? [
+                  { entityId: 'doc-001', status: 'SENT' },
+                  { entityId: 'doc-002', status: 'FAILED' },
+                ]
+              : [],
+      }),
+    );
+
+    renderWithProviders(<Doctors />);
+
+    const summary = await screen.findByRole('list', { name: 'Doctor summary' });
+    await waitFor(() => {
+      expect(
+        within(summary)
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual([
+        'Total doctors21 hospital',
+        'Active doctors11 inactive',
+        expect.stringMatching(/^New this month/),
+        'Emails sent10 without an email',
+        'Emails pending11 failed',
+        'No app login11 with an account',
+      ]);
+    });
+
+    expect(screen.getByRole('button', { name: 'Copy doctor code DOC_001' })).toBeInTheDocument();
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers.filter((h) => h === 'Hospital & branch')).toHaveLength(1);
+    expect(headers).toEqual(expect.arrayContaining(['Doctor', 'Contact', 'Specialization']));
   });
 });

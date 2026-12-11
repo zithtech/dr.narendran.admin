@@ -2948,6 +2948,43 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   color: inherit;
 }
 
+/* Row = page button + (when it has sub pages) the fold/unfold button on its right */
+.ui-sidebar-nav-row {
+  position: relative;
+}
+
+.ui-sidebar-nav-item.has-children {
+  padding-right: 34px;
+}
+
+.ui-sidebar-nav-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.ui-sidebar-nav-toggle:hover {
+  color: #0f172a;
+}
+
+.ui-sidebar-nav-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.ui-sidebar-nav-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
 /* Vertical Blue Indicator Bar on RIGHT Edge */
 .ui-sidebar-active-indicator {
   position: absolute;
@@ -2997,6 +3034,150 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 .ui-sidebar-logout-btn:hover {
   background: #fee2e2;
   color: #b91c1c;
+}
+
+/* ───────────────────────────────────────────────────────────── */
+/* Dark navigation theme: admin sidebar + its mobile drawer.     */
+/* Scoped to .ui-nav-dark (SidebarLayout); the patient and       */
+/* client portals keep the light sidebar.                        */
+/* ───────────────────────────────────────────────────────────── */
+
+.ui-nav-dark {
+  --nav-bg: #243b4a;
+  --nav-surface: #35505f;
+  --nav-surface-hover: #41606f;
+  --nav-text: #c6ced3;
+  --nav-muted: #abb7bd;
+  --nav-strong: #ffffff;
+  --nav-accent: #f56953;
+}
+
+.ui-nav-dark :is(.ui-sidebar, .ui-mobile-drawer) {
+  background: var(--nav-bg);
+  border-right-color: var(--nav-bg);
+}
+
+.ui-nav-dark .ui-sidebar {
+  width: 220px;
+}
+
+.ui-nav-dark .ui-mobile-drawer {
+  width: 264px;
+}
+
+/* Hospital logos are usually drawn for white paper, so they keep a white tile. */
+.ui-nav-dark .ui-sidebar-brand img {
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.ui-nav-dark .ui-sidebar-brand-name {
+  color: var(--nav-strong);
+}
+
+.ui-nav-dark :is(.ui-sidebar-brand-sub, .ui-sidebar-section-title) {
+  color: var(--nav-muted);
+}
+
+.ui-nav-dark .ui-sidebar-section-title {
+  padding: 14px 18px 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+}
+
+.ui-nav-dark .ui-sidebar-nav-item {
+  height: 38px;
+  gap: 12px;
+  color: var(--nav-text);
+  font-size: 13px;
+}
+
+.ui-nav-dark .ui-sidebar-nav-item.is-active {
+  color: var(--nav-strong);
+  background: var(--nav-surface);
+  font-weight: 600;
+}
+
+/* With sub pages the highlight belongs to the open sub page. */
+.ui-nav-dark .ui-sidebar-nav-item.is-active.has-children {
+  background: transparent;
+}
+
+.ui-nav-dark :is(.ui-sidebar-nav-item, .ui-sidebar-nav-child-item):hover {
+  background: var(--nav-surface);
+  color: var(--nav-strong);
+}
+
+.ui-nav-dark .ui-sidebar-nav-toggle {
+  color: var(--nav-muted);
+}
+
+.ui-nav-dark .ui-sidebar-nav-toggle:hover {
+  color: var(--nav-strong);
+}
+
+/* Sub pages hang off a vertical guide line centred under the parent's icon. */
+.ui-nav-dark .ui-sidebar-nav-child-list {
+  margin: 2px 0 6px 18px;
+  padding-left: 12px;
+  border-left: 1px solid var(--nav-surface);
+}
+
+.ui-nav-dark .ui-sidebar-nav-child-item {
+  color: var(--nav-muted);
+  font-size: 12.5px;
+}
+
+.ui-nav-dark .ui-sidebar-nav-child-item.is-active {
+  background: var(--nav-surface);
+  color: var(--nav-strong);
+}
+
+.ui-nav-dark .ui-sidebar-nav-child-dot {
+  display: none;
+}
+
+.ui-nav-dark .ui-sidebar-active-indicator {
+  width: 3px;
+  background: var(--nav-accent);
+}
+
+.ui-nav-dark .ui-sidebar-footer {
+  background: var(--nav-bg);
+}
+
+.ui-nav-dark .ui-sidebar-logout-btn {
+  background: var(--nav-surface);
+  /* !important: the "My Profile" button sets a light-theme colour inline. */
+  color: var(--nav-text) !important;
+}
+
+.ui-nav-dark .ui-sidebar-logout-btn:hover {
+  background: var(--nav-surface-hover);
+  color: var(--nav-strong) !important;
+}
+
+.ui-nav-dark .ui-sidebar-logout-btn[aria-label='Sign out'] svg {
+  color: var(--nav-accent);
+}
+
+.ui-nav-dark .ui-mobile-drawer-header {
+  height: 56px;
+  border-bottom-color: var(--nav-surface);
+}
+
+.ui-nav-dark .ui-mobile-drawer-close {
+  border-color: var(--nav-surface);
+  background: transparent;
+  color: var(--nav-text);
+}
+
+.ui-nav-dark :is(.ui-sidebar, .ui-mobile-drawer) button:focus-visible {
+  outline: 2px solid var(--nav-accent);
+  outline-offset: -2px;
 }
 
 /* ───────────────────────────────────────────────────────────── */
@@ -3195,6 +3376,23 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 .ui-top-category-label {
   white-space: nowrap;
   font-size: 12.5px;
+}
+
+/* Admin top bar: teal accent. The patient portal shares this bar and stays blue. */
+.ui-nav-dark .ui-top-category-btn:hover {
+  background: var(--color-blue-50);
+  color: var(--color-blue-600);
+}
+
+.ui-nav-dark :is(.ui-top-category-btn, .ui-top-mobile-dropdown-item).is-active {
+  border-color: var(--color-blue-200);
+  background: var(--color-blue-50);
+  color: var(--color-blue-600);
+}
+
+.ui-nav-dark .ui-top-user-avatar {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.2);
 }
 
 /* Right Side of Top Navbar */
@@ -3401,6 +3599,91 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
     flex: 1 1 0%;
     min-height: 480px;
   }
+}
+
+/*
+ * Workspace list pages (DataView layout="workspace"): flat and edge to edge, on
+ * the same white surface as the top bar and sidebar (no card, no gutter).
+ */
+.ui-app-right-column .ui-main:has(> .ui-page--workspace) {
+  padding: 0;
+  background: #ffffff;
+}
+
+.ui-app-right-column .ui-main > .ui-page.ui-page--workspace {
+  max-width: none;
+  gap: 0;
+}
+
+/*
+ * Teal green accent (DataView accent="teal", its popups and drawer, and the admin top bar). The shared
+ * components use Tailwind's blue and indigo for buttons and active states, so those
+ * two scales are repointed here. Status colours (green, amber, red) are untouched.
+ * 600 is teal-700: white text on it passes the 4.5:1 contrast minimum.
+ */
+.ui-theme-teal,
+.ui-nav-dark .ui-top-navbar {
+  --color-blue-50: #f0fdfa;
+  --color-blue-100: #ccfbf1;
+  --color-blue-200: #99f6e4;
+  --color-blue-500: #0d9488;
+  --color-blue-600: #0f766e;
+  --color-blue-700: #115e59;
+  --ui-focus-ring: #0d9488;
+  --ui-select-accent: #0f766e;
+  --ui-select-accent-soft: #f0fdfa;
+  --ui-select-accent-border: #99f6e4;
+  --ui-select-accent-dark: #115e59;
+  --ui-select-accent-ring: rgba(15, 118, 110, 0.14);
+  --color-blue-800: #134e4a;
+  --color-blue-900: #134e4a;
+  --color-indigo-500: #0d9488;
+}
+
+.ui-theme-teal input[type='checkbox'] {
+  accent-color: var(--color-blue-600);
+}
+
+.ui-drawer.ui-theme-teal .ui-eyebrow {
+  border-color: var(--color-blue-100);
+  background: var(--color-blue-50);
+  color: var(--color-blue-600);
+}
+
+.ui-theme-teal .ui-row-action-btn:not(:disabled) {
+  border-color: var(--color-blue-200);
+  color: var(--color-blue-600);
+}
+
+.ui-theme-teal .ui-row-action-btn:hover:not(:disabled) {
+  background: var(--color-blue-50);
+  color: var(--color-blue-700);
+}
+
+/* Header buttons are grey and turn teal only while pressed, fading back on release. */
+.ui-theme-teal .ui-header-btn {
+  transition-duration: 0.4s;
+}
+
+.ui-theme-teal .ui-header-btn:active:not(:disabled) {
+  border-color: var(--color-blue-600);
+  background: var(--color-blue-600);
+  color: #ffffff;
+  transition-duration: 0s;
+}
+
+.ui-theme-teal .ui-header-btn:active:not(:disabled) svg {
+  color: inherit;
+}
+
+.ui-theme-teal .ui-page-current {
+  border-color: var(--color-blue-200);
+  background: var(--color-blue-50);
+  color: var(--color-blue-700);
+}
+
+.ui-page--workspace > .ui-alert {
+  margin: 8px 10px;
 }
 
 /*
@@ -4129,7 +4412,8 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 /* lg → xl (1024–1279): sidebar narrows; inactive top-nav categories collapse to
    icons (name stays available as tooltip + accessible label) so nothing is cut off. */
 @media (max-width: 1279.98px) {
-  .ui-sidebar {
+  .ui-sidebar,
+  .ui-nav-dark .ui-sidebar {
     width: 188px;
   }
 
@@ -4322,7 +4606,7 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 .ui-top-category-btn:focus-visible,
 .ui-mobile-menu-btn:focus-visible,
 .ui-sidebar-nav-item:focus-visible {
-  outline: 2px solid #6366f1;
+  outline: 2px solid var(--ui-focus-ring, #6366f1);
   outline-offset: 2px;
 }
 

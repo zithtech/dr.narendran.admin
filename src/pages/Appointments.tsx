@@ -3,41 +3,50 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarX2,
-  Clock,
   Eye,
   FileText,
   MoreVertical,
   Pencil,
-  Phone,
-  Stethoscope,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import AppointmentDrawer from '../components/AppointmentDrawer';
+import {
+  AppointmentCard,
+  AppointmentStatusPill,
+  TwoLineCell,
+} from '../components/AppointmentListParts';
 import CancelAppointmentModal from '../components/CancelAppointmentModal';
 import EditAppointmentModal from '../components/EditAppointmentModal';
+import {
+  PatientAgeGenderCell,
+  PatientContactCell,
+  PatientNameCell,
+} from '../components/PatientListParts';
 import RescheduleAppointmentModal from '../components/RescheduleAppointmentModal';
 import ScheduleAppointmentModal from '../components/ScheduleAppointmentModal';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet } from '../components/ui/facets';
-import { useResource } from '../hooks/useResource';
+import { StatStrip } from '../components/ui/StatStrip';
 import { isDoctorRole, usePermission } from '../context/PermissionContext';
-import { initials, titleCase } from '../lib/format';
-import type { Appointment } from '../types/appointment';
-import DoctorTodayAppointments from './DoctorTodayAppointments';
+import { type Prescription, prescriptionsApi } from '../features/prescriptions/api/prescriptionsApi';
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
-import { type Prescription, prescriptionsApi } from '../features/prescriptions/api/prescriptionsApi';
+import { useResource } from '../hooks/useResource';
+import { splitPatientName } from '../lib/appointmentPatient';
+import { ageFrom, titleCase } from '../lib/format';
+import type { Appointment } from '../types/appointment';
 import api from '../utils/api';
-import { resolveImageUrl } from '../utils/doctorAvatar';
-import { ProfilePhoto } from '../components/ui/ProfilePhoto';
+import { appointmentStats } from './appointmentStats';
+import DoctorTodayAppointments from './DoctorTodayAppointments';
 
 const FACETS: Facet<Appointment>[] = [
   {
     id: 'status',
     label: 'Status',
     allLabel: 'All statuses',
+    quick: true,
     value: (a) => a.status,
     optionLabel: (v) => titleCase(v.replace('_', ' ')),
     order: ['scheduled', 'confirmed', 'rescheduled', 'completed', 'cancelled', 'no_show'],
@@ -46,12 +55,14 @@ const FACETS: Facet<Appointment>[] = [
     id: 'doctor',
     label: 'Doctor',
     allLabel: 'All doctors',
+    quick: true,
     value: (a) => a.doctorName || 'Unknown Doctor',
   },
   {
     id: 'branch',
     label: 'Branch & Hospital',
     allLabel: 'All locations',
+    quick: true,
     value: (a) => a.branchName || a.hospitalName || 'Main Clinic',
     inPanel: false,
   },
@@ -61,11 +72,23 @@ const FACETS: Facet<Appointment>[] = [
 // doctor filter has nothing to choose between.
 const DOCTOR_FACETS = FACETS.filter((f) => f.id !== 'doctor');
 
+const COLUMN_GROUPS = [
+  { id: 'patient', label: 'Patient details', description: 'Who the patient is and how to reach them.' },
+  { id: 'visit', label: 'Visit details', description: 'When, where and with whom the visit is.' },
+];
+
+const noteOf = (a: Appointment): string | undefined =>
+  [a.patientNote, a.rescheduleReason, a.cancellationReason].find(Boolean);
+
 export default function Appointments() {
   const [searchParams, setSearchParams] = useSearchParams();
   const currentTab = searchParams.get('tab') === 'today' ? 'today' : 'all';
 
   const resource = useResource<Appointment>('appointments', 'appointments');
+  const stats = useMemo(
+    () => appointmentStats(resource.items, new Date(resource.syncedAt ?? 0)),
+    [resource.items, resource.syncedAt],
+  );
   const { canCreate, canView, canUpdate, canDelete, roleName } = usePermission();
   const isDoctorUser = isDoctorRole(roleName);
 
@@ -130,65 +153,6 @@ export default function Appointments() {
     }
   };
 
-  const renderStatus = (status: string) => {
-    const s = status.toLowerCase();
-    let bg = '#f8fafc';
-    let fg = '#475569';
-    let border = '#e2e8f0';
-    let dot = '#94a3b8';
-
-    if (s === 'scheduled' || s === 'confirmed') {
-      bg = '#f0fdf4';
-      fg = '#15803d';
-      border = '#bbf7d0';
-      dot = '#16a34a';
-    } else if (s === 'completed') {
-      bg = '#f8fafc';
-      fg = '#475569';
-      border = '#e2e8f0';
-      dot = '#94a3b8';
-    } else if (s === 'rescheduled') {
-      bg = '#fffbeb';
-      fg = '#92400e';
-      border = '#fef3c7';
-      dot = '#d97706';
-    } else if (s === 'cancelled') {
-      bg = '#fef2f2';
-      fg = '#991b1b';
-      border = '#fee2e2';
-      dot = '#ef4444';
-    }
-
-    return (
-      <span
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 5,
-          padding: '2.5px 8px',
-          borderRadius: 6,
-          fontSize: 11.5,
-          fontWeight: 600,
-          background: bg,
-          color: fg,
-          border: `1px solid ${border}`,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        <span
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: '50%',
-            background: dot,
-            flexShrink: 0,
-          }}
-        />
-        <span>{titleCase(status.replace('_', ' '))}</span>
-      </span>
-    );
-  };
-
   const getActionMenuItems = (a: Appointment): NonNullable<MenuProps['items']> => {
     const isActive =
       a.status === 'scheduled' || a.status === 'confirmed' || a.status === 'rescheduled';
@@ -213,7 +177,7 @@ export default function Appointments() {
         key: 'prescription',
         label: (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: '#1e293b' }}>
-            <FileText size={14} style={{ color: '#2563eb' }} />
+            <FileText size={14} style={{ color: '#0f766e' }} />
             <span>Create Prescription</span>
           </span>
         ),
@@ -324,721 +288,310 @@ export default function Appointments() {
     {
       id: 'patient',
       header: 'Patient',
-      width: '26%',
+      group: 'patient',
+      hideable: false,
       sort: (a) => a.patientName.toLowerCase(),
-      cell: (a) => {
-        const patientInitials = initials(a.patientName || 'Patient');
-        return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: '50%',
-                background: '#f1f5f9',
-                color: '#334155',
-                border: '1px solid #e2e8f0',
-                fontSize: 11.5,
-                fontWeight: 650,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              {patientInitials}
-            </span>
-            <div style={{ minWidth: 0, overflow: 'hidden' }}>
-              <button
-                type="button"
-                className="appt-patient-name"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openDetails(a);
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: 0,
-                  font: 'inherit',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  color: '#0f172a',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  display: 'block',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  maxWidth: 200,
-                }}
-              >
-                {a.patientName}
-              </button>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 11.5,
-                  color: '#64748b',
-                  marginTop: 2,
-                }}
-              >
-                {a.patientPhone ? (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Phone size={11} style={{ color: '#94a3b8' }} />
-                    <span>{a.patientPhone}</span>
-                  </span>
-                ) : a.patientEmail ? (
-                  <span
-                    style={{
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      maxWidth: 160,
-                    }}
-                  >
-                    {a.patientEmail}
-                  </span>
-                ) : (
-                  <span style={{ color: '#94a3b8' }}>No contact info</span>
-                )}
-                {a.patientGender && (
-                  <>
-                    <span style={{ color: '#cbd5e1' }}>•</span>
-                    <span>{titleCase(a.patientGender)}</span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      },
+      exportAs: [
+        { header: 'Patient Name', value: (a) => splitPatientName(a.patientName).name },
+        { header: 'Patient Code', value: (a) => splitPatientName(a.patientName).code },
+      ],
+      cell: (a) => (
+        <PatientNameCell {...splitPatientName(a.patientName)} onOpen={() => openDetails(a)} />
+      ),
+    },
+    {
+      id: 'contact',
+      header: 'Contact',
+      group: 'patient',
+      sort: (a) => [a.patientPhone, a.patientEmail].find(Boolean) ?? '',
+      exportAs: [
+        { header: 'Mobile Number', value: (a) => a.patientPhone },
+        { header: 'Email', value: (a) => a.patientEmail },
+      ],
+      cell: (a) => <PatientContactCell phone={a.patientPhone} email={a.patientEmail} />,
     },
     {
       id: 'doctor',
-      header: 'Doctor & Department',
-      width: '22%',
+      header: 'Doctor & department',
+      group: 'visit',
       sort: (a) => a.doctorName.toLowerCase(),
+      exportAs: [
+        { header: 'Doctor', value: (a) => a.doctorName },
+        { header: 'Department', value: (a) => a.doctorSpecialty },
+      ],
       cell: (a) => (
-        <div style={{ minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 600,
-              fontSize: 13,
-              color: '#0f172a',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: 220,
-            }}
-          >
-            {a.doctorName}
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              marginTop: 2,
-              flexWrap: 'nowrap',
-              overflow: 'hidden',
-            }}
-          >
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 500,
-                color: '#475569',
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 5,
-                padding: '1.5px 7px',
-                whiteSpace: 'nowrap',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3.5,
-              }}
-            >
-              <Stethoscope size={10.5} style={{ color: '#64748b' }} />
-              <span>{a.doctorSpecialty || 'General Practitioner'}</span>
-            </span>
-            {a.branchName && (
-              <span
-                style={{
-                  fontSize: 11,
-                  color: '#64748b',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-                title={a.branchName}
-              >
-                • {a.branchName}
-              </span>
-            )}
-          </div>
-        </div>
+        <TwoLineCell main={a.doctorName} sub={a.doctorSpecialty || 'General Practitioner'} />
       ),
     },
     {
       id: 'schedule',
-      header: 'Schedule & Token',
-      width: '18%',
+      header: 'Date & time',
+      group: 'visit',
       sort: (a) => new Date(a.scheduledStart).getTime(),
+      exportAs: [
+        { header: 'Date', value: (a) => a.date },
+        { header: 'Time', value: (a) => a.time },
+      ],
+      cell: (a) => <TwoLineCell main={a.date} sub={a.time} />,
+    },
+    {
+      id: 'token',
+      header: 'Token',
+      group: 'visit',
+      sort: (a) => a.tokenNumber,
       cell: (a) => (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontWeight: 600, fontSize: 12.5, color: '#0f172a', whiteSpace: 'nowrap' }}>
-              {a.date}
-            </span>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                color: '#334155',
-                background: '#f1f5f9',
-                border: '1px solid #e2e8f0',
-                padding: '1.5px 7px',
-                borderRadius: 5,
-                fontVariantNumeric: 'tabular-nums',
-                whiteSpace: 'nowrap',
-                display: 'inline-flex',
-                alignItems: 'center',
-              }}
-            >
-              {a.tokenNumber}
-            </span>
-          </div>
-          <div
-            style={{
-              fontSize: 11.5,
-              color: '#64748b',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              marginTop: 2,
-            }}
-          >
-            <Clock size={11} style={{ color: '#94a3b8' }} />
-            <span>{a.time}</span>
-          </div>
-        </div>
+        <span className="text-xs font-semibold text-slate-700 tabular-nums">{a.tokenNumber}</span>
       ),
     },
     {
       id: 'status',
       header: 'Status',
-      width: '14%',
+      group: 'visit',
       sort: (a) => a.status,
-      cell: (a) => renderStatus(a.status),
+      cell: (a) => <AppointmentStatusPill status={a.status} />,
+    },
+    {
+      id: 'location',
+      header: 'Hospital & branch',
+      group: 'visit',
+      hideBelow: 'lg',
+      sort: (a) => (a.hospitalName || a.branchName || '').toLowerCase(),
+      exportAs: [
+        { header: 'Hospital', value: (a) => a.hospitalName },
+        { header: 'Branch', value: (a) => a.branchName },
+      ],
+      cell: (a) => (
+        <TwoLineCell
+          main={a.hospitalName || a.branchName || 'Main Clinic'}
+          sub={a.hospitalName ? a.branchName || 'No specific branch' : undefined}
+        />
+      ),
     },
     {
       id: 'purpose',
-      header: 'Purpose / Reason',
+      header: 'Purpose / reason',
+      group: 'visit',
       hideBelow: 'lg',
-      width: '20%',
       sort: (a) => a.purpose.toLowerCase(),
-      cell: (a) => (
-        <div style={{ minWidth: 0, maxWidth: 220 }}>
-          <div
-            style={{
-              fontWeight: 500,
-              fontSize: 12.5,
-              color: '#1e293b',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-            title={a.purpose}
-          >
-            {a.purpose}
-          </div>
-          {(a.patientNote || a.rescheduleReason || a.cancellationReason) && (
-            <div
-              style={{
-                fontSize: 11,
-                color: '#64748b',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                marginTop: 1,
-              }}
-              title={a.patientNote || a.rescheduleReason || a.cancellationReason}
-            >
-              {a.patientNote || a.rescheduleReason || a.cancellationReason}
-            </div>
-          )}
-        </div>
-      ),
+      exportAs: [
+        { header: 'Purpose', value: (a) => a.purpose },
+        { header: 'Note', value: noteOf },
+      ],
+      cell: (a) => <TwoLineCell main={a.purpose} sub={noteOf(a)} className="max-w-48" />,
+    },
+    {
+      id: 'profile',
+      header: 'Age & gender',
+      group: 'patient',
+      hideBelow: 'xl',
+      sort: (a) => ageFrom(a.patientDob) ?? -1,
+      cell: (a) => <PatientAgeGenderCell dateOfBirth={a.patientDob} gender={a.patientGender} />,
     },
   ];
 
+  const actionMenu = (a: Appointment, label: string) => (
+    <Dropdown menu={{ items: getActionMenuItems(a) }} trigger={['click']} placement="bottomRight">
+      <button
+        type="button"
+        className="ui-tap inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600"
+        title="Actions"
+        aria-label={`${label} ${a.patientName}`}
+      >
+        <MoreVertical size={15} aria-hidden="true" />
+      </button>
+    </Dropdown>
+  );
+
+  if (currentTab === 'today') {
+    return <DoctorTodayAppointments />;
+  }
+
   return (
-    <div className="appointments-tab-container" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-      {currentTab === 'today' ? (
-        <DoctorTodayAppointments />
-      ) : (
-        <div className="appointments-all-view">
-          <DataView
-            moduleSlug="APPOINTMENTS"
-            fallbackSlugs={['TODAYS_SCHEDULE']}
-            canCreate={isApptCreatable}
-            canUpdate={isApptUpdatable}
-            canDelete={isApptDeletable}
-            title="Appointments"
-            subtitle="Schedule and track patient consultations, check doctor availability, and manage appointments."
-            icon={CalendarDays}
-            noun="appointment"
-            nounPlural="appointments"
-            resource={resource}
-            searchPlaceholder="Search by patient name, phone, doctor, token..."
-            searchFields={(a) => [a.patientName, a.patientPhone, a.doctorName, a.tokenNumber, a.purpose]}
-            facets={isDoctorUser ? DOCTOR_FACETS : FACETS}
-            dateOf={(a) => a.scheduledStart}
-            dateLabel="Date"
-            columns={columns}
-            createLabel="Schedule Appointment"
-            onCreate={() => setIsScheduleOpen(true)}
-            onDelete={(a) => api.delete(`appointments/${a.id}`)}
-            nameOf={(a) => `${a.patientName} (${a.tokenNumber})`}
-            onRowClick={(a) => openDetails(a)}
-            activeId={viewingAppointment?.id ?? null}
-            minTableWidth={800}
-            enableDesktopCardView
-            desktopViewModePlacement="header"
-            renderMobileCard={(appt) => {
-              const patientInitials = initials(appt.patientName || 'Patient');
-              const apptExtras = appt as Appointment & {
-                patientCode?: string;
-                patient_code?: string;
-                patientImageUrl?: string;
-                profile_image_url?: string;
-              };
-              const patientAvatarUrl = resolveImageUrl(
-                apptExtras.patientImageUrl || apptExtras.profile_image_url,
-              );
-              const patientCode = apptExtras.patientCode || apptExtras.patient_code;
-              const locationLabel = [appt.hospitalName, appt.branchName].filter(Boolean).join(' • ');
-              const reasonNote = appt.patientNote || appt.rescheduleReason || appt.cancellationReason;
-
-              return (
-                <div
-                  key={appt.id}
-                  data-testid={`appointment-card-${appt.id}`}
-                  className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors flex flex-col justify-between w-full min-w-0"
-                  onClick={() => openDetails(appt)}
-                >
-                  <div className="space-y-3 min-w-0">
-                    {/* Header: Patient, Token, Status */}
-                    <div className="flex items-start justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
-                          <ProfilePhoto
-                            src={patientAvatarUrl}
-                            alt={appt.patientName}
-                            className="w-full h-full object-cover"
-                            fallback={patientInitials}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                            {appt.patientName}
-                            {patientCode && !appt.patientName.includes(patientCode) ? ` (${patientCode})` : ''}
-                          </h4>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            {appt.patientPhone || appt.patientEmail || 'No contact info'}{' '}
-                            {appt.patientGender ? `• ${titleCase(appt.patientGender)}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="shrink-0 flex items-center gap-1.5 flex-wrap justify-end">
-                        <span className="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                          {appt.tokenNumber}
-                        </span>
-                        {renderStatus(appt.status)}
-                      </div>
-                    </div>
-
-                    {/* Doctor & Schedule Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
-                      <div className="min-w-0">
-                        <span className="text-slate-400 block text-[10px] font-semibold">Doctor & Specialty</span>
-                        <span className="font-semibold text-slate-800 truncate block">
-                          {appt.doctorName}
-                        </span>
-                        <span className="text-[10.5px] text-slate-500 truncate block">
-                          {appt.doctorSpecialty || 'General Practitioner'}
-                          {locationLabel ? ` • ${locationLabel}` : ''}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-slate-400 block text-[10px] font-semibold">Date & Time</span>
-                        <span className="font-semibold text-slate-800 flex items-center gap-1">
-                          <Clock size={11} className="text-blue-600 shrink-0" />
-                          <span className="truncate">{appt.date} at {appt.time}</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Purpose / Remarks */}
-                    {(appt.purpose || reasonNote) && (
-                      <div className="text-[11px] text-slate-700 bg-white p-2 rounded border border-slate-100 min-w-0">
-                        <span className="font-semibold text-slate-500 text-[10px] block">Purpose / Reason</span>
-                        {appt.purpose && <p className="line-clamp-2 font-medium text-slate-800">{appt.purpose}</p>}
-                        {reasonNote && (
-                          <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2" title={reasonNote}>
-                            {reasonNote}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div
-                    className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5 min-w-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-md border border-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                        onClick={() => openDetails(appt)}
-                        aria-label={`View details for ${appt.patientName}`}
-                      >
-                        <Eye size={12} />
-                        <span>Details</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <Dropdown
-                        menu={{ items: getActionMenuItems(appt) }}
-                        trigger={['click']}
-                        placement="bottomRight"
-                      >
-                        <button
-                          type="button"
-                          className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
-                          title="Actions"
-                          aria-label={`Card actions for ${appt.patientName}`}
-                        >
-                          <MoreVertical size={14} />
-                        </button>
-                      </Dropdown>
-                    </div>
-                  </div>
-                </div>
-              );
-            }}
-            rowActions={(a) => (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end' }}
-              >
-                <Dropdown
-                  menu={{ items: getActionMenuItems(a) }}
-                  trigger={['click']}
-                  placement="bottomRight"
-                >
-                  <button
-                    type="button"
-                    className="appt-action-btn appt-action-menu"
-                    title="Actions"
-                    aria-label={`Actions for ${a.patientName}`}
-                  >
-                    <MoreVertical size={15} />
-                  </button>
-                </Dropdown>
-              </div>
-            )}
+    <>
+      <DataView
+        moduleSlug="APPOINTMENTS"
+        fallbackSlugs={['TODAYS_SCHEDULE']}
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Appointment summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
+        canCreate={isApptCreatable}
+        canUpdate={isApptUpdatable}
+        canDelete={isApptDeletable}
+        title="Appointments"
+        subtitle="Schedule and track patient consultations, check doctor availability, and manage appointments."
+        icon={CalendarDays}
+        noun="appointment"
+        nounPlural="appointments"
+        resource={resource}
+        searchPlaceholder="Search patient, doctor, token…"
+        searchFields={(a) => [a.patientName, a.patientPhone, a.doctorName, a.tokenNumber, a.purpose]}
+        facets={isDoctorUser ? DOCTOR_FACETS : FACETS}
+        dateOf={(a) => a.scheduledStart}
+        dateLabel="Appointment"
+        columns={columns}
+        createLabel="Schedule Appointment"
+        onCreate={() => setIsScheduleOpen(true)}
+        onDelete={(a) => api.delete(`appointments/${a.id}`)}
+        nameOf={(a) => `${a.patientName} (${a.tokenNumber})`}
+        onRowClick={(a) => openDetails(a)}
+        activeId={viewingAppointment?.id ?? null}
+        minTableWidth={720}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(a) => (
+          <AppointmentCard
+            key={a.id}
+            appointment={a}
+            {...splitPatientName(a.patientName)}
+            location={
+              [a.hospitalName, a.branchName].filter(Boolean).join(' · ') || 'Main Clinic'
+            }
+            note={noteOf(a)}
+            menu={actionMenu(a, 'Card actions for')}
+            onOpen={() => openDetails(a)}
           />
+        )}
+        rowActions={(a) => (
+          <div role="presentation" onClick={(e) => e.stopPropagation()}>
+            {actionMenu(a, 'Actions for')}
+          </div>
+        )}
+      />
 
-          {/* Schedule New Appointment Modal */}
-          <ScheduleAppointmentModal
-            isOpen={isScheduleOpen}
-            onClose={() => setIsScheduleOpen(false)}
-            onSuccess={() => void resource.refresh()}
-          />
+      {/* Schedule New Appointment Modal */}
+      <ScheduleAppointmentModal
+        isOpen={isScheduleOpen}
+        onClose={() => setIsScheduleOpen(false)}
+        onSuccess={() => void resource.refresh()}
+      />
 
-          {/* Edit Appointment Modal */}
-          <EditAppointmentModal
-            isOpen={Boolean(editingAppointment)}
-            appointment={editingAppointment}
-            onClose={() => setEditingAppointment(null)}
-            onSuccess={() => {
-              void resource.refresh();
-              if (viewingAppointment && editingAppointment && viewingAppointment.id === editingAppointment.id) {
-                setViewingAppointment(null);
-              }
-            }}
-          />
+      {/* Edit Appointment Modal */}
+      <EditAppointmentModal
+        isOpen={Boolean(editingAppointment)}
+        appointment={editingAppointment}
+        onClose={() => setEditingAppointment(null)}
+        onSuccess={() => {
+          void resource.refresh();
+          if (viewingAppointment && editingAppointment && viewingAppointment.id === editingAppointment.id) {
+            setViewingAppointment(null);
+          }
+        }}
+      />
 
-          {/* Reschedule Appointment Modal */}
-          <RescheduleAppointmentModal
-            isOpen={Boolean(reschedulingAppointment)}
-            appointment={reschedulingAppointment}
-            onClose={() => setReschedulingAppointment(null)}
-            onSuccess={() => {
-              void resource.refresh();
-              if (viewingAppointment && reschedulingAppointment && viewingAppointment.id === reschedulingAppointment.id) {
-                setViewingAppointment(null);
-              }
-            }}
-          />
+      {/* Reschedule Appointment Modal */}
+      <RescheduleAppointmentModal
+        isOpen={Boolean(reschedulingAppointment)}
+        appointment={reschedulingAppointment}
+        onClose={() => setReschedulingAppointment(null)}
+        onSuccess={() => {
+          void resource.refresh();
+          if (viewingAppointment && reschedulingAppointment && viewingAppointment.id === reschedulingAppointment.id) {
+            setViewingAppointment(null);
+          }
+        }}
+      />
 
-          {/* Cancel Appointment Modal */}
-          <CancelAppointmentModal
-            isOpen={Boolean(cancellingAppointment)}
-            appointment={cancellingAppointment}
-            onClose={() => setCancellingAppointment(null)}
-            onSuccess={() => {
-              void resource.refresh();
-              if (viewingAppointment && cancellingAppointment && viewingAppointment.id === cancellingAppointment.id) {
-                setViewingAppointment(null);
-              }
-            }}
-          />
+      {/* Cancel Appointment Modal */}
+      <CancelAppointmentModal
+        isOpen={Boolean(cancellingAppointment)}
+        appointment={cancellingAppointment}
+        onClose={() => setCancellingAppointment(null)}
+        onSuccess={() => {
+          void resource.refresh();
+          if (viewingAppointment && cancellingAppointment && viewingAppointment.id === cancellingAppointment.id) {
+            setViewingAppointment(null);
+          }
+        }}
+      />
 
-          {/* View Appointment Details Drawer */}
-          <AppointmentDrawer
-            appointment={viewingAppointment}
-            onClose={() => setViewingAppointment(null)}
-            {...(isApptUpdatable
-              ? {
-                onEdit: (appt: Appointment) => {
-                  setViewingAppointment(null);
-                  openEdit(appt);
-                },
-              }
-              : {})}
-            onReschedule={(appt) => {
-              openReschedule(appt);
-            }}
-            onCancel={(appt) => {
-              openCancel(appt);
-            }}
-            {...(isRxCreatable
-              ? {
-                onCreatePrescription: (appt: Appointment) => {
-                  setPrescriptionAppt(appt);
-                },
-              }
-              : {})}
-          />
+      {/* View Appointment Details Drawer */}
+      <AppointmentDrawer
+        appointment={viewingAppointment}
+        onClose={() => setViewingAppointment(null)}
+        {...(isApptUpdatable
+          ? {
+            onEdit: (appt: Appointment) => {
+              setViewingAppointment(null);
+              openEdit(appt);
+            },
+          }
+          : {})}
+        onReschedule={(appt) => {
+          openReschedule(appt);
+        }}
+        onCancel={(appt) => {
+          openCancel(appt);
+        }}
+        {...(isRxCreatable
+          ? {
+            onCreatePrescription: (appt: Appointment) => {
+              setPrescriptionAppt(appt);
+            },
+          }
+          : {})}
+      />
 
-          {/* Create Prescription Modal */}
-          {prescriptionAppt && (
-            <CreatePrescriptionModal
-              open={Boolean(prescriptionAppt)}
-              appointmentId={prescriptionAppt.id}
-              appointmentToken={prescriptionAppt.tokenNumber}
-              appointmentDoctorId={prescriptionAppt.doctorId}
-              preselectedPatient={{
-                id: prescriptionAppt.patientId,
-                name: prescriptionAppt.patientName,
-                phone: prescriptionAppt.patientPhone ?? undefined,
-              }}
-              onClose={() => setPrescriptionAppt(null)}
-              onSuccess={(createdRx) => {
-                setPrescriptionAppt(null);
-                void resource.refresh();
-                if (createdRx) {
-                  setViewingPrescription(createdRx);
-                  setIsViewRxOpen(true);
-                }
-              }}
-            />
-          )}
-
-          {/* View Prescription Modal */}
-          <ViewPrescriptionModal
-            prescription={viewingPrescription}
-            open={isViewRxOpen}
-            onClose={() => {
-              setIsViewRxOpen(false);
-              setViewingPrescription(null);
-            }}
-            {...(isRxUpdatable
-              ? {
-                onEdit: (rx: Prescription) => {
-                  setIsViewRxOpen(false);
-                  setEditingPrescription(rx);
-                },
-              }
-              : {})}
-          />
-
-          {/* Edit Prescription Modal */}
-          {editingPrescription && (
-            <CreatePrescriptionModal
-              open={Boolean(editingPrescription)}
-              editingPrescription={editingPrescription}
-              onClose={() => setEditingPrescription(null)}
-              onSuccess={() => {
-                setEditingPrescription(null);
-                void resource.refresh();
-                message.success('Prescription updated successfully!');
-              }}
-            />
-          )}
-
-          <style>{`
-            .appointments-all-view {
-              flex: 1;
-              min-height: 0;
-              display: flex;
-              flex-direction: column;
-              overflow-y: auto;
+      {/* Create Prescription Modal */}
+      {prescriptionAppt && (
+        <CreatePrescriptionModal
+          open={Boolean(prescriptionAppt)}
+          appointmentId={prescriptionAppt.id}
+          appointmentToken={prescriptionAppt.tokenNumber}
+          appointmentDoctorId={prescriptionAppt.doctorId}
+          preselectedPatient={{
+            id: prescriptionAppt.patientId,
+            name: prescriptionAppt.patientName,
+            phone: prescriptionAppt.patientPhone ?? undefined,
+          }}
+          onClose={() => setPrescriptionAppt(null)}
+          onSuccess={(createdRx) => {
+            setPrescriptionAppt(null);
+            void resource.refresh();
+            if (createdRx) {
+              setViewingPrescription(createdRx);
+              setIsViewRxOpen(true);
             }
-            .appointments-all-view .ui-page {
-              gap: 8px;
-              padding: 0 4px;
-            }
-            /* The wrappers above clip (overflow: hidden) from 1025px up, so the
-               list page must shrink to their height for its card list / table to
-               scroll inside and keep pagination on screen, as on the Patients
-               page. (.ui-page alone never shrinks, which clipped the list.) */
-            @media (min-width: 1025px) {
-              .appointments-all-view > .ui-page {
-                flex: 1 1 0%;
-                min-height: 0;
-              }
-            }
-            .appointments-all-view .ui-header {
-              padding: 4px 6px;
-            }
-            .appointments-all-view .ui-table-card {
-              border: 1px solid #e2e8f0;
-              border-radius: 12px;
-              box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-              background: #ffffff;
-            }
-            .appointments-all-view .ui-table th {
-              height: 38px;
-              padding: 0 12px;
-              background: #f8fafc;
-              border-bottom: 1px solid #e2e8f0;
-              color: #475569;
-              font-size: 11px;
-              font-weight: 650;
-              letter-spacing: 0.05em;
-            }
-            .appointments-all-view .ui-table td {
-              height: 52px;
-              padding: 6px 12px;
-              border-bottom: 1px solid #f1f5f9;
-              color: #334155;
-              font-size: 12.5px;
-            }
-            .appointments-all-view .ui-table tbody tr:hover td {
-              background: #fafafa;
-            }
-            .appointments-all-view .ui-table tbody tr.is-selected td {
-              background: #f8fafc;
-            }
-            .appointments-all-view .ui-table tbody tr.is-open td {
-              background: #f8fafc;
-            }
-            .appointments-all-view .ui-table td.ui-col-actions {
-              background: #ffffff;
-              box-shadow: -8px 0 8px -8px rgba(16, 24, 40, 0.06);
-            }
-            .appointments-all-view .ui-table tbody tr:hover td.ui-col-actions {
-              background: #fafafa;
-            }
-            .appointments-all-view .ui-table tbody tr.is-selected td.ui-col-actions,
-            .appointments-all-view .ui-table tbody tr.is-open td.ui-col-actions {
-              background: #f8fafc;
-            }
-            .appointments-all-view .appt-patient-name:hover {
-              color: #2563eb !important;
-            }
-            .appointments-all-view .appt-action-btn {
-              width: 28px;
-              height: 28px;
-              border-radius: 6px;
-              border: none !important;
-              background: transparent !important;
-              box-shadow: none !important;
-              color: #64748b;
-              display: inline-grid;
-              place-items: center;
-              cursor: pointer;
-              transition: all 0.15s ease;
-            }
-            .appointments-all-view .appt-action-menu:hover,
-            .appointments-all-view .appt-action-menu:focus-visible {
-              background: #f1f5f9 !important;
-              border: none !important;
-              color: #0f172a;
-            }
-            .appointments-all-view .ui-checkbox {
-              width: 16px;
-              height: 16px;
-              cursor: pointer;
-              accent-color: #2563eb;
-              border-radius: 4px;
-              transition: transform 0.12s ease, filter 0.12s ease;
-              vertical-align: middle;
-            }
-            .appointments-all-view .ui-checkbox:hover {
-              transform: scale(1.08);
-              filter: brightness(0.95);
-            }
-            .appointments-all-view .ui-checkbox:focus-visible {
-              outline: 2px solid #2563eb;
-              outline-offset: 2px;
-            }
-            .appointments-all-view .ui-bulkbar {
-              background: #0f172a;
-              border: 1px solid #334155;
-              border-radius: 9999px;
-              padding: 6px 14px;
-              box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
-            }
-            .appointments-all-view .ui-bulkbar .ui-btn {
-              border-radius: 9999px;
-            }
-            .appointments-all-view .ui-btn-primary.ui-btn-pill {
-              background: #2563eb !important;
-              box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25) !important;
-            }
-            .appointments-all-view .ui-btn-primary.ui-btn-pill:hover {
-              background: #1d4ed8 !important;
-              box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3) !important;
-            }
-            .appointments-all-view .ui-hub-btn {
-              color: #2563eb;
-            }
-            .appointments-all-view .ui-hub-icon {
-              color: #2563eb;
-            }
-            .appointments-all-view table {
-              min-width: 800px !important;
-            }
-            @media (max-width: 1024px) {
-              .appointments-tab-container,
-              .appointments-all-view {
-                height: auto !important;
-                min-height: 100% !important;
-                overflow: visible !important;
-              }
-            }
-            @media (max-width: 640px) {
-              .appointments-all-view .ui-page {
-                padding: 0 !important;
-                gap: 6px !important;
-              }
-              .appointments-all-view .ui-header {
-                padding: 2px 0 !important;
-              }
-            }
-          `}</style>
-        </div>
+          }}
+        />
       )}
-    </div>
+
+      {/* View Prescription Modal */}
+      <ViewPrescriptionModal
+        prescription={viewingPrescription}
+        open={isViewRxOpen}
+        onClose={() => {
+          setIsViewRxOpen(false);
+          setViewingPrescription(null);
+        }}
+        {...(isRxUpdatable
+          ? {
+            onEdit: (rx: Prescription) => {
+              setIsViewRxOpen(false);
+              setEditingPrescription(rx);
+            },
+          }
+          : {})}
+      />
+
+      {/* Edit Prescription Modal */}
+      {editingPrescription && (
+        <CreatePrescriptionModal
+          open={Boolean(editingPrescription)}
+          editingPrescription={editingPrescription}
+          onClose={() => setEditingPrescription(null)}
+          onSuccess={() => {
+            setEditingPrescription(null);
+            void resource.refresh();
+            message.success('Prescription updated successfully!');
+          }}
+        />
+      )}
+    </>
   );
 }

@@ -19,6 +19,9 @@ export interface ClientPortalUser {
   status: 'ACTIVE' | 'INACTIVE';
   portal_token?: string;
   login_url?: string;
+  last_login_at?: string | null;
+  /** An older account without a lab; its logins are not recorded. */
+  legacy?: boolean;
   created_at: string;
 }
 

@@ -1,37 +1,75 @@
 import { App } from 'antd';
-import { Building2, Eye, GraduationCap, Mail, Pencil, Phone, Settings, Trash2, UserCheck } from 'lucide-react';
-import { useState } from 'react';
+import { Eye, Settings, UserCheck } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import AllianceDoctorDrawer from '../components/AllianceDoctorDrawer';
 import AllianceDoctorModal from '../components/AllianceDoctorModal';
 import AllianceSettingsDrawer from '../components/AllianceSettingsDrawer';
-import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
+import { TwoLineCell } from '../components/AppointmentListParts';
+import {
+  ChangeCell,
+  lastChangeOf,
+  NetworkCard,
+  NetworkNameCell,
+} from '../components/NetworkListParts';
+import { PatientContactCell } from '../components/PatientListParts';
+import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
-import { Badge, cx, StatusDot } from '../components/ui/primitives';
+import { headerButtonClass } from '../components/ui/PageHeader';
+import { StatusDot } from '../components/ui/primitives';
+import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
+import { addressLines } from '../lib/address';
+import { formatExportDate } from '../lib/format';
+import { useIsBelow } from '../shared/layout/breakpoints';
 import type { AllianceDoctor } from '../types/allianceDoctor';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
+import { allianceStats } from './networkStats';
 
 const FACETS: Facet<AllianceDoctor>[] = [
   {
     id: 'category',
     label: 'Categories',
     allLabel: 'All categories',
-    value: (d) => d.category?.trim() || null,
+    quick: true,
+    value: (d) => d.category?.trim(),
   },
   {
     id: 'specialization',
     label: 'Specializations',
     allLabel: 'All specializations',
-    value: (d) => d.specialization?.trim() || null,
+    quick: true,
+    value: (d) => d.specialization?.trim(),
   },
-  statusFacet<AllianceDoctor>(),
+  { ...statusFacet<AllianceDoctor>(), quick: true },
   addedFacet<AllianceDoctor>(),
 ];
 
+const COLUMN_GROUPS = [
+  {
+    id: 'details',
+    label: 'Doctor details',
+    description: 'Who the doctor is and how to reach them.',
+  },
+  {
+    id: 'record',
+    label: 'Status & changes',
+    description: 'Whether they are active, and recent changes.',
+  },
+];
+
+const placeOf = (d: AllianceDoctor) =>
+  addressLines({ city: d.city, district: d.district, state: d.state }).full;
+
 export default function AllianceDoctorsPage() {
   const resource = useResource<AllianceDoctor>('alliances/doctors', 'alliance doctors');
+  const stats = useMemo(
+    () => allianceStats(resource.items, new Date(resource.syncedAt ?? 0)),
+    [resource.items, resource.syncedAt],
+  );
+  const isPhone = useIsBelow('md');
   const { message, modal } = App.useApp();
   const { canCreate, canUpdate, canDelete, canManage } = usePermission();
 
@@ -48,7 +86,7 @@ export default function AllianceDoctorsPage() {
 
   // Live lookup from resource.items so drawer reflects updates or deletes
   const viewingDoctor = viewingId
-    ? resource.items.find((d) => String(d.id) === String(viewingId)) ?? selectedDoctor
+    ? (resource.items.find((d) => String(d.id) === String(viewingId)) ?? selectedDoctor)
     : null;
 
   const openDetails = (d: AllianceDoctor) => {
@@ -84,10 +122,8 @@ export default function AllianceDoctorsPage() {
             void message.success('Alliance doctor deleted successfully');
             void resource.refresh();
             resolve();
-          } catch (err: any) {
-            void message.error(
-              err.response?.data?.error || 'Failed to delete alliance doctor',
-            );
+          } catch (err: unknown) {
+            void message.error(getErrorMessage(err, 'Failed to delete alliance doctor'));
             resolve();
           }
         },
@@ -99,99 +135,82 @@ export default function AllianceDoctorsPage() {
   const columns: Column<AllianceDoctor>[] = [
     {
       id: 'name',
-      header: 'Doctor Name',
+      header: 'Doctor',
+      group: 'details',
+      hideable: false,
       sort: (d) => d.name.toLowerCase(),
+      exportAs: [
+        { header: 'Doctor Name', value: (d) => d.name },
+        { header: 'Qualification', value: (d) => d.qualification },
+      ],
       cell: (d) => (
-        <PrimaryCell
+        <NetworkNameCell
           name={d.name}
-          sub={d.qualification || undefined}
+          sub={[d.qualification?.trim()].find(Boolean) ?? 'No qualification'}
           onOpen={() => openDetails(d)}
         />
       ),
     },
     {
-      id: 'category',
-      header: 'Category',
-      hideBelow: 'lg',
-      sort: (d) => (d.category ?? '').toLowerCase(),
-      cell: (d) =>
-        d.category ? (
-          <Badge tone="neutral">{d.category}</Badge>
-        ) : (
-          <span className="ui-muted">—</span>
-        ),
+      id: 'contact',
+      header: 'Contact',
+      group: 'details',
+      sort: (d) => [d.mobile_number, d.email].find(Boolean) ?? '',
+      exportAs: [
+        { header: 'Phone Number', value: (d) => d.mobile_number },
+        { header: 'Email', value: (d) => d.email },
+      ],
+      cell: (d) => <PatientContactCell phone={d.mobile_number} email={d.email} />,
     },
     {
       id: 'specialization',
-      header: 'Specialization',
+      header: 'Specialization & category',
+      group: 'details',
       sort: (d) => (d.specialization ?? '').toLowerCase(),
-      cell: (d) =>
-        d.specialization ? (
-          <Badge tone="green">{d.specialization}</Badge>
-        ) : (
-          <span className="ui-muted">—</span>
-        ),
-    },
-    {
-      id: 'qualification',
-      header: 'Qualification',
-      hideBelow: 'xl',
-      sort: (d) => (d.qualification ?? '').toLowerCase(),
-      cell: (d) =>
-        d.qualification ? (
-          <span style={{ fontWeight: 500, color: 'var(--ui-text)' }}>{d.qualification}</span>
-        ) : (
-          <span className="ui-muted">—</span>
-        ),
+      exportAs: [
+        { header: 'Specialization', value: (d) => d.specialization },
+        { header: 'Category', value: (d) => d.category },
+      ],
+      cell: (d) => (
+        <TwoLineCell
+          main={[d.specialization?.trim()].find(Boolean) ?? 'Not specified'}
+          sub={[d.category?.trim()].find(Boolean) ?? 'No category'}
+        />
+      ),
     },
     {
       id: 'hospital_clinic_name',
-      header: 'Hospital / Clinic Name',
+      header: 'Hospital / clinic',
+      group: 'details',
       sort: (d) => (d.hospital_clinic_name ?? '').toLowerCase(),
-      cell: (d) =>
-        d.hospital_clinic_name ? (
-          <span style={{ fontWeight: 500, color: 'var(--ui-text)' }}>
-            {d.hospital_clinic_name}
-          </span>
-        ) : (
-          <span className="ui-muted">—</span>
-        ),
-    },
-    {
-      id: 'contact_number',
-      header: 'Contact Number',
-      hideBelow: 'lg',
-      sort: (d) => d.mobile_number ?? '',
-      cell: (d) =>
-        d.mobile_number ? (
-          <div className="flex items-center gap-1.5 text-xs text-slate-700">
-            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="font-mono">{d.mobile_number}</span>
-          </div>
-        ) : (
-          <span className="ui-muted">—</span>
-        ),
-    },
-    {
-      id: 'email',
-      header: 'Email',
-      hideBelow: 'xl',
-      sort: (d) => (d.email ?? '').toLowerCase(),
-      cell: (d) =>
-        d.email ? (
-          <div className="flex items-center gap-1.5 text-xs text-slate-700">
-            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate max-w-[180px]">{d.email}</span>
-          </div>
-        ) : (
-          <span className="ui-muted">—</span>
-        ),
+      exportAs: [
+        { header: 'Hospital / Clinic Name', value: (d) => d.hospital_clinic_name },
+        { header: 'City', value: placeOf },
+      ],
+      cell: (d) => (
+        <TwoLineCell
+          main={[d.hospital_clinic_name?.trim()].find(Boolean) ?? 'Not added'}
+          sub={placeOf(d)}
+        />
+      ),
     },
     {
       id: 'status',
       header: 'Status',
+      group: 'record',
       sort: (d) => d.status,
+      exportValue: (d) => (d.status === 'ACTIVE' ? 'Active' : 'Inactive'),
       cell: (d) => <StatusDot active={d.status === 'ACTIVE'} />,
+    },
+    {
+      id: 'activity',
+      header: 'Last activity',
+      group: 'record',
+      hideBelow: '2xl',
+      sort: (d) => new Date(lastChangeOf(d)).getTime(),
+      exportValue: (d) =>
+        `Doctor ${lastChangeOf(d) === d.created_at ? 'added' : 'updated'} ${formatExportDate(lastChangeOf(d), true)}`,
+      cell: (d) => <ChangeCell record={d} noun="Doctor" />,
     },
   ];
 
@@ -200,13 +219,22 @@ export default function AllianceDoctorsPage() {
       <DataView
         moduleSlug="ALLIANCE_DOCTORS"
         fallbackSlugs={['DOCTORS', 'HOSPITALS']}
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Alliance summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
         title="Alliances – Doctor Management"
         subtitle="Manage partner and alliance doctors, specialist referrals & affiliations."
         icon={UserCheck}
         noun="alliance doctor"
         nounPlural="alliance doctors"
         resource={resource}
-        searchPlaceholder="Search doctor name, category, specialization, hospital…"
+        searchPlaceholder="Search name, hospital, city…"
         searchFields={(d) => [
           d.name,
           d.category,
@@ -224,13 +252,13 @@ export default function AllianceDoctorsPage() {
         facets={FACETS}
         dateOf={(d) => d.created_at}
         columns={columns}
-        createLabel="Add Alliance Doctor"
+        createLabel={isPhone ? 'Add Doctor' : 'Add Alliance Doctor'}
         onCreate={() => openEditor(null)}
         afterCreateAction={
           isManageable ? (
             <button
               type="button"
-              className="ui-tap inline-flex shrink-0 items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 shadow-2xs transition-colors cursor-pointer"
+              className={headerButtonClass.icon}
               onClick={() => setIsSettingsOpen(true)}
               title="Alliances Settings (Categories & Specializations)"
               aria-label="Settings"
@@ -247,166 +275,36 @@ export default function AllianceDoctorsPage() {
         minTableWidth={980}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        keepDefaultActions={true}
-        renderMobileCard={(d, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
-          const initials = d.name
-            .split(' ')
-            .filter(Boolean)
-            .map((part) => part[0])
-            .join('')
-            .slice(0, 2)
-            .toUpperCase() || 'AD';
-          const categoryLabel = d.category?.trim() ? d.category : null;
-          const specializationLabel = d.specialization?.trim() ? d.specialization : null;
-          const qualificationLabel = d.qualification?.trim() ? d.qualification : null;
-          const hospitalLabel = d.hospital_clinic_name?.trim() ? d.hospital_clinic_name : null;
-
-          return (
-            <div
-              key={d.id}
-              data-testid={`alliance-doctor-card-${d.id}`}
-              className={cx(
-                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
-                isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
-              )}
-            >
-              {/* Card Header: Checkbox + Avatar + Doctor Name & Qualification + Status */}
-              <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  {showCheckCol && (
-                    <input
-                      type="checkbox"
-                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5 shrink-0"
-                      checked={isSel}
-                      onChange={toggleRow}
-                      aria-label={`Select ${d.name}`}
-                    />
-                  )}
-                  <div className="w-9 h-9 rounded-full bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center font-semibold text-xs shrink-0 shadow-2xs">
-                    {initials}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => openDetails(d)}
-                      className="font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug break-words min-w-0 block hover:text-blue-600 cursor-pointer"
-                    >
-                      {d.name}
-                    </button>
-                    {qualificationLabel && (
-                      <span className="inline-flex items-center gap-1 text-[11.5px] text-slate-500 mt-0.5 break-words">
-                        <GraduationCap size={11} className="text-slate-400 shrink-0" />
-                        <span>{qualificationLabel}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="shrink-0">
-                  <StatusDot active={d.status === 'ACTIVE'} />
-                </div>
-              </div>
-
-              {/* Category & Specialization Badges */}
-              {(categoryLabel ?? specializationLabel) && (
-                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  {categoryLabel && <Badge tone="neutral">{categoryLabel}</Badge>}
-                  {specializationLabel && <Badge tone="green">{specializationLabel}</Badge>}
-                </div>
-              )}
-
-              {/* Hospital / Clinic, Contact Number, Email */}
-              <div className="flex flex-col gap-1.5 pt-2 border-t border-slate-100 text-slate-600 min-w-0">
-                {hospitalLabel && (
-                  <div className="flex items-start gap-1.5 min-w-0">
-                    <Building2 size={12} className="text-slate-400 shrink-0 mt-0.5" />
-                    <span className="text-slate-700 font-medium break-words min-w-0 flex-1">
-                      {hospitalLabel}
-                    </span>
-                  </div>
-                )}
-                {d.mobile_number ? (
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Phone size={12} className="text-slate-400 shrink-0" />
-                    <a
-                      href={`tel:${d.mobile_number}`}
-                      className="text-slate-700 hover:text-blue-600 font-mono font-medium truncate"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {d.mobile_number}
-                    </a>
-                  </div>
-                ) : (
-                  <div className="text-slate-400 italic text-[11px] flex items-center gap-1.5">
-                    <Phone size={12} className="text-slate-300 shrink-0" />
-                    <span>No contact number</span>
-                  </div>
-                )}
-                {d.email ? (
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Mail size={12} className="text-slate-400 shrink-0" />
-                    <a
-                      href={`mailto:${d.email}`}
-                      className="text-slate-700 hover:text-blue-600 font-medium break-all min-w-0"
-                      title={d.email}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {d.email}
-                    </a>
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Card Footer: Aligned View, Edit, Delete Actions */}
-              <div className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-end gap-1 flex-wrap">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openDetails(d);
-                  }}
-                  title="View Doctor Details"
-                  aria-label={`View details for ${d.name}`}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer border border-transparent hover:border-blue-200"
-                >
-                  <Eye size={13} />
-                </button>
-                {isUpdateAllowed && onEdit && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEdit();
-                    }}
-                    title="Edit Alliance Doctor"
-                    aria-label={`Edit ${d.name}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer border border-transparent hover:border-blue-200"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                )}
-                {isDeleteAllowed && onDelete && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete();
-                    }}
-                    title="Delete Alliance Doctor"
-                    aria-label={`Delete ${d.name}`}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer border border-transparent hover:border-rose-200"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        }}
+        keepDefaultActions
+        renderMobileCard={(d, helpers) => (
+          <NetworkCard
+            key={d.id}
+            testId={`alliance-doctor-card-${d.id}`}
+            record={d}
+            noun="Doctor"
+            sub={[d.qualification?.trim()].find(Boolean) ?? 'No qualification'}
+            details={[
+              {
+                label: 'Specialization',
+                value: [d.specialization?.trim()].find(Boolean) ?? 'Not specified',
+                sub: [d.category?.trim()].find(Boolean) ?? 'No category',
+              },
+              {
+                label: 'Hospital / clinic',
+                value: [d.hospital_clinic_name?.trim()].find(Boolean) ?? 'Not added',
+              },
+            ]}
+            phone={d.mobile_number}
+            email={d.email}
+            helpers={helpers}
+            onOpen={() => openDetails(d)}
+            onView={() => openDetails(d)}
+          />
+        )}
         rowActions={(d) => (
           <button
             type="button"
-            className="p-1.5 min-w-[28px] min-h-[28px] sm:min-w-[24px] sm:min-h-[24px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+            className="ui-tap inline-flex cursor-pointer items-center justify-center rounded-md p-1.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600"
             onClick={(e) => {
               e.stopPropagation();
               openDetails(d);
@@ -414,7 +312,7 @@ export default function AllianceDoctorsPage() {
             title="View Doctor Details"
             aria-label={`View details for ${d.name}`}
           >
-            <Eye size={13} />
+            <Eye size={14} aria-hidden="true" />
           </button>
         )}
       />
@@ -426,7 +324,9 @@ export default function AllianceDoctorsPage() {
         onSave={() => {
           setIsModalOpen(false);
           void message.success(
-            editingDoctor ? 'Alliance doctor updated successfully' : 'Alliance doctor created successfully',
+            editingDoctor
+              ? 'Alliance doctor updated successfully'
+              : 'Alliance doctor created successfully',
           );
           void resource.refresh();
         }}
@@ -439,7 +339,9 @@ export default function AllianceDoctorsPage() {
           setSelectedDoctor(null);
         }}
         onEdit={openEditor}
-        onDelete={handleDelete}
+        onDelete={(d) => {
+          void handleDelete(d);
+        }}
         isEditable={isUpdatable}
         isDeletable={isDeletable}
       />

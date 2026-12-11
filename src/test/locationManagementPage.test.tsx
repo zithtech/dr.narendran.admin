@@ -1,0 +1,94 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { App as AntApp } from 'antd';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LocationManagementPage } from '../features/locations/pages/LocationManagementPage';
+import api from '../utils/api';
+
+vi.mock('../utils/api', () => ({
+  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+}));
+vi.mock('../context/PermissionContext', () => ({
+  usePermission: () => ({
+    canView: () => true,
+    canCreate: () => true,
+    canUpdate: () => true,
+    canDelete: () => true,
+    canManage: () => true,
+  }),
+}));
+
+const doctors = [
+  { id: 'd1', name: 'Demo One', doctor_code: 'DOC_01', status: 'ACTIVE', locations_count: 3 },
+  { id: 'd2', name: 'Dr. Demo Two', doctor_code: 'DOC_02', status: 'ACTIVE', locations_count: 0 },
+];
+const base = { doctor_id: 'd1', address: 'Demo Street', map_link: null, status: 'Active' };
+const locations = [
+  { ...base, id: 'l1', location_name: 'Main Clinic', is_primary: true },
+  { ...base, id: 'l2', location_name: 'Second Clinic', is_primary: false },
+];
+
+const renderPage = (path: string) =>
+  render(
+    <AntApp>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/locations" element={<LocationManagementPage />} />
+          <Route path="/locations/:doctorId" element={<LocationManagementPage />} />
+        </Routes>
+      </MemoryRouter>
+    </AntApp>,
+  );
+
+describe('LocationManagementPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({ data: url === 'doctors' ? doctors : locations }),
+    );
+    vi.mocked(api.put).mockResolvedValue({ data: {} });
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+  });
+
+  it('counts the locations, opens a doctor and leads back to the list', async () => {
+    renderPage('/locations');
+    const summary = await screen.findByRole('list', { name: 'Location summary' });
+    await waitFor(() => {
+      expect(summary).toHaveTextContent('Practice locations31.5 per doctor');
+    });
+    expect(summary).toHaveTextContent('Most locations3Dr. Demo One');
+    expect(summary).toHaveTextContent('No location yet150% of doctors');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Locations of Dr. Demo One' }));
+    expect(await screen.findByRole('heading', { name: 'Dr. Demo One' })).toBeInTheDocument();
+    expect(await screen.findByText('Main Clinic')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to All Doctors' }));
+    expect(await screen.findByRole('heading', { name: 'Location Management' })).toBeInTheDocument();
+  });
+
+  it('protects the primary location and deletes another one only after confirming', async () => {
+    renderPage('/locations/d1');
+    expect(await screen.findByRole('button', { name: 'Delete Main Clinic' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Second Clinic' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Location' }));
+    await waitFor(() => {
+      expect(api.delete).toHaveBeenCalledWith('doctors/d1/locations/l2');
+    });
+  });
+
+  it('makes another location primary', async () => {
+    renderPage('/locations/d1');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Make Second Clinic the primary location' }),
+    );
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalledWith('doctors/d1/locations/l2/primary');
+    });
+  });
+});

@@ -521,11 +521,14 @@ export function PrimaryAvatarCell({
   sub,
   avatarSrc,
   onOpen,
+  nameClassName = 'text-xs',
 }: {
   name: string;
   sub?: ReactNode;
   avatarSrc?: string | null | undefined;
   onOpen?: () => void;
+  /** Text size of the name; larger where the line below it is prominent. */
+  nameClassName?: string;
 }) {
   const [currentSrc, setCurrentSrc] = useState<string | null>(null);
   const [triedProxy, setTriedProxy] = useState(false);
@@ -583,12 +586,15 @@ export function PrimaryAvatarCell({
             type="button"
             onClick={onOpen}
             title={name}
-            className="max-w-full text-left font-semibold text-xs text-slate-900 hover:text-blue-600 transition-colors truncate cursor-pointer leading-tight rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+            className={cx(
+              'max-w-full text-left font-semibold text-slate-900 hover:text-blue-600 transition-colors truncate cursor-pointer leading-tight! rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+              nameClassName,
+            )}
           >
             {name}
           </button>
         ) : (
-          <span className="font-semibold text-xs text-slate-900 truncate leading-tight" title={name}>
+          <span className={cx('font-semibold text-slate-900 truncate leading-tight!', nameClassName)} title={name}>
             {name}
           </span>
         )}
@@ -852,6 +858,8 @@ export interface CommonPaginationProps {
   perPage: number;
   onPageChange: (page: number) => void;
   onPerPageChange?: (perPage: number) => void;
+  /** Slimmer bar with smaller buttons (workspace layout, sm and up). */
+  dense?: boolean;
 }
 
 export function CommonPagination({
@@ -864,6 +872,7 @@ export function CommonPagination({
   perPage,
   onPageChange,
   onPerPageChange,
+  dense = false,
 }: CommonPaginationProps) {
   const compact = useIsBelow('sm');
 
@@ -913,7 +922,8 @@ export function CommonPagination({
   );
 
   const navBtn =
-    'ui-tap h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500';
+    'ui-tap rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500';
+  const squareBtn = dense ? 'h-7 w-7' : 'h-8 w-8';
 
   /* Phones: "Showing x–y of n" on its own line, then a compact Prev / page / Next row. */
   if (compact) {
@@ -933,7 +943,7 @@ export function CommonPagination({
               onClick={() => onPageChange(page - 1)}
               disabled={page <= 1}
               aria-label="Previous page"
-              className={cx(navBtn, 'gap-1 px-2.5 font-semibold')}
+              className={cx(navBtn, 'h-8 gap-1 px-2.5 font-semibold')}
             >
               <ChevronLeft size={14} aria-hidden="true" />
               <span>Prev</span>
@@ -950,7 +960,7 @@ export function CommonPagination({
               onClick={() => onPageChange(page + 1)}
               disabled={page >= effectivePageCount}
               aria-label="Next page"
-              className={cx(navBtn, 'gap-1 px-2.5 font-semibold')}
+              className={cx(navBtn, 'h-8 gap-1 px-2.5 font-semibold')}
             >
               <span>Next</span>
               <ChevronRight size={14} aria-hidden="true" />
@@ -964,7 +974,10 @@ export function CommonPagination({
   return (
     <nav
       aria-label="Pagination"
-      className="flex flex-row flex-wrap items-center justify-between gap-3 px-3 sm:px-5 py-3 sm:py-3.5 bg-white border-t border-slate-100 text-xs text-slate-500 w-full"
+      className={cx(
+        'flex flex-row flex-wrap items-center justify-between gap-3 bg-white border-t border-slate-100 text-xs text-slate-500 w-full',
+        dense ? 'px-2.5 py-1' : 'px-3 sm:px-5 py-3 sm:py-3.5',
+      )}
     >
       {/* Left: Showing count */}
       <div className="text-left" aria-live="polite">
@@ -981,7 +994,7 @@ export function CommonPagination({
             onClick={() => onPageChange(page - 1)}
             disabled={page <= 1}
             aria-label="Previous page"
-            className={cx(navBtn, 'w-8')}
+            className={cx(navBtn, squareBtn)}
           >
             <ChevronLeft size={14} aria-hidden="true" />
           </button>
@@ -994,9 +1007,10 @@ export function CommonPagination({
                 onClick={() => onPageChange(p)}
                 aria-current={page === p ? 'page' : undefined}
                 className={cx(
-                  'ui-tap w-8 h-8 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+                  squareBtn,
+                  'ui-tap rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
                   page === p
-                    ? 'border border-slate-200 bg-slate-50 text-slate-900 font-bold'
+                    ? 'ui-page-current border border-slate-200 bg-slate-50 text-slate-900 font-bold'
                     : 'border border-transparent bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-200',
                 )}
               >
@@ -1014,7 +1028,7 @@ export function CommonPagination({
             onClick={() => onPageChange(page + 1)}
             disabled={page >= effectivePageCount}
             aria-label="Next page"
-            className={cx(navBtn, 'w-8')}
+            className={cx(navBtn, squareBtn)}
           >
             <ChevronRight size={14} aria-hidden="true" />
           </button>

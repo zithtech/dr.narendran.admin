@@ -16,21 +16,30 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import { type Column, DataView, type Facet, PrimaryCell } from '../components/ui/DataView';
-import { addedFacet } from '../components/ui/facets';
+import {
+  DISPENSE_COLUMN_GROUPS,
+  DISPENSE_FACETS,
+  DispenseCard,
+  dispenseColumns,
+  SlipButton,
+} from '../components/DispenseListParts';
+import { DataView } from '../components/ui/DataView';
 import { Modal } from '../components/ui/Modal';
-import { ActivityCell, Badge, cx } from '../components/ui/primitives';
+import { headerButtonClass } from '../components/ui/PageHeader';
 import { SearchableSelect, type SearchableSelectOption } from '../components/ui/SearchableSelect';
+import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { timeAgo } from '../lib/format';
+import { useSummary } from '../hooks/useSummary';
 import type {
   DispensePayload,
   MedicineStrength,
+  ReduceSummaryStats,
   StockHistoryItem,
 } from '../types/inventory';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { reduceStats } from './operationsStats';
 
 interface PatientOption {
   id: string;
@@ -99,17 +108,6 @@ export interface DispenseBill {
   dispensedAt?: string | undefined;
 }
 
-function getPatientName(item: StockHistoryItem): string {
-  if (item.reason && item.reason.includes('(') && item.reason.includes(')')) {
-    const matched = item.reason.match(/\(([^)]+)\)/);
-    if (matched && matched[1]) return matched[1];
-  }
-  if (item.notes && item.notes.includes('Patient:')) {
-    return item.notes.split('Patient:')[1]?.split('|')[0]?.trim() || 'Clinical / OP';
-  }
-  return 'Clinical / OP Recipient';
-}
-
 function formatDoctorDisplay(raw?: string | null): string {
   if (!raw) return 'Practicing Doctor';
   const trimmed = raw.trim();
@@ -118,42 +116,6 @@ function formatDoctorDisplay(raw?: string | null): string {
   }
   return `Dr. ${trimmed}`;
 }
-
-const FACETS: Facet<StockHistoryItem>[] = [
-  {
-    id: 'dosageForm',
-    label: 'Dosage Form',
-    allLabel: 'All dosage forms',
-    value: (item) => item.dosage_form?.trim() || 'Tablet',
-  },
-  {
-    id: 'type',
-    label: 'Dispense Type',
-    allLabel: 'All types',
-    value: (item) => {
-      if (item.transaction_type === 'DISPENSE') return 'Patient Dispense';
-      if (item.transaction_type === 'STOCK_OUT') return 'Clinic Issue';
-      if (item.transaction_type === 'DAMAGED') return 'Damaged';
-      if (item.transaction_type === 'EXPIRED') return 'Expired';
-      return item.transaction_type;
-    },
-    order: ['Patient Dispense', 'Clinic Issue', 'Damaged', 'Expired'],
-  },
-  {
-    id: 'performer',
-    label: 'Dispensed By',
-    allLabel: 'All staff',
-    value: (item) => item.performer_name?.trim() || 'Staff User',
-  },
-  addedFacet<StockHistoryItem>(),
-];
-
-const TABS = [
-  { id: 'all', label: 'All Reductions' },
-  { id: 'dispense', label: 'Patient Dispenses' },
-  { id: 'stock_out', label: 'Clinic Issues' },
-  { id: 'damaged_expired', label: 'Damaged & Expired' },
-];
 
 const DISPENSE_REASON_OPTIONS: SearchableSelectOption[] = [
   {
@@ -205,6 +167,7 @@ export default function ReduceMedicineManagement() {
     'inventory/dispenses?transaction_type=ALL_REDUCTIONS&limit=500',
     'dispense ledger'
   );
+  const summary = useSummary<ReduceSummaryStats>('inventory/reduce-summary', resource.syncedAt);
   const { message } = App.useApp();
   const navigate = useNavigate();
   const { canCreate, canUpdate } = usePermission();
@@ -665,147 +628,31 @@ export default function ReduceMedicineManagement() {
     window.print();
   };
 
-  // Columns for DataView
-  const columns: Column<StockHistoryItem>[] = [
-    {
-      id: 'medicine',
-      header: 'Medicine & Formulation',
-      sort: (m) => (m.medicine_name ?? '').toLowerCase(),
-      cell: (m) => (
-        <PrimaryCell
-          name={m.medicine_name || 'Prescribed Medicine'}
-          sub={
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
-              <span className="font-semibold text-slate-700">
-                {m.strength} {m.strength_unit}
-              </span>
-              <span>·</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10.5px] font-semibold text-slate-600">
-                {m.dosage_form || 'Tablet'}
-              </span>
-              {m.generic_name && (
-                <>
-                  <span>·</span>
-                  <span className="italic text-slate-400">{m.generic_name}</span>
-                </>
-              )}
-            </span>
-          }
-          onOpen={() => setSelectedReceipt(m)}
-        />
-      ),
-    },
-    {
-      id: 'recipient',
-      header: 'Recipient / Patient',
-      sort: (m) => getPatientName(m).toLowerCase(),
-      cell: (m) => (
-        <div className="flex items-center gap-1.5">
-          <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
-            <User size={11} />
-          </span>
-          <span className="font-medium text-slate-800 text-xs truncate max-w-[150px]">
-            {getPatientName(m)}
-          </span>
-        </div>
-      ),
-    },
-    {
-      id: 'quantity',
-      header: 'Tablets Given / Reduced',
-      sort: (m) => m.quantity_change,
-      cell: (m) => {
-        const isReduction = m.quantity_change < 0;
-        return (
-          <Badge tone={isReduction ? 'red' : 'green'}>
-            {isReduction ? `${m.quantity_change} Units` : `+${m.quantity_change} Units`}
-          </Badge>
-        );
-      },
-    },
-    {
-      id: 'stockShift',
-      header: 'Stock Shift (Before -> After)',
-      hideBelow: 'lg',
-      sort: (m) => m.quantity_after,
-      cell: (m) => {
-        const isReduction = m.quantity_change < 0;
-        return (
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium">
-            <span className="text-slate-500 font-medium">{m.quantity_before}</span>
-            <ArrowRight size={11} className="text-slate-400" />
-            <span
-              className={
-                isReduction ? 'font-bold text-amber-700' : 'font-bold text-emerald-700'
-              }
-            >
-              {m.quantity_after}
-            </span>
-          </div>
-        );
-      },
-    },
-    {
-      id: 'reason',
-      header: 'Reference & Reason',
-      hideBelow: 'xl',
-      sort: (m) => (m.reason ?? '').toLowerCase(),
-      cell: (m) => (
-        <div className="max-w-[220px] text-xs">
-          {m.reference_number && (
-            <div className="font-mono text-[11px] font-semibold text-blue-600">
-              #{m.reference_number}
-            </div>
-          )}
-          <div className="text-slate-700 truncate" title={m.reason || ''}>
-            {m.reason || 'Dispensed to Patient'}
-          </div>
-          {m.notes && !m.notes.startsWith('Patient:') && (
-            <div className="text-[11px] text-slate-400 truncate" title={m.notes}>
-              {m.notes}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: 'performer',
-      header: 'Dispensed By',
-      hideBelow: 'xl',
-      sort: (m) => (m.performer_name ?? '').toLowerCase(),
-      cell: (m) => (
-        <div className="text-xs">
-          <div className="font-medium text-slate-800">{m.performer_name || 'Staff User'}</div>
-          {m.performer_email && (
-            <div className="text-[10.5px] text-slate-400">{m.performer_email}</div>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: 'date',
-      header: 'Date & Time',
-      sort: (m) => new Date(m.created_at).getTime(),
-      cell: (m) => (
-        <ActivityCell
-          label={dayjs(m.created_at).format('DD MMM, hh:mm A')}
-          when={timeAgo(m.created_at)}
-        />
-      ),
-    },
-  ];
-
   return (
     <>
       <DataView<StockHistoryItem>
         moduleSlug="INVENTORY"
+        prefsKey="REDUCE_MEDICINE"
+        layout="workspace"
+        accent="teal"
+        // Nothing to count when the list itself failed to load; the table shows the error.
+        summary={
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip
+              label="Dispense summary"
+              items={reduceStats(summary.data)}
+              loading={!summary.settled}
+            />
+          )
+        }
+        columnGroups={DISPENSE_COLUMN_GROUPS}
         title="Reduce Medicine Management"
         subtitle="Dispense tablets to patients, issue in-clinic treatments, and automatically track inventory stock reductions."
         icon={PackageMinus}
         noun="dispense record"
         nounPlural="dispense records"
         resource={resource}
-        searchPlaceholder="Search medicine, patient, reference #, or reason…"
+        searchPlaceholder="Search medicine, patient, reference…"
         searchFields={(m) => [
           m.medicine_name,
           m.generic_name,
@@ -816,19 +663,11 @@ export default function ReduceMedicineManagement() {
           m.strength,
           m.dosage_form,
         ]}
-        facets={FACETS}
-        tabs={TABS}
-        tabFilter={(item, tabId) => {
-          if (tabId === 'dispense') return item.transaction_type === 'DISPENSE';
-          if (tabId === 'stock_out') return item.transaction_type === 'STOCK_OUT';
-          if (tabId === 'damaged_expired')
-            return item.transaction_type === 'DAMAGED' || item.transaction_type === 'EXPIRED';
-          return true;
-        }}
+        facets={DISPENSE_FACETS}
         dateOf={(m) => m.created_at}
-        columns={columns}
-        minTableWidth={880}
-        createLabel="Reduce Medicine / Give Tablet"
+        dateLabel="Dispensed"
+        columns={dispenseColumns(setSelectedReceipt)}
+        createLabel="Give Tablet"
         onCreate={() => handleOpenGiveTabletDrawer()}
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
@@ -837,177 +676,43 @@ export default function ReduceMedicineManagement() {
         activeId={selectedReceipt?.id ?? null}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(m, { isSel, toggleRow, showCheckCol }) => {
-          const isReduction = m.quantity_change < 0;
-          const patient = getPatientName(m);
-
-          return (
-            <div
-              key={m.id}
-              data-testid={`reduce-medicine-card-${m.id}`}
-              onClick={() => setSelectedReceipt(m)}
-              className={cx(
-                'group relative flex flex-col gap-3 rounded-xl border p-4 h-full transition-all duration-200 cursor-pointer min-w-0 w-full',
-                'bg-white hover:border-slate-300 hover:shadow-xs',
-                isSel ? 'border-purple-300 bg-purple-50/20' : 'border-slate-200/80',
-              )}
-            >
-              {/* Header: Medicine Name, Formulation Chip, Checkbox */}
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  {showCheckCol && (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${m.medicine_name || 'record'}`}
-                      checked={isSel}
-                      onChange={(e) => {
-                        e.stopPropagation();
-                        toggleRow();
-                      }}
-                      className="mt-1 h-4 w-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500 cursor-pointer shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[15px] font-bold text-slate-900 group-hover:text-blue-600 leading-snug tracking-tight">
-                        {m.medicine_name || 'Prescribed Medicine'}
-                      </span>
-                      {m.dosage_form && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                          {m.dosage_form}
-                        </span>
-                      )}
-                    </div>
-                    {(m.strength || m.generic_name) && (
-                      <p className="text-xs text-slate-500 mt-0.5 truncate">
-                        {m.strength && (
-                          <span className="font-semibold text-slate-700 mr-1.5">
-                            {m.strength} {m.strength_unit}
-                          </span>
-                        )}
-                        {m.generic_name && (
-                          <span className="italic text-slate-400">
-                            Generic: {m.generic_name}
-                          </span>
-                        )}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <Badge tone={isReduction ? 'red' : 'green'}>
-                  {isReduction ? `${m.quantity_change} Units` : `+${m.quantity_change} Units`}
-                </Badge>
-              </div>
-
-              {/* Recipient & Stock Shift */}
-              <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
-                <div className="min-w-0">
-                  <span className="text-[10.5px] text-slate-400 block uppercase font-medium">Recipient</span>
-                  <div className="flex items-center gap-1.5 mt-0.5 font-medium text-slate-800 truncate" title={patient}>
-                    <User size={11} className="text-slate-400 shrink-0" />
-                    <span className="truncate">{patient}</span>
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[10.5px] text-slate-400 block uppercase font-medium">Stock Shift</span>
-                  <div className="inline-flex items-center gap-1.5 mt-0.5 font-medium">
-                    <span className="text-slate-500">{m.quantity_before}</span>
-                    <ArrowRight size={11} className="text-slate-400" />
-                    <span className={isReduction ? 'font-bold text-amber-700' : 'font-bold text-emerald-700'}>
-                      {m.quantity_after}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Reason, Reference, Notes */}
-              {(m.reason || m.reference_number || (m.notes && !m.notes.startsWith('Patient:'))) && (
-                <div className="text-xs space-y-0.5">
-                  {m.reference_number && (
-                    <span className="font-mono text-[11px] font-semibold text-blue-600 block">
-                      #{m.reference_number}
-                    </span>
-                  )}
-                  {m.reason && (
-                    <div className="text-slate-700 truncate" title={m.reason}>
-                      {m.reason}
-                    </div>
-                  )}
-                  {m.notes && !m.notes.startsWith('Patient:') && (
-                    <div className="text-[11px] text-slate-400 truncate" title={m.notes}>
-                      {m.notes}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Card Footer: Dispensed by, Date & Touch Action */}
-              <div className="mt-auto flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-                <div className="min-w-0">
-                  <div className="font-medium text-slate-700 truncate text-[11.5px]">
-                    {m.performer_name || 'Staff User'}
-                  </div>
-                  <div className="text-[10.5px] text-slate-400">
-                    {dayjs(m.created_at).format('DD MMM, hh:mm A')}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedReceipt(m)}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer min-h-[32px]"
-                    title="View Printable Dispense Voucher"
-                    aria-label={`View slip for ${m.medicine_name || 'dispense record'}`}
-                  >
-                    <Printer size={12} className="text-slate-500" />
-                    <span>Slip</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        }}
+        renderMobileCard={(m) => (
+          <DispenseCard
+            key={m.id}
+            item={m}
+            isActive={selectedReceipt?.id === m.id}
+            onOpen={() => setSelectedReceipt(m)}
+          />
+        )}
         extraActions={
           <>
             <button
               type="button"
-              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              onClick={() => navigate('/inventory')}
+              className={headerButtonClass.secondary}
+              onClick={() => {
+                void navigate('/inventory');
+              }}
               title="View full inventory stock balances"
+              aria-label="Medicine Inventory"
             >
-              <Boxes size={13} className="text-slate-500" />
-              <span>Medicine Inventory</span>
+              <Boxes size={13} className="text-slate-500" aria-hidden="true" />
+              <span className="hidden 2xl:inline">Medicine Inventory</span>
             </button>
-
             {isInvUpdatable && (
               <button
                 type="button"
-                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className={headerButtonClass.secondary}
                 onClick={handleOpenPrescriptionModal}
                 title="Dispense from patient prescription on file"
+                aria-label="Dispense Prescription"
               >
-                <FileText size={13} className="text-emerald-600" />
-                <span>Dispense Prescription</span>
+                <FileText size={13} className="text-slate-500" aria-hidden="true" />
+                <span className="hidden xl:inline">Dispense Prescription</span>
               </button>
             )}
           </>
         }
-        rowActions={(item) => (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 h-6 px-2 rounded border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedReceipt(item);
-            }}
-            title="View Printable Dispense Voucher"
-          >
-            <Printer size={11} className="text-slate-500" />
-            <span>Slip</span>
-          </button>
-        )}
+        rowActions={(item) => <SlipButton item={item} onOpen={() => setSelectedReceipt(item)} />}
       />
 
       {/* ── DOCTOR-STYLE CREATE DRAWER: REDUCE MEDICINE / GIVE TABLET ── */}

@@ -1,20 +1,85 @@
 import { App } from 'antd';
 import { Pencil, Shield, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
+import { NetworkNameCell } from '../components/NetworkListParts';
+import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
 import RoleModal, { type Role } from '../components/RoleModal';
-import { type Column, DataView, PrimaryCell } from '../components/ui/DataView';
-import { cx } from '../components/ui/primitives';
+import { type Column, DataView, DeleteCancelledError, type Facet } from '../components/ui/DataView';
+import { Badge } from '../components/ui/primitives';
+import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
+import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
+import { accessOf, roleStats } from './adminStats';
+import { plural } from './networkStats';
+
+type RoleRow = Role & { id: string };
+
+const typeOf = (r: Role) => (r.is_system_role ? 'System' : 'Custom');
+
+/** "12 modules" with "Can change 5" under it. */
+function accessText(r: Role): { main: string; sub: string } {
+  const { isFull, modules, editable } = accessOf(r);
+  if (isFull) return { main: 'Full system access', sub: 'All modules' };
+  if (modules === 0) return { main: 'No access', sub: 'No module selected' };
+  return {
+    main: plural(modules, 'module'),
+    sub: editable === 0 ? 'View only' : `Can change ${editable === modules ? 'all' : editable}`,
+  };
+}
+
+const ACCESS_LABEL: Record<string, string> = {
+  edit: 'Can change data',
+  view: 'View only',
+  none: 'No access',
+};
+
+const FACETS: Facet<RoleRow>[] = [
+  {
+    id: 'type',
+    label: 'Type',
+    allLabel: 'All types',
+    quick: true,
+    value: typeOf,
+    order: ['System', 'Custom'],
+  },
+  {
+    id: 'access',
+    label: 'Access',
+    allLabel: 'Any access',
+    quick: true,
+    value: (r) => {
+      const { isFull, modules, editable } = accessOf(r);
+      return isFull || editable > 0 ? 'edit' : modules > 0 ? 'view' : 'none';
+    },
+    optionLabel: (v) => ACCESS_LABEL[v] ?? v,
+    order: ['edit', 'view', 'none'],
+  },
+];
+
+const COLUMN_GROUPS = [
+  { id: 'role', label: 'Role details', description: 'The role and when it was created.' },
+  { id: 'access', label: 'Access', description: 'What people with this role may open.' },
+];
+
+function TypeBadge({ role }: { role: Role }) {
+  return <Badge tone={role.is_system_role ? 'blue' : 'neutral'}>{typeOf(role)}</Badge>;
+}
 
 export default function Roles() {
   const rawResource = useResource<Role>('rbac/roles', 'rbac/roles');
-  const resource = {
-    ...rawResource,
-    items: rawResource.items.map(r => ({ ...r, id: r.name }))
-  };
+  // Roles are identified by their name.
+  const items = useMemo(
+    () => rawResource.items.map((r) => ({ ...r, id: r.name })),
+    [rawResource.items],
+  );
+  const resource = { ...rawResource, items };
+  const stats = useMemo(
+    () => roleStats(items, new Date(rawResource.syncedAt ?? 0)),
+    [items, rawResource.syncedAt],
+  );
 
   const { message, modal } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
@@ -30,8 +95,9 @@ export default function Roles() {
     setIsModalOpen(true);
   };
 
-  const deleteRole = (r: Role): Promise<void> => {
-    return new Promise((resolve) => {
+  // DataView reports the result, so a cancelled or failed delete must reject.
+  const deleteRole = (r: Role) =>
+    new Promise<void>((resolve, reject) => {
       modal.confirm({
         title: `Delete Role: ${r.name}`,
         content: 'Are you sure you want to delete this role?',
@@ -41,64 +107,60 @@ export default function Roles() {
           try {
             await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
             window.dispatchEvent(new Event('rbac-roles-changed'));
-            void message.success('Role deleted');
-            void resource.refresh();
             resolve();
-          } catch (err: any) {
-            void message.error(err.response?.data?.error || 'Failed to delete role');
-            resolve();
+          } catch (err: unknown) {
+            reject(err instanceof Error ? err : new Error('Failed to delete role'));
           }
         },
-        onCancel: () => resolve(),
+        onCancel: () => reject(new DeleteCancelledError()),
       });
     });
-  };
 
-  const columns: Column<Role>[] = [
+  const columns: Column<RoleRow>[] = [
     {
       id: 'name',
-      header: 'Role Name',
+      header: 'Role',
+      group: 'role',
+      hideable: false,
       sort: (r) => r.name.toLowerCase(),
+      exportAs: [
+        { header: 'Role Name', value: (r) => r.name },
+        { header: 'Description', value: (r) => r.description },
+      ],
       cell: (r) => (
-        <PrimaryCell
-          name={r.name}
-          sub={r.description}
-          {...(isUpdatable ? { onOpen: () => openEditor(r) } : {})}
-        />
+        <div className="max-w-64 xl:max-w-md" title={r.description || undefined}>
+          <NetworkNameCell
+            name={r.name}
+            sub={r.description || 'No description'}
+            onOpen={isUpdatable ? () => openEditor(r) : undefined}
+          />
+        </div>
       ),
     },
     {
       id: 'type',
       header: 'Type',
-      sort: (r) => r.is_system_role ? 1 : 0,
-      cell: (r) => (
-        <span className={`px-2 py-1 text-xs rounded-full ${r.is_system_role ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800'}`}>
-          {r.is_system_role ? 'System' : 'Custom'}
-        </span>
-      ),
+      group: 'role',
+      sort: typeOf,
+      exportValue: typeOf,
+      cell: (r) => <TypeBadge role={r} />,
     },
     {
       id: 'permissions',
       header: 'Permissions',
-      cell: (r) => {
-        if (r.is_system_role && (!r.permissions || r.permissions.length === 0)) {
-          return (
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold rounded-md bg-purple-50 text-purple-700 border border-purple-200">
-              Full System Access (All Modules)
-            </span>
-          );
-        }
-        const accessibleCount =
-          r.permissions?.filter(
-            (p) =>
-              p.can_manage || p.can_read || p.can_create || p.can_update || p.can_delete || p.can_write,
-          ).length || 0;
-        return (
-          <span className="text-xs text-slate-600 font-medium">
-            {accessibleCount} module{accessibleCount === 1 ? '' : 's'} accessible
-          </span>
-        );
-      },
+      group: 'access',
+      sort: (r) => (accessOf(r).isFull ? Number.MAX_SAFE_INTEGER : accessOf(r).modules),
+      exportValue: (r) => `${accessText(r).main} (${accessText(r).sub})`,
+      cell: (r) => <TwoLineCell {...accessText(r)} />,
+    },
+    {
+      id: 'created',
+      header: 'Created on',
+      group: 'role',
+      hideBelow: 'lg',
+      sort: (r) => (r.created_at ? new Date(r.created_at).getTime() : 0),
+      exportValue: (r) => formatExportDate(r.created_at),
+      cell: (r) => formatDate(r.created_at),
     },
   ];
 
@@ -106,16 +168,26 @@ export default function Roles() {
     <>
       <DataView
         moduleSlug="ROLES"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Role summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
         title="Roles & Permissions"
         subtitle="Manage dynamic roles and access control across modules."
         icon={Shield}
         noun="role"
         nounPlural="roles"
         resource={resource}
-        searchPlaceholder="Search roles..."
-        searchFields={(r) => [r.name]}
-        facets={[]}
-        dateOf={(r) => r.name}
+        searchPlaceholder="Search role, description…"
+        searchFields={(r) => [r.name, r.description]}
+        facets={FACETS}
+        dateOf={(r) => r.created_at}
+        dateLabel="Created"
         columns={columns}
         createLabel="Add Role"
         onCreate={() => openEditor(null)}
@@ -125,104 +197,34 @@ export default function Roles() {
         minTableWidth={680}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(r, { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol }) => {
-          const isFullSystem = r.is_system_role && (!r.permissions || r.permissions.length === 0);
-          const accessibleCount =
-            r.permissions?.filter(
-              (p) =>
-                p.can_manage || p.can_read || p.can_create || p.can_update || p.can_delete || p.can_write,
-            ).length ?? 0;
-
+        renderMobileCard={(r, h) => {
+          const access = accessText(r);
           return (
-            <div
+            <RecordCard
               key={r.id}
-              data-testid={`role-card-${r.id}`}
-              className={cx(
-                'bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex flex-col gap-2.5 h-full min-w-0 transition-all text-xs',
-                isSel ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300' : 'hover:border-slate-300',
-              )}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  {showCheckCol && (
-                    <input
-                      type="checkbox"
-                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer mt-0.5 shrink-0"
-                      checked={isSel}
-                      onChange={toggleRow}
-                      aria-label={`Select ${r.name}`}
-                    />
+              testId={`role-card-${r.id}`}
+              icon={Shield}
+              name={r.name}
+              sub={r.description || 'No description'}
+              badge={<TypeBadge role={r} />}
+              details={[
+                { label: 'Permissions', value: access.main, sub: access.sub },
+                { label: 'Created on', value: formatDate(r.created_at) },
+              ]}
+              footer={r.is_system_role ? 'Built into the app' : 'Added by an administrator'}
+              selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
+              onOpen={isUpdatable ? () => openEditor(r) : undefined}
+              actions={
+                <>
+                  {h.isUpdateAllowed && h.onEdit && (
+                    <RecordAction icon={Pencil} label={`Edit ${r.name}`} onClick={h.onEdit} />
                   )}
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 mt-0.5">
-                    <Shield size={16} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    {isUpdatable ? (
-                      <button
-                        type="button"
-                        onClick={() => openEditor(r)}
-                        className="font-semibold text-slate-900 hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-words min-w-0 block cursor-pointer"
-                      >
-                        {r.name}
-                      </button>
-                    ) : (
-                      <div className="font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug break-words min-w-0 block">
-                        {r.name}
-                      </div>
-                    )}
-                    {r.description && (
-                      <p className="text-[11.5px] text-slate-500 mt-0.5 line-clamp-2 break-words m-0">
-                        {r.description}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <span
-                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-full shrink-0 ${
-                    r.is_system_role ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800'
-                  }`}
-                >
-                  {r.is_system_role ? 'System' : 'Custom'}
-                </span>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100">
-                {isFullSystem ? (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold rounded-md bg-purple-50 text-purple-700 border border-purple-200">
-                    Full System Access (All Modules)
-                  </span>
-                ) : (
-                  <span className="text-xs text-slate-600 font-medium">
-                    {accessibleCount} module{accessibleCount === 1 ? '' : 's'} accessible
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-end gap-1">
-                {isUpdateAllowed && onEdit && (
-                  <button
-                    type="button"
-                    onClick={onEdit}
-                    aria-label={`Edit ${r.name}`}
-                    title="Edit Role"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                )}
-                {isDeleteAllowed && onDelete && (
-                  <button
-                    type="button"
-                    onClick={onDelete}
-                    aria-label={`Delete ${r.name}`}
-                    title="Delete Role"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                )}
-              </div>
-            </div>
+                  {h.isDeleteAllowed && h.onDelete && (
+                    <RecordAction icon={Trash2} label={`Delete ${r.name}`} onClick={h.onDelete} />
+                  )}
+                </>
+              }
+            />
           );
         }}
       />

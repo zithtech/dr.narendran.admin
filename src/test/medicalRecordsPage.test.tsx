@@ -1,0 +1,147 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { App as AntApp } from 'antd';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import MedicalRecordsPage from '../features/medical_records/pages/MedicalRecordsPage';
+import { medicalRecordsApi } from '../features/medical_records/services/medicalRecordsApi';
+import type { MedicalRecord } from '../features/medical_records/types/medicalRecords';
+
+vi.mock('../features/medical_records/services/medicalRecordsApi', () => ({
+  medicalRecordsApi: {
+    getMedicalRecords: vi.fn(),
+    getPatientDossier: vi.fn(),
+    getAllPatients: vi.fn(),
+    deleteMedicalRecord: vi.fn(),
+  },
+}));
+vi.mock('../context/PermissionContext', () => ({
+  usePermission: () => ({
+    canView: () => true,
+    canCreate: () => true,
+    canUpdate: () => true,
+    canDelete: () => true,
+  }),
+}));
+
+const record: MedicalRecord = {
+  id: 'r1',
+  prescriptionLabTestId: null,
+  patientId: 'p1',
+  patientName: 'Demo Patient',
+  patientPhone: '9000010',
+  patientEmail: null,
+  fileName: 'cbc.pdf',
+  fileType: 'application/pdf',
+  fileSize: 2048,
+  reportDate: '2026-12-01',
+  documentUrl: '/uploads/cbc.pdf',
+  storageKey: null,
+  notes: null,
+  uploadedBy: 'ADMIN',
+  uploadedById: 'a1',
+  uploaderName: 'Demo Admin',
+  isExternal: true,
+  testName: 'Blood count',
+  prescriptionId: null,
+  prescriptionDate: null,
+  doctorName: 'Dr. Demo',
+  createdAt: '2026-12-01T00:00:00Z',
+  updatedAt: '2026-12-01T00:00:00Z',
+};
+
+const list = vi.mocked(medicalRecordsApi.getMedicalRecords);
+/** Requests for the list itself; the one-row requests are the counts. */
+const listCalls = () => list.mock.calls.map(([p]) => p).filter((p) => p?.limit !== 1);
+
+const renderPage = (path: string) =>
+  render(
+    <AntApp>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/medical-records" element={<MedicalRecordsPage />} />
+          <Route path="/medical-records/:patientId" element={<MedicalRecordsPage />} />
+        </Routes>
+      </MemoryRouter>
+    </AntApp>,
+  );
+
+describe('MedicalRecordsPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    list.mockImplementation((p = {}) =>
+      Promise.resolve({
+        records: [record],
+        pagination: {
+          page: 1,
+          limit: p.limit ?? 10,
+          total: p.type ? 30 : p.uploadedBy ? 10 : 40,
+          totalPages: 2,
+        },
+      }),
+    );
+    vi.mocked(medicalRecordsApi.getAllPatients).mockResolvedValue([]);
+    vi.mocked(medicalRecordsApi.deleteMedicalRecord).mockResolvedValue({
+      success: true,
+      message: '',
+    });
+    vi.mocked(medicalRecordsApi.getPatientDossier).mockResolvedValue({
+      patient: {
+        id: 'p1',
+        name: 'Demo Patient',
+        phone: null,
+        email: null,
+        dateOfBirth: null,
+        gender: null,
+        bloodGroup: null,
+        address: null,
+        profileImageUrl: null,
+      },
+      pendingPrescribedTests: [],
+      records: [record],
+    });
+  });
+
+  it('shows the summary cards and keeps the search while a dossier is open', async () => {
+    renderPage('/medical-records');
+    const summary = await screen.findByRole('list', { name: 'Medical records summary' });
+    await waitFor(() => {
+      expect(summary).toHaveTextContent('Total records40');
+    });
+    expect(summary).toHaveTextContent('External records1025% of records');
+    expect(within(summary).getByText('10 admin · 10 doctor · 10 lab')).toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search record, file, patient…');
+    fireEvent.change(search, { target: { value: 'blood' } });
+    await waitFor(() => {
+      expect(listCalls().at(-1)).toMatchObject({ search: 'blood', page: 1 });
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Demo Patient' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close patient records dossier' }));
+    expect(screen.getByPlaceholderText('Search record, file, patient…')).toHaveValue('blood');
+  });
+
+  it('opens the dossier straight from a patient link, without loading the list', async () => {
+    renderPage('/medical-records/p1');
+    expect(
+      await screen.findByRole('button', { name: 'Close patient records dossier' }),
+    ).toBeInTheDocument();
+    expect(medicalRecordsApi.getPatientDossier).toHaveBeenCalledWith('p1');
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('deletes a record only after confirming, then reloads the list', async () => {
+    renderPage('/medical-records');
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Blood count' }));
+    expect(medicalRecordsApi.deleteMedicalRecord).not.toHaveBeenCalled();
+    const before = listCalls().length;
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Record' }));
+    await waitFor(() => {
+      expect(medicalRecordsApi.deleteMedicalRecord).toHaveBeenCalledWith('r1');
+    });
+    await waitFor(() => {
+      expect(listCalls().length).toBe(before + 1);
+    });
+  });
+});

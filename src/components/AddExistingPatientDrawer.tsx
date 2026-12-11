@@ -365,13 +365,14 @@ export function AddExistingPatientDrawer({
 
   return (
     <Drawer
+      className="ui-theme-teal"
       open={open}
       onClose={handleClose}
       size="xl"
       width={840}
       label={
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#2563eb', fontWeight: 600, fontSize: 11.5 }}>
-          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#2563eb' }} />
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--color-blue-600)', fontWeight: 600, fontSize: 11.5 }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-blue-600)' }} />
           Existing Patient Onboarding
         </span>
       }
@@ -418,14 +419,14 @@ export function AddExistingPatientDrawer({
                 fontSize: 12.5,
                 height: 35,
                 padding: '0 16px',
-                background: '#2563eb',
+                background: 'var(--color-blue-600)',
                 color: '#ffffff',
-                border: '1px solid #2563eb',
+                border: '1px solid var(--color-blue-600)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
                 fontWeight: 600,
-                boxShadow: '0 1px 3px rgba(37, 99, 235, 0.24)',
+                boxShadow: '0 1px 3px rgba(15, 118, 110, 0.24)',
                 cursor: 'pointer',
               }}
             >
@@ -468,7 +469,7 @@ export function AddExistingPatientDrawer({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                      <UserOutlined style={{ color: '#2563eb', fontSize: 14 }} />
+                      <UserOutlined style={{ color: 'var(--color-blue-600)', fontSize: 14 }} />
                       <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         Personal Details
                       </span>
@@ -538,7 +539,7 @@ export function AddExistingPatientDrawer({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                      <PhoneOutlined style={{ color: '#2563eb', fontSize: 14 }} />
+                      <PhoneOutlined style={{ color: 'var(--color-blue-600)', fontSize: 14 }} />
                       <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         Contact Information
                       </span>
@@ -569,7 +570,7 @@ export function AddExistingPatientDrawer({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                      <EnvironmentOutlined style={{ color: '#2563eb', fontSize: 14 }} />
+                      <EnvironmentOutlined style={{ color: 'var(--color-blue-600)', fontSize: 14 }} />
                       <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         Residential Address
                       </span>
@@ -614,7 +615,7 @@ export function AddExistingPatientDrawer({
                     size="large"
                     onClick={() => setActiveTab('visits')}
                     style={{
-                      background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                      background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 6,
@@ -647,15 +648,15 @@ export function AddExistingPatientDrawer({
                     alignItems: 'center',
                     marginBottom: 16,
                     padding: '12px 16px',
-                    background: '#eff6ff',
+                    background: 'var(--color-blue-50)',
                     borderRadius: 8,
-                    border: '1px solid #bfdbfe',
+                    border: '1px solid var(--color-blue-200)',
                     flexWrap: 'wrap',
                     gap: 10,
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-blue-700)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                       Previous Visit Date
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginTop: 1 }}>
@@ -680,7 +681,7 @@ export function AddExistingPatientDrawer({
                       type="primary"
                       icon={<PlusOutlined />}
                       onClick={() => setIsAddingVisit(true)}
-                      style={{ background: '#2563eb' }}
+                      style={{ background: 'var(--color-blue-600)' }}
                     >
                       + Add Visit
                     </Button>
@@ -712,16 +713,16 @@ export function AddExistingPatientDrawer({
                       style={{
                         marginBottom: 12,
                         padding: '8px 12px',
-                        background: visitsList.length === 0 ? '#eff6ff' : '#f0fdf4',
+                        background: visitsList.length === 0 ? 'var(--color-blue-50)' : '#f0fdf4',
                         borderRadius: 6,
-                        border: `1px solid ${visitsList.length === 0 ? '#bfdbfe' : '#bbf7d0'}`,
+                        border: `1px solid ${visitsList.length === 0 ? 'var(--color-blue-200)' : '#bbf7d0'}`,
                         fontSize: 12,
                         color: '#334155',
                       }}
                     >
                       {visitsList.length === 0 ? (
                         <span>
-                          <strong style={{ color: '#1d4ed8' }}>First Visit:</strong> All existing clinical fields and document upload are available.
+                          <strong style={{ color: 'var(--color-blue-700)' }}>First Visit:</strong> All existing clinical fields and document upload are available.
                         </span>
                       ) : (
                         <span>
@@ -824,7 +825,7 @@ export function AddExistingPatientDrawer({
                             gap: 6,
                           }}
                         >
-                          <PaperClipOutlined style={{ color: '#2563eb' }} />
+                          <PaperClipOutlined style={{ color: 'var(--color-blue-600)' }} />
                           Attach Medical Document for this Visit (Optional)
                         </div>
                         <Row gutter={16}>
@@ -865,7 +866,7 @@ export function AddExistingPatientDrawer({
                         <Button
                           type="primary"
                           onClick={handleAddVisitRecord}
-                          style={{ background: '#2563eb' }}
+                          style={{ background: 'var(--color-blue-600)' }}
                         >
                           Add to Visit List
                         </Button>
@@ -917,13 +918,13 @@ export function AddExistingPatientDrawer({
                             minWidth: 32,
                             minHeight: 32,
                             borderRadius: '50%',
-                            background: idx === 0 ? '#2563eb' : '#ffffff',
+                            background: idx === 0 ? 'var(--color-blue-600)' : '#ffffff',
                             color: idx === 0 ? '#ffffff' : '#64748b',
-                            border: idx === 0 ? '2px solid #1d4ed8' : '2px solid #94a3b8',
+                            border: idx === 0 ? '2px solid var(--color-blue-700)' : '2px solid #94a3b8',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.35)' : '0 1px 3px rgba(0,0,0,0.06)',
+                            boxShadow: idx === 0 ? '0 2px 8px rgba(15, 118, 110, 0.35)' : '0 1px 3px rgba(0,0,0,0.06)',
                             zIndex: 2,
                             outline: '3px solid #ffffff',
                             boxSizing: 'border-box',
@@ -935,10 +936,10 @@ export function AddExistingPatientDrawer({
                         <div
                           style={{
                             background: '#ffffff',
-                            border: idx === 0 ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                            border: idx === 0 ? '1px solid var(--color-blue-200)' : '1px solid #e2e8f0',
                             borderRadius: 12,
                             padding: '16px 18px',
-                            boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.06)' : '0 1px 3px rgba(0,0,0,0.03)',
+                            boxShadow: idx === 0 ? '0 2px 8px rgba(15, 118, 110, 0.06)' : '0 1px 3px rgba(0,0,0,0.03)',
                           }}
                         >
                             {/* Card Header: Visit Date, Doctor, Actions */}
@@ -964,9 +965,9 @@ export function AddExistingPatientDrawer({
                                       borderRadius: 6,
                                       fontSize: 12,
                                       fontWeight: 700,
-                                      background: '#eff6ff',
-                                      color: '#1d4ed8',
-                                      border: '1px solid #bfdbfe',
+                                      background: 'var(--color-blue-50)',
+                                      color: 'var(--color-blue-700)',
+                                      border: '1px solid var(--color-blue-200)',
                                       fontFamily: 'monospace',
                                     }}
                                   >
@@ -1017,12 +1018,12 @@ export function AddExistingPatientDrawer({
                                       width: 26,
                                       height: 26,
                                       borderRadius: '50%',
-                                      background: '#eff6ff',
-                                      border: '1px solid #bfdbfe',
+                                      background: 'var(--color-blue-50)',
+                                      border: '1px solid var(--color-blue-200)',
                                       display: 'flex',
                                       alignItems: 'center',
                                       justifyContent: 'center',
-                                      color: '#2563eb',
+                                      color: 'var(--color-blue-600)',
                                       flexShrink: 0,
                                     }}
                                   >
@@ -1254,7 +1255,7 @@ export function AddExistingPatientDrawer({
                     type="primary"
                     onClick={handleFinalSubmit}
                     loading={isSubmitting}
-                    style={{ background: '#2563eb' }}
+                    style={{ background: 'var(--color-blue-600)' }}
                   >
                     {createdPatientId ? 'Retry Failed Uploads' : 'Save Patient Details'}
                   </Button>

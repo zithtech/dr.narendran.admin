@@ -102,6 +102,8 @@ export function SearchableSelect({
 
   const canUsePortal = portal !== false && typeof document !== 'undefined' && Boolean(document.body);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  // The menu is rendered in <body>, outside the page that carries the accent class.
+  const [isTeal, setIsTeal] = useState(false);
 
   const updateMenuPosition = useCallback(() => {
     if (!triggerRef.current || typeof window === 'undefined') return;
@@ -148,6 +150,7 @@ export function SearchableSelect({
       right = undefined;
     }
 
+    setIsTeal(triggerRef.current.closest('.ui-theme-teal') !== null);
     setMenuStyle({
       position: 'fixed',
       top: openUpward ? 'auto' : `${Math.max(0, rect.bottom + 4)}px`,
@@ -361,12 +364,13 @@ export function SearchableSelect({
   const isPill = variant === 'pill';
   const pillIsActive = isSet !== undefined ? isSet : Boolean(value && value !== '' && value !== 'all');
 
+  // Pages with their own accent set these variables (see .ui-theme-teal in ui.css); blue otherwise.
   const isViolet = accentTone === 'violet';
-  const brandPrimary = isViolet ? '#7c3aed' : '#2563eb';
-  const brandLight = isViolet ? '#f5f3ff' : '#eff6ff';
-  const brandBorder = isViolet ? '#ddd6fe' : '#bfdbfe';
-  const brandDark = isViolet ? '#6d28d9' : '#1d4ed8';
-  const brandShadow = isViolet ? 'rgba(124, 58, 237, 0.12)' : 'rgba(37, 99, 235, 0.12)';
+  const brandPrimary = isViolet ? '#7c3aed' : 'var(--ui-select-accent, #2563eb)';
+  const brandLight = isViolet ? '#f5f3ff' : 'var(--ui-select-accent-soft, #eff6ff)';
+  const brandBorder = isViolet ? '#ddd6fe' : 'var(--ui-select-accent-border, #bfdbfe)';
+  const brandDark = isViolet ? '#6d28d9' : 'var(--ui-select-accent-dark, #1d4ed8)';
+  const brandShadow = isViolet ? 'rgba(124, 58, 237, 0.12)' : 'var(--ui-select-accent-ring, rgba(37, 99, 235, 0.12))';
 
   // Compute menu style
   const computedMenuWidth = (() => {
@@ -714,7 +718,7 @@ export function SearchableSelect({
         const menuElement = (
           <div
             ref={menuRef}
-            className="ui-searchable-menu"
+            className={`ui-searchable-menu${isTeal ? ' ui-theme-teal' : ''}`}
             role="listbox"
             onKeyDown={handleKeyDown}
             style={{

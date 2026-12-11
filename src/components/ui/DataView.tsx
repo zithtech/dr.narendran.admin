@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Columns3,
   FileSpreadsheet,
   ListFilter,
   type LucideIcon,
@@ -11,20 +12,37 @@ import {
   RefreshCw,
   Search,
   SearchX,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { usePermission } from '../../context/PermissionContext';
+import { usePinnedOffsets } from '../../hooks/usePinnedOffsets';
 import type { Resource } from '../../hooks/useResource';
 import type { ServerListQuery, ServerPaging } from '../../hooks/useServerResource';
-import { timeAgo } from '../../lib/format';
+import {
+  applyOrder,
+  DEFAULT_TABLE_PREFS,
+  type RowDensity,
+  useTableViewPrefs,
+} from '../../hooks/useTableViewPrefs';
+import { formatDate, timeAgo } from '../../lib/format';
 import { useIsBelow } from '../../shared/layout/breakpoints';
 import { getErrorMessage } from '../../utils/errors';
 import { CARD_SCROLL } from './cardScrollLayout';
+import { type ColumnGroup, ColumnsPanel } from './ColumnsPanel';
 import { CommonPagination, type CsvValue, exportToCSV, PrimaryAvatarCell } from './CommonTable';
+import {
+  AppliedFilters,
+  type BackLink,
+  type FilterChip,
+  ToolbarPopover,
+  WorkspaceHeader,
+} from './DataViewWorkspace';
 import { FilterSheet } from './FilterSheet';
+import { type FilterSection, FiltersPanel } from './FiltersPanel';
 import { ConfirmDialog } from './Modal';
 import { headerButtonClass, PageHeader } from './PageHeader';
 import { Alert, cx } from './primitives';
@@ -46,6 +64,8 @@ export interface Facet<T> {
   sortBy?: 'count' | 'value-desc';
   /** Set false to keep a facet out of the left panel (filter bar only). */
   inPanel?: boolean;
+  /** Workspace layout: keep this filter in the toolbar on wide screens; the others sit under "More filters". */
+  quick?: boolean;
 }
 
 export interface Column<T> {
@@ -59,13 +79,19 @@ export interface Column<T> {
    * breakpoint (e.g. 'lg' shows it from 1024px up). Low-priority columns drop
    * away on tablets instead of squeezing the important ones.
    */
-  hideBelow?: 'md' | 'lg' | 'xl';
+  hideBelow?: 'md' | 'lg' | 'xl' | '2xl';
+  /** Workspace layout: set false for the column that identifies the row, so it cannot be hidden. */
+  hideable?: false;
+  /** Workspace layout: id of the `columnGroups` entry that lists this column in the Columns popup. */
+  group?: string;
   /**
    * Value written to the CSV export for this column. Without it the export
    * uses the record field named by `id`, or, when there is none, the plain
    * text the cell shows.
    */
   exportValue?: (item: T) => CsvValue;
+  /** For a column that combines several fields: the separate CSV columns to write instead. */
+  exportAs?: { header: string; value: (item: T) => CsvValue }[];
   /** Set false to leave the column (e.g. an action button) out of the CSV export. */
   export?: false;
   /** Same as `export: false` when false: the column holds only controls. */
@@ -106,7 +132,24 @@ const HIDE_BELOW_CLASS = {
   md: 'hidden md:table-cell',
   lg: 'hidden lg:table-cell',
   xl: 'hidden xl:table-cell',
+  '2xl': 'hidden 2xl:table-cell',
 } as const;
+
+/** Workspace layout: cell padding per row height choice. */
+const DENSITY_CELL_CLASS: Record<RowDensity, string> = {
+  compact: 'px-2.5 py-0.5',
+  standard: 'px-2.5 py-1',
+  roomy: 'px-2.5 py-2.5',
+};
+
+/** Rows listed under one heading per group, e.g. the appointments of each doctor. */
+export interface RowGrouping<T> {
+  /** Group of a row. Keep the function stable between renders. */
+  idOf: (item: T) => string;
+  heading: (groupId: string) => ReactNode;
+  /** Groups without rows, listed last while no search or filter is applied. */
+  emptyGroupIds?: string[];
+}
 
 export interface DataViewTab {
   id: string;
@@ -129,6 +172,12 @@ export interface DataViewProps<T extends { id: string }> {
   resource: Resource<T> & { server?: ServerPaging<T> };
   searchPlaceholder: string;
   searchFields: (item: T) => (string | null | undefined)[];
+  /** Search text the list starts with, e.g. from a link. */
+  initialSearch?: string;
+  /** Called with the search text whenever it changes. */
+  onSearchChange?: (text: string) => void;
+  /** Ids of rows that match the search by data the rows do not carry. */
+  searchMatchIds?: ReadonlySet<string> | undefined;
   facets: Facet<T>[];
   /** Optional quick filter tabs (e.g. All, Placed, Processing, Delivered) */
   tabs?: DataViewTab[];
@@ -157,6 +206,11 @@ export interface DataViewProps<T extends { id: string }> {
   extraActions?: ReactNode;
   /** RBAC module slug */
   moduleSlug?: string;
+  /**
+   * Name the user's column choices are saved under. Needed when two tables would
+   * otherwise share one: the default is `moduleSlug`, else `nounPlural`.
+   */
+  prefsKey?: string;
   fallbackSlugs?: string[];
   /** Explicit RBAC permission overrides */
   canCreate?: boolean;
@@ -171,6 +225,39 @@ export interface DataViewProps<T extends { id: string }> {
   enableDesktopCardView?: boolean;
   /** Where to place the desktop Cards/Table view toggle ('filterBar' default, or 'header' to the right of Refresh) */
   desktopViewModePlacement?: 'filterBar' | 'header';
+  /**
+   * 'workspace': dense edge-to-edge layout without a card around the list. Row 1 holds the
+   * title and page actions, row 2 the search, filters and column controls, and the
+   * table follows directly. 'classic' (default) keeps the header above the panel.
+   */
+  layout?: 'classic' | 'workspace';
+  /**
+   * Accent of buttons and active states. 'teal' recolours this page only; status
+   * colours stay as they are. See `.ui-theme-teal` in ui.css.
+   */
+  accent?: 'blue' | 'teal';
+  /** Workspace layout: a button before the title that leads back to the parent list. */
+  back?: BackLink;
+  /** Workspace layout: a small tag after the title, e.g. the specialization of a doctor. */
+  titleTag?: string | undefined;
+  /** Workspace layout: a row between the title and the filters, e.g. a StatStrip. */
+  summary?: ReactNode;
+  /** Keeps the list mounted but out of sight, so its filters and page survive a detail view. */
+  concealed?: boolean;
+  /** Workspace layout: groups in the Columns popup (besides "All columns"). */
+  columnGroups?: ColumnGroup[];
+  /**
+   * Workspace layout: groups the rows. Groups keep the order in which their rows arrive;
+   * sorting a column orders the rows inside each group.
+   */
+  grouping?: RowGrouping<T>;
+  /** Workspace layout: an extra control after the filters. */
+  toolbarExtra?: ReactNode;
+  /** What the rows belong to, e.g. a date. A new value starts again on page 1. */
+  scope?: string;
+  /** Heading and hint of the empty state when there are no rows at all. */
+  emptyTitle?: string;
+  emptyHint?: string;
   /** Optional custom mobile card renderer for row items */
   renderMobileCard?: (
     item: T,
@@ -196,6 +283,8 @@ const TIME_PRESETS: { value: TimePreset; label: string }[] = [
   { value: 'year', label: 'This year' },
   { value: 'custom', label: 'Custom range…' },
 ];
+/** SearchableSelect entry standing for several values ticked in the filters popup. */
+const SEVERAL = '__several';
 const SKELETON_ROWS = Array.from({ length: 7 }, (_, i) => i);
 /** Shared empty selection; never mutated (updates always build a new Set). */
 const NO_SELECTION = new Set<string>();
@@ -226,6 +315,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     resource,
     searchPlaceholder,
     searchFields,
+    initialSearch = '',
+    onSearchChange,
+    searchMatchIds,
     facets,
     tabs,
     activeTab,
@@ -247,6 +339,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     activeId,
     extraActions,
     moduleSlug,
+    prefsKey,
     fallbackSlugs,
     canCreate: propCanCreate,
     canUpdate: propCanUpdate,
@@ -257,7 +350,20 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     enableDesktopCardView = false,
     desktopViewModePlacement = 'filterBar',
     renderMobileCard,
+    layout = 'classic',
+    accent = 'blue',
+    summary,
+    columnGroups = [],
+    concealed = false,
+    back,
+    titleTag,
+    grouping,
+    toolbarExtra,
+    scope,
+    emptyTitle = `No ${nounPlural} yet`,
+    emptyHint,
   } = props;
+  const isWorkspace = layout === 'workspace';
   const { items, loading, error, syncedAt, refresh } = resource;
   // Server mode: the API filters, sorts and pages; `items` is the current page.
   const server = resource.server;
@@ -288,14 +394,19 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         ? permCanDelete(moduleSlug, fallbackSlugs)
         : true;
 
-  const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState(initialSearch);
+  const [filters, setFilters] = useState<Record<string, string[]>>({});
   const [preset, setPreset] = useState<TimePreset>('any');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
+  const [pageScope, setPageScope] = useState(scope);
+  if (pageScope !== scope) {
+    setPageScope(scope);
+    setPage(1);
+  }
   // The selection belongs to one view of the list: in server mode, changing
   // page, search, filters or sort starts a new, empty selection (rows of other
   // pages are not loaded, so they cannot stay selected).
@@ -304,7 +415,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     ids: new Set(),
   }));
   // Search text sent to the server, updated once typing pauses.
-  const [serverSearch, setServerSearch] = useState('');
+  const [serverSearch, setServerSearch] = useState(initialSearch.trim());
   const [pendingDelete, setPendingDelete] = useState<T[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [filterSheetRequested, setIsFilterSheetOpen] = useState(false);
@@ -315,13 +426,19 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const isBelowMd = useIsBelow('md');
   const isBelowLg = useIsBelow('lg');
   const isBelowXl = useIsBelow('xl');
+  const isBelow2xl = useIsBelow('2xl');
   const desktopViewMode: 'cards' | 'table' = viewModeChoice ?? (isBelowMd ? 'cards' : 'table');
   const setDesktopViewMode = (mode: 'cards' | 'table') => setViewModeChoice(mode);
   const filterSheetId = useId();
   // The sheet is a phone-only affordance: it never shows once the viewport reaches md.
   const isFilterSheetOpen = filterSheetRequested && isBelowMd;
 
+  const [viewPrefs, setViewPrefs] = useTableViewPrefs(
+    isWorkspace ? (prefsKey ?? moduleSlug ?? nounPlural) : null,
+  );
+
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
 
   // Keyboard shortcut ⌘K / Ctrl+K to focus search
   useEffect(() => {
@@ -344,6 +461,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   /* ── Filtering ─────────────────────────────────────────── */
 
   useEffect(() => {
+    onSearchChange?.(search);
+  }, [onSearchChange, search]);
+
+  useEffect(() => {
     if (!isServer) return;
     const t = window.setTimeout(() => setServerSearch(search.trim()), 300);
     return () => window.clearTimeout(t);
@@ -353,11 +474,11 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const facetOptions = useMemo(
     () =>
       facets.map((facet) => {
-        const counts = new Map<string, number>();
+        const counts = new Map<string, number | null>();
         if (isServer) {
           // Counts over every row come from the API; the page holds only some.
           for (const [v, n] of Object.entries(serverFacetCounts?.[facet.id] ?? {})) {
-            if (v && n > 0) counts.set(v, n);
+            if (v && n !== 0) counts.set(v, n);
           }
         } else {
           for (const item of items) {
@@ -376,14 +497,15 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         } else if (facet.sortBy === 'value-desc') {
           options.sort((a, b) => b.value.localeCompare(a.value));
         } else {
-          options = options.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+          options = options.sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label));
         }
-        const total = options.reduce((sum, o) => sum + o.count, 0);
+        const total = options.reduce((sum, o) => sum + (o.count ?? 0), 0);
         return { facet, options, total };
       }),
     [facets, items, isServer, serverFacetCounts],
   );
 
+  const groupIdOf = grouping?.idOf;
   const filtered = useMemo(() => {
     // In server mode the API already filtered and sorted the page.
     if (isServer) return items;
@@ -396,10 +518,16 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       if (tabFilter && activeTab && activeTab !== 'ALL' && activeTab !== 'all') {
         if (!tabFilter(item, activeTab)) return false;
       }
-      if (q && !searchFields(item).some((f) => f?.toLowerCase().includes(q))) return false;
+      if (
+        q &&
+        !searchFields(item).some((f) => f?.toLowerCase().includes(q)) &&
+        !searchMatchIds?.has(item.id)
+      ) {
+        return false;
+      }
       for (const facet of facets) {
         const want = filters[facet.id];
-        if (want && facet.value(item) !== want) return false;
+        if (want?.length && !want.includes(facet.value(item) ?? '')) return false;
       }
       if (dateOf && (start !== null || fromTime !== null || toTime !== null)) {
         const raw = dateOf(item);
@@ -423,11 +551,17 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         return String(av).localeCompare(String(bv), undefined, { numeric: true }) * dir;
       });
     }
+    if (groupIdOf) {
+      // Every group id first, so that sorting the rows does not reorder the groups.
+      const groups = new Map<string, T[]>(items.map((item) => [groupIdOf(item), []]));
+      for (const row of rows) groups.get(groupIdOf(row))?.push(row);
+      return [...groups.values()].flat();
+    }
     return rows;
-  }, [isServer, items, search, filters, facets, preset, from, to, dateOf, searchFields, sort, columns, tabFilter, activeTab]);
+  }, [isServer, groupIdOf, items, search, filters, facets, preset, from, to, dateOf, searchFields, searchMatchIds, sort, columns, tabFilter, activeTab]);
 
   const activeRules =
-    Object.values(filters).filter(Boolean).length +
+    Object.values(filters).filter((v) => v.length > 0).length +
     (preset !== 'any' ? 1 : 0) +
     (from || to ? 1 : 0) +
     (search.trim() ? 1 : 0) +
@@ -442,6 +576,22 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const startIdx = (current - 1) * perPage;
   const pageRows = isServer ? items : filtered.slice(startIdx, startIdx + perPage);
 
+  /** The page's rows per group; one unnamed group when the list is not grouped. */
+  const pageGroups: { id: string | null; rows: T[] }[] = [];
+  if (grouping) {
+    for (const row of pageRows) {
+      const id = grouping.idOf(row);
+      const last = pageGroups[pageGroups.length - 1];
+      if (last?.id === id) last.rows.push(row);
+      else pageGroups.push({ id, rows: [row] });
+    }
+    if (current === pageCount && activeRules === 0) {
+      pageGroups.push(...(grouping.emptyGroupIds ?? []).map((id) => ({ id, rows: [] })));
+    }
+  } else if (pageRows.length > 0) {
+    pageGroups.push({ id: null, rows: pageRows });
+  }
+
   const serverQuery = useMemo<ServerListQuery | null>(() => {
     if (!isServer) return null;
     const start = presetStart(preset);
@@ -449,7 +599,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     const toTime = to ? new Date(`${to}T23:59:59.999`).getTime() : null;
     const lower = start !== null && fromTime !== null ? Math.max(start, fromTime) : (start ?? fromTime);
     const selectedFilters: Record<string, string> = {};
-    for (const [id, value] of Object.entries(filters)) if (value) selectedFilters[id] = value;
+    // The list endpoints take one value per filter (see `multiple` in the filters popup).
+    for (const [id, [value]] of Object.entries(filters)) if (value) selectedFilters[id] = value;
     return {
       page: current,
       perPage,
@@ -571,7 +722,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     const exportCols = columns.filter(
       (c) => c.export !== false && c.exportable !== false && c.header.trim() !== '',
     );
-    const needsCellText = exportCols.some((c) => !c.exportValue);
+    const needsCellText = exportCols.some((c) => !c.exportValue && !c.exportAs);
     let toText: ((node: ReactNode) => string) | null = null;
     if (needsCellText) {
       try {
@@ -581,28 +732,33 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         toText = null;
       }
     }
-    const colsToExport = exportCols.map((c) => ({
-      header: c.header,
-      key: (item: T): CsvValue => {
-        if (c.exportValue) return c.exportValue(item);
-        // A column whose id names a plain field keeps exporting that field, as
-        // before. Only columns that have no such field fall back to the cell text.
-        const raw = (item as Record<string, unknown>)[c.id];
-        if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
-          return raw;
-        }
-        // A list field (e.g. branches) exports its items' names.
-        if (Array.isArray(raw)) return defaultExportValue(item, c.id);
-        if (!toText) return '';
-        try {
-          const text = toText(c.cell(item));
-          // A lone dash is the table's "no value" placeholder.
-          return /^[—–-]$/.test(text) ? '' : text;
-        } catch {
-          return '';
-        }
-      },
-    }));
+    const colsToExport = exportCols.flatMap((c) => {
+      if (c.exportAs) return c.exportAs.map(({ header, value }) => ({ header, key: value }));
+      return [
+        {
+          header: c.header,
+          key: (item: T): CsvValue => {
+            if (c.exportValue) return c.exportValue(item);
+            // A column whose id names a plain field keeps exporting that field, as
+            // before. Only columns that have no such field fall back to the cell text.
+            const raw = (item as Record<string, unknown>)[c.id];
+            if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
+              return raw;
+            }
+            // A list field (e.g. branches) exports its items' names.
+            if (Array.isArray(raw)) return defaultExportValue(item, c.id);
+            if (!toText) return '';
+            try {
+              const text = toText(c.cell(item));
+              // A lone dash is the table's "no value" placeholder.
+              return /^[—–-]$/.test(text) ? '' : text;
+            } catch {
+              return '';
+            }
+          },
+        },
+      ];
+    });
     // Server mode exports every matching row, not only the page on screen.
     let rows = filtered;
     if (server && serverQuery) {
@@ -629,20 +785,95 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     Boolean(rowActions) ||
     (Boolean(onEdit) && isUpdateAllowed) ||
     (Boolean(onDelete) && isDeleteAllowed);
-  const colSpan = columns.length + (showCheckCol ? 1 : 0) + (showActionsCol ? 1 : 0);
+  const belowBreakpoint = {
+    md: isBelowMd,
+    lg: isBelowLg,
+    xl: isBelowXl,
+    '2xl': isBelow2xl,
+  } as const;
+  /** Workspace layout: the user's choice wins; otherwise `hideBelow` decides. */
+  const isColumnShown = (c: Column<T>) =>
+    c.hideable === false ||
+    (viewPrefs.columns[c.id] ?? !(c.hideBelow && belowBreakpoint[c.hideBelow]));
+  const orderedColumns = isWorkspace ? applyOrder(columns, viewPrefs.order) : columns;
+  const isPinned = (c: Column<T>) => isWorkspace && viewPrefs.pinned.includes(c.id);
+  const shownColumns = isWorkspace ? orderedColumns.filter(isColumnShown) : columns;
+  const visibleColumns = [
+    ...shownColumns.filter(isPinned),
+    ...shownColumns.filter((c) => !isPinned(c)),
+  ];
+  // On phones pinned columns would cover the whole table, so they only come first.
+  const pinnedIds = isBelowMd ? [] : shownColumns.filter(isPinned).map((c) => c.id);
+  const colSpan = visibleColumns.length + (showCheckCol ? 1 : 0) + (showActionsCol ? 1 : 0);
 
   const activeFilterCount =
-    Object.values(filters).filter(Boolean).length + (preset !== 'any' ? 1 : 0) + (from || to ? 1 : 0);
+    Object.values(filters).filter((v) => v.length > 0).length + (preset !== 'any' ? 1 : 0) + (from || to ? 1 : 0);
   const hasFilterControls = facetOptions.length > 0 || Boolean(dateOf);
   const showCardsView = Boolean(renderMobileCard) && (!enableDesktopCardView || desktopViewMode === 'cards');
   const showTableView = !enableDesktopCardView || desktopViewMode === 'table';
-  const belowBreakpoint = { md: isBelowMd, lg: isBelowLg, xl: isBelowXl } as const;
   // The min width only exists to stop crunching when every column shows; once
   // low-priority columns are hidden it would force needless sideways scrolling.
   const someColumnsHidden = columns.some((c) => c.hideBelow && belowBreakpoint[c.hideBelow]);
-  const tableMinWidth = someColumnsHidden ? undefined : minTableWidth;
-  const hideClass = (c: Column<T>) => (c.hideBelow ? HIDE_BELOW_CLASS[c.hideBelow] : undefined);
+  const tableMinWidth = someColumnsHidden || isWorkspace ? undefined : minTableWidth;
+  // The workspace layout filters `visibleColumns` instead of hiding cells with CSS.
+  const hideClass = (c: Column<T>) =>
+    c.hideBelow && !isWorkspace ? HIDE_BELOW_CLASS[c.hideBelow] : undefined;
+  const pinnedOffsets = usePinnedOffsets(
+    tableRef,
+    showTableView && pinnedIds.length > 0 ? pinnedIds.join('|') : '',
+  );
+  const pinStyle = (id: string) => ({ left: pinnedOffsets[id] ?? 0 });
+  /** Opaque, so cells scrolling underneath do not show through. */
+  const pinnedCellClass = (highlighted: boolean) =>
+    cx(
+      'sticky z-10 transition-colors duration-100',
+      highlighted ? 'bg-blue-50 group-hover:bg-blue-100' : 'bg-white group-hover:bg-slate-50',
+    );
+  // Separate borders: collapsed ones let scrolled cells show beside the pinned Actions column.
+  const rowLine = isWorkspace && 'border-b border-b-slate-100';
+  const gridLine = (c: Column<T>) =>
+    isWorkspace &&
+    (c.id === pinnedIds[pinnedIds.length - 1]
+      ? 'border-r border-r-slate-300'
+      : 'border-r border-r-slate-100');
+  const headCellClass = isWorkspace
+    ? 'px-2.5 py-1.5 shadow-[inset_0_-1px_0_#e2e8f0]'
+    : 'px-3 xl:px-3.5 py-2';
+  const cellClass = isWorkspace ? DENSITY_CELL_CLASS[viewPrefs.density] : 'px-3 xl:px-3.5 py-2';
   const resultsLabel = `Show ${matchCount} ${matchCount === 1 ? noun : nounPlural}`;
+
+  const setFacet = (id: string, values: string[]) => {
+    setFilters((prev) => ({ ...prev, [id]: values }));
+    setPage(1);
+  };
+
+  const renderFacetSelect = (
+    { facet, options }: Pick<(typeof facetOptions)[number], 'facet' | 'options'>,
+    size: 'sm' | 'lg',
+  ) => {
+    const values = filters[facet.id] ?? [];
+    return (
+    <SearchableSelect
+      size={size}
+      variant="default"
+      aria-label={facet.label}
+      value={values.length > 1 ? SEVERAL : (values[0] ?? '')}
+      onChange={(val) => {
+        if (val !== SEVERAL) setFacet(facet.id, val ? [val] : []);
+      }}
+      placeholder={facet.allLabel}
+      searchPlaceholder={`Filter ${facet.label.toLowerCase()}...`}
+      options={[
+        { value: '', label: facet.allLabel },
+        ...(values.length > 1 ? [{ value: SEVERAL, label: `${values.length} selected` }] : []),
+        ...options.map((o) => ({
+          value: o.value,
+          label: o.count === null ? o.label : `${o.label} (${o.count})`,
+        })),
+      ]}
+    />
+    );
+  };
 
   /** Facets + time range + date range. Inline grid from md up, bottom sheet below. */
   const renderFilterControls = (inSheet: boolean) => {
@@ -670,25 +901,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           wrap(
             facet.id,
             facet.label,
-            <SearchableSelect
-              size={inSheet ? 'lg' : 'sm'}
-              variant="default"
-              aria-label={facet.label}
-              value={filters[facet.id] ?? ''}
-              onChange={(val) => {
-                setFilters((prev) => ({ ...prev, [facet.id]: val }));
-                setPage(1);
-              }}
-              placeholder={facet.allLabel}
-              searchPlaceholder={`Filter ${facet.label.toLowerCase()}...`}
-              options={[
-                { value: '', label: facet.allLabel },
-                ...options.map((o) => ({
-                  value: o.value,
-                  label: `${o.label} (${o.count})`,
-                })),
-              ]}
-            />,
+            renderFacetSelect({ facet, options }, inSheet ? 'lg' : 'sm'),
           ),
         )}
 
@@ -790,14 +1003,15 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {hasData ? <SearchX size={22} /> : <Icon size={22} />}
       </div>
       <strong className="text-xs font-semibold text-slate-700">
-        {hasData ? `No matching ${nounPlural}` : `No ${nounPlural} yet`}
+        {hasData ? `No matching ${nounPlural}` : emptyTitle}
       </strong>
       <span className="text-[11px] text-slate-500 max-w-sm">
         {hasData
           ? 'Try a different search term or remove filters.'
-          : isCreateAllowed
-            ? `Create your first ${noun} to get started.`
-            : `No ${nounPlural} available.`}
+          : (emptyHint ??
+            (isCreateAllowed
+              ? `Create your first ${noun} to get started.`
+              : `No ${nounPlural} available.`))}
       </span>
       <div className="mt-1.5">
         {hasData ? (
@@ -821,62 +1035,330 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     </div>
   );
 
-  return (
-    <div className={cx('ui-page space-y-3', CARD_SCROLL.page)}>
-      {/* ── Page Header ── */}
-      <PageHeader
-        overline={overline}
-        title={title}
-        subtitle={subtitle}
-        meta={syncedLabel}
-        actions={
-          <>
-            <button
-              type="button"
-              className={headerButtonClass.icon}
-              onClick={() => {
-                void refresh();
-              }}
-              aria-label="Refresh"
-              title="Refresh"
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-            </button>
+  const headerActions = (
+    <>
+      <button
+        type="button"
+        className={headerButtonClass.icon}
+        onClick={() => {
+          void refresh();
+        }}
+        aria-label="Refresh"
+        title={isWorkspace ? `Refresh · ${syncedLabel}` : 'Refresh'}
+      >
+        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+      </button>
 
-            {enableDesktopCardView && renderMobileCard && desktopViewModePlacement === 'header' && (
-              <ViewModeSwitcher viewMode={desktopViewMode} onViewModeChange={setDesktopViewMode} />
+      {enableDesktopCardView && renderMobileCard && desktopViewModePlacement === 'header' && (
+        <ViewModeSwitcher
+          viewMode={desktopViewMode}
+          onViewModeChange={setDesktopViewMode}
+          // Same height as the buttons beside it.
+          {...(isWorkspace ? { className: 'min-h-8 items-stretch [&>button]:py-0' } : {})}
+        />
+      )}
+
+      {extraActions}
+
+      <button
+        type="button"
+        className={headerButtonClass.secondary}
+        onClick={() => {
+          void handleExport();
+        }}
+        aria-label={exportLabel}
+        title={exportLabel}
+      >
+        <FileSpreadsheet size={13} className="text-slate-500" aria-hidden="true" />
+        <span className={isWorkspace ? 'hidden xl:inline' : 'hidden sm:inline'}>{exportLabel}</span>
+      </button>
+    </>
+  );
+  const primaryAction =
+    onCreate && isCreateAllowed ? (
+      <button type="button" className={headerButtonClass.primary} onClick={onCreate}>
+        <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
+        <span>{createLabel || 'Create'}</span>
+      </button>
+    ) : undefined;
+
+  /* ── Workspace layout: applied filters, toolbar ────────── */
+
+  const chips: FilterChip[] = [];
+  if (isWorkspace) {
+    for (const { facet } of facetOptions) {
+      const values = filters[facet.id] ?? [];
+      if (values.length === 0) continue;
+      chips.push({
+        id: facet.id,
+        label: facet.label,
+        value: values.map((v) => facet.optionLabel?.(v) ?? v).join(', '),
+        onRemove: () => setFacet(facet.id, []),
+      });
+    }
+    // "Custom range…" filters nothing by itself; its dates get the chip below.
+    if (preset !== 'any' && preset !== 'custom') {
+      chips.push({
+        id: '__time',
+        label: dateLabel,
+        value: TIME_PRESETS.find((p) => p.value === preset)?.label ?? preset,
+        onRemove: () => {
+          setPreset('any');
+          setPage(1);
+        },
+      });
+    }
+    if (from || to) {
+      chips.push({
+        id: '__range',
+        label: `${dateLabel} date`,
+        value: from && to ? `${formatDate(from)} – ${formatDate(to)}` : from ? `from ${formatDate(from)}` : `until ${formatDate(to)}`,
+        onRemove: () => {
+          setFrom('');
+          setTo('');
+          setPreset((prev) => (prev === 'custom' ? 'any' : prev));
+          setPage(1);
+        },
+      });
+    }
+  }
+
+  // Below xl there is no room for inline filters, so the popover holds all of them.
+  const quickFacets = isWorkspace && !isBelowXl ? facetOptions.filter((f) => f.facet.quick) : [];
+  const popoverFacets = facetOptions.filter((f) => !quickFacets.includes(f));
+  const popoverFilterCount = chips.filter((c) => !quickFacets.some((f) => f.facet.id === c.id)).length;
+
+  const overallCount = server ? server.overall : items.length;
+
+  const filterSections: FilterSection[] = popoverFacets.map(({ facet, options }) => {
+    const selectedValues = filters[facet.id] ?? [];
+    return {
+      id: facet.id,
+      label: facet.label,
+      description: isServer
+        ? `Show ${nounPlural} with this value.`
+        : `Show ${nounPlural} that match any ticked option.`,
+      options: isServer ? [{ value: '', label: facet.allLabel }, ...options] : options,
+      selected: isServer && selectedValues.length === 0 ? [''] : selectedValues,
+      multiple: !isServer,
+      onChange: (values) => setFacet(facet.id, values.filter(Boolean)),
+      count: `${selectedValues.length}/${options.length}`,
+    };
+  });
+  if (dateOf) {
+    const dateInputClass =
+      'h-8 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
+    // Typing dates replaces the preset, and picking a preset clears the dates.
+    const setDate = (apply: () => void) => {
+      apply();
+      setPreset('any');
+      setPage(1);
+    };
+    filterSections.push({
+      id: '__date',
+      label: `${dateLabel} date`,
+      description: 'Pick a period or set your own dates.',
+      options: TIME_PRESETS.filter((p) => p.value !== 'custom'),
+      selected: from || to ? [] : [preset === 'custom' ? 'any' : preset],
+      multiple: false,
+      onChange: ([value]) => {
+        setPreset((value ?? 'any') as TimePreset);
+        setFrom('');
+        setTo('');
+        setPage(1);
+      },
+      count: from || to || (preset !== 'any' && preset !== 'custom') ? '1' : undefined,
+      extra: (
+        <div className="mt-1.5 grid grid-cols-2 gap-2 border-t border-slate-100 px-1.5 pt-2.5">
+          <label className="min-w-0 text-[11px] text-slate-500">
+            From
+            <input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => setDate(() => setFrom(e.target.value))}
+              aria-label={`${dateLabel} from`}
+              className={dateInputClass}
+            />
+          </label>
+          <label className="min-w-0 text-[11px] text-slate-500">
+            To
+            <input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => setDate(() => setTo(e.target.value))}
+              aria-label={`${dateLabel} to`}
+              className={dateInputClass}
+            />
+          </label>
+        </div>
+      ),
+    });
+  }
+  const resetPopoverFilters = () => {
+    setFilters((prev) => {
+      const next = { ...prev };
+      for (const { facet } of popoverFacets) delete next[facet.id];
+      return next;
+    });
+    setPreset('any');
+    setFrom('');
+    setTo('');
+    setPage(1);
+  };
+
+  const workspaceControls = isWorkspace && (
+    <>
+      {!isBelowMd && (
+        <>
+          {quickFacets.map((f) => (
+            <div key={f.facet.id} className="w-36 shrink-0 2xl:w-44">
+              {renderFacetSelect(f, 'sm')}
+            </div>
+          ))}
+          {filterSections.length > 0 && (
+            <ToolbarPopover
+              label={quickFacets.length > 0 ? 'More filters' : 'Filters'}
+              icon={SlidersHorizontal}
+              badge={popoverFilterCount > 0 ? popoverFilterCount : undefined}
+              active={popoverFilterCount > 0}
+              width={600}
+            >
+              {(close) => (
+                <FiltersPanel
+                  title={quickFacets.length > 0 ? 'More filters' : 'Filters'}
+                  subtitle={`Narrow the list to the ${nounPlural} you need.`}
+                  sections={filterSections}
+                  activeCount={popoverFilterCount}
+                  applyLabel={resultsLabel}
+                  onApply={close}
+                  onReset={resetPopoverFilters}
+                  summary={
+                    <>
+                      <strong className="text-slate-900">{matchCount}</strong> of {overallCount}{' '}
+                      {nounPlural} shown
+                    </>
+                  }
+                />
+              )}
+            </ToolbarPopover>
+          )}
+        </>
+      )}
+      {toolbarExtra}
+      {showTableView && (
+        <div className="ml-auto shrink-0">
+          <ToolbarPopover
+            label="Columns"
+            icon={Columns3}
+            badge={`${visibleColumns.length} of ${columns.length}`}
+            width={600}
+          >
+            {() => (
+              <ColumnsPanel
+                columns={orderedColumns.map((c) => ({
+                  id: c.id,
+                  label: c.header,
+                  group: c.group,
+                  shown: isColumnShown(c),
+                  pinned: isPinned(c),
+                  locked: c.hideable === false,
+                }))}
+                groups={columnGroups}
+                onToggle={(ids, shown) => {
+                  const next = { ...viewPrefs.columns };
+                  for (const id of ids) next[id] = shown;
+                  setViewPrefs({ ...viewPrefs, columns: next });
+                  // A hidden column must not keep ordering the list.
+                  if (!shown && sort && ids.includes(sort.id)) setSort(null);
+                }}
+                onMove={(id, target) => {
+                  const order = orderedColumns.map((c) => c.id).filter((other) => other !== id);
+                  order.splice(order.indexOf(target.id) + (target.after ? 1 : 0), 0, id);
+                  setViewPrefs({ ...viewPrefs, order });
+                }}
+                onPin={(id, pinned) =>
+                  setViewPrefs({
+                    ...viewPrefs,
+                    pinned: pinned
+                      ? [...viewPrefs.pinned, id]
+                      : viewPrefs.pinned.filter((other) => other !== id),
+                  })
+                }
+                onReset={() => setViewPrefs(DEFAULT_TABLE_PREFS)}
+                canReset={
+                  Object.keys(viewPrefs.columns).length > 0 ||
+                  viewPrefs.order.length > 0 ||
+                  viewPrefs.pinned.length > 0 ||
+                  viewPrefs.density !== 'standard'
+                }
+                density={viewPrefs.density}
+                onDensityChange={(density) => setViewPrefs({ ...viewPrefs, density })}
+              />
             )}
+          </ToolbarPopover>
+        </div>
+      )}
+    </>
+  );
 
-            {extraActions}
-
-            <button
-              type="button"
-              className={headerButtonClass.secondary}
-              onClick={() => {
-                void handleExport();
-              }}
-              aria-label={exportLabel}
-              title={exportLabel}
-            >
-              <FileSpreadsheet size={13} className="text-slate-500" aria-hidden="true" />
-              <span className="hidden sm:inline">{exportLabel}</span>
-            </button>
-          </>
-        }
-        primaryAction={
-          onCreate && isCreateAllowed ? (
-            <button type="button" className={headerButtonClass.primary} onClick={onCreate}>
-              <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
-              <span>{createLabel || 'Create'}</span>
-            </button>
-          ) : undefined
-        }
-        trailing={afterCreateAction}
-      />
+  return (
+    <div
+      className={cx(
+        'ui-page',
+        isWorkspace ? 'ui-page--workspace' : 'space-y-3',
+        accent === 'teal' && 'ui-theme-teal',
+        CARD_SCROLL.page,
+        concealed && 'hidden!',
+      )}
+    >
+      {/* ── Page Header ── */}
+      {!isWorkspace && (
+        <PageHeader
+          overline={overline}
+          title={title}
+          subtitle={subtitle}
+          meta={syncedLabel}
+          actions={headerActions}
+          primaryAction={primaryAction}
+          trailing={afterCreateAction}
+        />
+      )}
 
       {error && <Alert>{error}</Alert>}
 
-      <div className={cx('bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col min-w-0', CARD_SCROLL.panel)}>
+      <div
+        className={cx(
+          'overflow-hidden flex flex-col min-w-0',
+          // The workspace layout sits flat on the page: no card around the list.
+          !isWorkspace && 'bg-white border border-slate-200/90 rounded-lg shadow-2xs',
+          CARD_SCROLL.panel,
+        )}
+      >
+        {isWorkspace && (
+          <WorkspaceHeader
+            title={title}
+            subtitle={subtitle}
+            icon={Icon}
+            back={back}
+            tag={titleTag}
+            count={syncedAt ? overallCount : null}
+            syncedLabel={syncedLabel}
+            actions={headerActions}
+            primaryAction={
+              primaryAction || afterCreateAction ? (
+                <div className="flex items-center gap-1.5 [&>button:not(:last-child)]:w-auto">
+                  {primaryAction}
+                  {afterCreateAction}
+                </div>
+              ) : undefined
+            }
+          />
+        )}
+
+        {isWorkspace && summary}
+
         {/* ── Optional Quick Filter Tabs Row ── */}
         {tabs && tabs.length > 0 && (
           <div
@@ -920,9 +1402,19 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         )}
 
         {/* ── Filter Bar: search always visible; filters inline (md+) or in a sheet (< md) ── */}
-        <div className="px-3 sm:px-3.5 py-2.5 border-b border-slate-100 bg-white min-w-0 flex flex-col gap-2.5 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="relative flex-1 min-w-0 md:flex-none md:w-72 lg:w-80">
+        <div
+          className={cx(
+            'border-b border-slate-100 bg-white min-w-0 flex flex-col shrink-0',
+            isWorkspace ? 'px-2.5 py-1.5' : 'px-3 sm:px-3.5 py-2.5 gap-2.5',
+          )}
+        >
+          <div className={cx('flex items-center min-w-0', isWorkspace ? 'gap-1.5' : 'gap-2')}>
+            <div
+              className={cx(
+                'relative flex-1 min-w-0',
+                isWorkspace ? 'md:max-w-72' : 'md:flex-none md:w-72 lg:w-80',
+              )}
+            >
               <Search
                 size={13}
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
@@ -995,6 +1487,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               </button>
             )}
 
+            {workspaceControls}
+
             {/* Legacy mobile-only Cards/Table switch (pages without the desktop toggle) */}
             {renderMobileCard && !enableDesktopCardView && (
               <div
@@ -1030,7 +1524,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               />
             )}
 
-            {hasFilterControls && !isBelowMd && facetOptions.length === 0 && (
+            {hasFilterControls && !isWorkspace && !isBelowMd && facetOptions.length === 0 && (
               <div
                 className="max-md:hidden flex items-center gap-2 min-w-0 shrink-0 [&>*:first-child]:min-w-[130px]"
                 data-testid="data-view-filter-content"
@@ -1039,28 +1533,30 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               </div>
             )}
 
-            {/* md+: Reset sits at the end of the search row */}
-            <button
-              type="button"
-              onClick={clearAll}
-              disabled={activeRules === 0}
-              className={cx(
-                'hidden md:inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors shadow-2xs cursor-pointer shrink-0',
-                desktopViewModePlacement === 'header' || !enableDesktopCardView ? 'ml-auto' : '',
-                activeRules > 0
-                  ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-                  : 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-60',
-              )}
-              title="Reset all filters"
-              data-testid="data-view-reset-filters"
-            >
-              <span>Reset</span>
-              <X size={12} className="text-slate-500" aria-hidden="true" />
-            </button>
+            {/* md+: Reset sits at the end of the search row (the workspace strip has its own) */}
+            {!isWorkspace && (
+              <button
+                type="button"
+                onClick={clearAll}
+                disabled={activeRules === 0}
+                className={cx(
+                  'hidden md:inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors shadow-2xs cursor-pointer shrink-0',
+                  desktopViewModePlacement === 'header' || !enableDesktopCardView ? 'ml-auto' : '',
+                  activeRules > 0
+                    ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                    : 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-60',
+                )}
+                title="Reset all filters"
+                data-testid="data-view-reset-filters"
+              >
+                <span>Reset</span>
+                <X size={12} className="text-slate-500" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           {/* md+: every filter in an aligned grid with equal-height controls when facet dropdowns exist */}
-          {hasFilterControls && !isBelowMd && facetOptions.length > 0 && (
+          {hasFilterControls && !isWorkspace && !isBelowMd && facetOptions.length > 0 && (
             <div
               className="max-md:hidden grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 items-center min-w-0"
               data-testid="data-view-filter-content"
@@ -1070,12 +1566,25 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           )}
         </div>
 
+        {chips.length > 0 && (
+          <AppliedFilters
+            chips={chips}
+            summary={
+              <>
+                Showing <strong className="text-slate-900">{matchCount}</strong> of{' '}
+                <strong className="text-slate-900">{overallCount}</strong>
+              </>
+            }
+            onClearAll={clearAll}
+          />
+        )}
+
         {/* ── Cards View ── */}
         {showCardsView && renderMobileCard && (
           <div
             className={cx(
               enableDesktopCardView
-                ? cx('p-2.5 sm:p-4 bg-slate-50/50 min-h-[220px] border-b border-slate-100 w-full min-w-0', CARD_SCROLL.list)
+                ? cx(isWorkspace ? 'p-2' : 'p-2.5 sm:p-4', 'bg-slate-50/50 min-h-[220px] border-b border-slate-100 w-full min-w-0', CARD_SCROLL.list)
                 : cx(
                   'md:hidden p-2.5 sm:p-3 space-y-2.5 bg-slate-50/50 min-h-[220px]',
                   mobileViewMode === 'table' && 'hidden',
@@ -1106,7 +1615,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   </div>
                 ))}
               </div>
-            ) : pageRows.length === 0 ? (
+            ) : pageGroups.length === 0 ? (
               <div className="py-10 text-center">{emptyState}</div>
             ) : (
               <div
@@ -1116,17 +1625,26 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     : 'space-y-2.5'
                 }
               >
-                {pageRows.map((item) =>
-                  renderMobileCard(item, {
-                    isSel: selected.has(item.id),
-                    toggleRow: () => toggleRow(item.id),
-                    onEdit: onEdit ? () => onEdit(item) : undefined,
-                    onDelete: onDelete ? () => setPendingDelete([item]) : undefined,
-                    isUpdateAllowed,
-                    isDeleteAllowed,
-                    showCheckCol,
-                  }),
-                )}
+                {pageGroups.map((group) => (
+                  <Fragment key={group.id}>
+                    {group.id !== null && (
+                      <div className="col-span-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                        {grouping?.heading(group.id)}
+                      </div>
+                    )}
+                    {group.rows.map((item) =>
+                      renderMobileCard(item, {
+                        isSel: selected.has(item.id),
+                        toggleRow: () => toggleRow(item.id),
+                        onEdit: onEdit ? () => onEdit(item) : undefined,
+                        onDelete: onDelete ? () => setPendingDelete([item]) : undefined,
+                        isUpdateAllowed,
+                        isDeleteAllowed,
+                        showCheckCol,
+                      }),
+                    )}
+                  </Fragment>
+                ))}
               </div>
             )}
           </div>
@@ -1140,6 +1658,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             className={cx(
               'overflow-x-auto overscroll-x-contain no-scrollbar min-w-0 lg:flex-1 lg:min-h-0 lg:overflow-y-auto',
               renderMobileCard && !enableDesktopCardView && mobileViewMode === 'card' && 'hidden md:block',
+              // Lets the group headings take the width of the visible part (see `100cqw`).
+              grouping && '@container',
             )}
             data-testid="data-view-table-container"
             role="region"
@@ -1147,16 +1667,30 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             tabIndex={0}
           >
             <table
-              className="w-full text-left border-collapse"
+              ref={tableRef}
+              className={cx(
+                'w-full text-left',
+                isWorkspace ? 'border-separate border-spacing-0' : 'border-collapse',
+              )}
               style={tableMinWidth !== undefined ? { minWidth: tableMinWidth } : undefined}
             >
               <thead className="sticky top-0 z-20 bg-[#f8fafc]">
                 <tr className="border-b border-slate-200/90 bg-[#f8fafc] text-[11px] font-semibold text-slate-600">
                   {showCheckCol && (
-                    <th className="w-9 px-3.5 py-2 select-none sticky top-0 z-20 bg-[#f8fafc]">
+                    <th
+                      {...(pinnedIds.length > 0 && { 'data-pin': '__check', style: { left: 0 } })}
+                      className={cx(
+                        'w-9 select-none sticky top-0 bg-[#f8fafc]',
+                        pinnedIds.length > 0 ? 'z-30' : 'z-20',
+                        isWorkspace ? headCellClass : 'px-3.5 py-2',
+                      )}
+                    >
                       <input
                         type="checkbox"
-                        className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        className={cx(
+                          'w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer',
+                          isWorkspace && 'block',
+                        )}
                         checked={pageAllSelected}
                         ref={(el) => {
                           if (el) el.indeterminate = !pageAllSelected && pageSomeSelected;
@@ -1167,14 +1701,22 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                       />
                     </th>
                   )}
-                  {columns.map((c) => {
+                  {visibleColumns.map((c) => {
                     const sorted = sort?.id === c.id ? sort.dir : null;
+                    const pinned = pinnedIds.includes(c.id);
                     return (
                       <th
                         key={c.id}
-                        style={c.width !== undefined ? { width: c.width } : undefined}
+                        data-pin={pinned ? c.id : undefined}
+                        style={{
+                          ...(c.width !== undefined && { width: c.width }),
+                          ...(pinned && pinStyle(c.id)),
+                        }}
                         className={cx(
-                          'px-3 xl:px-3.5 py-2 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]',
+                          'whitespace-nowrap sticky top-0 bg-[#f8fafc]',
+                          pinned ? 'z-30' : 'z-20',
+                          headCellClass,
+                          gridLine(c),
                           hideClass(c),
                         )}
                         aria-sort={
@@ -1201,7 +1743,14 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     );
                   })}
                   {showActionsCol && (
-                    <th className="px-3 xl:px-3.5 py-2 text-right whitespace-nowrap font-semibold sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
+                    <th
+                      className={cx(
+                        'text-right whitespace-nowrap font-semibold sticky top-0 right-0 z-30 bg-[#f8fafc]',
+                        isWorkspace
+                          ? 'px-2.5 py-1.5 shadow-[inset_0_-1px_0_#e2e8f0,-4px_0_6px_-2px_rgba(0,0,0,0.05)]'
+                          : 'px-3 xl:px-3.5 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
+                      )}
+                    >
                       Actions
                     </th>
                   )}
@@ -1216,7 +1765,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                           <div className="w-3.5 h-3.5 bg-slate-100 rounded" />
                         </td>
                       )}
-                      {columns.map((c, ci) => (
+                      {visibleColumns.map((c, ci) => (
                         <td key={c.id} className={cx('px-3.5 py-2', hideClass(c))}>
                           {ci === 0 ? (
                             <div className="flex items-center gap-2.5">
@@ -1241,106 +1790,146 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                       )}
                     </tr>
                   ))
-                ) : pageRows.length === 0 ? (
+                ) : pageGroups.length === 0 ? (
                   <tr>
                     <td colSpan={colSpan} className="py-12 text-center">
                       {emptyState}
                     </td>
                   </tr>
                 ) : (
-                  pageRows.map((item) => {
-                    const isSel = selected.has(item.id);
-                    return (
-                      <tr
-                        key={item.id}
-                        className={cx(
-                          'group transition-colors duration-100 hover:bg-slate-50/70',
-                          isSel && 'bg-blue-50/40',
-                          (onRowClick || (onEdit && isUpdateAllowed)) && 'cursor-pointer',
-                          activeId === item.id && 'bg-blue-50/60',
-                        )}
-                        onClick={(e) => {
-                          // Let buttons, links, inputs, and selects handle their own clicks
-                          if ((e.target as HTMLElement).closest('button, input, a, label, select'))
-                            return;
-                          if (onRowClick) {
-                            onRowClick(item);
-                          } else if (onEdit && isUpdateAllowed) {
-                            onEdit(item);
-                          }
-                        }}
-                      >
-                        {/* Checkbox */}
-                        {showCheckCol && (
-                          <td className="w-9 px-3.5 py-2">
-                            <input
-                              type="checkbox"
-                              className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                              checked={isSel}
-                              onChange={() => toggleRow(item.id)}
-                              aria-label={`Select ${nameOf ? nameOf(item) : noun}`}
-                            />
-                          </td>
-                        )}
-
-                        {/* Data Columns */}
-                        {columns.map((c) => (
-                          <td
-                            key={c.id}
-                            className={cx('px-3 xl:px-3.5 py-2 align-middle whitespace-nowrap text-xs', hideClass(c))}
+                  pageGroups.map((group) => (
+                    <Fragment key={group.id}>
+                      {group.id !== null && (
+                        <tr>
+                          <th
+                            colSpan={colSpan}
+                            scope="rowgroup"
+                            className={cx('bg-slate-50 p-0 font-normal', rowLine)}
                           >
-                            {c.cell(item)}
-                          </td>
-                        ))}
-
-                        {/* Action Buttons */}
-                        {showActionsCol && (
-                          <td
-                            className={cx(
-                              'px-3 xl:px-3.5 py-2 text-right whitespace-nowrap align-middle sticky right-0 z-10 transition-colors duration-100 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
-                              isSel
-                                ? 'bg-blue-50/90 group-hover:bg-blue-100/70'
-                                : activeId === item.id
-                                  ? 'bg-blue-50/90 group-hover:bg-blue-100/70'
-                                  : 'bg-white group-hover:bg-slate-50',
-                            )}
-                          >
-                            <div className="ui-row-actions flex items-center justify-end gap-1">
-                              {rowActions?.(item)}
-                              {(!rowActions || keepDefaultActions) && onEdit && isUpdateAllowed && (
-                                <button
-                                  type="button"
-                                  className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onEdit(item);
-                                  }}
-                                  aria-label={`Edit ${nameOf ? nameOf(item) : noun}`}
-                                  title="Edit"
-                                >
-                                  <Pencil size={14} aria-hidden="true" />
-                                </button>
-                              )}
-                              {(!rowActions || keepDefaultActions) && onDelete && isDeleteAllowed && (
-                                <button
-                                  type="button"
-                                  className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setPendingDelete([item]);
-                                  }}
-                                  aria-label={`Delete ${nameOf ? nameOf(item) : noun}`}
-                                  title="Delete"
-                                >
-                                  <Trash2 size={14} aria-hidden="true" />
-                                </button>
-                              )}
+                            {/* Stays in view while the columns scroll sideways. */}
+                            <div className="sticky left-0 w-[100cqw] px-2.5 py-1.5">
+                              {grouping?.heading(group.id)}
                             </div>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })
+                          </th>
+                        </tr>
+                      )}
+                      {group.rows.map((item) => {
+                        const isSel = selected.has(item.id);
+                        return (
+                          <tr
+                            key={item.id}
+                            className={cx(
+                              'group transition-colors duration-100 hover:bg-slate-50/70',
+                              isSel && 'bg-blue-50/40',
+                              (onRowClick || (onEdit && isUpdateAllowed)) && 'cursor-pointer',
+                              activeId === item.id && 'bg-blue-50/60',
+                            )}
+                            onClick={(e) => {
+                              // Let buttons, links, inputs, and selects handle their own clicks
+                              if ((e.target as HTMLElement).closest('button, input, a, label, select'))
+                                return;
+                              if (onRowClick) {
+                                onRowClick(item);
+                              } else if (onEdit && isUpdateAllowed) {
+                                onEdit(item);
+                              }
+                            }}
+                          >
+                            {/* Checkbox */}
+                            {showCheckCol && (
+                              <td
+                                className={cx(
+                                  'w-9',
+                                  pinnedIds.length > 0 &&
+                                    cx('left-0', pinnedCellClass(isSel || activeId === item.id)),
+                                  isWorkspace ? cx('align-middle', cellClass) : 'px-3.5 py-2',
+                                  rowLine,
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className={cx(
+                                    'w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer',
+                                    isWorkspace && 'block',
+                                  )}
+                                  checked={isSel}
+                                  onChange={() => toggleRow(item.id)}
+                                  aria-label={`Select ${nameOf ? nameOf(item) : noun}`}
+                                />
+                              </td>
+                            )}
+
+                            {/* Data Columns */}
+                            {visibleColumns.map((c) => (
+                              <td
+                                key={c.id}
+                                style={pinnedIds.includes(c.id) ? pinStyle(c.id) : undefined}
+                                className={cx(
+                                  pinnedIds.includes(c.id) &&
+                                    pinnedCellClass(isSel || activeId === item.id),
+                                  'align-middle whitespace-nowrap text-xs',
+                                  cellClass,
+                                  rowLine,
+                                  gridLine(c),
+                                  hideClass(c),
+                                )}
+                              >
+                                {c.cell(item)}
+                              </td>
+                            ))}
+
+                            {/* Action Buttons */}
+                            {showActionsCol && (
+                              <td
+                                className={cx(
+                                  cellClass,
+                                  rowLine,
+                                  'text-right whitespace-nowrap align-middle sticky right-0 z-10 transition-colors duration-100 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
+                                  isSel
+                                    ? 'bg-blue-50/90 group-hover:bg-blue-100/70'
+                                    : activeId === item.id
+                                      ? 'bg-blue-50/90 group-hover:bg-blue-100/70'
+                                      : 'bg-white group-hover:bg-slate-50',
+                                )}
+                              >
+                                <div className="ui-row-actions flex items-center justify-end gap-1">
+                                  {rowActions?.(item)}
+                                  {(!rowActions || keepDefaultActions) && onEdit && isUpdateAllowed && (
+                                    <button
+                                      type="button"
+                                      className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onEdit(item);
+                                      }}
+                                      aria-label={`Edit ${nameOf ? nameOf(item) : noun}`}
+                                      title="Edit"
+                                    >
+                                      <Pencil size={14} aria-hidden="true" />
+                                    </button>
+                                  )}
+                                  {(!rowActions || keepDefaultActions) && onDelete && isDeleteAllowed && (
+                                    <button
+                                      type="button"
+                                      className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setPendingDelete([item]);
+                                      }}
+                                      aria-label={`Delete ${nameOf ? nameOf(item) : noun}`}
+                                      title="Delete"
+                                    >
+                                      <Trash2 size={14} aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
+                  ))
                 )}
               </tbody>
             </table>
@@ -1394,6 +1983,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             page={current}
             pageCount={pageCount}
             perPage={perPage}
+            dense={isWorkspace}
             onPageChange={(p) => setPage(p)}
             onPerPageChange={(n) => {
               setPerPage(n);
@@ -1453,11 +2043,13 @@ export function PrimaryCell({
   sub,
   avatarSrc,
   onOpen,
+  nameClassName,
 }: {
   name: string;
   sub?: ReactNode;
   avatarSrc?: string | null | undefined;
   onOpen?: (() => void) | undefined;
+  nameClassName?: string;
 }) {
   return (
     <PrimaryAvatarCell
@@ -1465,6 +2057,7 @@ export function PrimaryCell({
       {...(sub !== undefined ? { sub } : {})}
       {...(avatarSrc !== undefined ? { avatarSrc } : {})}
       {...(onOpen !== undefined ? { onOpen } : {})}
+      {...(nameClassName !== undefined ? { nameClassName } : {})}
     />
   );
 }

@@ -266,6 +266,10 @@ describe('Patient Medical History Integration Suite', { timeout: 25000 }, () => 
       expect(screen.getByRole('heading', { level: 1, name: 'Meenakshi Sundaram' })).toBeInTheDocument();
     });
 
+    // The Overview tab holds the personal details
+    expect(screen.getByText('Senior Lecturer')).toBeInTheDocument();
+    expect(screen.getByText('O+')).toBeInTheDocument();
+
     const medicalHistoryTabBtn = screen.getByRole('button', { name: /medical history/i });
     expect(medicalHistoryTabBtn).toBeInTheDocument();
 
@@ -284,10 +288,6 @@ describe('Patient Medical History Integration Suite', { timeout: 25000 }, () => 
 
     // Ensure Hospital Admissions is removed from view per user requirement
     expect(screen.queryByText(/Hospital Admissions/i)).not.toBeInTheDocument();
-
-    // Verify Personal Information section contains Occupation and Age
-    expect(screen.getAllByText('Senior Lecturer').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('O+').length).toBeGreaterThanOrEqual(1);
 
     // Verify Vitals & Biometrics with auto-calculated BMI score
     expect(screen.getByText(/22\.[89]/)).toBeInTheDocument();

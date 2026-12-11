@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Spin } from 'antd';
 import PatientModal, { type Patient, type PatientModalStep } from '../components/PatientModal';
 import api from '../utils/api';
@@ -8,6 +8,7 @@ export default function PatientFormPage() {
   const navigate = useNavigate();
   const { patientId } = useParams<{ patientId?: string }>();
   const [searchParams] = useSearchParams();
+  const { hash } = useLocation();
   const stepParam = searchParams.get('step') as PatientModalStep | null;
 
   const isEditing = Boolean(patientId && patientId !== 'new');
@@ -46,6 +47,19 @@ export default function PatientFormPage() {
       setLoading(false);
     }
   }, [patientId, isEditing]);
+
+  // Links such as /edit#emergency-name open the form at that field.
+  useEffect(() => {
+    if (loading || !hash) return;
+    const frame = requestAnimationFrame(() => {
+      const field = document.getElementById(hash.slice(1));
+      // File inputs are hidden behind a styled box, so scroll to that box instead.
+      const visible = field?.offsetParent ? field : field?.parentElement;
+      visible?.scrollIntoView?.({ block: 'center' });
+      field?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loading, hash]);
 
   const handleReturn = () => {
     if (isEditing && patientId) {

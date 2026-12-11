@@ -98,7 +98,14 @@ function SummaryBody({ summary }: { summary: BulkSendSummary }) {
  * "Send All Pending Emails": emails everyone in the tables this administrator
  * may update who has not been sent the onboarding email yet.
  */
-export function SendAllPendingEmailsButton({ onFinished }: { onFinished?: () => void }) {
+export function SendAllPendingEmailsButton({
+  onFinished,
+  labelClassName = 'hidden sm:inline',
+}: {
+  onFinished?: () => void;
+  /** When the text label shows; below that the button is icon-only with a tooltip. */
+  labelClassName?: string;
+}) {
   const { message, modal } = App.useApp();
   const { canUpdate } = usePermission();
   const [checking, setChecking] = useState(false);
@@ -197,7 +204,7 @@ export function SendAllPendingEmailsButton({ onFinished }: { onFinished?: () => 
         ) : (
           <MailPlus size={13} className="text-slate-500" aria-hidden="true" />
         )}
-        <span className="hidden sm:inline">Send All Pending Emails</span>
+        <span className={labelClassName}>Send All Pending Emails</span>
       </button>
       <Modal
         open={open}

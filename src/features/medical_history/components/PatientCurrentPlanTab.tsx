@@ -4,12 +4,10 @@ import {
   FileSearch,
   FlaskConical,
   Gauge,
-  HeartPulse,
   Pencil,
   Plus,
   Printer,
   Stethoscope,
-  Target,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -86,22 +84,9 @@ export function PatientCurrentPlanTab({
       : null;
 
   return (
-    <div className="patient-tab-content" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="patient-tab-content">
       {/* ── Top Bar: Historical Record Selector & Actions ── */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          padding: '12px 16px',
-          backgroundColor: '#ffffff',
-          borderRadius: 8,
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
-        }}
-      >
+      <div className="patient-tab-toolbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {histories.length > 0 ? (
             <Select
@@ -114,7 +99,7 @@ export function PatientCurrentPlanTab({
               }))}
             />
           ) : (
-            <span style={{ fontSize: 12.5, color: '#94a3b8', fontStyle: 'italic' }}>
+            <span style={{ fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>
               No clinical records recorded yet.
             </span>
           )}
@@ -130,16 +115,7 @@ export function PatientCurrentPlanTab({
           <Button
             icon={<Printer size={14} />}
             onClick={() => setIsPdfModalOpen(true)}
-            style={{
-              fontWeight: 600,
-              fontSize: 12.5,
-              borderColor: '#c4b5fd',
-              color: '#67358f',
-              background: '#fdf4ff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
+            style={{ fontSize: 12, fontWeight: 600 }}
           >
             Export Clinical PDF
           </Button>
@@ -190,9 +166,6 @@ export function PatientCurrentPlanTab({
           {/* ══════════════ CURRENT MEDICAL INFORMATION & CLINICAL EXAMINATION ══════════════ */}
           <div className="patient-card-block">
             <div className="patient-card-block-header">
-              <div className="patient-card-block-badge">
-                <HeartPulse size={15} />
-              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="patient-card-block-title">Current Medical Information &amp; Clinical Examination</div>
                 <div className="patient-card-block-subtitle">
@@ -202,10 +175,10 @@ export function PatientCurrentPlanTab({
             </div>
 
             {/* Complaints, Symptoms, Pain level & Clinical observations */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
-              <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+            <div className="patient-grid-split">
+              <div className="patient-inset">
                 <span className="patient-info-label">Chief Complaint &amp; Duration</span>
-                <div style={{ fontWeight: 650, fontSize: 13.5, color: '#0f172a', marginTop: 2 }}>
+                <div style={{ fontWeight: 650, fontSize: 13, color: '#0f172a', marginTop: 2 }}>
                   {currentRecord?.current_medical_info?.chief_complaint || 'No acute chief complaint noted.'}
                 </div>
                 {currentRecord?.current_medical_info?.duration_of_symptoms && (
@@ -214,13 +187,13 @@ export function PatientCurrentPlanTab({
                   </div>
                 )}
                 {currentRecord?.current_medical_info?.current_symptoms && (
-                  <div style={{ fontSize: 12.5, color: '#334155', marginTop: 6 }}>
+                  <div style={{ fontSize: 12, color: '#334155', marginTop: 6 }}>
                     Symptoms: {currentRecord.current_medical_info.current_symptoms}
                   </div>
                 )}
               </div>
 
-              <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+              <div className="patient-inset">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span className="patient-info-label">Pain Level Scale (0–10)</span>
                   <Tag color={Number(currentRecord?.current_medical_info?.pain_level) > 5 ? 'red' : 'blue'}>
@@ -230,7 +203,7 @@ export function PatientCurrentPlanTab({
                 {currentRecord?.current_medical_info?.clinical_observations ? (
                   <div style={{ marginTop: 8 }}>
                     <span className="patient-info-label">Clinical Observations &amp; Exam Notes</span>
-                    <div style={{ fontSize: 12.5, color: '#334155', marginTop: 3, lineHeight: 1.5 }}>
+                    <div style={{ fontSize: 12, color: '#334155', marginTop: 3, lineHeight: 1.5 }}>
                       {currentRecord.current_medical_info.clinical_observations}
                     </div>
                   </div>
@@ -246,9 +219,6 @@ export function PatientCurrentPlanTab({
           {/* ══════════════ PLAN OF MANAGEMENT & CARE STRATEGY ══════════════ */}
           <div className="patient-card-block">
             <div className="patient-card-block-header">
-              <div className="patient-card-block-badge">
-                <Target size={15} />
-              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="patient-card-block-title">Plan of Management &amp; Care Strategy</div>
                 <div className="patient-card-block-subtitle">
@@ -258,19 +228,19 @@ export function PatientCurrentPlanTab({
             </div>
 
             {/* 1. Doctor's Clinical Diagnosis */}
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ marginBottom: 4 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Stethoscope size={14} color="#2563eb" />
                 <span>1. Doctor&apos;s Clinical Diagnosis</span>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
-                <div style={{ padding: 12, backgroundColor: '#f0fdf4', borderRadius: 8, border: '1px solid #bbf7d0' }}>
+              <div className="patient-grid-split">
+                <div className="patient-inset is-positive">
                   <span className="patient-info-label" style={{ color: '#166534' }}>Primary Diagnosis</span>
-                  <div style={{ fontWeight: 650, fontSize: 13.5, color: '#14532d', marginTop: 2 }}>
+                  <div style={{ fontWeight: 650, fontSize: 13, color: '#14532d', marginTop: 2 }}>
                     {currentRecord?.current_medical_info?.current_diagnosis || 'No formal diagnosis recorded.'}
                   </div>
                 </div>
-                <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="patient-inset">
                   <span className="patient-info-label">Differential Diagnosis / Considerations</span>
                   <div style={{ fontSize: 13, color: '#334155', marginTop: 2 }}>
                     {currentRecord?.current_medical_info?.differential_diagnosis || 'None listed.'}
@@ -280,22 +250,22 @@ export function PatientCurrentPlanTab({
             </div>
 
             {/* Performance Status Assessment */}
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ marginBottom: 4 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Gauge size={14} color="#d97706" />
                 <span>Performance Status Assessment (Score 0 to 10)</span>
               </div>
               {perfScore !== null && PERFORMANCE_SCALE_GUIDELINES[perfScore] ? (
                 <div
                   style={{
-                    padding: 12,
+                    padding: '8px 10px',
                     backgroundColor: PERFORMANCE_SCALE_GUIDELINES[perfScore].bg,
                     borderRadius: 8,
                     border: `1px solid ${PERFORMANCE_SCALE_GUIDELINES[perfScore].border}`,
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ fontWeight: 700, fontSize: 13.5, color: PERFORMANCE_SCALE_GUIDELINES[perfScore].color }}>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: PERFORMANCE_SCALE_GUIDELINES[perfScore].color }}>
                       {PERFORMANCE_SCALE_GUIDELINES[perfScore].title}
                     </div>
                     <Tag color={PERFORMANCE_SCALE_GUIDELINES[perfScore].tone}>
@@ -306,22 +276,22 @@ export function PatientCurrentPlanTab({
                     {PERFORMANCE_SCALE_GUIDELINES[perfScore].desc}
                   </div>
                   {currentRecord?.current_medical_info?.performance_description && (
-                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(0,0,0,0.06)', fontSize: 12.5, color: '#1e293b' }}>
+                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(0,0,0,0.06)', fontSize: 12, color: '#1e293b' }}>
                       <span style={{ fontWeight: 600 }}>Clinical Notes: </span>
                       {currentRecord.current_medical_info.performance_description}
                     </div>
                   )}
                 </div>
               ) : (
-                <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>
+                <div className="patient-muted">
                   Performance score not recorded for this session.
                 </div>
               )}
             </div>
 
             {/* 2. Recommended Investigations & Diagnostic Labs */}
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ marginBottom: 4 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FlaskConical size={14} color="#7c3aed" />
                 <span>2. Recommended Investigations &amp; Diagnostic Labs ({orderedTests.length} selected)</span>
               </div>
@@ -336,11 +306,11 @@ export function PatientCurrentPlanTab({
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 6,
-                          padding: '6px 12px',
+                          padding: '3px 8px',
                           backgroundColor: '#f1f5f9',
                           borderRadius: 6,
                           border: '1px solid #cbd5e1',
-                          fontSize: 12.5,
+                          fontSize: 12,
                           fontWeight: 600,
                           color: '#0f172a',
                         }}
@@ -357,7 +327,7 @@ export function PatientCurrentPlanTab({
                   })}
                 </div>
               ) : (
-                <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12, color: '#94a3b8', fontStyle: 'italic' }}>
+                <div className="patient-muted">
                   No diagnostic investigations currently ordered.
                 </div>
               )}
@@ -365,29 +335,29 @@ export function PatientCurrentPlanTab({
 
             {/* 3. Overall Treatment Strategy & Care Plan */}
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FileSearch size={14} color="#059669" />
                 <span>3. Overall Treatment Strategy &amp; Care Plan</span>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
-                <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+              <div className="patient-grid-split">
+                <div className="patient-inset">
                   <span className="patient-info-label">Overall Treatment Strategy</span>
-                  <div style={{ fontSize: 12.5, color: '#1e293b', marginTop: 4, lineHeight: 1.5 }}>
+                  <div style={{ fontSize: 12, color: '#1e293b', marginTop: 4, lineHeight: 1.5 }}>
                     {currentRecord?.current_medical_info?.treatment_strategy || 'No specific treatment strategy documented.'}
                   </div>
                 </div>
 
-                <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="patient-inset">
                   <span className="patient-info-label">Care Goals &amp; Expected Outcomes</span>
-                  <div style={{ fontSize: 12.5, color: '#1e293b', marginTop: 4, lineHeight: 1.5 }}>
+                  <div style={{ fontSize: 12, color: '#1e293b', marginTop: 4, lineHeight: 1.5 }}>
                     {currentRecord?.current_medical_info?.care_goals || 'No specific care goals documented.'}
                   </div>
                 </div>
 
                 {currentRecord?.current_medical_info?.dietary_advice && (
-                  <div style={{ padding: 12, backgroundColor: '#f0fdf4', borderRadius: 8, border: '1px solid #bbf7d0', gridColumn: '1 / -1' }}>
+                  <div className="patient-inset is-positive" style={{ gridColumn: '1 / -1' }}>
                     <span className="patient-info-label" style={{ color: '#166534' }}>Dietary Advice &amp; Nutritional Guidance</span>
-                    <div style={{ fontSize: 12.5, color: '#14532d', marginTop: 4, lineHeight: 1.5 }}>
+                    <div style={{ fontSize: 12, color: '#14532d', marginTop: 4, lineHeight: 1.5 }}>
                       {currentRecord.current_medical_info.dietary_advice}
                     </div>
                   </div>

@@ -31,12 +31,14 @@ export interface HospitalPatientSettingsResponse {
 }
 
 export interface PatientSettingsDrawerProps {
+  className?: string;
   open: boolean;
   onClose: () => void;
   onSettingsSaved?: () => void;
 }
 
 export default function PatientSettingsDrawer({
+  className,
   open,
   onClose,
   onSettingsSaved,
@@ -131,6 +133,7 @@ export default function PatientSettingsDrawer({
 
   return (
     <Drawer
+      className={className}
       open={open}
       onClose={saving ? () => undefined : onClose}
       size="md"
