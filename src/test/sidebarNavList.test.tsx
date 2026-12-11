@@ -1,14 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { NAVIGATION_CATEGORIES } from '../components/navigation/navigationConfig';
 import { SidebarNavList } from '../components/navigation/SidebarNavList';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 
 const modules = NAVIGATION_CATEGORIES.find((c) => c.key === 'clinical')!.modules;
 const patients = modules.find((m) => m.name === 'Patients')!;
 
-const renderList = (path = '/existing-patients') => {
+const renderList = (path = '/existing-patients', iconsOnly = false) => {
   const onSelectModule = vi.fn();
   const onNavigate = vi.fn();
   render(
@@ -18,6 +19,7 @@ const renderList = (path = '/existing-patients') => {
         activeModule={patients}
         onSelectModule={onSelectModule}
         onNavigate={onNavigate}
+        iconsOnly={iconsOnly}
       />
     </MemoryRouter>,
   );
@@ -50,5 +52,29 @@ describe('SidebarNavList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All Patients' }));
     expect(onNavigate).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'All Patients' })).toHaveClass('is-active');
+  });
+
+  it('icons only: opens pages directly and sub pages from a menu', async () => {
+    const { onSelectModule, onNavigate } = renderList('/existing-patients', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Appointments' }));
+    expect(onSelectModule).toHaveBeenCalledOnce();
+
+    expect(screen.queryByText('All Patients')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Patients' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'All Patients' }));
+    expect(onNavigate).toHaveBeenCalledOnce();
+    expect(onSelectModule).toHaveBeenCalledOnce();
+  });
+});
+
+describe('useSidebarCollapsed', () => {
+  it('starts open and remembers the choice', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useSidebarCollapsed());
+    expect(result.current[0]).toBe(false);
+    act(() => result.current[1]());
+    expect(result.current[0]).toBe(true);
+    expect(renderHook(() => useSidebarCollapsed()).result.current[0]).toBe(true);
+    localStorage.clear();
   });
 });

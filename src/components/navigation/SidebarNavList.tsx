@@ -1,3 +1,4 @@
+import { Dropdown, Tooltip } from 'antd';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -11,6 +12,8 @@ export interface SidebarNavListProps {
   onSelectModule: (module: NavModule) => void;
   /** Called after a sub page was opened, e.g. to close the mobile drawer. */
   onNavigate?: () => void;
+  /** Icons only: names show as tooltips, and sub pages in a menu beside the icon. */
+  iconsOnly?: boolean;
   'aria-label'?: string;
 }
 
@@ -20,6 +23,7 @@ export function SidebarNavList({
   activeModule,
   onSelectModule,
   onNavigate,
+  iconsOnly = false,
   'aria-label': ariaLabel,
 }: SidebarNavListProps) {
   const navigate = useNavigate();
@@ -41,6 +45,53 @@ export function SidebarNavList({
           children.some((c) => isChildActive(c.path));
         const isOpen = hasChildren && !collapsed[mod.path];
         const ModIcon = mod.icon;
+
+        if (iconsOnly) {
+          const iconButton = (
+            <button
+              type="button"
+              className={cx('ui-sidebar-nav-item', isActive && 'is-active')}
+              onClick={hasChildren ? undefined : () => onSelectModule(mod)}
+              aria-current={isActive ? 'page' : undefined}
+              aria-haspopup={hasChildren ? 'menu' : undefined}
+              aria-label={mod.name}
+            >
+              <span className="ui-sidebar-nav-icon">
+                <ModIcon size={18} strokeWidth={isActive ? 2.2 : 1.8} aria-hidden="true" />
+              </span>
+              {isActive && <span className="ui-sidebar-active-indicator" />}
+            </button>
+          );
+          return hasChildren ? (
+            <Dropdown
+              key={mod.path}
+              trigger={['hover', 'click']}
+              placement="topRight"
+              align={{ points: ['tl', 'tr'], offset: [8, 0] }}
+              menu={{
+                selectedKeys: children.filter((c) => isChildActive(c.path)).map((c) => c.path),
+                items: [
+                  {
+                    key: 'group',
+                    type: 'group',
+                    label: mod.name,
+                    children: children.map((c) => ({ key: c.path, label: c.name })),
+                  },
+                ],
+                onClick: ({ key }) => {
+                  void navigate(key);
+                  onNavigate?.();
+                },
+              }}
+            >
+              {iconButton}
+            </Dropdown>
+          ) : (
+            <Tooltip key={mod.path} title={mod.name} placement="right">
+              {iconButton}
+            </Tooltip>
+          );
+        }
 
         return (
           <div key={mod.path} className="ui-sidebar-nav-group">

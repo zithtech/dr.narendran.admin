@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 
 import brandLogoImg from '../../assets/brand-logo.png';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
+import { cx } from '../ui/primitives';
 import type { NavCategory, NavModule } from './navigationConfig';
 import { SidebarNavList } from './SidebarNavList';
 
@@ -18,6 +19,10 @@ interface SubNavbarProps {
   brandFirstName?: string;
   brandLastName?: string;
   brandLogoUrl?: string;
+  /** Reduces the sidebar to a narrow column of icons. */
+  collapsed?: boolean;
+  /** Element id, for the button that collapses it. */
+  id?: string;
 }
 
 export function SubNavbar({
@@ -29,6 +34,8 @@ export function SubNavbar({
   brandFirstName,
   brandLastName,
   brandLogoUrl,
+  collapsed = false,
+  id,
 }: SubNavbarProps) {
   const navigate = useNavigate();
 
@@ -64,7 +71,11 @@ export function SubNavbar({
   };
 
   return (
-    <aside className="ui-sidebar" aria-label="Main sidebar navigation">
+    <aside
+      id={id}
+      className={cx('ui-sidebar', collapsed && 'is-collapsed')}
+      aria-label="Main sidebar navigation"
+    >
       {/* 1. Top Sidebar Brand Area */}
       <div
         className="ui-sidebar-brand"
@@ -110,6 +121,7 @@ export function SubNavbar({
         modules={activeCategory?.modules ?? []}
         activeModule={activeModule}
         onSelectModule={onSelectModule}
+        iconsOnly={collapsed}
       />
 
       {/* 4. Footer at the end of sidenav */}

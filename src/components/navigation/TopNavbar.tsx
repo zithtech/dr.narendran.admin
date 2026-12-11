@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Compass, Menu } from 'lucide-react';
+import { Check, ChevronDown, Compass, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -17,6 +17,8 @@ interface TopNavbarProps {
   onLogout?: () => void;
   isMobileMenuOpen?: boolean;
   onToggleMobileMenu?: () => void;
+  /** The button that collapses the desktop sidebar; left out when it cannot collapse. */
+  sidebarToggle?: { collapsed: boolean; onToggle: () => void; controls: string };
   /** Rendered at the start of the right-hand area (the notification bell). */
   trailingActions?: ReactNode;
 }
@@ -33,6 +35,7 @@ export function TopNavbar({
   onLogout,
   isMobileMenuOpen,
   onToggleMobileMenu,
+  sidebarToggle,
   trailingActions,
 }: TopNavbarProps) {
   let navigate: ReturnType<typeof useNavigate> | null = null;
@@ -92,6 +95,24 @@ export function TopNavbar({
             title="Toggle navigation"
           >
             <Menu size={18} />
+          </button>
+        )}
+
+        {sidebarToggle && (
+          <button
+            type="button"
+            className="ui-sidebar-collapse-btn"
+            onClick={sidebarToggle.onToggle}
+            aria-label={sidebarToggle.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!sidebarToggle.collapsed}
+            aria-controls={sidebarToggle.controls}
+            title={sidebarToggle.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {sidebarToggle.collapsed ? (
+              <PanelLeftOpen size={18} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={18} aria-hidden="true" />
+            )}
           </button>
         )}
 

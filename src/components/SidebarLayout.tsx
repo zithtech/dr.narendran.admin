@@ -4,6 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import api from '../utils/api';
 import { usePermission } from '../context/PermissionContext';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
   filterNavigationByPermissions,
@@ -36,6 +37,7 @@ import {
 import { displayTitle } from '../features/notifications/components/NotificationItem';
 import type { AppNotification } from '../features/notifications/api/notificationsApi';
 
+const SIDEBAR_ID = 'admin-sidebar';
 const DESKTOP_PROMPTED_KEY = 'hmsDesktopAlertsPrompted';
 
 export default function SidebarLayout() {
@@ -199,6 +201,7 @@ export default function SidebarLayout() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const [isSidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
 
@@ -395,6 +398,8 @@ export default function SidebarLayout() {
     <div className="ui-app-layout ui-nav-dark">
       {/* 1. Left Full-Height Sidebar with Brand Header at Top and User Profile + Sign Out at Bottom */}
       <SubNavbar
+        id={SIDEBAR_ID}
+        collapsed={isSidebarCollapsed}
         activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
@@ -421,6 +426,11 @@ export default function SidebarLayout() {
           onLogout={handleLogout}
           isMobileMenuOpen={isMobileMenuOpen}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+          sidebarToggle={{
+            collapsed: isSidebarCollapsed,
+            onToggle: toggleSidebar,
+            controls: SIDEBAR_ID,
+          }}
           trailingActions={<NotificationBell />}
         />
 

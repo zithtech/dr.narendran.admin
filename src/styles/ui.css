@@ -3180,6 +3180,78 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   outline-offset: -2px;
 }
 
+/* Collapsed sidebar: icons only. Desktop only, as below lg the drawer takes over. */
+.ui-nav-dark .ui-sidebar {
+  transition: width 0.16s ease;
+}
+
+.ui-nav-dark .ui-sidebar.is-collapsed {
+  width: 60px;
+}
+
+.ui-sidebar.is-collapsed .ui-sidebar-brand {
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.ui-sidebar.is-collapsed
+  :is(.ui-sidebar-brand-text, .ui-sidebar-section-title, .ui-sidebar-logout-btn span) {
+  display: none;
+}
+
+.ui-sidebar.is-collapsed .ui-sidebar-nav-list {
+  padding-top: 10px;
+}
+
+.ui-sidebar.is-collapsed .ui-sidebar-nav-item {
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 0;
+}
+
+.ui-sidebar.is-collapsed .ui-sidebar-footer {
+  padding: 12px 8px;
+}
+
+.ui-sidebar.is-collapsed .ui-sidebar-logout-btn {
+  padding: 0;
+}
+
+.ui-sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  margin-right: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.ui-sidebar-collapse-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.ui-sidebar-collapse-btn:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-nav-dark .ui-sidebar {
+    transition: none;
+  }
+}
+
 /* ───────────────────────────────────────────────────────────── */
 /* Right Main Column (TopNavbar + Content)                       */
 /* ───────────────────────────────────────────────────────────── */
@@ -4450,7 +4522,8 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 /* Below lg (< 1024): the sidebar becomes an overlay drawer opened from the hamburger,
    and the category tabs become a single page dropdown. */
 @media (max-width: 1023.98px) {
-  .ui-sidebar {
+  .ui-sidebar,
+  .ui-sidebar-collapse-btn {
     display: none;
   }
 
