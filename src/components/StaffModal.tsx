@@ -1837,6 +1837,9 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                     placeholder="Select shift timing..."
                     required
                   />
+                  <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
+                    Profile preference only. The shift used for attendance is assigned in Shift Management.
+                  </p>
                 </div>
 
                 {/* Interactive Shift Cards */}

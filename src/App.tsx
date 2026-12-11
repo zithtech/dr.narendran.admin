@@ -1,71 +1,70 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 
-import Login from './pages/Login';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import ClientLogin from './pages/ClientLogin';
-import Dashboard from './pages/Dashboard';
-import DashboardOverviewPage from './pages/DashboardOverviewPage';
-import ClientDashboard from './pages/ClientDashboard';
-import Branches from './pages/Branches';
-import Doctors from './pages/Doctors';
-import DoctorProfilePage from './pages/DoctorProfilePage';
-import DoctorAvailabilityPage from './pages/DoctorAvailabilityPage';
-import Users from './pages/Users';
-import Patients from './pages/Patients';
-import ExistingPatientsPage from './pages/ExistingPatientsPage';
-import PatientDetailPage from './pages/PatientDetailPage';
-import PatientFormPage from './pages/PatientFormPage';
-import PatientTimelinesPage from './pages/PatientTimelinesPage';
-import PatientTimelineDetailPage from './pages/PatientTimelineDetailPage';
-import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsPage';
-import Appointments from './pages/Appointments';
-import DoctorTodayAppointments from './pages/DoctorTodayAppointments';
-import Pharmacy from './pages/Pharmacy';
-import MedicineInventory from './pages/MedicineInventory';
-import ReduceMedicineManagement from './pages/ReduceMedicineManagement';
-import MedicinePackages from './pages/MedicinePackages';
-import OrdersPage from './features/orders/pages/OrdersPage';
-import PrescriptionsPage from './features/prescriptions/pages/PrescriptionsPage';
-import Labs from './pages/Labs';
-import LabServices from './pages/LabServices';
-import LinkedMedicals from './pages/LinkedMedicals';
-import Referrals from './pages/Referrals';
-import AllianceDoctorsPage from './pages/AllianceDoctorsPage';
-import ClientPortals from './pages/ClientPortals';
-import Roles from './pages/Roles';
-import StaffManagement from './pages/StaffManagement';
-import SidebarLayout from './components/SidebarLayout';
 import ClientPortalLayout, { ClientPermissionGate } from './components/ClientPortalLayout';
 import LabClientLayout from './components/LabClientLayout';
-
-import LabDashboardPage from './pages/client/LabDashboardPage';
-import LabProfilePage from './pages/client/LabProfilePage';
-import LabServicesPage from './pages/client/LabServicesPage';
-import LabAccountPage from './pages/client/LabAccountPage';
-import LabChangePasswordPage from './pages/client/LabChangePasswordPage';
-import LabReportsPage from './pages/client/LabReportsPage';
-import LabUpcomingTestsPage from './pages/client/LabUpcomingTestsPage';
-
-import SupportCenterPage from './features/support/pages/SupportCenterPage';
-import ChatPage from './pages/ChatPage';
-import { ReviewsManagementPage } from './features/reviews/pages/ReviewsManagementPage';
-import SettingsPage from './pages/SettingsPage';
+import PatientPortalLayout from './components/PatientPortalLayout';
+import SidebarLayout from './components/SidebarLayout';
+import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
+import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
+import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsPage';
 import NotificationsPage from './features/notifications/pages/NotificationsPage';
+import OrdersPage from './features/orders/pages/OrdersPage';
+import PrescriptionsPage from './features/prescriptions/pages/PrescriptionsPage';
+import { ReviewsManagementPage } from './features/reviews/pages/ReviewsManagementPage';
+import SupportCenterPage from './features/support/pages/SupportCenterPage';
+import AllianceDoctorsPage from './pages/AllianceDoctorsPage';
+import Appointments from './pages/Appointments';
 import AdminAttendancePage from './pages/attendance/AdminAttendancePage';
 import DoctorAttendancePage from './pages/attendance/DoctorAttendancePage';
 import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
-import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
-import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
-import PatientPortalLayout from './components/PatientPortalLayout';
+import Branches from './pages/Branches';
+import ChatPage from './pages/ChatPage';
+import LabAccountPage from './pages/client/LabAccountPage';
+import LabChangePasswordPage from './pages/client/LabChangePasswordPage';
+import LabDashboardPage from './pages/client/LabDashboardPage';
+import LabProfilePage from './pages/client/LabProfilePage';
+import LabReportsPage from './pages/client/LabReportsPage';
+import LabServicesPage from './pages/client/LabServicesPage';
+import LabUpcomingTestsPage from './pages/client/LabUpcomingTestsPage';
+import ClientDashboard from './pages/ClientDashboard';
+import ClientLogin from './pages/ClientLogin';
+import ClientPortals from './pages/ClientPortals';
+import Dashboard from './pages/Dashboard';
+import DashboardOverviewPage from './pages/DashboardOverviewPage';
+import DoctorAvailabilityPage from './pages/DoctorAvailabilityPage';
+import DoctorProfilePage from './pages/DoctorProfilePage';
+import Doctors from './pages/Doctors';
+import DoctorTodayAppointments from './pages/DoctorTodayAppointments';
+import ExistingPatientsPage from './pages/ExistingPatientsPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import Labs from './pages/Labs';
+import LabServices from './pages/LabServices';
+import LinkedMedicals from './pages/LinkedMedicals';
+import Login from './pages/Login';
+import MedicineInventory from './pages/MedicineInventory';
+import MedicinePackages from './pages/MedicinePackages';
+import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
+import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
 import PatientDashboardPage from './pages/patient/PatientDashboardPage';
 import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
-import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
-import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
+import PatientMedicalRecordsPage from './pages/patient/PatientMedicalRecordsPage';
 import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
 import PatientPrescriptionViewPage from './pages/patient/PatientPrescriptionViewPage';
-import PatientMedicalRecordsPage from './pages/patient/PatientMedicalRecordsPage';
+import PatientDetailPage from './pages/PatientDetailPage';
+import PatientFormPage from './pages/PatientFormPage';
+import Patients from './pages/Patients';
+import PatientTimelineDetailPage from './pages/PatientTimelineDetailPage';
+import PatientTimelinesPage from './pages/PatientTimelinesPage';
+import Pharmacy from './pages/Pharmacy';
+import ReduceMedicineManagement from './pages/ReduceMedicineManagement';
+import Referrals from './pages/Referrals';
+import ResetPasswordPage from './pages/ResetPasswordPage';
+import Roles from './pages/Roles';
+import SettingsPage from './pages/SettingsPage';
+import ShiftManagementPage from './pages/shifts/ShiftManagementPage';
+import StaffManagement from './pages/StaffManagement';
+import Users from './pages/Users';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('adminToken');
@@ -555,6 +554,14 @@ function App() {
             element={
               <ModuleRouteGuard module="ATTENDANCE" title="Attendance & Shifts" fallbackSlugs={['STAFF', 'USERS']}>
                 <AdminAttendancePage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/shifts"
+            element={
+              <ModuleRouteGuard module="SHIFT_MANAGEMENT" title="Shift Management" fallbackSlugs={['SHIFT_ASSIGNMENTS']}>
+                <ShiftManagementPage />
               </ModuleRouteGuard>
             }
           />

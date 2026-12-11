@@ -25,7 +25,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import StaffDrawer from '../components/StaffDrawer';
 import StaffModal from '../components/StaffModal';
@@ -38,6 +38,8 @@ import { useResource } from '../hooks/useResource';
 import { formatWorkDays, type StaffMember, type StaffStatus } from '../types/staff';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import type { PersonWithShift, Resolution } from './shifts/shiftTypes';
+import { ResolutionChip } from './shifts/shiftUi';
 
 function getStaffInitials(name: string): string {
   if (!name) return 'ST';
@@ -165,8 +167,27 @@ const FACETS: Facet<StaffMember>[] = [
 
 export default function StaffManagement() {
   const { message } = App.useApp();
-  const { canUpdate, canDelete } = usePermission();
+  const { canUpdate, canDelete, canView } = usePermission();
   const resource = useResource<StaffMember>('staff', 'staff');
+  // Working shifts come from Shift Management (central resolver); the profile
+  // "Shift Timing" is only a stored preference.
+  const canSeeShifts = canView('SHIFT_ASSIGNMENTS');
+  const [resolvedShifts, setResolvedShifts] = useState<Map<string, Resolution>>(new Map());
+  useEffect(() => {
+    if (!canSeeShifts) return;
+    let cancelled = false;
+    api
+      .get<{ data?: { users?: PersonWithShift[] } }>('shifts/users')
+      .then((res) => {
+        const users = res.data.data?.users;
+        if (cancelled || !Array.isArray(users)) return;
+        setResolvedShifts(new Map(users.flatMap((u) => (u.staff_id ? [[u.staff_id, u.today] as const] : []))));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [canSeeShifts, resource.syncedAt]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
@@ -437,6 +458,15 @@ export default function StaffManagement() {
       cell: (s) => {
         const shiftCfg = getShiftDetails(s.shiftTiming);
         const timeText = s.customShiftDetails || shiftCfg.period;
+        const resolved = resolvedShifts.get(s.id);
+        if (resolved) {
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12.5 }}>
+              <ResolutionChip r={resolved} />
+              <span style={{ color: '#94a3b8', fontSize: 11.5 }}>Profile: {s.shiftTiming}</span>
+            </div>
+          );
+        }
         return (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5.5, fontSize: 12.5, fontWeight: 500, color: '#334155' }}>
             <Clock size={12.5} style={{ color: '#2563eb', flexShrink: 0 }} />

@@ -194,6 +194,9 @@ export interface AttendanceSession {
   status: string;
 }
 
+/** device_info of the OUT punch the backend writes when it closes a forgotten session. */
+const AUTO_CHECKOUT_DEVICE = 'System Auto Check-out';
+
 function getDurationParts(startIso: string, endMs: number): { minutes: number; seconds: number } {
   const startMs = new Date(startIso).getTime();
   if (Number.isNaN(startMs)) return { minutes: 0, seconds: 0 };
@@ -307,18 +310,20 @@ function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSess
         currentWorkStart = p.punched_at;
       }
     } else if (p.punch_type === 'OUT') {
+      // The backend closes a session left open on a past day with this punch.
+      const isAutoCheckout = p.device_info === AUTO_CHECKOUT_DEVICE;
       if (currentWorkStart) {
         const parts = getDurationParts(currentWorkStart, new Date(p.punched_at).getTime());
         sessions.push({
           id: `sess-${record.id}-${sessionIndex}`,
           sessionNumber: sessionIndex,
           type: 'WORK',
-          label: `Session ${sessionIndex}`,
+          label: isAutoCheckout ? `Session ${sessionIndex} (auto check-out)` : `Session ${sessionIndex}`,
           startTime: currentWorkStart,
           endTime: p.punched_at,
           durationMinutes: parts.minutes,
           durationSeconds: parts.seconds,
-          status: 'Completed',
+          status: isAutoCheckout ? 'Auto Closed' : 'Completed',
         });
         sessionIndex++;
         currentWorkStart = null;
@@ -520,6 +525,31 @@ export default function AdminAttendancePage({
       }
     }
   }, [myHistory]);
+
+  // Clocked out for today: the punch area shows "Shift Completed" instead of a
+  // second clock-in (one working day per date; the backend enforces the same).
+  const todayStatusTyped = todayStatus as {
+    isCheckedIn?: boolean;
+    record?: { check_out_time?: string | null } | null;
+    activeShift?: { name?: string; start_time?: string; end_time?: string } | null;
+    /** Resolved centrally by the backend: ASSIGNED, WEEK_OFF or UNASSIGNED. */
+    shiftStatus?: 'ASSIGNED' | 'WEEK_OFF' | 'UNASSIGNED';
+  } | null;
+  // No hardcoded default shift: show what Shift Management resolved for today.
+  const dutyShift = todayStatusTyped?.activeShift ?? null;
+  const dutyShiftName =
+    dutyShift?.name ?? (todayStatusTyped?.shiftStatus === 'WEEK_OFF' ? 'Weekly off' : 'No shift assigned');
+  const dutyShiftHours =
+    dutyShift?.start_time && dutyShift.end_time
+      ? `${dutyShift.start_time.slice(0, 5)} - ${dutyShift.end_time.slice(0, 5)}${dutyShift.end_time.slice(0, 5) <= dutyShift.start_time.slice(0, 5) ? ' (next day)' : ''}`
+      : todayStatusTyped?.shiftStatus === 'WEEK_OFF'
+        ? 'Rest day'
+        : 'Unassigned';
+  const shiftCompletedAt: string | null =
+    !todayStatusTyped?.isCheckedIn && todayStatusTyped?.record?.check_out_time
+      ? todayStatusTyped.record.check_out_time
+      : null;
+  const isCheckedInToday = todayStatusTyped?.isCheckedIn === true;
 
   // Work Hours Insights calculation for Clock In / Out Tab
   const { weekHoursStr, monthHoursStr, dailyAvgHoursStr, weekOvertimeStr, weekProgress } = useMemo(() => {
@@ -2521,7 +2551,7 @@ export default function AdminAttendancePage({
                               <td className="py-2.5 px-3 font-semibold text-slate-800">
                                 {dayjs(rec.date).format('MMM D, YYYY')}
                               </td>
-                              <td className="py-2.5 px-3 text-slate-600">{rec.shift_name || 'General Shift'}</td>
+                              <td className="py-2.5 px-3 text-slate-600">{rec.shift_name ?? 'Unassigned'}</td>
                               <td className="py-2.5 px-3 text-slate-800">
                                 {formatClockTime(rec.check_in_time)}
                               </td>
@@ -2729,18 +2759,29 @@ export default function AdminAttendancePage({
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   </div>
                   <span className="text-sm sm:text-base font-bold text-slate-900 block leading-tight">
-                    {todayStatus?.activeShift?.name || 'General Hospital Shift'}
+                    {dutyShiftName}
                   </span>
                   <span className="text-xs font-semibold text-blue-600 inline-block">
-                    {todayStatus?.activeShift?.start_time && todayStatus?.activeShift?.end_time
-                      ? `${todayStatus.activeShift.start_time.slice(0, 5)} - ${todayStatus.activeShift.end_time.slice(0, 5)}`
-                      : 'Flexible hours'}
+                    {dutyShiftHours}
                   </span>
                 </div>
 
                 {/* Punch Action Buttons */}
                 <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2.5 w-full lg:w-auto' : 'flex items-center gap-2.5'}>
-                  {!todayStatus?.isCheckedIn ? (
+                  {shiftCompletedAt ? (
+                    // Already clocked out today: one working day per date, so no second clock-in.
+                    <div
+                      role="status"
+                      aria-label="Shift completed for today"
+                      title={`Clocked out at ${formatClockTime(shiftCompletedAt)}. You can clock in again tomorrow.`}
+                      className={`h-9 sm:h-9.5 px-4.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 select-none${
+                        isDoctorAttendancePage ? ' w-full sm:w-auto' : ''
+                      }`}
+                    >
+                      <CheckSquare size={15} />
+                      <span>Shift Completed</span>
+                    </div>
+                  ) : !isCheckedInToday ? (
                     <button
                       type="button"
                       disabled={punching}

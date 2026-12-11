@@ -155,6 +155,8 @@ export interface DataViewProps<T extends { id: string }> {
   activeId?: string | null;
   /** Optional extra action buttons (e.g. Import Excel, Export Template) */
   extraActions?: ReactNode;
+  /** Optional first row inside the list panel, above the filters (e.g. module tabs). */
+  panelTop?: ReactNode;
   /** RBAC module slug */
   moduleSlug?: string;
   fallbackSlugs?: string[];
@@ -246,6 +248,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     onRowClick,
     activeId,
     extraActions,
+    panelTop,
     moduleSlug,
     fallbackSlugs,
     canCreate: propCanCreate,
@@ -877,6 +880,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       {error && <Alert>{error}</Alert>}
 
       <div className={cx('bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col min-w-0', CARD_SCROLL.panel)}>
+        {panelTop}
+
         {/* ── Optional Quick Filter Tabs Row ── */}
         {tabs && tabs.length > 0 && (
           <div

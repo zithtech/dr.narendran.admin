@@ -336,6 +336,14 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         description: 'Hospital attendance dashboard, shift management & payroll reports',
       },
       {
+        name: 'Shift Management',
+        path: '/shifts',
+        icon: CalendarClock,
+        slug: 'SHIFT_MANAGEMENT',
+        fallbackSlugs: ['SHIFT_ASSIGNMENTS'],
+        description: 'Shift definitions, assignments, rotations & shift calendar',
+      },
+      {
         name: 'Roles & Permissions',
         path: '/roles',
         icon: Shield,
