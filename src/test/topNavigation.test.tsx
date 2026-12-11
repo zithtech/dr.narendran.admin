@@ -7,6 +7,7 @@ import {
   filterNavigationByPermissions,
   findActiveNavigation,
   NAVIGATION_CATEGORIES,
+  removeHiddenModules,
 } from '../components/navigation/navigationConfig';
 import { SubNavbar } from '../components/navigation/SubNavbar';
 import { TopNavbar } from '../components/navigation/TopNavbar';
@@ -294,5 +295,21 @@ describe('Top Navigation Restructuring', () => {
     expect(adminModNames).toContain('User Accounts');
     expect(adminModNames).not.toContain('Roles & Permissions');
   });
-});
 
+  it('leaves Doctor Attendance out of the menus but keeps its page recognised', () => {
+    const modules = (cats: typeof NAVIGATION_CATEGORIES) => cats.flatMap((c) => c.modules.map((m) => m.name));
+    const menu = modules(removeHiddenModules(NAVIGATION_CATEGORIES));
+    expect(menu).toEqual(modules(NAVIGATION_CATEGORIES).filter((name) => name !== 'Doctor Attendance'));
+    expect(menu).toContain('Attendance & Shifts');
+
+    const active = findActiveNavigation('/doctor/attendance', NAVIGATION_CATEGORIES);
+    expect(active.activeCategory?.name).toBe('Clinical');
+    expect(active.activeModule?.slug).toBe('DOCTOR_ATTENDANCE');
+  });
+
+  it('drops a category whose only module is hidden', () => {
+    const only = filterNavigationByPermissions(NAVIGATION_CATEGORIES, ['DOCTOR_ATTENDANCE'], false);
+    expect(only.map((c) => c.key)).toEqual(['dashboard', 'clinical']);
+    expect(removeHiddenModules(only).map((c) => c.key)).toEqual(['dashboard']);
+  });
+});

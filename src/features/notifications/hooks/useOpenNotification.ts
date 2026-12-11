@@ -3,8 +3,9 @@ import axios from 'axios';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 
+import { isPatientRole, usePermission } from '../../../context/PermissionContext';
 import { type AppNotification, fetchDestination } from '../api/notificationsApi';
-import { adminPathFor } from '../lib/notificationRoutes';
+import { adminPathFor, patientPathFor } from '../lib/notificationRoutes';
 import { useMarkRead } from './useNotifications';
 
 /**
@@ -16,6 +17,7 @@ export function useOpenNotification(afterOpen?: () => void) {
   const navigate = useNavigate();
   const { message } = App.useApp();
   const markRead = useMarkRead();
+  const isPatient = isPatientRole(usePermission().roleName);
 
   return useCallback(
     async (notification: AppNotification) => {
@@ -26,7 +28,7 @@ export function useOpenNotification(afterOpen?: () => void) {
       }
       try {
         const dest = await fetchDestination(notification.id);
-        const path = adminPathFor(dest);
+        const path = isPatient ? patientPathFor(dest) : adminPathFor(dest);
         afterOpen?.();
         if (path) void navigate(path);
       } catch (err) {
@@ -40,6 +42,6 @@ export function useOpenNotification(afterOpen?: () => void) {
         }
       }
     },
-    [afterOpen, markRead, message, navigate],
+    [afterOpen, isPatient, markRead, message, navigate],
   );
 }

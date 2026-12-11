@@ -3,8 +3,10 @@ import { ArrowRight, Bell, BellOff, CheckCheck } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { isPatientRole, usePermission } from '../../../context/PermissionContext';
 import { useMarkAllRead, useNotificationList, useUnreadCount } from '../hooks/useNotifications';
 import { useOpenNotification } from '../hooks/useOpenNotification';
+import { notificationsPagePath } from '../lib/notificationRoutes';
 import { DesktopAlertsPrompt } from './DesktopAlertsPrompt';
 import { NotificationItem } from './NotificationItem';
 
@@ -13,6 +15,7 @@ const EMPTY_FILTERS = {};
 
 function BellPanel({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const isPatient = isPatientRole(usePermission().roleName);
   const list = useNotificationList(EMPTY_FILTERS);
   const unread = useUnreadCount();
   const markAll = useMarkAllRead();
@@ -90,7 +93,7 @@ function BellPanel({ onClose }: { onClose: () => void }) {
           className="ui-notification-panel-viewall"
           onClick={() => {
             onClose();
-            void navigate('/notifications');
+            void navigate(notificationsPagePath(isPatient));
           }}
         >
           View all notifications

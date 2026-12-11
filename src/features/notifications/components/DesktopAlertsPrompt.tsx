@@ -2,6 +2,7 @@ import { Button } from 'antd';
 import { MonitorUp } from 'lucide-react';
 import { useState } from 'react';
 
+import { isPatientRole, usePermission } from '../../../context/PermissionContext';
 import {
   type DesktopPermission,
   desktopPermission,
@@ -23,6 +24,10 @@ const STATUS: Record<DesktopPermission, string> = {
 export function DesktopAlertsPrompt({ variant }: { variant: 'banner' | 'row' }) {
   const [permission, setPermission] = useState<DesktopPermission>(desktopPermission);
   const [asking, setAsking] = useState(false);
+  const { roleName } = usePermission();
+
+  // Only the staff layout raises desktop alerts, so there is nothing for patients to turn on.
+  if (isPatientRole(roleName)) return null;
 
   if (variant === 'banner' && permission !== 'default') return null;
 

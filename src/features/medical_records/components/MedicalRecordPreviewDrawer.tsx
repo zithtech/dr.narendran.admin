@@ -3,39 +3,12 @@ import { AlertTriangle, Calendar, Download, ExternalLink, FileText, Stethoscope,
 import React, { useEffect, useState } from 'react';
 import { toApiUrl } from '../../../utils/doctorAvatar';
 import { getAuthenticatedFileUrl } from '../../../utils/fileUrl';
+import { useDownloadMedicalRecord } from '../hooks/useDownloadMedicalRecord';
+import { describeDocumentError } from '../services/documentError';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord } from '../types/medicalRecords';
 
 const { Text, Title } = Typography;
-
-/** A readable reason for a failed document request (the API answers { error, code }). */
-async function describeDocumentError(err: unknown): Promise<string> {
-  const response = (err as { response?: { status?: number; data?: unknown } } | null)?.response;
-  if (!response) return 'Could not reach the server to load this document. Check your connection and try again.';
-  let reason = '';
-  const data = response.data;
-  try {
-    const parsed: unknown = data instanceof Blob ? JSON.parse(await data.text()) : data;
-    if (parsed && typeof parsed === 'object') {
-      const body = parsed as { error?: unknown; message?: unknown };
-      const text = body.error ?? body.message;
-      reason = typeof text === 'string' ? text : '';
-    }
-  } catch {
-    // Not JSON: fall back to the status below.
-  }
-  if (reason) return reason;
-  switch (response.status) {
-    case 403:
-      return 'You do not have permission to view this document.';
-    case 404:
-      return 'This document could not be found.';
-    case 409:
-      return 'This document is not stored in S3 and requires migration to S3 before it can be opened.';
-    default:
-      return 'The document could not be loaded from storage. Please try again.';
-  }
-}
 
 interface LoadedDocument {
   key: string;
@@ -56,6 +29,8 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
   open,
   onClose,
 }) => {
+  const { downloadRecord, downloadingId } = useDownloadMedicalRecord();
+
   // After the API checks access, it gives a short-lived pre-signed S3 link and the
   // preview loads the document straight from S3. When no direct link can be given
   // (e.g. a legacy file), the API streams the document and it is shown from a blob.
@@ -115,7 +90,6 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
   // Always the API's own proxy endpoint, on the API's origin (not the web app's).
   const rawUrl = toApiUrl(`/api/medical-records/${record.id}/file`);
   const viewUrl = getAuthenticatedFileUrl(rawUrl, false);
-  const downloadUrl = getAuthenticatedFileUrl(rawUrl, true);
 
   const handleOpenNewTab = () => {
     // The S3 link while it is valid for at least 30 more seconds; otherwise the API's authenticated stream.
@@ -125,7 +99,7 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
   };
 
   const handleDownload = () => {
-    window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+    void downloadRecord(record);
   };
 
   return (
@@ -222,6 +196,7 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
               <Button
                 type="primary"
                 icon={<Download size={14} />}
+                loading={downloadingId === record.id}
                 onClick={handleDownload}
                 aria-label="Download document"
               >
@@ -319,7 +294,7 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
             <div style={{ textAlign: 'center', color: '#94a3b8', padding: 32 }}>
               <FileText size={48} style={{ marginBottom: 12, opacity: 0.6 }} />
               <p style={{ fontSize: 14, marginBottom: 14 }}>Preview not available for this file format.</p>
-              <Button type="primary" icon={<Download size={15} />} onClick={handleDownload}>
+              <Button type="primary" icon={<Download size={15} />} loading={downloadingId === record.id} onClick={handleDownload}>
                 Download Document
               </Button>
             </div>

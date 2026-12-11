@@ -1,8 +1,8 @@
-import { CalendarDays, FileText, LayoutDashboard, Stethoscope } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { usePermission } from '../context/PermissionContext';
+import { NotificationBell } from '../features/notifications/components/NotificationBell';
 import api from '../utils/api';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
@@ -10,80 +10,10 @@ import {
   findActiveNavigation,
   type NavCategory,
   type NavModule,
+  PATIENT_NAV_CATEGORIES,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
 import { TopNavbar } from './navigation/TopNavbar';
-
-const PATIENT_NAV_CATEGORIES: NavCategory[] = [
-  {
-    key: 'patient-dashboard',
-    name: 'Dashboard',
-    icon: LayoutDashboard,
-    description: 'Overview of upcoming visits, prescriptions, and quick doctor booking',
-    defaultPath: '/patient/dashboard',
-    modules: [
-      {
-        name: 'Patient Dashboard',
-        path: '/patient/dashboard',
-        icon: LayoutDashboard,
-        slug: 'DASHBOARD',
-        fallbackSlugs: ['APPOINTMENTS', 'DOCTORS'],
-        description: 'Personalized patient health and appointment overview',
-      },
-    ],
-  },
-  {
-    key: 'patient-booking',
-    name: 'Appointments',
-    icon: Stethoscope,
-    description: 'Find active doctors, view available slots, and manage your appointments',
-    defaultPath: '/patient/doctors',
-    modules: [
-      {
-        name: 'Doctors & Booking',
-        path: '/patient/doctors',
-        icon: Stethoscope,
-        slug: 'DOCTORS',
-        fallbackSlugs: ['APPOINTMENTS', 'AVAILABILITY'],
-        description: 'Browse active doctors, check availability & book slots',
-      },
-      {
-        name: 'My Appointments',
-        path: '/patient/appointments',
-        icon: CalendarDays,
-        slug: 'APPOINTMENTS',
-        description: 'View upcoming consultations, tokens & visit history',
-      },
-    ],
-  },
-  {
-    key: 'patient-prescriptions',
-    name: 'Prescriptions',
-    icon: FileText,
-    description: 'View prescriptions issued by your doctors and download PDFs',
-    defaultPath: '/patient/prescriptions',
-    modules: [
-      {
-        name: 'My Prescriptions',
-        path: '/patient/prescriptions',
-        icon: FileText,
-        slug: 'PRESCRIPTIONS',
-        fallbackSlugs: ['APPOINTMENTS'],
-        aliases: ['/patient/prescriptions'],
-        description: 'View your prescriptions & download official A4 letterhead PDFs',
-      },
-      {
-        name: 'Medical Records',
-        path: '/patient/medical-records',
-        icon: FileText,
-        slug: 'MEDICAL_RECORDS',
-        fallbackSlugs: ['PRESCRIPTIONS', 'APPOINTMENTS'],
-        aliases: ['/patient/medical-records'],
-        description: 'View lab reports and medical documents linked to your prescriptions',
-      },
-    ],
-  },
-];
 
 export default function PatientPortalLayout() {
   const navigate = useNavigate();
@@ -244,6 +174,7 @@ export default function PatientPortalLayout() {
           onLogout={handleLogout}
           isMobileMenuOpen={isMobileMenuOpen}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+          trailingActions={<NotificationBell />}
         />
 
         <main className="ui-main">

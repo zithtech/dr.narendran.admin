@@ -46,6 +46,8 @@ export interface NavModule {
   description?: string;
   aliases?: string[];
   children?: NavChildModule[];
+  /** Left out of the navigation menus only. The page, its route and its permissions keep working. */
+  hiddenFromMenu?: boolean;
 }
 
 export interface NavCategory {
@@ -175,6 +177,7 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         slug: 'DOCTOR_ATTENDANCE',
         fallbackSlugs: ['ATTENDANCE'],
         description: 'Doctor personal shift, check-in/out and duty history',
+        hiddenFromMenu: true,
       },
       {
         name: 'Ratings & Reviews',
@@ -469,18 +472,36 @@ export function findActiveNavigation(
   return { activeCategory: null, activeModule: null };
 }
 
+/** Drops modules marked `hiddenFromMenu`, and any category left with nothing to show. */
+export function removeHiddenModules(categories: NavCategory[]): NavCategory[] {
+  return categories
+    .map((cat) => ({ ...cat, modules: cat.modules.filter((mod) => !mod.hiddenFromMenu) }))
+    .filter((cat) => cat.modules.length > 0);
+}
+
 /**
- * Filters navigation items according to RBAC permissions.
+ * A menu category as staff see it (same key, name and icon), holding patient pages.
  */
-/** Patient portal navigation (Default Modules for the Patient login). */
+function patientCategory(
+  key: string,
+  description: string,
+  modules: [NavModule, ...NavModule[]],
+): NavCategory {
+  const staff = NAVIGATION_CATEGORIES.find((c) => c.key === key);
+  if (!staff) throw new Error(`Unknown navigation category: ${key}`);
+  return { ...staff, description, defaultPath: modules[0].path, modules };
+}
+
+/**
+ * Patient portal navigation. It uses the staff categories so the top menu looks the
+ * same for every role, with each page under the category where staff find that module.
+ * Categories with no patient page (Network, Administration, Support) are left out.
+ */
 export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
-  {
-    key: 'patient-dashboard',
-    name: 'Dashboard',
-    icon: LayoutDashboard,
-    description: 'Overview of upcoming visits, prescriptions, and quick doctor booking',
-    defaultPath: '/patient/dashboard',
-    modules: [
+  patientCategory(
+    'dashboard',
+    'Overview of upcoming visits, prescriptions, and quick doctor booking',
+    [
       {
         name: 'Patient Dashboard',
         path: '/patient/dashboard',
@@ -490,60 +511,47 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
         description: 'Personalized patient health and appointment overview',
       },
     ],
-  },
-  {
-    key: 'patient-booking',
-    name: 'Appointments',
-    icon: Stethoscope,
-    description: 'Find active doctors, view available slots, and manage your appointments',
-    defaultPath: '/patient/doctors',
-    modules: [
-      {
-        name: 'Doctors & Booking',
-        path: '/patient/doctors',
-        icon: Stethoscope,
-        slug: 'DOCTORS',
-        fallbackSlugs: ['APPOINTMENTS', 'AVAILABILITY'],
-        description: 'Browse active doctors, check availability & book slots',
-      },
-      {
-        name: 'My Appointments',
-        path: '/patient/appointments',
-        icon: CalendarDays,
-        slug: 'APPOINTMENTS',
-        description: 'View upcoming consultations, tokens & visit history',
-      },
-    ],
-  },
-  {
-    key: 'patient-prescriptions',
-    name: 'Prescriptions',
-    icon: FileText,
-    description: 'View prescriptions issued by your doctors and download PDFs',
-    defaultPath: '/patient/prescriptions',
-    modules: [
-      {
-        name: 'My Prescriptions',
-        path: '/patient/prescriptions',
-        icon: FileText,
-        slug: 'PRESCRIPTIONS',
-        fallbackSlugs: ['APPOINTMENTS'],
-        aliases: ['/patient/prescriptions'],
-        description: 'View your prescriptions & download official A4 letterhead PDFs',
-      },
-      {
-        name: 'Medical Records',
-        path: '/patient/medical-records',
-        icon: FileText,
-        slug: 'MEDICAL_RECORDS',
-        fallbackSlugs: ['PRESCRIPTIONS', 'APPOINTMENTS'],
-        aliases: ['/patient/medical-records'],
-        description: 'View lab reports and medical documents linked to your prescriptions',
-      },
-    ],
-  },
+  ),
+  patientCategory('clinical', 'Find doctors, manage appointments and view your medical records', [
+    {
+      name: 'Doctors & Booking',
+      path: '/patient/doctors',
+      icon: Stethoscope,
+      slug: 'DOCTORS',
+      fallbackSlugs: ['APPOINTMENTS', 'AVAILABILITY'],
+      description: 'Browse active doctors, check availability & book slots',
+    },
+    {
+      name: 'My Appointments',
+      path: '/patient/appointments',
+      icon: CalendarDays,
+      slug: 'APPOINTMENTS',
+      description: 'View upcoming consultations, tokens & visit history',
+    },
+    {
+      name: 'Medical Records',
+      path: '/patient/medical-records',
+      icon: HeartPulse,
+      slug: 'MEDICAL_RECORDS',
+      fallbackSlugs: ['PRESCRIPTIONS', 'APPOINTMENTS'],
+      description: 'View lab reports and medical documents linked to your prescriptions',
+    },
+  ]),
+  patientCategory('operations', 'View prescriptions issued by your doctors and download PDFs', [
+    {
+      name: 'My Prescriptions',
+      path: '/patient/prescriptions',
+      icon: FileText,
+      slug: 'PRESCRIPTIONS',
+      fallbackSlugs: ['APPOINTMENTS'],
+      description: 'View your prescriptions & download official A4 letterhead PDFs',
+    },
+  ]),
 ];
 
+/**
+ * Filters navigation items according to RBAC permissions.
+ */
 export function filterNavigationByPermissions(
   categories: NavCategory[],
   allowedSlugs: string[],

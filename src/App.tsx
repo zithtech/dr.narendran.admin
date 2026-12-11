@@ -243,6 +243,8 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* Everyone signed in sees their own notifications; no module permission needed. */}
+          <Route path="notifications" element={<NotificationsPage />} />
         </Route>
 
         {/* Protected Admin Portal routes wrapped in Top Navigation Layout */}

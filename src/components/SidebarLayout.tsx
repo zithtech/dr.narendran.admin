@@ -11,6 +11,7 @@ import {
   NAVIGATION_CATEGORIES,
   type NavCategory,
   type NavModule,
+  removeHiddenModules,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
 import { chatSocket } from '../features/chat/services/chatSocket';
@@ -228,6 +229,13 @@ export default function SidebarLayout() {
     [allowedSlugs, isSystemAdmin, deniedSlugs, canView],
   );
 
+  // What the menus list. Hidden modules stay in visibleCategories so that opening
+  // one by link or from the dashboard still highlights its category.
+  const menuCategories = useMemo(
+    () => removeHiddenModules(visibleCategories),
+    [visibleCategories],
+  );
+
   // Determine active category and active module based on current URL path
   const { activeCategory: matchedCategory, activeModule } = useMemo(
     () => findActiveNavigation(location.pathname, visibleCategories),
@@ -237,11 +245,11 @@ export default function SidebarLayout() {
   // If user explicitly clicked a category, use it; otherwise use category matching current URL
   const currentCategory = useMemo(() => {
     if (selectedCategoryKey) {
-      const found = visibleCategories.find((c) => c.key === selectedCategoryKey);
+      const found = menuCategories.find((c) => c.key === selectedCategoryKey);
       if (found) return found;
     }
-    return matchedCategory;
-  }, [selectedCategoryKey, visibleCategories, matchedCategory]);
+    return menuCategories.find((c) => c.key === matchedCategory?.key) ?? menuCategories[0] ?? null;
+  }, [selectedCategoryKey, menuCategories, matchedCategory]);
 
   // Sync selectedCategoryKey when route changes outside manual selection
   useEffect(() => {
@@ -410,7 +418,7 @@ export default function SidebarLayout() {
       {/* 2. Right Main Column: TopNavbar on Top + Content Below */}
       <div className="ui-app-right-column">
         <TopNavbar
-          categories={visibleCategories}
+          categories={menuCategories}
           activeCategory={currentCategory}
           activeModule={activeModule}
           onSelectCategory={handleSelectCategory}
@@ -433,7 +441,7 @@ export default function SidebarLayout() {
       <MobileNavDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
-        categories={visibleCategories}
+        categories={menuCategories}
         activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
