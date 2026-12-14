@@ -1,12 +1,12 @@
 import {
   Building2,
   CalendarPlus,
+  CalendarX,
   FileX,
   Globe,
   Layers,
   Lock,
   LogIn,
-  Moon,
   Shield,
   ShieldCheck,
   ShieldOff,
@@ -23,6 +23,7 @@ import { monthKey } from '../lib/format';
 import type { StaffMember } from '../types/staff';
 import { type EmailStatusOf, listStats } from './listStats';
 import { distinct, entryStats, percent, plural } from './networkStats';
+import type { Resolution } from './shifts/shiftTypes';
 
 /** The six figures above each Administration list. They cover every record, whatever is filtered. */
 
@@ -83,9 +84,18 @@ export function userStats(
   ];
 }
 
-export function staffStats(staff: StaffMember[], now: Date): StatItem[] {
-  const onShift = (shift: string) =>
-    staff.filter((s) => (s.shiftTiming || 'Morning').toLowerCase() === shift).length;
+/**
+ * `todayShifts` (staff id → today's shift) is left out when the user may not see shift
+ * assignments; the shift figure is then replaced by the inactive count.
+ */
+export function staffStats(
+  staff: StaffMember[],
+  now: Date,
+  todayShifts?: ReadonlyMap<string, Resolution>,
+): StatItem[] {
+  const statusOf = (s: StaffMember) => todayShifts?.get(s.id)?.status;
+  const count = (status: Resolution['status']) => staff.filter((s) => statusOf(s) === status).length;
+  const inactive = staff.filter((s) => s.status !== 'ACTIVE').length;
   const withoutDocuments = staff.filter((s) => !s.documents?.length).length;
   return [
     ...entryStats(staff, 'staff', UserRound, now),
@@ -96,13 +106,22 @@ export function staffStats(staff: StaffMember[], now: Date): StatItem[] {
       note: plural(distinct(staff.map((s) => s.branchId ?? s.branchName)), 'branch', 'branches'),
       icon: Building2,
     },
-    {
-      id: 'night',
-      label: 'Night shift',
-      value: onShift('night'),
-      note: `${onShift('morning')} morning, ${onShift('evening')} evening`,
-      icon: Moon,
-    },
+    todayShifts
+      ? {
+          id: 'no-shift',
+          label: 'No shift today',
+          value: staff.length - count('ASSIGNED') - count('WEEK_OFF'),
+          note: `${count('ASSIGNED')} on shift, ${count('WEEK_OFF')} weekly off`,
+          icon: CalendarX,
+          tone: 'attention' as const,
+        }
+      : {
+          id: 'inactive',
+          label: 'Inactive',
+          value: inactive,
+          note: `${staff.length - inactive} active`,
+          icon: UserX,
+        },
     {
       id: 'no-documents',
       label: 'No documents',

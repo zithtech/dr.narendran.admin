@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 
 import { filled, formatDate, formatExportDate } from '../lib/format';
+import type { Resolution } from '../pages/shifts/shiftTypes';
+import { ResolutionChip } from '../pages/shifts/shiftUi';
 import type { StaffMember } from '../types/staff';
 import { PatientContactCell, PatientNameCell } from './PatientListParts';
 import { RecordAction, RecordCard, TwoLineCell } from './RecordCard';
@@ -36,15 +38,12 @@ const ROLE_ICONS: [RegExp, LucideIcon][] = [
 const roleIconOf = (role: string): LucideIcon =>
   ROLE_ICONS.find(([pattern]) => pattern.test(role.toLowerCase()))?.[1] ?? Users;
 
-const SHIFT_HOURS: Record<string, string> = {
-  morning: '08:00 AM - 04:00 PM',
-  evening: '02:00 PM - 10:00 PM',
-  night: '10:00 PM - 06:00 AM',
-};
-/** Staff saved without a shift work mornings, as in the details drawer. */
-export const shiftOf = (s: StaffMember) => s.shiftTiming || 'Morning';
-const shiftHoursOf = (s: StaffMember) =>
-  filled(s.customShiftDetails) ?? SHIFT_HOURS[shiftOf(s).toLowerCase()] ?? 'Custom roster';
+/** Today's shift as text, for filtering, sorting, search and export. */
+export function shiftLabel(r: Resolution | undefined): string | undefined {
+  if (!r) return undefined;
+  if (r.status === 'WEEK_OFF') return 'Weekly off';
+  return r.status === 'ASSIGNED' && r.shift ? r.shift.name : 'Unassigned';
+}
 
 const documentsLabel = (s: StaffMember) => {
   const count = s.documents?.length ?? 0;
@@ -124,11 +123,18 @@ export function StaffMenu({ staff: s, actions }: { staff: StaffMember; actions: 
 
 export const STAFF_COLUMN_GROUPS = [
   { id: 'staff', label: 'Staff details', description: 'Who they are and how to reach them.' },
-  { id: 'work', label: 'Work & shift', description: 'Role, workplace and working hours.' },
+  { id: 'work', label: 'Work & shift', description: "Role, workplace and today's shift." },
   { id: 'record', label: 'Documents & status', description: 'Files on record, and their status.' },
 ];
 
-export const staffColumns = (onView: (s: StaffMember) => void): Column<StaffMember>[] => [
+/**
+ * Shifts are assigned in Shift Management; the list only shows today's. `todayShiftOf` is
+ * left out when the user may not see shift assignments, and the column is then dropped.
+ */
+export const staffColumns = (
+  onView: (s: StaffMember) => void,
+  todayShiftOf?: (s: StaffMember) => Resolution | undefined,
+): Column<StaffMember>[] => [
   {
     id: 'staff',
     header: 'Staff member',
@@ -200,15 +206,22 @@ export const staffColumns = (onView: (s: StaffMember) => void): Column<StaffMemb
     exportValue: (s) => (s.status === 'ACTIVE' ? 'Active' : 'Inactive'),
     cell: (s) => <StatusDot active={s.status === 'ACTIVE'} />,
   },
-  {
-    id: 'shift',
-    header: 'Shift timing',
-    group: 'work',
-    hideBelow: 'lg',
-    sort: shiftOf,
-    exportValue: (s) => `${shiftOf(s)} (${shiftHoursOf(s)})`,
-    cell: (s) => <TwoLineCell main={shiftOf(s)} sub={shiftHoursOf(s)} />,
-  },
+  ...(todayShiftOf
+    ? [
+        {
+          id: 'shift',
+          header: "Today's shift",
+          group: 'work',
+          hideBelow: 'lg',
+          sort: (s) => shiftLabel(todayShiftOf(s)) ?? '',
+          exportValue: (s) => shiftLabel(todayShiftOf(s)) ?? '',
+          cell: (s) => {
+            const today = todayShiftOf(s);
+            return today ? <ResolutionChip r={today} /> : <span className="ui-muted">—</span>;
+          },
+        } satisfies Column<StaffMember>,
+      ]
+    : []),
   {
     id: 'documents',
     header: 'Documents',
@@ -243,11 +256,17 @@ const CONTACT_LINK = 'truncate text-slate-700! hover:underline';
 
 export function StaffCard({
   staff: s,
+  todayShift,
+  showShift = false,
   actions,
   isActive,
   selection,
 }: {
   staff: StaffMember;
+  /** Today's shift from Shift Management, when known. */
+  todayShift?: Resolution | undefined;
+  /** False when the user may not see shift assignments: the card leaves the shift out. */
+  showShift?: boolean;
   actions: StaffActions;
   isActive: boolean;
   selection?: { checked: boolean; onToggle: () => void } | undefined;
@@ -267,7 +286,9 @@ export function StaffCard({
           value: filled(s.hospitalName) ?? 'No hospital',
           sub: filled(s.branchName) ?? 'No specific branch',
         },
-        { label: 'Shift', value: shiftOf(s), sub: shiftHoursOf(s) },
+        ...(showShift
+          ? [{ label: "Today's shift", value: shiftLabel(todayShift) ?? 'Not known yet' }]
+          : []),
       ]}
       footer={`Joined ${formatDate(s.joiningDate)} · ${documentsLabel(s)}`}
       selection={selection}

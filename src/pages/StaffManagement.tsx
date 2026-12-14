@@ -1,10 +1,10 @@
 import { App } from 'antd';
 import { AlertCircle, Loader2, Trash2, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import StaffDrawer from '../components/StaffDrawer';
 import {
-  shiftOf,
+  shiftLabel,
   STAFF_COLUMN_GROUPS,
   type StaffActions,
   StaffCard,
@@ -24,6 +24,7 @@ import { formatWorkDays, type StaffMember, type StaffStatus } from '../types/sta
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { staffStats } from './adminStats';
+import type { PersonWithShift, Resolution } from './shifts/shiftTypes';
 
 function getStaffInitials(name: string): string {
   if (!name) return 'ST';
@@ -34,13 +35,6 @@ function getStaffInitials(name: string): string {
 
 const FACETS: Facet<StaffMember>[] = [
   { id: 'role', label: 'Role', allLabel: 'All roles', quick: true, value: (s) => s.role },
-  {
-    id: 'shift',
-    label: 'Shift Timing',
-    allLabel: 'All shifts',
-    quick: true,
-    value: shiftOf,
-  },
   {
     id: 'hospital',
     label: 'Hospital',
@@ -59,11 +53,54 @@ const FACETS: Facet<StaffMember>[] = [
 
 export default function StaffManagement() {
   const { message } = App.useApp();
-  const { canUpdate, canDelete } = usePermission();
+  const { canUpdate, canDelete, canView } = usePermission();
   const resource = useResource<StaffMember>('staff', 'staff');
+  // Shifts are assigned only in Shift Management; this page just shows today's.
+  const canSeeShifts = canView('SHIFT_ASSIGNMENTS');
+  const [resolvedShifts, setResolvedShifts] = useState<Map<string, Resolution>>(new Map());
+  useEffect(() => {
+    if (!canSeeShifts) return;
+    let cancelled = false;
+    api
+      .get<{ data?: { users?: PersonWithShift[] } }>('shifts/users')
+      .then((res) => {
+        const users = res.data.data?.users;
+        if (cancelled || !Array.isArray(users)) return;
+        setResolvedShifts(
+          new Map(users.flatMap((u) => (u.staff_id ? [[u.staff_id, u.today] as const] : []))),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [canSeeShifts, resource.syncedAt]);
+  const todayShiftOf = canSeeShifts ? (s: StaffMember) => resolvedShifts.get(s.id) : undefined;
+
+  const facets = useMemo<Facet<StaffMember>[]>(() => {
+    if (!canSeeShifts) return FACETS;
+    const [role, ...rest] = FACETS as [Facet<StaffMember>, ...Facet<StaffMember>[]];
+    return [
+      role,
+      {
+        id: 'shift',
+        label: "Today's shift",
+        allLabel: 'All shifts',
+        quick: true,
+        value: (s) => shiftLabel(resolvedShifts.get(s.id)),
+      },
+      ...rest,
+    ];
+  }, [canSeeShifts, resolvedShifts]);
   const stats = useMemo(
-    () => staffStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () =>
+      staffStats(
+        resource.items,
+        new Date(resource.syncedAt ?? 0),
+        // Until the shifts arrive (or when they may not be seen) the card shows the inactive count.
+        canSeeShifts && resolvedShifts.size > 0 ? resolvedShifts : undefined,
+      ),
+    [resource.items, resource.syncedAt, canSeeShifts, resolvedShifts],
   );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -150,7 +187,7 @@ export default function StaffManagement() {
           )
         }
         title="Staff Management"
-        subtitle="Manage hospital staff, shift schedules, branch assignments, and verification documents."
+        subtitle="Manage hospital staff, work days, branch assignments, and verification documents."
         icon={Users}
         noun="staff member"
         nounPlural="staff members"
@@ -164,7 +201,7 @@ export default function StaffManagement() {
           s.role,
           s.hospitalName,
           s.branchName,
-          s.shiftTiming,
+          shiftLabel(resolvedShifts.get(s.id)),
           s.address,
           s.address_line_1,
           s.city,
@@ -172,10 +209,10 @@ export default function StaffManagement() {
           s.pincode,
           formatWorkDays(s.workDays ?? s.work_days),
         ]}
-        facets={FACETS}
+        facets={facets}
         dateOf={(s) => s.created_at}
         dateLabel="Registered"
-        columns={staffColumns(openDetails)}
+        columns={staffColumns(openDetails, todayShiftOf)}
         createLabel="Add Staff Member"
         onCreate={() => {
           setEditingStaff(null);
@@ -192,6 +229,8 @@ export default function StaffManagement() {
           <StaffCard
             key={s.id}
             staff={s}
+            todayShift={todayShiftOf?.(s)}
+            showShift={canSeeShifts}
             actions={actions}
             isActive={viewingStaffId === s.id}
             selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
@@ -214,6 +253,7 @@ export default function StaffManagement() {
       {/* Staff Details & Document Drawer */}
       <StaffDrawer
         staff={viewingStaff}
+        todayShift={viewingStaff ? resolvedShifts.get(viewingStaff.id) : undefined}
         onClose={() => setViewingStaffId(null)}
         onEdit={(s) => openEdit(s)}
         onStatusChange={() => void resource.refresh()}
@@ -358,7 +398,7 @@ export default function StaffManagement() {
           <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
             Are you sure you want to delete{' '}
             <strong style={{ color: '#0f172a' }}>{staffToDelete?.name}</strong>? All profile
-            details, shift timings, work days, and uploaded documents will be permanently removed.
+            details, work days, and uploaded documents will be permanently removed.
           </div>
 
           <div

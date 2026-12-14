@@ -37,6 +37,9 @@ export interface AttendanceSession {
   status: string;
 }
 
+/** device_info of the OUT punch the backend writes when it closes a forgotten session. */
+const AUTO_CHECKOUT_DEVICE = 'System Auto Check-out';
+
 export function getDurationParts(
   startIso: string,
   endMs: number,
@@ -151,18 +154,20 @@ export function computeSessionsFromRecord(record: SessionSource): AttendanceSess
       }
       currentWorkStart ??= p.punched_at;
     } else if (p.punch_type === 'OUT') {
+      // The backend closes a session left open on a past day with this punch.
+      const isAutoCheckout = p.device_info === AUTO_CHECKOUT_DEVICE;
       if (currentWorkStart) {
         const parts = getDurationParts(currentWorkStart, new Date(p.punched_at).getTime());
         sessions.push({
           id: `sess-${record.id}-${sessionIndex}`,
           sessionNumber: sessionIndex,
           type: 'WORK',
-          label: `Session ${sessionIndex}`,
+          label: isAutoCheckout ? `Session ${sessionIndex} (auto check-out)` : `Session ${sessionIndex}`,
           startTime: currentWorkStart,
           endTime: p.punched_at,
           durationMinutes: parts.minutes,
           durationSeconds: parts.seconds,
-          status: 'Completed',
+          status: isAutoCheckout ? 'Auto Closed' : 'Completed',
         });
         sessionIndex++;
         currentWorkStart = null;

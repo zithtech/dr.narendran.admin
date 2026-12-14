@@ -1,6 +1,4 @@
-import { Download, Eye, FileText, FolderOpen, Pencil, Phone, Trash2 } from 'lucide-react';
-
-import { getAuthenticatedFileUrl } from '@/utils/fileUrl';
+import { Download, Eye, FileText, FolderOpen, Loader2, Pencil, Phone, Trash2 } from 'lucide-react';
 
 import { Badge, type BadgeTone, cx } from '../../../components/ui/primitives';
 import { formatDate, titleCase } from '../../../lib/format';
@@ -42,6 +40,10 @@ export const fileLine = (r: MedicalRecord): string =>
 
 export interface RecordActions {
   onPreview: () => void;
+  /** Saves the file in place (see useDownloadMedicalRecord); no new tab is opened. */
+  onDownload: () => void;
+  /** True while this record's file is being downloaded. */
+  downloading?: boolean | undefined;
   /** Left out when the user may not edit (or delete). */
   onEdit?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
@@ -51,6 +53,8 @@ export interface RecordActions {
 export function RecordActionButtons({
   record: r,
   onPreview,
+  onDownload,
+  downloading = false,
   onEdit,
   onDelete,
 }: RecordActions & { record: MedicalRecord }) {
@@ -59,9 +63,9 @@ export function RecordActionButtons({
     {
       label: 'Download',
       title: 'Download document',
-      icon: Download,
-      onClick: () =>
-        window.open(getAuthenticatedFileUrl(r.documentUrl, true), '_blank', 'noopener,noreferrer'),
+      icon: downloading ? Loader2 : Download,
+      onClick: downloading ? undefined : onDownload,
+      busy: downloading,
     },
     { label: 'Edit', title: 'Edit metadata', icon: Pencil, onClick: onEdit },
     { label: 'Delete', title: 'Delete record', icon: Trash2, onClick: onDelete },
@@ -74,8 +78,8 @@ export function RecordActionButtons({
       onClick={(e) => e.stopPropagation()}
     >
       {actions.map(
-        ({ label, title, icon: Icon, onClick }) =>
-          onClick && (
+        ({ label, title, icon: Icon, onClick, busy }) =>
+          (onClick !== undefined || busy) && (
             <button
               key={label}
               type="button"
@@ -86,10 +90,12 @@ export function RecordActionButtons({
                   : 'hover:bg-blue-50 hover:text-blue-600',
               )}
               onClick={onClick}
+              disabled={busy}
+              aria-busy={busy ? true : undefined}
               title={title}
               aria-label={`${label} ${r.testName}`}
             >
-              <Icon size={14} aria-hidden="true" />
+              <Icon size={14} className={busy ? 'animate-spin' : undefined} aria-hidden="true" />
             </button>
           ),
       )}

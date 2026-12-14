@@ -29,7 +29,7 @@ import {
 
 type Row = MyAttendanceRecord;
 
-const shiftOf = (r: Row) => filled(r.shift_name) ?? 'General shift';
+const shiftOf = (r: Row) => filled(r.shift_name) ?? 'Unassigned';
 const shiftHoursOf = (r: Row) =>
   r.shift_start && r.shift_end
     ? `${r.shift_start.slice(0, 5)} - ${r.shift_end.slice(0, 5)}`

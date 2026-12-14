@@ -88,7 +88,7 @@ const mockSlots = [
   {
     id: 'slot-1',
     doctorId: 'doctor-1',
-    slotTime: '2026-11-06T09:30:00',
+    slotTime: '2099-11-06T09:30:00',
     start_time: '09:30:00',
     end_time: '10:00:00',
     session: 'morning' as const,
@@ -98,7 +98,7 @@ const mockSlots = [
   {
     id: 'slot-2',
     doctorId: 'doctor-1',
-    slotTime: '2026-11-06T10:00:00',
+    slotTime: '2099-11-06T10:00:00',
     start_time: '10:00:00',
     end_time: '10:30:00',
     session: 'morning' as const,

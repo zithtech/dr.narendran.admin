@@ -75,7 +75,6 @@ const staff: StaffMember = {
   name: 'Demo Nurse',
   phone: '9000010001',
   role: 'Senior Nurse',
-  shiftTiming: 'Night',
   joiningDate: '2026-01-15',
   status: 'ACTIVE',
   documents: [],
@@ -144,11 +143,32 @@ describe('figures above the lists', () => {
     expect(stats[0]?.note).toBe('3 roles in use');
   });
 
-  it('counts staff by shift, workplace and documents', () => {
-    const day = { ...staff, id: 's2', shiftTiming: '', hospitalName: 'Demo Hospital' };
-    const stats = staffStats([staff, day], now);
-    expect(values(stats)).toMatchObject({ hospitals: 1, night: 1, 'no-documents': 2 });
-    expect(stats.find((s) => s.id === 'night')?.note).toBe('1 morning, 0 evening');
+  it('counts staff by workplace, documents and status when shifts are not known', () => {
+    const other = { ...staff, id: 's2', status: 'INACTIVE' as const, hospitalName: 'Demo Hospital' };
+    const stats = staffStats([staff, other], now);
+    expect(values(stats)).toMatchObject({ hospitals: 1, inactive: 1, 'no-documents': 2 });
+    expect(stats.find((s) => s.id === 'inactive')?.note).toBe('1 active');
+    expect(stats.some((s) => s.id === 'no-shift')).toBe(false);
+  });
+
+  it("counts staff without a shift today from Shift Management's answer", () => {
+    const shift = { id: 'sh1', name: 'Morning', code: 'M', start_time: '08:00', end_time: '16:00', color_code: '#0f766e' };
+    const resolution = (status: 'ASSIGNED' | 'WEEK_OFF' | 'UNASSIGNED') => ({
+      status,
+      source: null,
+      conflict: false,
+      assignment_id: null,
+      shift: status === 'ASSIGNED' ? shift : null,
+    });
+    const team = ['s1', 's2', 's3', 's4'].map((id) => ({ ...staff, id }));
+    const today = new Map([
+      ['s1', resolution('ASSIGNED')],
+      ['s2', resolution('WEEK_OFF')],
+      ['s3', resolution('UNASSIGNED')],
+    ]) as Parameters<typeof staffStats>[2];
+    const stats = staffStats(team, now, today);
+    expect(values(stats)).toMatchObject({ 'no-shift': 2 });
+    expect(stats.find((s) => s.id === 'no-shift')?.note).toBe('1 on shift, 1 weekly off');
   });
 
   it('tells full, editing, view-only and no access apart', () => {

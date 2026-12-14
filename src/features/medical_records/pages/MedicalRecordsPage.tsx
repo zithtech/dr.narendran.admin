@@ -29,6 +29,7 @@ import {
 import { MedicalRecordPreviewDrawer } from '../components/MedicalRecordPreviewDrawer';
 import { PatientDossierView } from '../components/PatientDossierView';
 import { UploadMedicalRecordModal } from '../components/UploadMedicalRecordModal';
+import { useDownloadMedicalRecord } from '../hooks/useDownloadMedicalRecord';
 import { loadRecordCounts, recordFacetCounts, recordStats } from '../lib/recordStats';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type {
@@ -92,6 +93,7 @@ const prescriberOf = (r: MedicalRecord): string | null => (r.prescriptionId ? r.
 export default function MedicalRecordsPage() {
   const { message } = App.useApp();
   const navigate = useNavigate();
+  const { downloadRecord, downloadingId } = useDownloadMedicalRecord();
   const { canCreate, canUpdate, canDelete } = usePermission();
   const isRecordCreatable = canCreate('MEDICAL_RECORDS', ['PATIENTS']);
   const isRecordUpdatable = canUpdate('MEDICAL_RECORDS', ['PATIENTS']);
@@ -209,6 +211,11 @@ export default function MedicalRecordsPage() {
 
   const actionsOf = (r: MedicalRecord) => ({
     onPreview: () => setPreviewRecord(r),
+    onDownload: () => {
+      // The hook shows its own error message, so nothing is left to handle here.
+      downloadRecord(r).catch(() => undefined);
+    },
+    downloading: downloadingId === r.id,
     onEdit: isRecordUpdatable ? () => setEditingRecord(r) : undefined,
     onDelete: isRecordDeletable ? () => setRecordToDelete(r) : undefined,
   });

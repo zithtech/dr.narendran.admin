@@ -120,7 +120,7 @@ describe("Today's Schedule", () => {
   it('sorts inside each doctor and keeps the doctors in place', async () => {
     await openPage();
     // Every doctor's row of headings sorts the whole day.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Patient' })[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Patient' })[1]!);
     expect(tableOrder()).toEqual(['Dr. First', 'Adam Demo', 'Zara Demo', 'Dr. Second', 'Mia Demo']);
   });
 

@@ -31,7 +31,6 @@ const mockStaffMembers: StaffMember[] = [
     hospitalName: 'Apollo Hospital',
     branchId: 'branch-1',
     branchName: 'Main Campus',
-    shiftTiming: 'Morning',
     workDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
     joiningDate: '2025-01-15',
     status: 'ACTIVE',
@@ -63,8 +62,6 @@ const mockStaffMembers: StaffMember[] = [
     hospitalName: 'Apollo Hospital',
     branchId: 'branch-2',
     branchName: 'North Wing',
-    shiftTiming: 'Night',
-    customShiftDetails: '22:00 - 06:00',
     workDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
     joiningDate: '2025-03-01',
     status: 'INACTIVE',
@@ -89,7 +86,7 @@ describe('Staff Management Feature', () => {
     vi.clearAllMocks();
   });
 
-  it('renders staff list with staff members, roles, branch, shift timing, and documents', async () => {
+  it('renders staff list with staff members, roles, branch, and documents', async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url.includes('staff')) {
         return Promise.resolve({ data: mockStaffMembers });
@@ -109,10 +106,6 @@ describe('Staff Management Feature', () => {
     expect(screen.getAllByText('Senior Nurse').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Lab Technician').length).toBeGreaterThan(0);
 
-    // Check shift timings
-    expect(screen.getAllByText('Morning').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Night').length).toBeGreaterThan(0);
-
     // Check document indicators
     expect(screen.getByText('1 doc')).toBeInTheDocument();
     expect(screen.getByText('No docs')).toBeInTheDocument();
@@ -120,6 +113,33 @@ describe('Staff Management Feature', () => {
     // Check status badges
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Inactive').length).toBeGreaterThan(0);
+  });
+
+  it("shows today's shift from Shift Management instead of a shift stored on the profile", async () => {
+    const shift = { id: 'sh-1', name: 'ICU Day', code: 'ICU', start_time: '07:00:00', end_time: '15:00:00', color_code: '#2563eb' };
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url.startsWith('shifts/users')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              users: [
+                { user_id: 'u-1', staff_id: 'staff-1', today: { status: 'ASSIGNED', source: 'WEEKLY', conflict: false, assignment_id: 'a-1', shift } },
+                { user_id: 'u-2', staff_id: 'staff-2', today: { status: 'UNASSIGNED', source: null, conflict: false, assignment_id: null, shift: null } },
+              ],
+            },
+          },
+        });
+      }
+      // An older API may still send the removed profile field; it must not be shown.
+      if (url.includes('staff')) return Promise.resolve({ data: mockStaffMembers.map((s) => ({ ...s, shiftTiming: 'Evening' })) });
+      return Promise.resolve({ data: [] });
+    });
+
+    renderWithProviders(<StaffManagement />);
+
+    expect((await screen.findAllByText('ICU Day')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Unassigned').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Evening')).not.toBeInTheDocument();
   });
 
   it('opens staff details drawer with profile, documents list, and download button', async () => {
@@ -130,6 +150,13 @@ describe('Staff Management Feature', () => {
 
     renderWithProviders(
       <StaffDrawer
+        todayShift={{
+          status: 'ASSIGNED',
+          source: 'WEEKLY',
+          conflict: false,
+          assignment_id: 'a-1',
+          shift: { id: 'sh-1', name: 'ICU Day', code: 'ICU', start_time: '07:00:00', end_time: '15:00:00', color_code: '#2563eb' },
+        }}
         staff={mockStaffMembers[0]!}
         onClose={handleClose}
         onEdit={handleEdit}
@@ -142,7 +169,7 @@ describe('Staff Management Feature', () => {
     expect(screen.getByText('Sister Mary Joseph')).toBeInTheDocument();
     expect(screen.getByText('STF-001')).toBeInTheDocument();
     expect(screen.getByText('Head of Pediatric ICU')).toBeInTheDocument();
-    expect(screen.getAllByText('Morning (08:00 AM - 04:00 PM)').length).toBeGreaterThan(0);
+    expect(screen.getByText('ICU Day')).toBeInTheDocument();
 
     // Check document title and download button
     expect(screen.getByText('Nursing Council Registration')).toBeInTheDocument();
@@ -218,7 +245,7 @@ describe('Staff Management Feature', () => {
     });
   });
 
-  it('creates a new staff member through StaffModal with role, branch, and shift timing', async () => {
+  it('creates a new staff member through StaffModal with role and branch, without a shift choice', async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url.includes('hospitals')) return Promise.resolve({ data: mockHospitals });
       if (url.includes('branches')) return Promise.resolve({ data: mockBranches });
@@ -252,9 +279,8 @@ describe('Staff Management Feature', () => {
     const roleSelect = screen.getByLabelText(/Staff Role/i);
     fireEvent.change(roleSelect, { target: { value: 'Receptionist' } });
 
-    // Select shift timing
-    const shiftSelect = screen.getByLabelText(/Shift Timing/i);
-    fireEvent.change(shiftSelect, { target: { value: 'Evening' } });
+    // Shifts are assigned in Shift Management, not here
+    expect(screen.queryByLabelText(/Shift Timing/i)).not.toBeInTheDocument();
 
     // Submit form
     const submitBtn = screen.getByText('Register Staff');
@@ -265,8 +291,8 @@ describe('Staff Management Feature', () => {
         name: 'Anand Kumar',
         phone: '+91 9123456780',
         role: 'Receptionist',
-        shiftTiming: 'Evening',
       }));
+      expect(vi.mocked(api.post).mock.calls[0]?.[1]).not.toHaveProperty('shiftTiming');
       expect(handleSave).toHaveBeenCalled();
       expect(handleClose).toHaveBeenCalled();
     });
@@ -407,7 +433,7 @@ describe('Staff Management Feature', () => {
     expect(handleSave).not.toHaveBeenCalled();
   });
 
-  it('validates Custom Shift Timing Details and Document Title', async () => {
+  it('validates Document Title', async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url.includes('hospitals')) return Promise.resolve({ data: mockHospitals });
       if (url.includes('branches')) return Promise.resolve({ data: mockBranches });
@@ -426,31 +452,6 @@ describe('Staff Management Feature', () => {
       />
     );
 
-    // 1. Switch to Custom Shift
-    const customShiftCard = screen.getByRole('button', { name: /Custom Shift/i });
-    fireEvent.click(customShiftCard);
-
-    // Input should appear and be readOnly (not typeable)
-    const shiftDetailsInput = screen.getByPlaceholderText(/e\.g\. 06:00 AM - 02:00 PM/i) as HTMLInputElement;
-    expect(shiftDetailsInput).toBeInTheDocument();
-    expect(shiftDetailsInput.readOnly).toBe(true);
-
-    // Verify Ant Design Time Modal trigger is available and opens the modal
-    const openTimeModalBtn = screen.getByRole('button', { name: /Choose in Time Modal/i });
-    expect(openTimeModalBtn).toBeInTheDocument();
-    fireEvent.click(openTimeModalBtn);
-    expect(screen.getByText(/Choose Custom Shift Timing/i)).toBeInTheDocument();
-
-    // Verify sanitization of invalid characters in Custom Shift Details
-    fireEvent.change(shiftDetailsInput, { target: { value: '06:00 AM - 02:00 PM !@#$%' } });
-    expect(shiftDetailsInput.value).toBe('06:00 AM - 02:00 PM ');
-
-    // Test empty custom shift details validation on blur
-    fireEvent.change(shiftDetailsInput, { target: { value: '' } });
-    fireEvent.blur(shiftDetailsInput);
-    expect(screen.getByText(/Custom shift working hours are required/i)).toBeInTheDocument();
-
-    // 2. Test Document Title sanitization and validation
     const docTitleInput = screen.getByPlaceholderText(/e\.g\. Nursing Registration Certificate/i) as HTMLInputElement;
 
     // Type disallowed symbols into document title

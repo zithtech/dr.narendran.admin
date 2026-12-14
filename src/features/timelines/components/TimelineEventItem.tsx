@@ -51,7 +51,7 @@ interface BadgeConfig extends BadgeTone {
   label: string;
 }
 
-const TONES: Record<string, BadgeTone> = {
+const TONES = {
   teal: { chip: 'bg-teal-50 text-teal-800 ring-teal-200', node: 'bg-teal-50 text-teal-700 ring-teal-200', accent: 'bg-teal-500' },
   cyan: { chip: 'bg-cyan-50 text-cyan-800 ring-cyan-200', node: 'bg-cyan-50 text-cyan-700 ring-cyan-200', accent: 'bg-cyan-500' },
   amber: { chip: 'bg-amber-50 text-amber-800 ring-amber-200', node: 'bg-amber-50 text-amber-700 ring-amber-200', accent: 'bg-amber-500' },
@@ -60,7 +60,7 @@ const TONES: Record<string, BadgeTone> = {
   violet: { chip: 'bg-violet-50 text-violet-800 ring-violet-200', node: 'bg-violet-50 text-violet-700 ring-violet-200', accent: 'bg-violet-500' },
   orange: { chip: 'bg-orange-50 text-orange-800 ring-orange-200', node: 'bg-orange-50 text-orange-700 ring-orange-200', accent: 'bg-orange-500' },
   slate: { chip: 'bg-slate-100 text-slate-700 ring-slate-200', node: 'bg-slate-100 text-slate-600 ring-slate-200', accent: 'bg-slate-400' },
-};
+} satisfies Record<string, BadgeTone>;
 
 const statusTone = (status: string): string => {
   const value = status.toLowerCase();

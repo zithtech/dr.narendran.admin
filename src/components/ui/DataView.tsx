@@ -215,6 +215,8 @@ export interface DataViewProps<T extends { id: string }> {
   activeId?: string | null;
   /** Optional extra action buttons (e.g. Import Excel, Export Template) */
   extraActions?: ReactNode;
+  /** Optional first row inside the list panel, above the filters (e.g. module tabs). */
+  panelTop?: ReactNode;
   /** RBAC module slug */
   moduleSlug?: string;
   /**
@@ -349,6 +351,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     onRowClick,
     activeId,
     extraActions,
+    panelTop,
     moduleSlug,
     prefsKey,
     fallbackSlugs,
@@ -951,25 +954,25 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   ) => {
     const values = filters[facet.id] ?? [];
     return (
-    <SearchableSelect
-      size={size}
-      variant="default"
-      aria-label={facet.label}
-      value={values.length > 1 ? SEVERAL : (values[0] ?? '')}
-      onChange={(val) => {
-        if (val !== SEVERAL) setFacet(facet.id, val ? [val] : []);
-      }}
-      placeholder={facet.allLabel}
-      searchPlaceholder={`Filter ${facet.label.toLowerCase()}...`}
-      options={[
-        { value: '', label: facet.allLabel },
-        ...(values.length > 1 ? [{ value: SEVERAL, label: `${values.length} selected` }] : []),
-        ...options.map((o) => ({
-          value: o.value,
-          label: o.count === null ? o.label : `${o.label} (${o.count})`,
-        })),
-      ]}
-    />
+      <SearchableSelect
+        size={size}
+        variant="default"
+        aria-label={facet.label}
+        value={values.length > 1 ? SEVERAL : (values[0] ?? '')}
+        onChange={(val) => {
+          if (val !== SEVERAL) setFacet(facet.id, val ? [val] : []);
+        }}
+        placeholder={facet.allLabel}
+        searchPlaceholder={`Filter ${facet.label.toLowerCase()}...`}
+        options={[
+          { value: '', label: facet.allLabel },
+          ...(values.length > 1 ? [{ value: SEVERAL, label: `${values.length} selected` }] : []),
+          ...options.map((o) => ({
+            value: o.value,
+            label: o.count === null ? o.label : `${o.label} (${o.count})`,
+          })),
+        ]}
+      />
     );
   };
 
@@ -1457,6 +1460,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
         {isWorkspace && summary}
 
+        {/* Above the filters; in the classic layout it is the panel's first row. */}
+        {panelTop}
+
         {/* ── Optional Quick Filter Tabs Row ── */}
         {tabs && tabs.length > 0 && (
           <div
@@ -1937,7 +1943,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                                 className={cx(
                                   'w-9',
                                   pinnedIds.length > 0 &&
-                                    cx('left-0', pinnedCellClass(isSel || activeId === item.id)),
+                                  cx('left-0', pinnedCellClass(isSel || activeId === item.id)),
                                   isWorkspace ? cx('align-middle', cellClass) : 'px-3.5 py-2',
                                   rowLine,
                                 )}
@@ -1962,7 +1968,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                                 style={pinnedIds.includes(c.id) ? pinStyle(c.id) : undefined}
                                 className={cx(
                                   pinnedIds.includes(c.id) &&
-                                    pinnedCellClass(isSel || activeId === item.id),
+                                  pinnedCellClass(isSel || activeId === item.id),
                                   'align-middle whitespace-nowrap text-xs',
                                   cellClass,
                                   rowLine,
