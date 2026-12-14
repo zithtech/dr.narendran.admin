@@ -1,35 +1,18 @@
 import { getApiBaseUrl } from './appUrl';
-
-function getActiveToken(): string {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return '';
-  const isClientContext =
-    window.location.pathname.startsWith('/portal') ||
-    window.location.pathname.startsWith('/client');
-  const clientToken =
-    localStorage.getItem('labClientToken') || localStorage.getItem('clientPortalToken') || '';
-  const adminToken = localStorage.getItem('adminToken') || '';
-  return isClientContext ? (clientToken || adminToken) : (adminToken || clientToken);
-}
-
-function attachToken(url: string): string {
-  if (/[?&]token=/i.test(url)) return url;
-  const token = getActiveToken();
-  if (!token) return url;
-  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
-}
+import { authenticateApiMediaUrl, isBucketUrl, isPresignedUrl } from './mediaAuth';
 
 /**
  * Resolves an image URL through the backend media proxy.
  *
- * If the image is a blob URL or data URL (local preview during file upload),
- * it is returned directly since it is in-memory in the browser.
- *
- * Local bundle assets (/src/assets, /assets, etc.) are served directly by Vite
- * and must not be proxied.
- *
- * For storage keys and AWS S3 / R2 URLs, it routes through `/api/proxy/image?...`
- * with the active session token so authenticated images stream securely from
- * the backend.
+ * - blob: and data: URLs (in-browser previews) are returned as they are.
+ * - Our own API media URLs (/api/proxy/image..., relative or absolute) get the
+ *   current session's token and resolve against the API origin. They are
+ *   matched before the static-asset rule below, which would otherwise return a
+ *   protected /api/proxy/image path without credentials.
+ * - Bundled assets (/src/..., /assets/...) and other same-site paths load directly.
+ * - Storage keys and unsigned S3 / R2 URLs are routed through the proxy.
+ * - Anything else - other sites, presigned URLs - is returned untouched and never
+ *   carries a session token.
  */
 export function getMediaProxyUrl(url: string | null | undefined): string {
   if (!url || typeof url !== 'string' || !url.trim()) {
@@ -38,43 +21,42 @@ export function getMediaProxyUrl(url: string | null | undefined): string {
 
   const trimmed = url.trim();
 
-  // Blob and data URLs are client-side in-memory previews created in the browser
   if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) {
     return trimmed;
   }
 
-  // Local static/bundled assets must be loaded directly by Vite without proxying
+  const ownMedia = authenticateApiMediaUrl(trimmed);
+  if (ownMedia) {
+    return ownMedia;
+  }
+
+  // Local static/bundled assets are loaded directly, without proxying
   if (
     trimmed.startsWith('/src/') ||
     trimmed.startsWith('/assets/') ||
     trimmed.startsWith('assets/') ||
-    (trimmed.startsWith('/') && !trimmed.startsWith('/uploads/') && !trimmed.startsWith('/branding/'))
+    (trimmed.startsWith('/') &&
+      !trimmed.startsWith('/uploads/') &&
+      !trimmed.startsWith('/branding/'))
   ) {
     return trimmed;
   }
 
-  // If already proxied, attach token if present and do not double-proxy
-  if (trimmed.includes('/proxy/image')) {
-    return attachToken(trimmed);
-  }
-
-  // Only route known storage keys and S3/R2 URLs through the storage proxy
-  const isStoragePath =
-    trimmed.startsWith('/uploads/') ||
-    trimmed.startsWith('/branding/') ||
-    trimmed.startsWith('uploads/') ||
-    trimmed.startsWith('branding/') ||
-    trimmed.includes('amazonaws.com') ||
-    trimmed.includes('r2.cloudflarestorage.com');
+  // Only storage keys and unsigned bucket URLs go through the storage proxy
+  const isAbsolute = /^https?:\/\//i.test(trimmed);
+  const isStoragePath = isAbsolute
+    ? isBucketUrl(trimmed) && !isPresignedUrl(trimmed)
+    : trimmed.startsWith('/uploads/') ||
+      trimmed.startsWith('/branding/') ||
+      trimmed.startsWith('uploads/') ||
+      trimmed.startsWith('branding/');
 
   if (!isStoragePath) {
     return trimmed;
   }
 
-  // Get base API URL (e.g. 'http://localhost:5000/api' or '/api')
-  const apiBase = getApiBaseUrl() || '/api';
-  const cleanBase = apiBase.replace(/\/+$/, '');
-  const paramName = trimmed.startsWith('http://') || trimmed.startsWith('https://') ? 'url' : 'key';
-
-  return attachToken(`${cleanBase}/proxy/image?${paramName}=${encodeURIComponent(trimmed)}`);
+  // Base API URL, e.g. 'https://api.example.org/api' or '/api'
+  const cleanBase = (getApiBaseUrl() || '/api').replace(/\/+$/, '');
+  const proxied = `${cleanBase}/proxy/image?${isAbsolute ? 'url' : 'key'}=${encodeURIComponent(trimmed)}`;
+  return authenticateApiMediaUrl(proxied) ?? proxied;
 }

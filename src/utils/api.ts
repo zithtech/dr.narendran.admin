@@ -2,6 +2,8 @@ import axios from 'axios';
 
 import { API_BASE_URL } from '@/shared/config/env';
 
+import { isLabClientRoute, isPartnerPortalRoute } from './portalScope';
+
 const api = axios.create({
   // Resolved by utils/appUrl via env.ts (production falls back to same-origin
   // '/api', never localhost).
@@ -14,14 +16,6 @@ function readStoredToken(key: string): string | null {
     return null;
   }
   return val;
-}
-
-function isLabClientRoute(pathname: string): boolean {
-  return pathname === '/client' || pathname.startsWith('/client/');
-}
-
-function isPartnerPortalRoute(pathname: string): boolean {
-  return pathname === '/portal' || pathname.startsWith('/portal/');
 }
 
 // Request interceptor for adding the auth token strictly scoped to the active portal/endpoint
@@ -61,7 +55,9 @@ api.interceptors.response.use(
   (error) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const requestUrl = String(error.config?.url || '');
-      const errorMsg = String((error.response?.data as { error?: string } | undefined)?.error || '');
+      const errorMsg = String(
+        (error.response?.data as { error?: string } | undefined)?.error || '',
+      );
 
       if (
         requestUrl.includes('auth/login') ||

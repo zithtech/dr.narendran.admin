@@ -52,9 +52,14 @@ export function registerMasterSession(): void {
 
   setTokenGetter((config) => (isProtectedMasterEndpoint(config.url) ? getMasterToken() : null));
 
-  setUnauthorizedHandler((url) => {
+  setUnauthorizedHandler((url, sentToken) => {
     if (!isProtectedMasterEndpoint(url)) return;
-    clearMasterSession();
+    // A 401 speaks only for the session that sent the request. One that arrives
+    // after a logout and a new login carries the old token: it must not end the
+    // newer session. (No token sent and none held: nothing to clear, still redirect.)
+    const current = localStorage.getItem(MASTER_TOKEN_KEY);
+    if (sentToken !== current) return;
+    if (current) clearMasterSession();
     if (typeof window !== 'undefined' && window.location.pathname !== ROUTES.masterLogin) {
       window.location.assign(ROUTES.masterLogin);
     }
