@@ -42,10 +42,8 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
 
   // Forgot / Reset Password state
   const [forgotIdentifier, setForgotIdentifier] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // True once a reset link has been requested. The password itself is changed
+  // on ResetPasswordPage, with the single-use token from the email.
   const [resetSuccess, setResetSuccess] = useState(false);
 
   // Hospital Brand details from storage & backend
@@ -191,47 +189,8 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
     }
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setSuccessMsg('');
-
-    const id = (forgotIdentifier || username).trim();
-    if (!id) {
-      setError('Please enter your username, email, or mobile number.');
-      return;
-    }
-
-    if (!newPassword || newPassword.length < 6) {
-      setError('New password must be at least 6 characters long.');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError('Passwords do not match. Please verify your new password.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await api.post('tenant/auth/reset-password', {
-        identifier: id,
-        password: newPassword,
-      });
-
-      setResetSuccess(true);
-      setSuccessMsg('Password has been reset successfully! You can now sign in with your new credentials.');
-      setUsername(id);
-      setPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to reset password. Please check your credentials and try again.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Emails a single-use reset link. The response is the same whether or not
+  // the account exists, so the form cannot be used to discover accounts.
   const handleRequestResetLink = async () => {
     const id = (forgotIdentifier || username).trim();
     if (!id) {
@@ -248,8 +207,9 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
       });
       setSuccessMsg(
         res.data?.message ||
-        'If an account exists for this identifier, a password reset request has been processed.',
+        'If an account exists for this identifier, a password reset link has been sent.',
       );
+      setResetSuccess(true);
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to process forgot password request.'));
     } finally {
@@ -317,7 +277,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     Reset Password.
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500 mt-2">
-                    Enter your account details to set a new password
+                    Enter your account details and we will email you a reset link
                   </p>
                 </>
               ) : (
@@ -367,13 +327,14 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     onClick={backToLogin}
                     className="w-full h-12 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer"
                   >
-                    Sign in with New Password
+                    Back to Sign in
                   </button>
                 </div>
               ) : (
                 <form
                   onSubmit={(e) => {
-                    void handleResetPassword(e);
+                    e.preventDefault();
+                    void handleRequestResetLink();
                   }}
                   className="space-y-4"
                 >
@@ -396,92 +357,13 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     />
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="new-password"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      New password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="new-password"
-                        type={showNewPassword ? 'text' : 'password'}
-                        placeholder="At least 6 characters"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        autoComplete="new-password"
-                        required
-                        minLength={6}
-                        className="w-full h-11 px-3.5 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNewPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
-                        tabIndex={-1}
-                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="confirm-password"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Confirm new password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="confirm-password"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        placeholder="Re-enter your new password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        autoComplete="new-password"
-                        required
-                        minLength={6}
-                        className="w-full h-11 px-3.5 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
-                        tabIndex={-1}
-                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] text-slate-500">
-                    Password must be at least 6 characters long.
-                  </p>
-
                   <button
                     type="submit"
                     disabled={loading}
                     className="w-full h-12 mt-4 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                   >
-                    {loading ? 'Resetting password…' : 'Reset Password'}
+                    {loading ? 'Sending reset link…' : 'Send Reset Link'}
                   </button>
-
-                  <div className="text-center pt-2">
-                    <span className="text-xs text-slate-500">Can't reset right now? </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleRequestResetLink();
-                      }}
-                      className="text-xs font-semibold text-[#5d45db] hover:underline cursor-pointer"
-                    >
-                      Request reset assistance &rarr;
-                    </button>
-                  </div>
 
                   <div className="pt-3 border-t border-slate-200">
                     <button

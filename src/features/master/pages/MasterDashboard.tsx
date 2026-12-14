@@ -43,6 +43,7 @@ import { useNavigate } from 'react-router';
 
 import { ROUTES } from '@/app/routes';
 import { apiClient } from '@/shared/api/client';
+import { getUsableToken } from '../../../utils/authToken';
 
 const { Text } = Typography;
 const { Option } = Select;
@@ -82,7 +83,10 @@ export function MasterDashboard() {
   const { message, modal } = App.useApp();
 
   useEffect(() => {
-    if (!localStorage.getItem('hms_master_auth')) navigate(ROUTES.masterLogin);
+    // A usable (well-formed, unexpired) token is required, not just the auth flag.
+    if (!getUsableToken('hms_master_token', ['hms_master_auth', 'hms_master_role', 'hms_master_name', 'hms_master_email'])) {
+      navigate(ROUTES.masterLogin);
+    }
   }, [navigate]);
 
   const [activeTab, setActiveTab] = useState<'hospitals' | 'admins' | 'admin_users'>('hospitals');

@@ -28,6 +28,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { resolveImageUrl } from '../../../../utils/doctorAvatar';
+import { getUploadSizeError } from '../../../../utils/uploadLimits';
 import { prescriptionTemplatesApi } from '../../services/prescriptionTemplatesApi';
 import {
   DEFAULT_VITALS_FIELDS,
@@ -100,6 +101,12 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
 
   const displayImage = previewBlobUrl || imageUrl;
 
+  // Free each local preview blob once it is replaced, cleared, or the inspector unmounts.
+  useEffect(() => {
+    if (!previewBlobUrl) return undefined;
+    return () => URL.revokeObjectURL(previewBlobUrl);
+  }, [previewBlobUrl]);
+
   // Resolve storage keys and unsigned S3 URLs through image proxy
   const resolvedSrc = useMemo(() => {
     if (!displayImage) return '';
@@ -122,9 +129,10 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
       return;
     }
 
-    // 2. Validate file size (10MB limit)
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('Image size exceeds 10MB limit. Please choose a smaller image.');
+    // 2. Validate file size (shared upload limit)
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      setUploadError(sizeError);
       return;
     }
 

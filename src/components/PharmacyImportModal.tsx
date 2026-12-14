@@ -27,6 +27,7 @@ import {
   normalizeExcelRow,
   parseExcelFile,
 } from '../utils/excelTemplate';
+import { MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from '../utils/uploadLimits';
 
 interface PharmacyImportModalProps {
   isOpen: boolean;
@@ -37,7 +38,7 @@ interface PharmacyImportModalProps {
 type Step = 'UPLOAD' | 'PREVIEW' | 'IMPORTING' | 'RESULT';
 type PreviewFilter = 'ALL' | 'NEW' | 'ALREADY_EXISTS' | 'DUPLICATE_IN_EXCEL' | 'INVALID';
 
-const MAX_FILE_SIZE_MB = 10;
+const MAX_FILE_SIZE_MB = MAX_UPLOAD_SIZE_MB;
 
 const formatFileSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
@@ -90,7 +91,7 @@ export default function PharmacyImportModal({
       return;
     }
 
-    if (selectedFile.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+    if (selectedFile.size > MAX_UPLOAD_SIZE_BYTES) {
       setParsingError(`The uploaded file exceeds the maximum allowed size of ${MAX_FILE_SIZE_MB}MB.`);
       setFile(null);
       return;

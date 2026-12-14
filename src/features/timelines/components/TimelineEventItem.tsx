@@ -11,7 +11,7 @@ import {
   User,
 } from 'lucide-react';
 import React, { useState } from 'react';
-import { getAuthenticatedFileUrl } from '@/utils/fileUrl';
+import { getAuthenticatedFileUrl, resolveStoredDocumentUrl } from '@/utils/fileUrl';
 
 import type { TimelineEvent } from '../types/patientTimelines';
 
@@ -183,18 +183,14 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
   const medicines: TimelineMedicineItem[] = (event.medicines as TimelineMedicineItem[] | undefined) ?? (details.medicines as TimelineMedicineItem[] | undefined) ?? [];
   const vitals = details.vitals as Record<string, string | number | undefined> | undefined;
   const rawDoc = (details.documentUrl ?? details.document_url ?? details.prescriptionUrl ?? details.imageUrl) as string | undefined;
-  const isLocalApi = typeof rawDoc === 'string' && rawDoc.startsWith('/api/');
-  const isAbsolute = typeof rawDoc === 'string' && (rawDoc.startsWith('http://') || rawDoc.startsWith('https://') || rawDoc.startsWith('data:') || rawDoc.startsWith('blob:'));
-  const documentUrl = typeof rawDoc === 'string' && rawDoc.trim()
-    ? isAbsolute
-      ? (rawDoc.includes('/api/') ? getAuthenticatedFileUrl(rawDoc.trim()) : rawDoc.trim())
-      : isLocalApi
-      ? getAuthenticatedFileUrl(rawDoc.trim())
-      : `https://zithtech-s3-bucket-431451850777-eu-north-1-an.s3.eu-north-1.amazonaws.com/${rawDoc.trim().replace(/^\/+/, '')}`
-    : undefined;
+  // Keys and unsigned bucket URLs resolve through the authenticated backend
+  // proxy; the bucket is private and is never addressed directly.
+  const documentUrl = resolveStoredDocumentUrl(rawDoc);
 
+  // Test the stored reference, not the resolved URL: a proxied key carries its
+  // file extension inside the query string.
   const isImage = typeof documentUrl === 'string' && (
-    /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(documentUrl) ||
+    /\.(png|jpe?g|webp|gif|svg)$/i.test(String(rawDoc).split('?')[0] ?? '') ||
     String(details.file_type ?? details.fileType ?? '').toLowerCase().startsWith('image/')
   );
 

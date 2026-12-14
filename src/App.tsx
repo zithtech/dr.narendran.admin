@@ -65,9 +65,14 @@ import SettingsPage from './pages/SettingsPage';
 import ShiftManagementPage from './pages/shifts/ShiftManagementPage';
 import StaffManagement from './pages/StaffManagement';
 import Users from './pages/Users';
+import { getUsableToken } from './utils/authToken';
+
+/** Removed together with an expired/malformed admin token. */
+const ADMIN_SESSION_KEYS = ['adminUserId', 'adminRole'] as const;
+const LAB_CLIENT_SESSION_KEYS = ['labClientUser'] as const;
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('adminToken');
+  const token = getUsableToken('adminToken', ADMIN_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -96,7 +101,7 @@ function DoctorSelfProfileRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for Patient Portal routes (requires valid session with Patient role) */
 function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('adminToken');
+  const token = getUsableToken('adminToken', ADMIN_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -109,12 +114,10 @@ function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for Lab Client Portal routes with first-time password enforcement */
 function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const rawToken = localStorage.getItem('labClientToken');
-  const token = rawToken && rawToken !== 'null' && rawToken !== 'undefined' ? rawToken : null;
+  const token = getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
   const location = useLocation();
 
   if (!token) {
-    if (rawToken) localStorage.removeItem('labClientToken');
     return <Navigate to="/client/login" replace />;
   }
 
@@ -133,11 +136,9 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for External Client / Partner Portal routes (legacy) */
 function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const rawPartner = localStorage.getItem('clientPortalToken');
-  const rawLab = localStorage.getItem('labClientToken');
-  const partner = rawPartner && rawPartner !== 'null' && rawPartner !== 'undefined' ? rawPartner : null;
-  const lab = rawLab && rawLab !== 'null' && rawLab !== 'undefined' ? rawLab : null;
-  if (!partner && !lab) {
+  const token =
+    getUsableToken('clientPortalToken') ?? getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
+  if (!token) {
     return <Navigate to="/client/login" replace />;
   }
   return <>{children}</>;
