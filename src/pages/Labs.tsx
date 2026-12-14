@@ -43,6 +43,11 @@ export default function Labs() {
   const [isPortalModalOpen, setIsPortalModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const activePortalLab = portalLab
+    ? ((resource.items.find((l) => l.id === portalLab.id) as unknown as LabWithPortal | undefined) ??
+        portalLab)
+    : null;
+
   useEffect(() => {
     const targetLabId = searchParams.get('portalLabId');
     if (!targetLabId || resource.items.length === 0) return;
@@ -138,10 +143,18 @@ export default function Labs() {
       exportValue: (l) => (l.portal_account ? 'Portal Active' : 'Not Provisioned'),
       cell: (l: any) => {
         if (l.portal_account) {
+          const isPortalActive = l.portal_account.status === 'ACTIVE';
           return (
             <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Portal Active
+              <span
+                className={cx(
+                  'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border',
+                  isPortalActive
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border-amber-200',
+                )}
+              >
+                {isPortalActive ? 'Portal Active' : 'Portal Inactive'}
               </span>
               {canUpdatePortal && (
                 <button
@@ -393,8 +406,15 @@ export default function Labs() {
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-medium text-slate-500">Client Portal:</span>
                     {l.portal_account ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        Portal Active
+                      <span
+                        className={cx(
+                          'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border',
+                          l.portal_account.status === 'ACTIVE'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200',
+                        )}
+                      >
+                        {l.portal_account.status === 'ACTIVE' ? 'Portal Active' : 'Portal Inactive'}
                       </span>
                     ) : (
                       <span className="text-[11px] text-slate-400 italic">Not Provisioned</span>
@@ -462,7 +482,7 @@ export default function Labs() {
       <CreateLabPortalModal
         isOpen={isPortalModalOpen}
         onClose={() => setIsPortalModalOpen(false)}
-        lab={portalLab}
+        lab={activePortalLab}
         onSuccess={() => {
           void resource.refresh();
         }}

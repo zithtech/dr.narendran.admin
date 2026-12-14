@@ -40,11 +40,16 @@ describe('Email inputs prevent spaces while typing or pasting in Client & Admin 
 
   it('prevents typed and pasted spaces in ClientPortalModal email field', async () => {
     const user = userEvent.setup();
+    vi.mocked(api.get).mockResolvedValue({
+      data: [{ id: 'lab-1', name: 'City Lab', email: null }],
+    });
     renderWithProviders(
       <ClientPortalModal isOpen={true} onClose={vi.fn()} user={null} onSave={vi.fn()} />,
     );
 
-    const input = screen.getByPlaceholderText('tech@examplelab.com') as HTMLInputElement;
+    // The credential fields appear once a linked lab is chosen.
+    await user.selectOptions(await screen.findByLabelText('Linked Lab'), 'lab-1');
+    const input = screen.getByPlaceholderText('lab@example.com') as HTMLInputElement;
     await user.type(input, 'my lab @test.com');
     expect(input.value).toBe('mylab@test.com');
 
@@ -80,4 +85,3 @@ describe('Email inputs prevent spaces while typing or pasting in Client & Admin 
     expect(forgotInput.value).toBe('resetme@clinic.in');
   });
 });
-
