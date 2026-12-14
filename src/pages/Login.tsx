@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -13,6 +14,7 @@ import loginDoctorImg from '../assets/login-doctor-illustration.png';
 import { Alert } from '../components/ui/primitives';
 import { chatSocket } from '../features/chat/services/chatSocket';
 import { isPatientRole } from '../context/PermissionContext';
+import { notificationKeys } from '../features/notifications/hooks/useNotifications';
 import api from '../utils/api';
 import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -21,6 +23,7 @@ import { getMediaProxyUrl } from '../utils/mediaProxy';
 export default function Login({ defaultForgot = false }: { defaultForgot?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
 
   const isForgotPath =
@@ -129,6 +132,9 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
       } catch {
         // ignore
       }
+
+      // Whoever used this tab before may have left their notifications in the cache.
+      queryClient.removeQueries({ queryKey: notificationKeys.all });
 
       // Axios handles non-2xx errors in the catch block
       // Clear previous cached permissions so fresh role permissions are loaded

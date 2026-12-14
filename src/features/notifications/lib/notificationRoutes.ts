@@ -1,5 +1,33 @@
 import type { NotificationDestination } from '../api/notificationsApi';
 
+/** The full notifications page for the signed-in role. */
+export function notificationsPagePath(isPatient: boolean): string {
+  return isPatient ? '/patient/notifications' : '/notifications';
+}
+
+/**
+ * Where a notification opens in the patient portal. Returns null when the portal
+ * has no page for it (chat, for example).
+ */
+export function patientPathFor(
+  dest: Pick<NotificationDestination, 'entityType' | 'entityId'>,
+): string | null {
+  switch ((dest.entityType ?? '').toUpperCase()) {
+    case 'APPOINTMENT':
+    case 'FOLLOW_UP':
+      return '/patient/appointments';
+    case 'PRESCRIPTION':
+      return dest.entityId
+        ? `/patient/prescriptions/${encodeURIComponent(dest.entityId)}`
+        : '/patient/prescriptions';
+    case 'LAB_REPORT':
+    case 'MEDICAL_RECORD':
+      return '/patient/medical-records';
+    default:
+      return null;
+  }
+}
+
 /**
  * Where a notification opens in the admin web. The server's `route` names a
  * mobile-app screen, so the admin web maps by entity instead. Returns null

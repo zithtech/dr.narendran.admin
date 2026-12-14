@@ -12,20 +12,17 @@ import {
   Loader2,
   Mail,
   MapPin,
-  Moon,
   MoreVertical,
   Pencil,
   Phone,
   Power,
   ShieldCheck,
   Stethoscope,
-  Sun,
-  Sunset,
   Trash2,
   UserCheck,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import StaffDrawer from '../components/StaffDrawer';
 import StaffModal from '../components/StaffModal';
@@ -38,6 +35,8 @@ import { useResource } from '../hooks/useResource';
 import { formatWorkDays, type StaffMember, type StaffStatus } from '../types/staff';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import type { PersonWithShift, Resolution } from './shifts/shiftTypes';
+import { ResolutionChip } from './shifts/shiftUi';
 
 function getStaffInitials(name: string): string {
   if (!name) return 'ST';
@@ -96,41 +95,11 @@ function getRoleBadgeConfig(role: string) {
   };
 }
 
-function getShiftDetails(shift?: string | null) {
-  switch ((shift || '').toLowerCase()) {
-    case 'morning':
-      return {
-        icon: Sun,
-        period: '08:00 AM - 04:00 PM',
-        background: '#eff6ff',
-        color: '#1d4ed8',
-        border: '1px solid #bfdbfe',
-      };
-    case 'evening':
-      return {
-        icon: Sunset,
-        period: '02:00 PM - 10:00 PM',
-        background: '#eff6ff',
-        color: '#1d4ed8',
-        border: '1px solid #bfdbfe',
-      };
-    case 'night':
-      return {
-        icon: Moon,
-        period: '10:00 PM - 06:00 AM',
-        background: '#eff6ff',
-        color: '#1d4ed8',
-        border: '1px solid #bfdbfe',
-      };
-    default:
-      return {
-        icon: Clock,
-        period: 'Custom Roster',
-        background: '#eff6ff',
-        color: '#1d4ed8',
-        border: '1px solid #bfdbfe',
-      };
-  }
+/** Today's shift as text, for filtering, sorting and search. */
+function shiftLabel(r: Resolution | undefined): string | undefined {
+  if (!r) return undefined;
+  if (r.status === 'WEEK_OFF') return 'Weekly off';
+  return r.status === 'ASSIGNED' && r.shift ? r.shift.name : 'Unassigned';
 }
 
 const FACETS: Facet<StaffMember>[] = [
@@ -139,12 +108,6 @@ const FACETS: Facet<StaffMember>[] = [
     label: 'Role',
     allLabel: 'All roles',
     value: (s) => s.role,
-  },
-  {
-    id: 'shift',
-    label: 'Shift Timing',
-    allLabel: 'All shifts',
-    value: (s) => s.shiftTiming || 'Morning',
   },
   {
     id: 'hospital',
@@ -165,8 +128,36 @@ const FACETS: Facet<StaffMember>[] = [
 
 export default function StaffManagement() {
   const { message } = App.useApp();
-  const { canUpdate, canDelete } = usePermission();
+  const { canUpdate, canDelete, canView } = usePermission();
   const resource = useResource<StaffMember>('staff', 'staff');
+  // Shifts are assigned only in Shift Management; this page just shows today's.
+  const canSeeShifts = canView('SHIFT_ASSIGNMENTS');
+  const [resolvedShifts, setResolvedShifts] = useState<Map<string, Resolution>>(new Map());
+  useEffect(() => {
+    if (!canSeeShifts) return;
+    let cancelled = false;
+    api
+      .get<{ data?: { users?: PersonWithShift[] } }>('shifts/users')
+      .then((res) => {
+        const users = res.data.data?.users;
+        if (cancelled || !Array.isArray(users)) return;
+        setResolvedShifts(new Map(users.flatMap((u) => (u.staff_id ? [[u.staff_id, u.today] as const] : []))));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [canSeeShifts, resource.syncedAt]);
+
+  const facets = useMemo<Facet<StaffMember>[]>(() => {
+    if (!canSeeShifts) return FACETS;
+    const [role, ...rest] = FACETS as [Facet<StaffMember>, ...Facet<StaffMember>[]];
+    return [
+      role,
+      { id: 'shift', label: "Today's Shift", allLabel: 'All shifts', value: (s) => shiftLabel(resolvedShifts.get(s.id)) },
+      ...rest,
+    ];
+  }, [canSeeShifts, resolvedShifts]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
@@ -428,24 +419,21 @@ export default function StaffManagement() {
         </div>
       ),
     },
-    {
-      id: 'shift',
-      header: 'Shift Timing',
-      hideBelow: 'lg',
-      width: '18%',
-      sort: (s) => s.shiftTiming,
-      cell: (s) => {
-        const shiftCfg = getShiftDetails(s.shiftTiming);
-        const timeText = s.customShiftDetails || shiftCfg.period;
-        return (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5.5, fontSize: 12.5, fontWeight: 500, color: '#334155' }}>
-            <Clock size={12.5} style={{ color: '#2563eb', flexShrink: 0 }} />
-            <span style={{ fontWeight: 600, color: '#0f172a' }}>{s.shiftTiming}</span>
-            <span style={{ color: '#64748b' }}>({timeText})</span>
-          </div>
-        );
-      },
-    },
+    ...(canSeeShifts
+      ? [
+          {
+            id: 'shift',
+            header: "Today's Shift",
+            hideBelow: 'lg',
+            width: '18%',
+            sort: (s) => shiftLabel(resolvedShifts.get(s.id)) ?? '',
+            cell: (s) => {
+              const today = resolvedShifts.get(s.id);
+              return today ? <ResolutionChip r={today} /> : <span style={{ color: '#94a3b8' }}>—</span>;
+            },
+          } satisfies Column<StaffMember>,
+        ]
+      : []),
     {
       id: 'documents',
       header: 'Documents',
@@ -562,7 +550,7 @@ export default function StaffManagement() {
       <DataView
         moduleSlug="STAFF"
         title="Staff Management"
-        subtitle="Manage hospital staff, shift schedules, branch assignments, and verification documents."
+        subtitle="Manage hospital staff, work days, branch assignments, and verification documents."
         icon={Users}
         noun="staff member"
         nounPlural="staff members"
@@ -576,7 +564,7 @@ export default function StaffManagement() {
           s.role,
           s.hospitalName,
           s.branchName,
-          s.shiftTiming,
+          shiftLabel(resolvedShifts.get(s.id)),
           s.address,
           s.address_line_1,
           s.city,
@@ -584,7 +572,7 @@ export default function StaffManagement() {
           s.pincode,
           formatWorkDays(s.workDays || s.work_days),
         ]}
-        facets={FACETS}
+        facets={facets}
         dateOf={(s) => s.created_at}
         dateLabel="Registered"
         columns={columns}
@@ -682,7 +670,7 @@ export default function StaffManagement() {
               </div>
 
               {/* Assignment & Shift */}
-              {(s.hospitalName || s.branchName || s.shiftTiming) && (
+              {(s.hospitalName || s.branchName || resolvedShifts.has(s.id)) && (
                 <div className="bg-slate-50/80 p-2.5 rounded-lg border border-slate-100 space-y-1 min-w-0">
                   {(s.hospitalName || s.branchName) && (
                     <div className="flex items-center gap-1.5 text-[11.5px] text-slate-700 font-medium min-w-0">
@@ -692,10 +680,10 @@ export default function StaffManagement() {
                       </span>
                     </div>
                   )}
-                  {s.shiftTiming && (
+                  {resolvedShifts.has(s.id) && (
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                       <Clock size={11} className="text-slate-400 shrink-0" />
-                      <span>{s.shiftTiming}</span>
+                      <span>{shiftLabel(resolvedShifts.get(s.id))}</span>
                     </div>
                   )}
                 </div>
@@ -764,6 +752,7 @@ export default function StaffManagement() {
       {/* Staff Details & Document Drawer */}
       <StaffDrawer
         staff={viewingStaff}
+        todayShift={viewingStaff ? resolvedShifts.get(viewingStaff.id) : undefined}
         onClose={() => setViewingStaffId(null)}
         onEdit={(s) => openEdit(s)}
         onStatusChange={() => void resource.refresh()}
@@ -899,7 +888,7 @@ export default function StaffManagement() {
           )}
 
           <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
-            Are you sure you want to delete <strong style={{ color: '#0f172a' }}>{staffToDelete?.name}</strong>? All profile details, shift timings, work days, and uploaded documents will be permanently removed.
+            Are you sure you want to delete <strong style={{ color: '#0f172a' }}>{staffToDelete?.name}</strong>? All profile details, work days, and uploaded documents will be permanently removed.
           </div>
 
           <div
