@@ -11,7 +11,7 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onStartNewChat }
       <div className="max-w-md w-full flex flex-col items-center">
         {/* Empty State Vector Illustration */}
         <div className="relative mb-6">
-          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-tr from-blue-100 via-sky-50 to-blue-50/40 border border-blue-100/80 flex items-center justify-center shadow-sm">
+          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-tr from-blue-100 via-blue-50/60 to-blue-50/40 border border-blue-100/80 flex items-center justify-center shadow-sm">
             <div className="relative">
               <MessageSquare size={44} className="text-blue-600" />
               <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full animate-pulse" />

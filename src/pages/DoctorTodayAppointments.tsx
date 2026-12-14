@@ -557,6 +557,9 @@ export default function DoctorTodayAppointments() {
         grouping={{
           idOf: doctorIdOf,
           emptyGroupIds: showFreeDoctors ? freeDoctorIds : [],
+          collapsible: true,
+          headerPerGroup: true,
+          labelOf: (id) => doctorsById.get(id)?.name ?? 'doctor',
           heading: (id) => {
             const doctor = doctorsById.get(id);
             return (

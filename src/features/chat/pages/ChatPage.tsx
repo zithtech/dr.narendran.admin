@@ -246,6 +246,22 @@ export function ChatPage() {
 
   // Section collapse states in sidebar
   const [isCategorySectionOpen, setIsCategorySectionOpen] = useState(true);
+  const directoryRef = useRef<HTMLDivElement>(null);
+  const directorySearchRef = useRef<HTMLInputElement>(null);
+  const [directoryFocusRequest, setDirectoryFocusRequest] = useState(0);
+
+  /** Opens the directory, scrolls it into view and puts the cursor in its search box. */
+  const openDirectory = (tab?: ChatTabType) => {
+    setIsCategorySectionOpen(true);
+    if (tab) setActiveTab(tab);
+    setDirectoryFocusRequest((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (!directoryFocusRequest) return;
+    directoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    directorySearchRef.current?.focus({ preventScroll: true });
+  }, [directoryFocusRequest]);
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
   const [isDirectMessagesOpen, setIsDirectMessagesOpen] = useState(true);
 
@@ -617,7 +633,7 @@ export function ChatPage() {
   };
 
   return (
-    <div className="flex-1 w-full h-[calc(100vh-4rem)] bg-slate-100 flex overflow-hidden border-t border-slate-200">
+    <div className="ui-theme-teal flex-1 w-full h-[calc(100vh-4rem)] bg-white flex overflow-hidden rounded-xl border border-slate-200 shadow-2xs">
       {/* ======================================================== */}
       {/* 1. Chat Sidebar / Conversation Panel (ZithConnect Style) */}
       {/* ======================================================== */}
@@ -628,7 +644,7 @@ export function ChatPage() {
         {/* Sidebar Header: App Title & Action Icons */}
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-white shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-500 to-blue-600 text-white grid place-items-center shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white grid place-items-center shadow-2xs">
               <MessageSquare size={16} />
             </div>
             <div>
@@ -649,10 +665,7 @@ export function ChatPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setIsCategorySectionOpen(true);
-                setActiveTab('doctors');
-              }}
+              onClick={() => openDirectory('doctors')}
               title="New message"
               className="p-1.5 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
             >
@@ -675,7 +688,7 @@ export function ChatPage() {
         {/* Scrollable Sidebar Body */}
         <div className="flex-1 overflow-y-auto divide-y divide-slate-100/80">
           {/* A. User Category Tabs & Directory (Positioned above Channels, Reference Image 2) */}
-          <div className="p-3 bg-slate-50/50">
+          <div ref={directoryRef} className="p-3 bg-slate-50/50">
             <div className="flex items-center justify-between mb-2">
               <button
                 type="button"
@@ -693,7 +706,7 @@ export function ChatPage() {
             {isCategorySectionOpen && (
               <div className="space-y-2.5 animate-in fade-in duration-150">
                 {/* Three Tabs: Doctors, Patients, Others */}
-                <div className="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl text-xs font-semibold text-slate-600">
+                <div className="grid grid-cols-3 gap-1 bg-slate-100 border border-slate-200/80 p-1 rounded-xl text-xs font-semibold text-slate-600">
                   {tabs.map((tab) => {
                     const isActive = activeTab === tab.key;
                     return (
@@ -702,7 +715,7 @@ export function ChatPage() {
                         type="button"
                         onClick={() => setActiveTab(tab.key)}
                         className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-all cursor-pointer ${isActive
-                          ? 'bg-white text-blue-600 shadow-2xs font-bold'
+                          ? 'bg-white text-blue-700 shadow-2xs font-bold ring-1 ring-blue-100'
                           : 'hover:text-slate-900 text-slate-500'
                           }`}
                       >
@@ -720,13 +733,14 @@ export function ChatPage() {
                     className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
                   />
                   <input
+                    ref={directorySearchRef}
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={
                       activeTab === 'my_patients' ? 'Search by name or patient ID...' : `Search ${activeTab}...`
                     }
-                    className="w-full bg-white border border-slate-200/90 rounded-lg pl-7 pr-6 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full h-8 bg-white border border-slate-200/90 rounded-lg pl-7 pr-6 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
                   />
                   {searchQuery && (
                     <button
@@ -786,7 +800,7 @@ export function ChatPage() {
                                   className="w-7 h-7 rounded-full object-cover border border-slate-200"
                                 />
                               ) : (
-                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white font-semibold text-[10px] grid place-items-center">
+                                <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 text-blue-700 font-semibold text-[10px] grid place-items-center">
                                   {getInitials(user.name)}
                                 </div>
                               )}
@@ -894,9 +908,7 @@ export function ChatPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsCategorySectionOpen(true);
-                  }}
+                  onClick={() => openDirectory()}
                   title="New message"
                   className="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer"
                 >
@@ -938,7 +950,7 @@ export function ChatPage() {
                         key={conv.id}
                         onClick={() => handleSelectConversation(conv)}
                         className={`w-full text-left p-2.5 rounded-xl flex items-center gap-2.5 transition-all cursor-pointer ${isSelected
-                          ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
+                          ? 'bg-blue-50 text-slate-900 font-medium ring-1 ring-blue-200 shadow-2xs'
                           : 'hover:bg-slate-100 text-slate-700'
                           }`}
                       >
@@ -951,7 +963,7 @@ export function ChatPage() {
                               className="w-9 h-9 rounded-full object-cover border border-slate-200"
                             />
                           ) : (
-                            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white font-semibold text-xs grid place-items-center">
+                            <div className="w-9 h-9 rounded-full bg-blue-50 border border-blue-100 text-blue-700 font-semibold text-xs grid place-items-center">
                               {getInitials(recipientName)}
                             </div>
                           )}
@@ -1025,10 +1037,7 @@ export function ChatPage() {
           />
         ) : (
           <ChatEmptyState
-            onStartNewChat={() => {
-              setIsCategorySectionOpen(true);
-              setActiveTab('doctors');
-            }}
+            onStartNewChat={() => openDirectory('doctors')}
           />
         )}
       </div>

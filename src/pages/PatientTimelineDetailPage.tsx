@@ -1,4 +1,4 @@
-import { Button, Spin, Typography } from 'antd';
+import { Button, ConfigProvider, Spin, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import {
   AlertCircle,
@@ -6,7 +6,7 @@ import {
   History,
   RefreshCw,
 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
 import { TimelineEventItem } from '../features/timelines/components/TimelineEventItem';
@@ -22,6 +22,19 @@ import type {
 } from '../features/timelines/types/patientTimelines';
 
 const { Title, Text } = Typography;
+
+/** antd's primary colour overrides class names, so primary buttons are themed teal here. */
+const TEAL_BUTTON_THEME = {
+  token: { colorPrimary: '#0f766e', colorPrimaryHover: '#115e59', colorPrimaryActive: '#134e4a' },
+};
+
+/** "December 2026" for an event date, or '' when the date cannot be read. */
+const monthLabelOf = (value?: string): string => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+};
 
 export default function PatientTimelineDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
@@ -282,16 +295,17 @@ export default function PatientTimelineDetailPage() {
               >
                 Back to Patient List
               </Button>
-              <Button
-                type="primary"
-                className="bg-teal-700 hover:bg-teal-800"
-                icon={<RefreshCw className="w-4 h-4" />}
-                onClick={() => {
-                  void loadTimeline(false, 1);
-                }}
-              >
-                Retry
-              </Button>
+              <ConfigProvider theme={TEAL_BUTTON_THEME}>
+                <Button
+                  type="primary"
+                  icon={<RefreshCw className="w-4 h-4" />}
+                  onClick={() => {
+                    void loadTimeline(false, 1);
+                  }}
+                >
+                  Retry
+                </Button>
+              </ConfigProvider>
             </div>
           </div>
         </div>
@@ -341,26 +355,38 @@ export default function PatientTimelineDetailPage() {
             </div>
 
             {/* Chronological Timeline Feed */}
-            <div className="pt-2 sm:pt-3 max-w-5xl mx-auto px-2 sm:px-8 md:px-12">
-              <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-teal-700" />
+            <div className="pt-1 max-w-6xl mx-auto px-0.5 sm:px-4 lg:px-8">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-6 h-6 rounded-md bg-teal-50 text-teal-700 ring-1 ring-teal-100 flex items-center justify-center">
+                    <History className="w-3.5 h-3.5" />
+                  </span>
                   Chronological Medical Events (Newest First)
                 </span>
-                <span className="text-xs text-gray-400">
+                <span className="text-[11px] text-slate-500 tabular-nums">
                   Displaying {timelineEvents.length} of {totalEvents} records
                 </span>
               </div>
 
               {timelineEvents.length > 0 ? (
                 <div className="space-y-0">
-                  {timelineEvents.map((evt, idx) => (
-                    <TimelineEventItem
-                      key={evt.id || idx}
-                      event={evt}
-                      isLast={idx === timelineEvents.length - 1}
-                    />
-                  ))}
+                  {timelineEvents.map((evt, idx) => {
+                    const month = monthLabelOf(evt.occurred_at);
+                    const startsMonth = month !== '' && month !== monthLabelOf(timelineEvents[idx - 1]?.occurred_at);
+                    return (
+                      <Fragment key={evt.id || idx}>
+                        {startsMonth && (
+                          <div className="flex items-center gap-2 pt-1 pb-2 first:pt-0">
+                            <span className="text-[11px] font-semibold text-slate-700 bg-white ring-1 ring-slate-200 rounded-md px-2 py-0.5">
+                              {month}
+                            </span>
+                            <span className="h-px flex-1 bg-slate-200" />
+                          </div>
+                        )}
+                        <TimelineEventItem event={evt} isLast={idx === timelineEvents.length - 1} />
+                      </Fragment>
+                    );
+                  })}
 
                   {/* Automatic Infinite Scroll Sentinel & Loading Indicator */}
                   {hasNextPage && (
@@ -409,12 +435,14 @@ export default function PatientTimelineDetailPage() {
                 </div>
               ) : (
                 /* Empty Timeline State */
-                <div className="bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center space-y-3">
-                  <FileClock className="w-12 h-12 text-gray-400 mx-auto" />
-                  <div className="text-base font-bold text-gray-800">
+                <div className="bg-white rounded-lg border border-dashed border-slate-300 p-10 text-center space-y-3">
+                  <span className="w-12 h-12 rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-100 flex items-center justify-center mx-auto">
+                    <FileClock className="w-6 h-6" />
+                  </span>
+                  <div className="text-sm font-bold text-slate-800">
                     No Clinical Events Found
                   </div>
-                  <div className="text-xs text-gray-500 max-w-md mx-auto">
+                  <div className="text-xs text-slate-500 max-w-md mx-auto">
                     {selectedType !== 'All' || selectedYear !== 'All' || dateRange
                       ? `No medical events match the selected category ("${selectedType}") or date filter. Try selecting "All Events" or resetting filters.`
                       : 'This patient has no recorded consultations, prescriptions, lab reports, or medical history yet.'}

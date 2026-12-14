@@ -190,7 +190,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
               {/* Patient Information Card */}
               <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950 shadow-2xs">
                 <div className="flex items-center gap-2 mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  <User size={14} className="text-indigo-600" />
+                  <User size={14} className="text-blue-600" />
                   <span>Patient Information</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-xs">
@@ -236,9 +236,9 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
 
               {/* Prescription Reference Card (if applicable) */}
               {order.prescription && (
-                <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 dark:border-sky-900/50 dark:bg-sky-950/20 shadow-2xs">
-                  <div className="flex items-center gap-2 mb-2 text-xs font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
-                    <FileText size={14} className="text-sky-600" />
+                <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-900/50 dark:bg-blue-950/20 shadow-2xs">
+                  <div className="flex items-center gap-2 mb-2 text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+                    <FileText size={14} className="text-blue-600" />
                     <span>Prescription Reference</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
@@ -256,7 +256,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
                         href={order.prescription.prescription_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="ui-btn ui-btn-xs bg-white text-sky-700 hover:bg-sky-50 dark:bg-slate-900 dark:text-sky-300 border border-sky-200 dark:border-sky-800"
+                        className="ui-btn ui-btn-xs bg-white text-blue-700 hover:bg-blue-50 dark:bg-slate-900 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
                       >
                         View Prescription
                       </a>
@@ -269,7 +269,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden dark:border-slate-800 dark:bg-slate-950 shadow-2xs">
                 <div className="flex items-center justify-between bg-slate-50/60 px-4 py-3 border-b border-slate-200 dark:border-slate-800 dark:bg-slate-900/50">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    <Pill size={14} className="text-indigo-600" />
+                    <Pill size={14} className="text-blue-600" />
                     <span>Ordered Items ({order.medicines?.length || 0})</span>
                   </div>
                 </div>
@@ -341,7 +341,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
                     </div>
                     <div className="flex justify-between border-t border-slate-200 pt-2 font-bold text-slate-900 dark:border-slate-800 dark:text-slate-100 text-sm">
                       <span>Grand Total</span>
-                      <span className="font-mono text-indigo-600 dark:text-indigo-400">
+                      <span className="font-mono text-blue-600 dark:text-blue-400">
                         {formatCurrency(order.pricing?.total_amount)}
                       </span>
                     </div>
@@ -391,7 +391,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
               {/* Status Audit Timeline */}
               <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950 shadow-2xs">
                 <div className="flex items-center gap-2 mb-4 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  <Clock size={14} className="text-indigo-600" />
+                  <Clock size={14} className="text-blue-600" />
                   <span>Status History & Audit Trail</span>
                 </div>
                 <div className="relative pl-6 space-y-4 before:absolute before:bottom-2 before:top-2 before:left-2.5 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
@@ -400,7 +400,7 @@ export const OrderDetailsDrawer: React.FC<OrderDetailsDrawerProps> = ({
                   ) : (
                     order.status_timeline.map((entry, idx) => (
                       <div key={idx} className="relative">
-                        <div className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-600 dark:border-slate-950" />
+                        <div className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-600 dark:border-slate-950" />
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-bold text-slate-900 dark:text-slate-100">
                             {entry.status}

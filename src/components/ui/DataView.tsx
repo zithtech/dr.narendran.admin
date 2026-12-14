@@ -3,6 +3,8 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Columns3,
   FileSpreadsheet,
   ListFilter,
@@ -149,6 +151,15 @@ export interface RowGrouping<T> {
   heading: (groupId: string) => ReactNode;
   /** Groups without rows, listed last while no search or filter is applied. */
   emptyGroupIds?: string[];
+  /** Lets the user fold a group's rows away under its heading. */
+  collapsible?: boolean;
+  /**
+   * Repeats the column headings under each group's heading, in place of one
+   * row of headings above the whole table.
+   */
+  headerPerGroup?: boolean;
+  /** Name of a group for screen readers, e.g. the doctor's name. */
+  labelOf?: (groupId: string) => string;
 }
 
 export interface DataViewTab {
@@ -506,6 +517,38 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   );
 
   const groupIdOf = grouping?.idOf;
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
+  const isCollapsed = (id: string | null) =>
+    Boolean(grouping?.collapsible) && id !== null && collapsedGroups.has(id);
+  const toggleGroup = (id: string) =>
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  /** A group's heading, with a fold button in front when groups can be folded. */
+  const groupHeading = (id: string, rowCount: number) => {
+    const heading = grouping?.heading(id);
+    if (!grouping?.collapsible || rowCount === 0) return heading;
+    const collapsed = collapsedGroups.has(id);
+    const name = grouping.labelOf?.(id) ?? 'group';
+    return (
+      <div className="flex min-w-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => toggleGroup(id)}
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? 'Show' : 'Hide'} ${rowCount} ${rowCount === 1 ? 'row' : 'rows'} of ${name}`}
+          title={collapsed ? 'Expand' : 'Collapse'}
+          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-blue-500"
+        >
+          {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+        </button>
+        <div className="min-w-0 flex-1">{heading}</div>
+      </div>
+    );
+  };
   const filtered = useMemo(() => {
     // In server mode the API already filtered and sorted the page.
     if (isServer) return items;
@@ -841,6 +884,61 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     : 'px-3 xl:px-3.5 py-2';
   const cellClass = isWorkspace ? DENSITY_CELL_CLASS[viewPrefs.density] : 'px-3 xl:px-3.5 py-2';
   const resultsLabel = `Show ${matchCount} ${matchCount === 1 ? noun : nounPlural}`;
+  // The table's own header row stays for screen readers and column measuring,
+  // but takes no space; each group shows its own row of headings instead.
+  const headingsPerGroup = Boolean(grouping?.headerPerGroup);
+  const hiddenHeadClass = 'h-0 p-0 border-0 shadow-none';
+  const sortButton = (c: Column<T>, sorted: 'asc' | 'desc' | null) => (
+    <button
+      type="button"
+      className={cx(
+        'inline-flex items-center gap-1.5 hover:text-slate-900 transition-colors font-semibold cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+        sorted && 'text-blue-600',
+      )}
+      onClick={() => toggleSort(c.id)}
+    >
+      <span>{c.header}</span>
+      {sorted === 'asc' && <ArrowUp size={11} aria-hidden="true" />}
+      {sorted === 'desc' && <ArrowDown size={11} aria-hidden="true" />}
+    </button>
+  );
+  /** The column headings shown under one group's heading. */
+  const groupColumnsRow = (groupId: string) => (
+    <tr key={`${groupId}:columns`} className="text-[11px] font-semibold text-slate-500">
+      {showCheckCol && <td className={cx('w-9 bg-white', headCellClass)} />}
+      {visibleColumns.map((c) => {
+        const sorted = sort?.id === c.id ? sort.dir : null;
+        const pinned = pinnedIds.includes(c.id);
+        return (
+          <td
+            key={c.id}
+            style={pinned ? pinStyle(c.id) : undefined}
+            className={cx(
+              'whitespace-nowrap bg-white',
+              pinned && 'sticky z-10',
+              headCellClass,
+              gridLine(c),
+              hideClass(c),
+            )}
+          >
+            {c.sort ? sortButton(c, sorted) : <span>{c.header}</span>}
+          </td>
+        );
+      })}
+      {showActionsCol && (
+        <td
+          className={cx(
+            'text-right whitespace-nowrap sticky right-0 z-10 bg-white',
+            isWorkspace
+              ? 'px-2.5 py-1.5 shadow-[inset_0_-1px_0_#e2e8f0,-4px_0_6px_-2px_rgba(0,0,0,0.05)]'
+              : 'px-3 xl:px-3.5 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
+          )}
+        >
+          Actions
+        </td>
+      )}
+    </tr>
+  );
 
   const setFacet = (id: string, values: string[]) => {
     setFilters((prev) => ({ ...prev, [id]: values }));
@@ -1629,10 +1727,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   <Fragment key={group.id}>
                     {group.id !== null && (
                       <div className="col-span-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-                        {grouping?.heading(group.id)}
+                        {groupHeading(group.id, group.rows.length)}
                       </div>
                     )}
-                    {group.rows.map((item) =>
+                    {!isCollapsed(group.id) && group.rows.map((item) =>
                       renderMobileCard(item, {
                         isSel: selected.has(item.id),
                         toggleRow: () => toggleRow(item.id),
@@ -1682,7 +1780,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                       className={cx(
                         'w-9 select-none sticky top-0 bg-[#f8fafc]',
                         pinnedIds.length > 0 ? 'z-30' : 'z-20',
-                        isWorkspace ? headCellClass : 'px-3.5 py-2',
+                        headingsPerGroup ? hiddenHeadClass : isWorkspace ? headCellClass : 'px-3.5 py-2',
                       )}
                     >
                       <input
@@ -1715,27 +1813,18 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                         className={cx(
                           'whitespace-nowrap sticky top-0 bg-[#f8fafc]',
                           pinned ? 'z-30' : 'z-20',
-                          headCellClass,
-                          gridLine(c),
+                          headingsPerGroup ? hiddenHeadClass : headCellClass,
+                          !headingsPerGroup && gridLine(c),
                           hideClass(c),
                         )}
                         aria-sort={
                           sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined
                         }
                       >
-                        {c.sort ? (
-                          <button
-                            type="button"
-                            className={cx(
-                              'inline-flex items-center gap-1.5 hover:text-slate-900 transition-colors font-semibold cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
-                              sorted && 'text-blue-600',
-                            )}
-                            onClick={() => toggleSort(c.id)}
-                          >
-                            <span>{c.header}</span>
-                            {sorted === 'asc' && <ArrowUp size={11} aria-hidden="true" />}
-                            {sorted === 'desc' && <ArrowDown size={11} aria-hidden="true" />}
-                          </button>
+                        {headingsPerGroup ? (
+                          <span className="sr-only">{c.header}</span>
+                        ) : c.sort ? (
+                          sortButton(c, sorted)
                         ) : (
                           <span>{c.header}</span>
                         )}
@@ -1746,12 +1835,14 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     <th
                       className={cx(
                         'text-right whitespace-nowrap font-semibold sticky top-0 right-0 z-30 bg-[#f8fafc]',
-                        isWorkspace
-                          ? 'px-2.5 py-1.5 shadow-[inset_0_-1px_0_#e2e8f0,-4px_0_6px_-2px_rgba(0,0,0,0.05)]'
-                          : 'px-3 xl:px-3.5 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
+                        headingsPerGroup
+                          ? hiddenHeadClass
+                          : isWorkspace
+                            ? 'px-2.5 py-1.5 shadow-[inset_0_-1px_0_#e2e8f0,-4px_0_6px_-2px_rgba(0,0,0,0.05)]'
+                            : 'px-3 xl:px-3.5 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
                       )}
                     >
-                      Actions
+                      {headingsPerGroup ? <span className="sr-only">Actions</span> : 'Actions'}
                     </th>
                   )}
                 </tr>
@@ -1808,12 +1899,17 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                           >
                             {/* Stays in view while the columns scroll sideways. */}
                             <div className="sticky left-0 w-[100cqw] px-2.5 py-1.5">
-                              {grouping?.heading(group.id)}
+                              {groupHeading(group.id, group.rows.length)}
                             </div>
                           </th>
                         </tr>
                       )}
-                      {group.rows.map((item) => {
+                      {headingsPerGroup &&
+                        group.id !== null &&
+                        group.rows.length > 0 &&
+                        !isCollapsed(group.id) &&
+                        groupColumnsRow(group.id)}
+                      {!isCollapsed(group.id) && group.rows.map((item) => {
                         const isSel = selected.has(item.id);
                         return (
                           <tr

@@ -70,8 +70,14 @@ const answer = (doctors: DoctorScheduleSummary[]) => ({
 const tableOrder = () =>
   within(screen.getByRole('table'))
     .getAllByRole('row')
-    .slice(1)
-    .map((row) => /Dr\. (First|Second|Free)|(Zara|Adam|Mia) Demo/.exec(row.textContent)?.[0]);
+    .map((row) => /Dr\. (First|Second|Free)|(Zara|Adam|Mia) Demo/.exec(row.textContent)?.[0])
+    .filter((name) => name !== undefined);
+
+/** The rows that repeat the column headings under a doctor. */
+const columnRows = () =>
+  within(screen.getByRole('table'))
+    .getAllByRole('row')
+    .filter((row) => row.closest('tbody') && row.textContent.startsWith('Time & token'));
 
 async function openPage() {
   renderWithProviders(<DoctorTodayAppointments />);
@@ -113,8 +119,21 @@ describe("Today's Schedule", () => {
 
   it('sorts inside each doctor and keeps the doctors in place', async () => {
     await openPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Patient' }));
+    // Every doctor's row of headings sorts the whole day.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Patient' })[1]);
     expect(tableOrder()).toEqual(['Dr. First', 'Adam Demo', 'Zara Demo', 'Dr. Second', 'Mia Demo']);
+  });
+
+  it('shows the column headings under each doctor and folds a doctor away', async () => {
+    await openPage();
+    expect(columnRows()).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 2 rows of Dr. First' }));
+    expect(tableOrder()).toEqual(['Dr. First', 'Dr. Second', 'Mia Demo']);
+    expect(columnRows()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 rows of Dr. First' }));
+    expect(tableOrder()).toEqual(['Dr. First', 'Zara Demo', 'Adam Demo', 'Dr. Second', 'Mia Demo']);
   });
 
   it('searches by doctor and hides the doctors without a match', async () => {

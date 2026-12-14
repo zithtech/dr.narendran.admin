@@ -256,7 +256,7 @@ export default function StockOutModal({
                   }}
                   className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                     operationType === opt.type
-                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/40 dark:text-indigo-300'
+                      ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300'
                       : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
                   }`}
                 >
@@ -290,7 +290,7 @@ export default function StockOutModal({
                       ? 'text-rose-600'
                       : isReturn
                         ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-indigo-600 dark:text-indigo-400'
+                        : 'text-blue-600 dark:text-blue-400'
                   }`}
                 >
                   {newBalance} units

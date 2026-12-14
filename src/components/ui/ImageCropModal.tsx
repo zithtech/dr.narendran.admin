@@ -292,7 +292,7 @@ export function ImageCropModal({
               step="0.05"
               value={zoom}
               onChange={(e) => setZoom(parseFloat(e.target.value))}
-              className="flex-1 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#60a5fa] hover:accent-blue-600 transition-all"
+              className="flex-1 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-400 hover:accent-blue-600 transition-all"
             />
             <ZoomIn size={16} className="text-slate-400 shrink-0" />
             <span className="text-xs font-normal text-slate-500 min-w-[34px] text-right">
@@ -310,7 +310,7 @@ export function ImageCropModal({
               step="1"
               value={rotation}
               onChange={(e) => setRotation(parseInt(e.target.value, 10))}
-              className="flex-1 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#60a5fa] hover:accent-blue-600 transition-all"
+              className="flex-1 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-400 hover:accent-blue-600 transition-all"
             />
             <div className="w-4 shrink-0" />
             <span className="text-xs font-normal text-slate-500 min-w-[34px] text-right">
@@ -331,7 +331,7 @@ export function ImageCropModal({
           <button
             type="button"
             onClick={handleApply}
-            className="h-9 px-5 rounded-lg bg-[#3b82f6] hover:bg-blue-600 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
+            className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
           >
             Save Crop
           </button>

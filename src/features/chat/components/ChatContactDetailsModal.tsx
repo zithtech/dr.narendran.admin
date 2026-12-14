@@ -118,7 +118,7 @@ export const ChatContactDetailsModal: React.FC<ChatContactDetailsModalProps> = (
                 className="w-20 h-20 rounded-full object-cover border-2 border-white shadow-md mx-auto"
               />
             ) : (
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-2xl grid place-items-center shadow-md mx-auto">
+              <div className="w-20 h-20 rounded-full bg-blue-600 text-white font-bold text-2xl grid place-items-center shadow-md mx-auto">
                 {getInitials(recipient.name)}
               </div>
             )}
@@ -232,7 +232,7 @@ export const ChatContactDetailsModal: React.FC<ChatContactDetailsModalProps> = (
           {/* Specialization / Department */}
           {(recipient.specialization || recipient.subtitle) && (
             <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-              <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 grid place-items-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 grid place-items-center shrink-0">
                 <Briefcase size={15} />
               </div>
               <div className="min-w-0">

@@ -1,5 +1,7 @@
 import { App, Spin } from 'antd';
+import type { LucideIcon } from 'lucide-react';
 import {
+  Building2,
   Camera,
   Check,
   CheckCircle2,
@@ -8,6 +10,7 @@ import {
   Image as ImageIcon,
   RefreshCw,
   Save,
+  Settings as SettingsIcon,
   Trash2,
   X,
 } from 'lucide-react';
@@ -18,6 +21,39 @@ import { ImageCropModal } from '../components/ui/ImageCropModal';
 import { usePermission } from '../context/PermissionContext';
 import api from '../utils/api';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
+
+/** A titled card holding one group of settings. */
+function SettingsSection({
+  icon: Icon,
+  title,
+  description,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-xl border border-slate-200/80 bg-white shadow-2xs">
+      <div className="flex flex-col justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700">
+            <Icon size={15} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm leading-5 font-bold text-slate-900">{title}</h2>
+            <p className="text-[11.5px] leading-4 text-slate-500">{description}</p>
+          </div>
+        </div>
+        {action}
+      </div>
+      <div className="p-4">{children}</div>
+    </section>
+  );
+}
 
 export default function SettingsPage() {
   const { message } = App.useApp();
@@ -375,23 +411,26 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="ui-page w-full space-y-4 pb-12">
+    <div className="ui-page ui-theme-teal w-full space-y-3 pb-12">
       {/* Page Header */}
-      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-4 py-1 min-w-0">
-        <div className="flex flex-col min-w-0 flex-1">
-          <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
-            Settings
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 font-normal leading-normal max-w-2xl break-words">
-            Configure hospital identity, brand logo, and crop/zoom adjustments.
-          </p>
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-2xs">
+            <SettingsIcon size={17} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold text-slate-900 tracking-tight leading-tight">Settings</h1>
+            <p className="text-xs text-slate-500 mt-0.5 font-normal leading-normal max-w-2xl break-words">
+              Configure hospital identity, brand logo, and crop/zoom adjustments.
+            </p>
+          </div>
         </div>
 
         {/* Header Actions: Save and Refresh buttons */}
         <div className="flex items-center gap-2 flex-wrap shrink-0 w-full sm:w-auto justify-start sm:justify-end sm:pt-0.5">
           <button
             type="button"
-            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700 hover:bg-blue-50 transition-colors shadow-2xs cursor-pointer"
             onClick={() => void fetchSettings()}
             aria-label="Refresh settings"
             title="Refresh"
@@ -424,10 +463,13 @@ export default function SettingsPage() {
       </header>
 
       {/* Single Card Containing Everything */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-7 shadow-2xs">
-        <form id="settings-form" onSubmit={handleSave} className="space-y-6">
-          {/* Top: First Name and Last Name */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <form id="settings-form" onSubmit={handleSave} className="space-y-3">
+        <SettingsSection
+          icon={Building2}
+          title="Hospital identity"
+          description="The name shown beside the logo in the sidebar."
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="firstName" className="block text-xs font-semibold text-slate-700 mb-1.5">
                 First Name <span className="text-rose-500">*</span>
@@ -460,12 +502,14 @@ export default function SettingsPage() {
               />
             </div>
           </div>
+        </SettingsSection>
 
-          {/* Divider */}
-          <div className="border-t border-slate-100" />
-
-          {/* Middle: Logo Upload on Left | Active Logo Preview on Right */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+        <SettingsSection
+          icon={ImageIcon}
+          title="Brand logo"
+          description="Upload the hospital logo and check how it will look."
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
             {/* Left: Logo Upload */}
             <div className="flex flex-col space-y-2">
               <label className="block text-xs font-semibold text-slate-700">
@@ -662,24 +706,48 @@ export default function SettingsPage() {
                     </span>
                   </div>
                 )}
+                <div className="mt-3 w-full">
+                  <div className="mb-1.5 text-[10.5px] font-semibold tracking-wider text-slate-400 uppercase">
+                    In the sidebar
+                  </div>
+                  <div
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2.5"
+                    style={{ background: 'var(--nav-bg, #1f3444)' }}
+                  >
+                    <img
+                      src={livePreviewError ? defaultBrandLogo : activeDisplayLogo}
+                      alt=""
+                      className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-[3px]"
+                    />
+                    <div className="min-w-0 leading-tight">
+                      <div
+                        className="truncate text-sm font-bold"
+                        style={{ color: 'var(--nav-strong, #ffffff)' }}
+                      >
+                        {firstName.trim() || 'Hospital name'}
+                      </div>
+                      <div
+                        className="truncate text-xs"
+                        style={{ color: 'var(--nav-muted, #94a3b8)' }}
+                      >
+                        {lastName.trim()}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
+        </SettingsSection>
 
           {/* Section: Logo Versions (Original vs Cropped & Zoomed) */}
           {(originalLogoUrl || croppedLogoUrl) && (
-            <div className="space-y-3 pt-2 border-t border-slate-100">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Logo Versions &amp; Crop Options
-                  </h3>
-                  <p className="text-[11.5px] text-slate-500">
-                    Manage original logo and cropped versions. Select which version appears in your application sidebar.
-                  </p>
-                </div>
-
-                {isSettingsEditable && (
+            <SettingsSection
+              icon={Crop}
+              title="Logo versions & crop options"
+              description="Keep the original or a cropped version, and choose which one the sidebar shows."
+              action={
+                isSettingsEditable && (
                   <button
                     type="button"
                     onClick={() => handleOpenCropModal()}
@@ -688,22 +756,22 @@ export default function SettingsPage() {
                     <Crop size={13} />
                     <span>Crop &amp; Edit Logo</span>
                   </button>
-                )}
-              </div>
-
+                )
+              }
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* 1. Original Logo Version Card */}
                 <div
                   className={`p-4 rounded-xl border transition-all ${
                     activeVersion === 'original'
-                      ? 'border-emerald-300 bg-emerald-50/30 shadow-2xs ring-2 ring-emerald-500/20'
+                      ? 'border-blue-500 bg-blue-50/20 shadow-2xs ring-2 ring-blue-500/20'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-xs font-bold text-slate-800">Original Logo</span>
                     {activeVersion === 'original' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-blue-600 text-white border border-blue-600">
                         <Check size={11} strokeWidth={2.5} />
                         <span>Active</span>
                       </span>
@@ -741,7 +809,7 @@ export default function SettingsPage() {
                         <span>Set as Active</span>
                       </button>
                     ) : activeVersion === 'original' ? (
-                      <span className="text-[11px] font-semibold text-emerald-700">
+                      <span className="text-[11px] font-semibold text-blue-700">
                         Currently displayed
                       </span>
                     ) : (
@@ -779,7 +847,7 @@ export default function SettingsPage() {
                         </span>
                       </div>
                       {activeVersion === 'cropped' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-blue-600 text-white border border-blue-600">
                           <Check size={11} strokeWidth={2.5} />
                           <span>Active</span>
                         </span>
@@ -815,7 +883,7 @@ export default function SettingsPage() {
                           <span>Set as Active</span>
                         </button>
                       ) : activeVersion === 'cropped' ? (
-                        <span className="text-[11px] font-semibold text-emerald-700">
+                        <span className="text-[11px] font-semibold text-blue-700">
                           Currently displayed
                         </span>
                       ) : (
@@ -867,10 +935,9 @@ export default function SettingsPage() {
                   </div>
                 )}
               </div>
-            </div>
+            </SettingsSection>
           )}
-        </form>
-      </div>
+      </form>
 
       {/* Interactive Crop & Zoom Modal */}
       <ImageCropModal

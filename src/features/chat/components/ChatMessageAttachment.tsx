@@ -26,7 +26,7 @@ function renderCategoryIcon(category: AttachmentCategory, mine: boolean) {
     case 'spreadsheet':
       return <FileSpreadsheet size={20} className={mine ? 'text-emerald-300' : 'text-emerald-600'} />;
     case 'document':
-      return <FileText size={20} className={mine ? 'text-sky-200' : 'text-blue-600'} />;
+      return <FileText size={20} className={mine ? 'text-blue-100' : 'text-blue-600'} />;
     default:
       return <File size={20} className={mine ? 'text-blue-200' : 'text-slate-500'} />;
   }

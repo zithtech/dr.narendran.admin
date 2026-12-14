@@ -769,7 +769,7 @@ export default function UserModal({
 
                 {showForgotPanel && (
                   <div
-                    className="mt-3 rounded-xl border border-blue-200 bg-gradient-to-b from-blue-50/80 to-indigo-50/40 p-3.5 text-xs text-slate-700 shadow-sm"
+                    className="mt-3 rounded-xl border border-blue-200 bg-gradient-to-b from-blue-50/80 to-blue-50/40 p-3.5 text-xs text-slate-700 shadow-sm"
                     data-testid="forgot-password-panel"
                   >
                     <div className="flex items-start justify-between gap-2">

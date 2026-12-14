@@ -173,7 +173,7 @@ export default function AllianceDoctorDrawer({
       stats={stats}
       width="min(660px, 100vw)"
       hero={
-        <div className="p-5 bg-gradient-to-br from-blue-50/80 via-slate-50 to-indigo-50/40 border-b border-blue-100/70">
+        <div className="p-5 bg-gradient-to-br from-blue-50/80 via-slate-50 to-blue-50/40 border-b border-blue-100/70">
           <div className="flex items-start gap-4">
             {/* Doctor Avatar with gradient & initials */}
             <div
@@ -411,7 +411,7 @@ export default function AllianceDoctorDrawer({
             {/* Email Address */}
             <div className="p-3 rounded-lg bg-slate-50/80 border border-slate-100 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-indigo-100/70 text-indigo-700 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-blue-100/70 text-blue-700 flex items-center justify-center shrink-0">
                   <Mail size={15} />
                 </div>
                 <div className="min-w-0">

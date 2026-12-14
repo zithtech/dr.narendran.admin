@@ -4323,9 +4323,9 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 .ui-dash-stat-badge.is-blue {
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #dbeafe;
+  background: var(--color-blue-50);
+  color: var(--color-blue-600);
+  border: 1px solid var(--color-blue-100);
 }
 
 .ui-dash-stat-badge.is-green {
@@ -4350,6 +4350,28 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   background: #fef2f2;
   color: #dc2626;
   border: 1px solid #fecaca;
+}
+
+/* Overview dashboard (/): teal accent on hover/focus, icons in tinted squares. */
+.ui-overview-dash .ui-dash-stat-card:hover {
+  border-color: var(--color-blue-300);
+  box-shadow: 0 4px 12px -2px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
+}
+
+.ui-overview-dash .ui-dash-stat-card:focus-visible {
+  outline: 2px solid var(--color-blue-500);
+  outline-offset: 2px;
+}
+
+.ui-overview-dash .ui-dash-stat-icon {
+  color: var(--color-blue-600);
+}
+
+.ui-overview-dash .ui-dash-stat-label-wrap > svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
 .ui-dash-stat-sub {
