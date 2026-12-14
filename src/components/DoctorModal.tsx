@@ -16,10 +16,11 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { type Branch } from './BranchModal';
 import { type Hospital } from './HospitalModal';
-import { Modal, SwitchRow } from './ui/Modal';
+import { Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
 import { ImageUploadField } from './ui/ImageUploadField';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
@@ -101,7 +102,7 @@ export function validateDoctorPhone(val: string): string | undefined {
   return undefined;
 }
 
-export function validateDoctorEmail(val: string): string | undefined {
+export function validateDoctorEmail(val: string, existingEmails?: string[]): string | undefined {
   const trimmed = val.trim();
   if (!trimmed) return undefined;
   if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(trimmed)) {
@@ -109,6 +110,9 @@ export function validateDoctorEmail(val: string): string | undefined {
   }
   if (trimmed.length > 150) {
     return 'Email address cannot exceed 150 characters.';
+  }
+  if (existingEmails && existingEmails.map((e) => e.trim().toLowerCase()).includes(trimmed.toLowerCase())) {
+    return 'A doctor with this email address already exists.';
   }
   return undefined;
 }
@@ -280,13 +284,13 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
   const [profileImageUrl, setProfileImageUrl] = useState('');
   const [podcastUrl, setPodcastUrl] = useState('');
   const [gender, setGender] = useState('');
-  const [isActive, setIsActive] = useState<boolean>(true);
 
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [users, setUsers] = useState<UserAccount[]>([]);
+  const [existingDoctors, setExistingDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -294,15 +298,19 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
     if (isOpen) {
       const fetchData = async () => {
         try {
-          const [hRes, bRes, uRes] = await Promise.all([
+          const [hRes, bRes, uRes, docsRes] = await Promise.all([
             api.get('hospitals'),
             api.get('branches'),
             api.get('user-accounts'),
+            api.get('doctors').catch(() => ({ data: [] })),
           ]);
           setHospitals(hRes.data);
           setBranches(bRes.data);
           const allUsers: UserAccount[] = uRes.data;
           setUsers(allUsers.filter((u) => u.role === 'DOCTOR' && u.status === 'ACTIVE'));
+          const rawDocs = docsRes.data;
+          const parsedDocs = Array.isArray(rawDocs) ? rawDocs : Array.isArray(rawDocs?.data) ? rawDocs.data : [];
+          setExistingDoctors(parsedDocs);
         } catch (err) {
           console.error('Failed to fetch required data for doctor modal', err);
         }
@@ -332,9 +340,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       setProfileImageUrl(doctor.profile_image_url || '');
       setPodcastUrl(doctor.podcast_url || '');
       setGender(doctor.gender ? doctor.gender.trim().toUpperCase() : '');
-      setIsActive(
-        doctor.is_active !== undefined && doctor.is_active !== null ? doctor.is_active : true,
-      );
     } else {
       setName('');
       setHospitalId('');
@@ -355,7 +360,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       setProfileImageUrl('');
       setPodcastUrl('');
       setGender('');
-      setIsActive(true);
     }
     setError('');
     setErrors({});
@@ -446,7 +450,10 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
     const nameErr = validateDoctorName(name);
     const hospErr = validateDoctorHospital(hospitalId);
     const phoneErr = validateDoctorPhone(phone);
-    const emailErr = validateDoctorEmail(email);
+    const existingEmails = existingDoctors
+      .filter((d) => (!doctor || d.id !== doctor.id) && d.email)
+      .map((d) => d.email as string);
+    const emailErr = validateDoctorEmail(email, existingEmails);
     const specErr = validateDoctorSpecialization(specialization);
     const qualErr = validateDoctorQualification(qualification);
     const regErr = validateDoctorRegistrationNumber(medicalRegistrationNumber);
@@ -544,13 +551,16 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
           profile_image_url: normalizeUrl(profileImageUrl),
           podcast_url: normalizeUrl(podcastUrl),
           gender: gender || null,
-          is_active: isActive,
         },
       });
 
       onSave();
     } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to save doctor.'));
+      const errorMsg = getErrorMessage(err, 'Failed to save doctor.');
+      if (errorMsg.toLowerCase().includes('email')) {
+        setErrors((prev) => ({ ...prev, email: errorMsg }));
+      }
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -898,11 +908,14 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     fontSize: 12,
                     fontWeight: 600,
                     color: '#334155',
-                    display: 'block',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
                     marginBottom: 5,
                   }}
                 >
-                  Phone Number
+                  <span>Phone Number</span>
+                  <span style={{ color: '#ef4444' }} aria-hidden="true">*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Phone
@@ -917,6 +930,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                   />
                   <input
                     id="doctor-phone"
+                    aria-label="Phone Number"
                     className="ui-input"
                     style={{
                       paddingLeft: 34,
@@ -948,11 +962,14 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     fontSize: 12,
                     fontWeight: 600,
                     color: '#334155',
-                    display: 'block',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
                     marginBottom: 5,
                   }}
                 >
-                  Email Address
+                  <span>Email Address</span>
+                  <span style={{ color: '#ef4444' }} aria-hidden="true">*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Mail
@@ -967,6 +984,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                   />
                   <input
                     id="doctor-email"
+                    aria-label="Email Address"
                     className="ui-input"
                     style={{
                       paddingLeft: 34,
@@ -975,10 +993,24 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     }}
                     type="email"
                     value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        const sanitized = cleaned.slice(0, 150);
+                        setEmail(sanitized);
+                        setErrors((prev) => ({ ...prev, email: validateDoctorEmail(sanitized) }));
+                      })
+                    }
                     onChange={(e) => {
-                      const sanitized = e.target.value.trim().slice(0, 150);
+                      const sanitized = stripEmailSpaces(e.target.value).slice(0, 150);
                       setEmail(sanitized);
-                      setErrors((prev) => ({ ...prev, email: validateDoctorEmail(sanitized) }));
+                      const existingEmails = existingDoctors
+                        .filter((d) => (!doctor || d.id !== doctor.id) && d.email)
+                        .map((d) => d.email as string);
+                      setErrors((prev) => ({
+                        ...prev,
+                        email: validateDoctorEmail(sanitized, existingEmails),
+                      }));
                     }}
                     placeholder="e.g. doctor@hospital.com"
                   />
@@ -1730,7 +1762,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                       Active Doctor
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                      Doctor is available for patient consultation slots & queues.
+                      Doctor appears in booking, search and scheduling.
                     </div>
                   </div>
                   {status === 'ACTIVE' && (
@@ -1764,7 +1796,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                       Inactive
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                      Temporarily unavailable for bookings or consultations.
+                      Hidden from new bookings and scheduling.
                     </div>
                   </div>
                   {status === 'INACTIVE' && (
@@ -1772,15 +1804,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                   )}
                 </button>
               </div>
-            </div>
-
-            <div style={{ paddingTop: 4 }}>
-              <SwitchRow
-                checked={isActive}
-                onChange={setIsActive}
-                title="Active in system"
-                description="Allow this doctor to appear in booking, search, and scheduling directories."
-              />
             </div>
           </div>
         </div>

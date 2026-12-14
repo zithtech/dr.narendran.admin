@@ -8,6 +8,7 @@ import {
   Loader2,
   Lock,
   Send,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -15,16 +16,17 @@ import {
   User,
   UserCog,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { Modal } from './ui/Modal';
+import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
 
 export interface UserAccount {
   id: string;
   username: string;
-  role: 'ADMIN' | 'DOCTOR' | 'PATIENT';
+  role: string;
   status: 'ACTIVE' | 'INACTIVE';
   created_at: string;
   updated_at: string;
@@ -57,9 +59,15 @@ export function validateUserPassword(val: string, isCreate: boolean): string | u
   return undefined;
 }
 
-export function validateUserRole(val: string): string | undefined {
-  if (!val) return 'Role is required.';
-  if (!['ADMIN', 'DOCTOR', 'PATIENT'].includes(val)) {
+export function validateUserRole(val: string, allowedRoles?: string[]): string | undefined {
+  const trimmed = (val || '').trim();
+  if (!trimmed) return 'Role is required.';
+  if (trimmed.length > 50) return 'Role cannot exceed 50 characters.';
+  if (
+    allowedRoles &&
+    allowedRoles.length > 0 &&
+    !allowedRoles.some((r) => r.trim().toLowerCase() === trimmed.toLowerCase())
+  ) {
     return 'Invalid user role selected.';
   }
   return undefined;
@@ -72,33 +80,49 @@ interface UserModalProps {
   onSave: () => void;
 }
 
-const ROLE_DEFINITIONS: {
-  role: 'ADMIN' | 'DOCTOR' | 'PATIENT';
+interface RoleOptionItem {
+  role: string;
   title: string;
   subtitle: string;
   icon: typeof UserCog;
-  badgeTone: string;
-}[] = [
+  isSystemRole?: boolean;
+}
+
+interface ApiRbacRole {
+  name: string;
+  description?: string | null;
+  is_system_role?: boolean;
+  permissions?: Array<{
+    can_read?: boolean;
+    can_write?: boolean;
+    can_create?: boolean;
+    can_update?: boolean;
+    can_delete?: boolean;
+    can_manage?: boolean;
+  }>;
+}
+
+const DEFAULT_ROLE_DEFINITIONS: RoleOptionItem[] = [
   {
     role: 'ADMIN',
     title: 'Administrator',
     subtitle: 'Full access to clinical settings, staff, hospitals, and analytics.',
     icon: ShieldAlert,
-    badgeTone: 'purple',
+    isSystemRole: true,
   },
   {
     role: 'DOCTOR',
     title: 'Doctor / Clinician',
     subtitle: 'Access to appointment queues, patient consults, and e-prescriptions.',
     icon: Stethoscope,
-    badgeTone: 'indigo',
+    isSystemRole: false,
   },
   {
     role: 'PATIENT',
     title: 'Patient',
     subtitle: 'Patient portal access for viewing personal records and visit summaries.',
     icon: User,
-    badgeTone: 'blue',
+    isSystemRole: false,
   },
 ];
 
@@ -111,9 +135,11 @@ export default function UserModal({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<'ADMIN' | 'DOCTOR' | 'PATIENT'>('PATIENT');
+  const [role, setRole] = useState<string>('PATIENT');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [rbacRoles, setRbacRoles] = useState<ApiRbacRole[]>([]);
+  const [rolesLoading, setRolesLoading] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -123,6 +149,113 @@ export default function UserModal({
   const [copied, setCopied] = useState(false);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [otpMessage, setOtpMessage] = useState<string | null>(null);
+
+  const fetchAvailableRoles = useCallback(async () => {
+    setRolesLoading(true);
+    try {
+      const promise = api?.get?.('rbac/roles');
+      if (promise && typeof promise.then === 'function') {
+        const res = await promise;
+        const raw = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray((res?.data as any)?.data)
+            ? (res.data as any).data
+            : [];
+        const looksLikeRbacRoles = raw.some(
+          (item: any) => item && typeof item.name === 'string' && !('slug' in item),
+        );
+        if (looksLikeRbacRoles) {
+          setRbacRoles(raw.filter((item: any) => item && typeof item.name === 'string'));
+        }
+      }
+    } catch {
+      // Keep default fallback roles if RBAC endpoint is unavailable
+    } finally {
+      setRolesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void fetchAvailableRoles();
+
+    const handleRolesChanged = () => {
+      void fetchAvailableRoles();
+    };
+    window.addEventListener('rbac-roles-changed', handleRolesChanged);
+    return () => {
+      window.removeEventListener('rbac-roles-changed', handleRolesChanged);
+    };
+  }, [isOpen, fetchAvailableRoles]);
+
+  const roleDefinitions = useMemo<RoleOptionItem[]>(() => {
+    const byKey = new Map<string, RoleOptionItem>();
+    const defaultMetaMap = new Map(
+      DEFAULT_ROLE_DEFINITIONS.map((d) => [d.role.toUpperCase(), d]),
+    );
+
+    // Seed built-in defaults first so familiar cards remain in place
+    for (const def of DEFAULT_ROLE_DEFINITIONS) {
+      byKey.set(def.role.toUpperCase(), def);
+    }
+
+    // Merge all roles fetched from Role Management (preserving every newly created custom role)
+    for (const r of rbacRoles) {
+      const roleName = (r.name || '').trim();
+      if (!roleName) continue;
+      const upper = roleName.toUpperCase();
+      const builtin = defaultMetaMap.get(upper);
+      const accessibleCount = Array.isArray(r.permissions)
+        ? r.permissions.filter(
+            (p) =>
+              p.can_manage ||
+              p.can_read ||
+              p.can_create ||
+              p.can_update ||
+              p.can_delete ||
+              p.can_write,
+          ).length
+        : 0;
+      const permNote =
+        accessibleCount > 0
+          ? `${accessibleCount} module${accessibleCount === 1 ? '' : 's'} accessible`
+          : r.is_system_role
+            ? 'Full system access'
+            : 'Custom role defined in Role Management';
+
+      byKey.set(upper, {
+        role: roleName,
+        title: builtin ? builtin.title : roleName,
+        subtitle: (r.description && r.description.trim()) || builtin?.subtitle || permNote,
+        icon: builtin ? builtin.icon : r.is_system_role ? Shield : UserCog,
+        isSystemRole: Boolean(r.is_system_role),
+      });
+    }
+
+    // Preserve currently assigned role if editing a legacy account
+    const currentRole = (role || '').trim();
+    if (currentRole && !byKey.has(currentRole.toUpperCase())) {
+      byKey.set(currentRole.toUpperCase(), {
+        role: currentRole,
+        title: currentRole,
+        subtitle: 'Assigned user role',
+        icon: UserCog,
+        isSystemRole: false,
+      });
+    }
+
+    return Array.from(byKey.values());
+  }, [rbacRoles, role]);
+
+  const roleSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      roleDefinitions.map((def) => ({
+        value: def.role,
+        label: def.title === def.role ? def.role : `${def.title} (${def.role})`,
+        sublabel: def.subtitle,
+      })),
+    [roleDefinitions],
+  );
 
   useEffect(() => {
     if (userAccount) {
@@ -250,7 +383,10 @@ export default function UserModal({
 
     const usernameValidation = validateUserUsername(username);
     const passwordValidation = validateUserPassword(password, !userAccount);
-    const roleValidation = validateUserRole(role);
+    const roleValidation = validateUserRole(
+      role,
+      roleDefinitions.map((d) => d.role),
+    );
 
     if (usernameValidation || passwordValidation || roleValidation) {
       setTouched({ username: true, password: true });
@@ -747,15 +883,35 @@ export default function UserModal({
               </span>
             </div>
 
-            <div className="space-y-2.5">
-              <label className="block text-xs font-semibold text-slate-800">
-                Assigned System Role <span className="font-bold text-rose-500">*</span>
-              </label>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="user-assigned-role-select"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Assigned By Role <span className="font-bold text-rose-500">*</span>
+                </label>
+                {rolesLoading && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                    <Loader2 size={11} className="animate-spin" /> Loading roles…
+                  </span>
+                )}
+              </div>
 
-              <div className="grid grid-cols-1 gap-2.5">
-                {ROLE_DEFINITIONS.map((def) => {
+              <SearchableSelect
+                value={role}
+                onChange={(val) => {
+                  if (val) setRole(val);
+                }}
+                options={roleSelectOptions}
+                placeholder="Select a role from Role Management…"
+                searchPlaceholder="Search roles..."
+              />
+
+              <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-0.5">
+                {roleDefinitions.map((def) => {
                   const Icon = def.icon;
-                  const isSelected = role === def.role;
+                  const isSelected = role.toLowerCase() === def.role.toLowerCase();
                   return (
                     <button
                       key={def.role}
@@ -784,10 +940,10 @@ export default function UserModal({
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                          <span>{def.title}</span>
+                        <div className="text-xs font-bold text-slate-900 flex items-center justify-between gap-2">
+                          <span className="truncate">{def.title}</span>
                           <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                               isSelected
                                 ? 'bg-purple-100 text-purple-700'
                                 : 'bg-slate-100 text-slate-600'

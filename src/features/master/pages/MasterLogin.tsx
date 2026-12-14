@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router';
 
 import { ROUTES } from '@/app/routes';
 import { apiClient } from '@/shared/api/client';
+import { noSpaceEmailHandlers } from '@/utils/emailInput';
 
 export function MasterLogin() {
   const [email, setEmail] = useState('');
@@ -148,7 +149,7 @@ export function MasterLogin() {
                   id="hms-email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  {...noSpaceEmailHandlers(setEmail)}
                   className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-3.5 pr-4 pl-11 text-sm text-white transition-all placeholder:text-slate-600 focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/60 focus:outline-none"
                   placeholder="Enter your email address"
                   required

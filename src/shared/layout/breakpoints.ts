@@ -18,13 +18,37 @@ export const BREAKPOINTS = {
 
 export type BreakpointKey = keyof typeof BREAKPOINTS;
 
-/** Ant Design theme tokens; antd derives its *Min / *Max screen tokens from these. */
+/**
+ * Ant Design screen tokens. antd 6 does NOT derive the *Min / *Max tokens from
+ * overridden screen values - it keeps its own defaults (e.g. screenXXLMin 1600)
+ * and then validates screenMin <= screen <= screenMax <= nextMin, throwing at
+ * render ("screenXXLMin<=screenXXL fails"). So every token is set here.
+ * XS (480) and XXXL (1920) keep antd's defaults.
+ */
+const ANTD_XS = 480;
+const ANTD_XXXL = 1920;
+
 export const ANTD_SCREEN_TOKENS = {
+  screenXS: ANTD_XS,
+  screenXSMin: ANTD_XS,
+  screenXSMax: BREAKPOINTS.sm - 1,
   screenSM: BREAKPOINTS.sm,
+  screenSMMin: BREAKPOINTS.sm,
+  screenSMMax: BREAKPOINTS.md - 1,
   screenMD: BREAKPOINTS.md,
+  screenMDMin: BREAKPOINTS.md,
+  screenMDMax: BREAKPOINTS.lg - 1,
   screenLG: BREAKPOINTS.lg,
+  screenLGMin: BREAKPOINTS.lg,
+  screenLGMax: BREAKPOINTS.xl - 1,
   screenXL: BREAKPOINTS.xl,
+  screenXLMin: BREAKPOINTS.xl,
+  screenXLMax: BREAKPOINTS['2xl'] - 1,
   screenXXL: BREAKPOINTS['2xl'],
+  screenXXLMin: BREAKPOINTS['2xl'],
+  screenXXLMax: ANTD_XXXL - 1,
+  screenXXXL: ANTD_XXXL,
+  screenXXXLMin: ANTD_XXXL,
 } as const;
 
 /** Media query matching viewports narrower than `bp` (the complement of Tailwind's `bp:`). */

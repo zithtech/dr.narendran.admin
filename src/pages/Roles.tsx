@@ -40,6 +40,7 @@ export default function Roles() {
         onOk: async () => {
           try {
             await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
+            window.dispatchEvent(new Event('rbac-roles-changed'));
             void message.success('Role deleted');
             void resource.refresh();
             resolve();
@@ -156,13 +157,19 @@ export default function Roles() {
                     <Shield size={16} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => openEditor(r)}
-                      className="font-semibold text-slate-900 hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-words min-w-0 block cursor-pointer"
-                    >
-                      {r.name}
-                    </button>
+                    {isUpdatable ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditor(r)}
+                        className="font-semibold text-slate-900 hover:text-blue-600 text-sm tracking-tight text-left leading-snug break-words min-w-0 block cursor-pointer"
+                      >
+                        {r.name}
+                      </button>
+                    ) : (
+                      <div className="font-semibold text-slate-900 text-sm tracking-tight text-left leading-snug break-words min-w-0 block">
+                        {r.name}
+                      </div>
+                    )}
                     {r.description && (
                       <p className="text-[11.5px] text-slate-500 mt-0.5 line-clamp-2 break-words m-0">
                         {r.description}

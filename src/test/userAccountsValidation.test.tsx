@@ -99,15 +99,22 @@ describe('User Accounts Validation Suite', () => {
   });
 
   describe('validateUserRole unit logic', () => {
-    it('returns error when role is empty or invalid', () => {
+    it('returns error when role is empty or disallowed against allowedRoles', () => {
       expect(validateUserRole('')).toBe('Role is required.');
-      expect(validateUserRole('INVALID_ROLE')).toBe('Invalid user role selected.');
+      expect(validateUserRole('   ')).toBe('Role is required.');
+      expect(validateUserRole('INVALID_ROLE', ['ADMIN', 'DOCTOR', 'PATIENT'])).toBe(
+        'Invalid user role selected.',
+      );
     });
 
-    it('returns undefined for valid roles', () => {
+    it('returns undefined for built-in and custom Role Management roles', () => {
       expect(validateUserRole('ADMIN')).toBeUndefined();
       expect(validateUserRole('DOCTOR')).toBeUndefined();
       expect(validateUserRole('PATIENT')).toBeUndefined();
+      expect(validateUserRole('Lab Technician')).toBeUndefined();
+      expect(
+        validateUserRole('Lab Technician', ['ADMIN', 'DOCTOR', 'PATIENT', 'Lab Technician']),
+      ).toBeUndefined();
     });
   });
 

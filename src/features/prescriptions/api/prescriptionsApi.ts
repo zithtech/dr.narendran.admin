@@ -45,7 +45,7 @@ export interface Prescription {
   patient_phone?: string | undefined;
   patient_gender?: string | undefined;
   patient_dob?: string | undefined;
-  appointment_id?: string | undefined;
+  appointment_id?: string | null | undefined;
   prescription_date: string;
   status: 'active' | 'completed' | 'expired' | 'cancelled';
   additional_notes?: string | undefined;

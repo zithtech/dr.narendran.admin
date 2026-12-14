@@ -8,9 +8,10 @@ import {
   ShieldCheck,
   Stethoscope,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { Modal } from './ui/Modal';
 
@@ -156,12 +157,15 @@ export default function LinkedMedicalModal({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const submittingRef = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Form validation state
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    submittingRef.current = false;
     if (medical) {
       setName(medical.name || '');
       setAddressLine1(medical.address_line_1 || '');
@@ -213,7 +217,7 @@ export default function LinkedMedicalModal({
   };
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.slice(0, 150);
+    const raw = stripEmailSpaces(e.target.value).slice(0, 150);
     setEmail(raw);
     if (touched.email) {
       setErrors((prev) => ({ ...prev, email: validateMedicalEmail(raw) }));
@@ -289,6 +293,7 @@ export default function LinkedMedicalModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || submittingRef.current) return;
 
     const nameErr = validateMedicalName(name);
     const phoneErr = validateMedicalPhone(phone);
@@ -325,9 +330,11 @@ export default function LinkedMedicalModal({
     const hasErrors = Object.values(newErrors).some(Boolean);
     if (hasErrors) {
       setError('Please correct the highlighted fields before saving.');
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setError('');
 
@@ -358,7 +365,9 @@ export default function LinkedMedicalModal({
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save medical store details.'));
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -591,7 +600,7 @@ export default function LinkedMedicalModal({
           }
         `}</style>
 
-        <div className="ui-modal-body">
+        <div ref={bodyRef} className="ui-modal-body">
           {error && (
             <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
               <AlertCircle size={15} className="shrink-0 text-rose-600" />
@@ -681,6 +690,16 @@ export default function LinkedMedicalModal({
                     className="ui-input w-full"
                     type="email"
                     value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        const val = cleaned.slice(0, 150);
+                        setEmail(val);
+                        if (touched.email) {
+                          setErrors((prev) => ({ ...prev, email: validateMedicalEmail(val) }));
+                        }
+                      })
+                    }
                     onChange={handleEmailChange}
                     onBlur={() => handleBlur('email')}
                     placeholder="e.g. orders@apollopharmacy.com"

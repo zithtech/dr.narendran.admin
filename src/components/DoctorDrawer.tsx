@@ -63,12 +63,9 @@ export default function DoctorDrawer({
   onSchedule,
   scheduleVersion,
 }: DoctorDrawerProps) {
-  const { canUpdate, roleName, hasRole } = usePermission();
-  const isDoctorUser =
-    Boolean(roleName && String(roleName).toUpperCase().includes('DOCTOR')) ||
-    Boolean(typeof hasRole === 'function' && hasRole('DOCTOR', 'Doctor'));
+  const { canUpdate } = usePermission();
   const isDoctorEditable = canUpdate('DOCTORS');
-  const isScheduleEditable = canUpdate('AVAILABILITY') || isDoctorUser;
+  const isScheduleEditable = canUpdate('AVAILABILITY');
   // Keyed by doctor + version so a stale response never shows under another doctor.
   const [schedule, setSchedule] = useState<{ key: string; slots: Slot[]; error: string } | null>(
     null,

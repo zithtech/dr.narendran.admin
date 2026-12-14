@@ -66,6 +66,25 @@ export const medicalRecordsApi = {
     return res.data;
   },
 
+  /**
+   * A short-lived pre-signed S3 link for viewing the record's document. `url`
+   * is null when the API cannot give a direct S3 link; use getDocumentBlob then.
+   */
+  async getPreviewUrl(
+    id: string
+  ): Promise<{ url: string | null; expiresIn: number; fileName: string; fileType: string }> {
+    const res = await api.get<{ url: string | null; expiresIn: number; fileName: string; fileType: string }>(
+      `medical-records/${id}/preview-url`
+    );
+    return res.data;
+  },
+
+  /** The record's document, streamed by the API from S3 (sent with the Authorization header). */
+  async getDocumentBlob(id: string): Promise<Blob> {
+    const res = await api.get<Blob>(`medical-records/${id}/file`, { responseType: 'blob' });
+    return res.data;
+  },
+
   async getDownloadUrl(
     id: string
   ): Promise<{ downloadUrl: string; fileName: string; fileType: string }> {

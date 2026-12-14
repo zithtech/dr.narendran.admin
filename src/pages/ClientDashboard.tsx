@@ -17,6 +17,7 @@ import { useNavigate, useOutletContext } from 'react-router';
 
 import type { ClientPortalContextType } from '../components/ClientPortalLayout';
 import api from '../utils/api';
+import { getClientPortalLoginUrl } from '../utils/appUrl';
 
 interface LabItem {
   id: string;
@@ -69,9 +70,7 @@ export default function ClientDashboard() {
     };
   }, []);
 
-  const portalLoginUrl = portalKey
-    ? `${window.location.origin}/client/login?portal_token=${portalKey}`
-    : `${window.location.origin}/client/login`;
+  const portalLoginUrl = getClientPortalLoginUrl(portalKey || undefined);
 
   const copyUrl = () => {
     void navigator.clipboard.writeText(portalLoginUrl);

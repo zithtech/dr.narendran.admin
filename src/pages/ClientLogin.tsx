@@ -3,22 +3,41 @@ import {
   EyeOff,
   FlaskConical,
 } from 'lucide-react';
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import clientLoginIllustration from '../assets/client-portal-login-illustration.png';
 import { Alert } from '../components/ui/primitives';
 import api from '../utils/api';
+import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 
 export default function ClientLogin() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const portalToken = searchParams.get('portal_token') || '';
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!portalToken) return;
+    let active = true;
+    void api
+      .get<{ valid?: boolean; email?: string }>(`client-portals/verify-token/${encodeURIComponent(portalToken)}`)
+      .then((res) => {
+        if (active && res.data?.valid && res.data.email) {
+          setIdentifier(res.data.email);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [portalToken]);
 
   // Client Portal branding matching inside portal sidebar
   const [brandName] = useState<string>('Client Portal');
@@ -45,9 +64,18 @@ export default function ClientLogin() {
         password,
       });
 
-      const { token, user, lab } = response.data;
+      const payload = response.data?.data ?? response.data ?? {};
+      const { token, user, lab } = payload;
 
-      // Store Lab Client Portal session
+      if (!token || typeof token !== 'string') {
+        throw new Error('Authentication failed: invalid session token.');
+      }
+
+      // Store Lab Client Portal session (and clear any stale partner token)
+      localStorage.removeItem('clientPortalToken');
+      localStorage.removeItem('clientPortalUser');
+      localStorage.removeItem('clientPortalRole');
+      localStorage.removeItem('clientPortalData');
       localStorage.setItem('labClientToken', token);
       localStorage.setItem('labClientUser', JSON.stringify(user));
       localStorage.setItem('labClientLab', JSON.stringify(lab));
@@ -63,13 +91,18 @@ export default function ClientLogin() {
       try {
         const cleanUsername = identifier.trim();
         const portalRes = await api.post('client-portals/auth/login', {
-          email: cleanUsername,
+          username: cleanUsername,
           password,
+          ...(portalToken ? { portalToken } : {}),
         });
-        const { token, portal } = portalRes.data;
+        const { token, role, email } = portalRes.data;
+        localStorage.removeItem('labClientToken');
+        localStorage.removeItem('labClientUser');
+        localStorage.removeItem('labClientLab');
         localStorage.setItem('clientPortalToken', token);
-        localStorage.setItem('clientPortalData', JSON.stringify(portal));
-        void navigate('/client/dashboard');
+        localStorage.setItem('clientPortalUser', email || cleanUsername);
+        localStorage.setItem('clientPortalRole', role || 'Client');
+        void navigate('/portal');
         return;
       } catch {
         // Fallback also failed, display primary error message
@@ -149,7 +182,7 @@ export default function ClientLogin() {
                   type="text"
                   placeholder="name@example.com"
                   value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  {...noSpaceEmailHandlers(setIdentifier)}
                   autoComplete="username"
                   required
                   autoFocus

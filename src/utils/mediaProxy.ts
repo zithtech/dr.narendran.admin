@@ -1,3 +1,5 @@
+import { getApiBaseUrl } from './appUrl';
+
 function getActiveToken(): string {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return '';
   const isClientContext =
@@ -70,7 +72,7 @@ export function getMediaProxyUrl(url: string | null | undefined): string {
   }
 
   // Get base API URL (e.g. 'http://localhost:5000/api' or '/api')
-  const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
+  const apiBase = getApiBaseUrl() || '/api';
   const cleanBase = apiBase.replace(/\/+$/, '');
   const paramName = trimmed.startsWith('http://') || trimmed.startsWith('https://') ? 'url' : 'key';
 

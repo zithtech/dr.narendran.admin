@@ -1,18 +1,13 @@
 import { App } from 'antd';
-import {
-  Copy,
-  KeyRound,
-  Mail,
-  RefreshCw,
-  Send,
-  ShieldCheck,
-  User,
-} from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import { Copy, KeyRound, Mail, RefreshCw, Send, ShieldCheck, User } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import api from '../utils/api';
+import { getAppOrigin, getClientPortalLoginUrl } from '../utils/appUrl';
+import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
-import { Field, Modal, Section } from './ui/Modal';
+import { Drawer } from './ui/Drawer';
+import { Field, Section } from './ui/Modal';
 import { Alert, Badge } from './ui/primitives';
 
 export interface LabWithPortal {
@@ -20,15 +15,18 @@ export interface LabWithPortal {
   name: string;
   email?: string | null;
   phone?: string | null;
-  portal_account?: {
-    id: string;
-    username: string;
-    email: string;
-    status: string;
-    must_change_password: boolean;
-    last_login_at?: string | null;
-    created_at: string;
-  } | null | undefined;
+  portal_account?:
+    | {
+        id: string;
+        username: string;
+        email: string;
+        status: string;
+        must_change_password: boolean;
+        last_login_at?: string | null;
+        created_at: string;
+      }
+    | null
+    | undefined;
 }
 
 interface CreateLabPortalModalProps {
@@ -71,12 +69,13 @@ export default function CreateLabPortalModal({
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
+  const submittingRef = useRef(false);
 
   // Reset password state for existing portal
   const [showResetSection, setShowResetSection] = useState(false);
   const [newPassword, setNewPassword] = useState('');
 
-  const portalLoginUrl = `${window.location.origin}/client/login`;
+  const portalLoginUrl = getClientPortalLoginUrl();
 
   useEffect(() => {
     if (lab) {
@@ -103,6 +102,7 @@ export default function CreateLabPortalModal({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || submittingRef.current) return;
     if (!username.trim()) {
       setError('Username is required.');
       return;
@@ -116,6 +116,7 @@ export default function CreateLabPortalModal({
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setError('');
 
@@ -125,6 +126,7 @@ export default function CreateLabPortalModal({
         email: email.trim(),
         password: password.trim(),
         sendEmail,
+        portalBaseUrl: getAppOrigin(),
       });
 
       void message.success(
@@ -137,6 +139,7 @@ export default function CreateLabPortalModal({
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to create client portal account.'));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -154,6 +157,7 @@ export default function CreateLabPortalModal({
       await api.post(`labs/${lab.id}/portal-account/reset-password`, {
         newPassword,
         sendEmail: true,
+        portalBaseUrl: getAppOrigin(),
       });
       void message.success('Password reset successfully and email sent!');
       setShowResetSection(false);
@@ -170,7 +174,9 @@ export default function CreateLabPortalModal({
     setError('');
 
     try {
-      await api.post(`labs/${lab.id}/portal-account/resend-invite`, {});
+      await api.post(`labs/${lab.id}/portal-account/resend-invite`, {
+        portalBaseUrl: getAppOrigin(),
+      });
       void message.success('Portal invitation email resent successfully!');
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to resend invitation email.'));
@@ -179,52 +185,83 @@ export default function CreateLabPortalModal({
     }
   };
 
+  const existingAccountFooter = (
+    <div className="flex w-full flex-wrap items-center justify-between gap-2">
+      <div>
+        <button
+          type="button"
+          className="ui-btn"
+          onClick={handleResendInvite}
+          disabled={actionLoading}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+        >
+          <Send size={13} />
+          <span>{actionLoading ? 'Sending…' : 'Resend Login Link'}</span>
+        </button>
+      </div>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        {!showResetSection && (
+          <button
+            type="button"
+            className="ui-btn"
+            onClick={() => setShowResetSection(true)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <KeyRound size={13} />
+            <span>Reset Password</span>
+          </button>
+        )}
+        <button type="button" onClick={onClose} className="ui-btn ui-btn-primary">
+          Done
+        </button>
+      </div>
+    </div>
+  );
+
+  const createAccountFooter = (
+    <div className="flex w-full items-center justify-end gap-2">
+      <button type="button" onClick={onClose} disabled={loading} className="ui-btn">
+        Cancel
+      </button>
+      <button
+        type="submit"
+        form="lab-portal-create-form"
+        disabled={loading}
+        className="ui-btn ui-btn-primary"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+      >
+        {loading ? (
+          'Creating…'
+        ) : (
+          <>
+            <ShieldCheck size={14} />
+            <span>Create Portal</span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+
   return (
-    <Modal
+    <Drawer
       open={isOpen}
-      onClose={onClose}
+      onClose={loading || actionLoading ? () => undefined : onClose}
       size="md"
-      className="lab-portal-modal"
+      className="lab-portal-drawer"
+      label="Linked Labs"
+      icon={<ShieldCheck size={20} />}
       title={existingAccount ? 'Lab Client Portal Details' : 'Create Lab Client Portal'}
-      description={
+      subtitle={
         existingAccount
           ? `Manage access and credentials for ${lab.name}`
           : `Set up dedicated portal credentials for ${lab.name}`
       }
+      footer={existingAccount ? existingAccountFooter : createAccountFooter}
     >
-      <style>{`
-        .lab-portal-modal {
-          width: min(540px, 95vw);
-        }
-        @media (max-width: 480px) {
-          .lab-portal-modal {
-            width: 100vw !important;
-            max-width: 100vw !important;
-            margin: 0 !important;
-            border-radius: 0 !important;
-          }
-          .lab-portal-modal .ui-modal-foot {
-            flex-direction: column-reverse !important;
-            gap: 8px !important;
-            align-items: stretch !important;
-          }
-          .lab-portal-modal .ui-modal-foot > div {
-            width: 100% !important;
-            display: flex !important;
-            flex-direction: column !important;
-            gap: 6px !important;
-          }
-          .lab-portal-modal .ui-modal-foot button {
-            width: 100% !important;
-            min-height: 38px !important;
-            justify-content: center !important;
-          }
-        }
-      `}</style>
       {existingAccount ? (
         /* ── Existing Portal Account Information ── */
-        <div className="ui-modal-form">
-          <div className="ui-modal-body">
+        <div>
+          <div className="flex flex-col gap-4">
             {error && <Alert>{error}</Alert>}
 
             <Section title="Account Overview">
@@ -239,7 +276,9 @@ export default function CreateLabPortalModal({
                   gap: '14px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <ShieldCheck size={18} style={{ color: 'var(--ui-primary)' }} />
                     <span style={{ fontWeight: 600, fontSize: '13.5px', color: 'var(--ui-text)' }}>
@@ -251,12 +290,20 @@ export default function CreateLabPortalModal({
 
                 <div className="ui-grid-2" style={{ gap: '14px', fontSize: '12.5px' }}>
                   <div>
-                    <span style={{ color: 'var(--ui-muted)', display: 'block', fontSize: '11.5px', marginBottom: '2px' }}>
+                    <span
+                      style={{
+                        color: 'var(--ui-muted)',
+                        display: 'block',
+                        fontSize: '11.5px',
+                        marginBottom: '2px',
+                      }}
+                    >
                       Portal Username
                     </span>
                     <span
                       style={{
-                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                        fontFamily:
+                          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                         fontWeight: 600,
                         color: 'var(--ui-text)',
                       }}
@@ -265,7 +312,14 @@ export default function CreateLabPortalModal({
                     </span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--ui-muted)', display: 'block', fontSize: '11.5px', marginBottom: '2px' }}>
+                    <span
+                      style={{
+                        color: 'var(--ui-muted)',
+                        display: 'block',
+                        fontSize: '11.5px',
+                        marginBottom: '2px',
+                      }}
+                    >
                       Registered Email
                     </span>
                     <span style={{ color: 'var(--ui-text)', fontWeight: 500 }}>
@@ -273,7 +327,14 @@ export default function CreateLabPortalModal({
                     </span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--ui-muted)', display: 'block', fontSize: '11.5px', marginBottom: '2px' }}>
+                    <span
+                      style={{
+                        color: 'var(--ui-muted)',
+                        display: 'block',
+                        fontSize: '11.5px',
+                        marginBottom: '2px',
+                      }}
+                    >
                       Created Date
                     </span>
                     <span style={{ color: 'var(--ui-text-2)' }}>
@@ -281,7 +342,14 @@ export default function CreateLabPortalModal({
                     </span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--ui-muted)', display: 'block', fontSize: '11.5px', marginBottom: '2px' }}>
+                    <span
+                      style={{
+                        color: 'var(--ui-muted)',
+                        display: 'block',
+                        fontSize: '11.5px',
+                        marginBottom: '2px',
+                      }}
+                    >
                       Password Status
                     </span>
                     <Badge tone={existingAccount.must_change_password ? 'amber' : 'green'}>
@@ -305,7 +373,8 @@ export default function CreateLabPortalModal({
                     className="ui-input"
                     style={{
                       flex: 1,
-                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                      fontFamily:
+                        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                       fontSize: '12.5px',
                       background: 'var(--ui-surface-2)',
                       color: 'var(--ui-text-2)',
@@ -315,7 +384,12 @@ export default function CreateLabPortalModal({
                     type="button"
                     className="ui-btn"
                     onClick={() => copyToClipboard(portalLoginUrl, 'Portal Login URL')}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      whiteSpace: 'nowrap',
+                    }}
                   >
                     <Copy size={13} />
                     <span>Copy link</span>
@@ -340,7 +414,8 @@ export default function CreateLabPortalModal({
                       Generate & Send New Password
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--ui-muted)', marginTop: '2px' }}>
-                      A new temporary password will be generated and emailed to {existingAccount.email}.
+                      A new temporary password will be generated and emailed to{' '}
+                      {existingAccount.email}.
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
@@ -352,7 +427,8 @@ export default function CreateLabPortalModal({
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         style={{
-                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                          fontFamily:
+                            'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                           fontWeight: 600,
                         }}
                       />
@@ -396,42 +472,11 @@ export default function CreateLabPortalModal({
               )}
             </Section>
           </div>
-
-          <div className="ui-modal-foot" style={{ justifyContent: 'space-between' }}>
-            <div>
-              <button
-                type="button"
-                className="ui-btn"
-                onClick={handleResendInvite}
-                disabled={actionLoading}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                <Send size={13} />
-                <span>{actionLoading ? 'Sending…' : 'Resend Login Link'}</span>
-              </button>
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {!showResetSection && (
-                <button
-                  type="button"
-                  className="ui-btn"
-                  onClick={() => setShowResetSection(true)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <KeyRound size={13} />
-                  <span>Reset Password</span>
-                </button>
-              )}
-              <button type="button" onClick={onClose} className="ui-btn ui-btn-primary">
-                Done
-              </button>
-            </div>
-          </div>
         </div>
       ) : (
         /* ── Create New Portal Account Form ── */
-        <form onSubmit={handleCreate} className="ui-modal-form" autoComplete="off">
-          <div className="ui-modal-body">
+        <form id="lab-portal-create-form" onSubmit={handleCreate} autoComplete="off">
+          <div className="flex flex-col gap-4">
             {error && <Alert>{error}</Alert>}
 
             <Section title="Account Credentials">
@@ -465,7 +510,7 @@ export default function CreateLabPortalModal({
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    {...noSpaceEmailHandlers(setEmail)}
                     placeholder="lab@example.com"
                     className="ui-input"
                     autoComplete="off"
@@ -488,7 +533,8 @@ export default function CreateLabPortalModal({
                       onChange={(e) => setPassword(e.target.value)}
                       className="ui-input"
                       style={{
-                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                        fontFamily:
+                          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                         fontWeight: 600,
                         letterSpacing: '0.04em',
                       }}
@@ -499,7 +545,12 @@ export default function CreateLabPortalModal({
                     onClick={() => setPassword(generateSecurePassword())}
                     className="ui-btn"
                     title="Generate another password"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      whiteSpace: 'nowrap',
+                    }}
                   >
                     <RefreshCw size={13} />
                     <span>Regenerate</span>
@@ -509,7 +560,12 @@ export default function CreateLabPortalModal({
                     onClick={() => copyToClipboard(password, 'Password')}
                     className="ui-btn"
                     title="Copy password"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      whiteSpace: 'nowrap',
+                    }}
                   >
                     <Copy size={13} />
                     <span>Copy</span>
@@ -531,7 +587,8 @@ export default function CreateLabPortalModal({
                     className="ui-input"
                     style={{
                       flex: 1,
-                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                      fontFamily:
+                        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                       fontSize: '12.5px',
                       background: 'var(--ui-surface-2)',
                       color: 'var(--ui-text-2)',
@@ -542,7 +599,12 @@ export default function CreateLabPortalModal({
                     onClick={() => copyToClipboard(portalLoginUrl, 'Portal Login URL')}
                     className="ui-btn"
                     title="Copy Link"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      whiteSpace: 'nowrap',
+                    }}
                   >
                     <Copy size={13} />
                     <span>Copy link</span>
@@ -553,7 +615,9 @@ export default function CreateLabPortalModal({
               <label className="ui-switch-row">
                 <div>
                   <strong>Send login instructions via email</strong>
-                  <span>Email the portal URL and temporary credentials to {email || 'the laboratory'}</span>
+                  <span>
+                    Email the portal URL and temporary credentials to {email || 'the laboratory'}
+                  </span>
                 </div>
                 <input
                   type="checkbox"
@@ -564,34 +628,8 @@ export default function CreateLabPortalModal({
               </label>
             </Section>
           </div>
-
-          <div className="ui-modal-foot">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="ui-btn"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="ui-btn ui-btn-primary"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              {loading ? (
-                'Creating…'
-              ) : (
-                <>
-                  <ShieldCheck size={14} />
-                  <span>Create Portal</span>
-                </>
-              )}
-            </button>
-          </div>
         </form>
       )}
-    </Modal>
+    </Drawer>
   );
 }

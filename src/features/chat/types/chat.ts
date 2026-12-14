@@ -21,6 +21,15 @@ export interface ChatRecipient {
   gender?: string | undefined;
   age?: number | string | undefined;
   status?: string | undefined;
+  /** My Patients only: the patient's hospital ID (patient code). */
+  patient_code?: string | null | undefined;
+  /**
+   * My Patients only: the conversation with this patient, or null when there
+   * is none yet. Present (even as null) means the server resolved it, so the
+   * page must not guess a conversation by name.
+   */
+  conversation_id?: string | null | undefined;
+  last_message_type?: string | null | undefined;
 }
 
 export interface ChatConversation {

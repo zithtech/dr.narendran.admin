@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router';
 
 import { ROUTES } from '@/app/routes';
 import { apiClient } from '@/shared/api/client';
+import { noSpaceEmailHandlers } from '@/utils/emailInput';
 
 export function MasterForgotPassword() {
   const [email, setEmail] = useState('');
@@ -164,7 +165,7 @@ export function MasterForgotPassword() {
                       type="email"
                       required
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      {...noSpaceEmailHandlers(setEmail)}
                       className="block w-full rounded-xl border border-slate-800 bg-slate-950/50 py-3.5 pr-4 pl-11 text-slate-200 placeholder-slate-600 transition-all focus:border-transparent focus:ring-2 focus:ring-cyan-500 sm:text-sm"
                       placeholder="Enter your email address"
                     />

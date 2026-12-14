@@ -37,6 +37,8 @@ import SearchableSelect, { type SearchableSelectOption } from '../components/ui/
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../utils/doctorAvatar';
 import { DoctorQualificationView } from '../components/DoctorQualificationBadge';
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
+import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
 import type { Doctor } from '../components/DoctorModal';
 import { getUploadSizeError } from '../utils/uploadLimits';
@@ -48,6 +50,7 @@ interface Slot {
   end_time: string;
   branch_name?: string;
   branch_id?: string;
+  status?: string;
 }
 
 interface Branch {
@@ -384,14 +387,23 @@ export default function DoctorProfilePage() {
       setSlotError('End time must be after start time.');
       return;
     }
+    const branchToUse =
+      newSlotBranchId ||
+      doctor.branch_id ||
+      (branches.length > 0 ? branches[0]?.id || '' : '');
+    const conflict = findAvailabilityConflict(slots, {
+      branch_id: branchToUse,
+      day_of_week: newSlotDay,
+      start_time: newSlotStartTime,
+      end_time: newSlotEndTime,
+    });
+    if (conflict) {
+      setSlotError(conflict);
+      return;
+    }
     setIsSubmittingSlot(true);
     setSlotError(null);
     try {
-      const branchToUse =
-        newSlotBranchId ||
-        doctor.branch_id ||
-        (branches.length > 0 ? branches[0]?.id || '' : '');
-
       await api.post('doctor-availability', {
         doctor_id: doctor.id,
         branch_id: branchToUse || undefined,
@@ -772,8 +784,10 @@ export default function DoctorProfilePage() {
                         type="email"
                         aria-label="Doctor Email"
                         value={tempEmail}
-                        onChange={(e) => setTempEmail(e.target.value)}
+                        onPaste={(e) => handleEmailPaste(e, setTempEmail)}
+                        onChange={(e) => setTempEmail(stripEmailSpaces(e.target.value))}
                         onKeyDown={(e) => {
+                          preventEmailSpaceKeyDown(e);
                           if (e.key === 'Enter') void saveInlineField('email');
                           if (e.key === 'Escape') cancelEditing();
                         }}

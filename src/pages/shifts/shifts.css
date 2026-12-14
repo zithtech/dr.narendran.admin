@@ -1,0 +1,44 @@
+/* Shift Management forms: match the 38px controls used by the other drawers
+   (SearchableSelect "md", Branch / Hospital forms). */
+.shift-form .ui-input {
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+.shift-form .ui-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.shift-form input[type='color'].ui-input {
+  padding: 4px;
+  cursor: pointer;
+}
+
+.shift-form .ui-textarea {
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+/* antd multi-selects (roles, people) at the same height and radius. */
+.shift-form .ant-select-multiple .ant-select-selector {
+  min-height: 38px;
+  border-radius: 8px !important;
+  border-color: #e2e8f0 !important;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.shift-form .ant-select-multiple.ant-select-focused .ant-select-selector {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+}
+
+/* Calendar grid. */
+.shift-calendar th,
+.shift-calendar td {
+  border-color: #eef2f6;
+}

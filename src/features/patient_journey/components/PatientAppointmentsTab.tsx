@@ -16,9 +16,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import { formatDate } from '../../../lib/format';
+import { useNow } from '../../../hooks/useNow';
 import type { Appointment, AppointmentSlot, DateSlotSummary } from '../../../types/appointment';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
+import { istDateKey, isPastSlot, isPastTimeLabel, PAST_SLOT_MESSAGE } from '../../../utils/slotTime';
 
 export interface DoctorOption {
   id: string;
@@ -26,6 +28,8 @@ export interface DoctorOption {
   specialty?: string;
   specialization?: string;
   department?: string;
+  status?: string;
+  is_active?: boolean;
 }
 
 export interface PatientAppointmentsTabProps {
@@ -79,7 +83,8 @@ export function PatientAppointmentsTab({
   onComplete,
   ensurePatientSaved,
 }: PatientAppointmentsTabProps) {
-  const todayStr = dayjs().format('YYYY-MM-DD');
+  const now = useNow(true);
+  const todayStr = istDateKey(new Date(now));
 
   // Doctor & Slots
   const [doctors, setDoctors] = useState<DoctorOption[]>([]);
@@ -110,18 +115,25 @@ export function PatientAppointmentsTab({
   const fetchDoctors = useCallback(async () => {
     setDoctorsLoading(true);
     try {
-      const res = await api.get('doctors');
-      const list = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
+      const res = await api.get('doctors', { params: { status: 'ACTIVE' } });
+      const rawList = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
+      const list = rawList.filter(
+        (d: any) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false
+      );
       const mapped = list.map((d: any) => ({
         id: d.id,
         name: d.name || `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim(),
         specialty: d.specialty || d.specialization || d.department,
         specialization: d.specialization,
         department: d.department,
+        status: d.status,
+        is_active: d.is_active,
       }));
       setDoctors(mapped);
-      if (mapped.length > 0 && !selectedDoctorId) {
+      if (mapped.length > 0 && (!selectedDoctorId || !mapped.some((m: any) => m.id === selectedDoctorId))) {
         setSelectedDoctorId(mapped[0].id);
+      } else if (mapped.length === 0) {
+        setSelectedDoctorId('');
       }
     } catch {
       // Fallback
@@ -167,7 +179,7 @@ export function PatientAppointmentsTab({
       const summaries = response.data?.data?.summaries || [];
       const daySlots = summaries[0]?.slots || [];
       setAvailableSlots(daySlots);
-      const firstSlot = daySlots[0];
+      const firstSlot = daySlots.find((s) => !s.isBooked && !isPastSlot(s, Date.now()));
       if (firstSlot) {
         setSelectedSlotId(firstSlot.id);
         const timeVal = firstSlot.start_time || firstSlot.slotTime;
@@ -199,11 +211,13 @@ export function PatientAppointmentsTab({
   }, [selectedDoctorId, appointmentDate, fetchDoctorSlots]);
 
   const doctorOptions = useMemo<SearchableSelectOption[]>(() => {
-    return doctors.map((d) => ({
-      value: d.id,
-      label: d.name,
-      sublabel: [d.specialty, d.specialization, d.department].filter(Boolean).join(' · '),
-    }));
+    return doctors
+      .filter((d) => (!d.status || String(d.status).toUpperCase() === 'ACTIVE') && d.is_active !== false)
+      .map((d) => ({
+        value: d.id,
+        label: d.name,
+        sublabel: [d.specialty, d.specialization, d.department].filter(Boolean).join(' · '),
+      }));
   }, [doctors]);
 
   // Quick Date presets
@@ -217,6 +231,15 @@ export function PatientAppointmentsTab({
     e.preventDefault();
     if (!appointmentDate) {
       staticMessage.error('Please select an appointment date.');
+      return;
+    }
+    const chosenSlot = availableSlots.find((s) => s.id === selectedSlotId);
+    if (availableSlots.length > 0 && !chosenSlot) {
+      staticMessage.error('Please select an available time slot.');
+      return;
+    }
+    if (chosenSlot ? isPastSlot(chosenSlot, Date.now()) : isPastTimeLabel(appointmentDate, appointmentTime, Date.now())) {
+      staticMessage.error(PAST_SLOT_MESSAGE);
       return;
     }
 
@@ -240,6 +263,15 @@ export function PatientAppointmentsTab({
       }
 
       const selectedDoc = doctors.find((d) => d.id === selectedDoctorId);
+      if (
+        !selectedDoc ||
+        (selectedDoc.status && String(selectedDoc.status).toUpperCase() !== 'ACTIVE') ||
+        selectedDoc.is_active === false
+      ) {
+        staticMessage.error('Selected doctor is inactive and cannot be assigned to new appointments.');
+        setSubmitting(false);
+        return;
+      }
 
       const payload: Record<string, any> = {
         patientId: resolvedPatientId,
@@ -539,8 +571,9 @@ export function PatientAppointmentsTab({
           {availableSlots.length > 0 ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(105px, 1fr))', gap: 8 }}>
               {availableSlots.map((slot) => {
-                const isSelected = selectedSlotId === slot.id;
-                const isAvailable = !slot.isBooked;
+                const isPast = isPastSlot(slot, now);
+                const isAvailable = !slot.isBooked && !isPast;
+                const isSelected = selectedSlotId === slot.id && isAvailable;
                 const displayTime = slot.start_time || slot.slotTime || 'Slot';
                 return (
                   <button
@@ -568,7 +601,7 @@ export function PatientAppointmentsTab({
                     }}
                   >
                     <span>{displayTime}</span>
-                    <span style={{ fontSize: 9.5, opacity: 0.8 }}>{isAvailable ? 'Available' : 'Booked'}</span>
+                    <span style={{ fontSize: 9.5, opacity: 0.8 }}>{slot.isBooked ? 'Booked' : isPast ? 'Passed' : 'Available'}</span>
                   </button>
                 );
               })}
@@ -576,11 +609,14 @@ export function PatientAppointmentsTab({
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(95px, 1fr))', gap: 7 }}>
               {STANDARD_TIME_SLOTS.map((t) => {
-                const isSelected = appointmentTime === t;
+                const isPast = isPastTimeLabel(appointmentDate, t, now);
+                const isSelected = appointmentTime === t && !isPast;
                 return (
                   <button
                     key={t}
                     type="button"
+                    disabled={isPast}
+                    title={isPast ? 'This time has already passed' : undefined}
                     onClick={() => setAppointmentTime(t)}
                     style={{
                       padding: '6px 8px',
@@ -588,9 +624,9 @@ export function PatientAppointmentsTab({
                       fontSize: 11.5,
                       fontWeight: 600,
                       border: isSelected ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                      backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                      color: isSelected ? '#1d4ed8' : '#475569',
-                      cursor: 'pointer',
+                      backgroundColor: isSelected ? '#eff6ff' : isPast ? '#f1f5f9' : '#ffffff',
+                      color: isSelected ? '#1d4ed8' : isPast ? '#94a3b8' : '#475569',
+                      cursor: isPast ? 'not-allowed' : 'pointer',
                     }}
                   >
                     {t}

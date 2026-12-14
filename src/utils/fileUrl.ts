@@ -1,3 +1,4 @@
+import { getAppOrigin } from './appUrl';
 import { toApiUrl } from './doctorAvatar';
 
 /**
@@ -10,12 +11,13 @@ import { toApiUrl } from './doctorAvatar';
 export function getAuthToken(): string {
   if (typeof window === 'undefined') return '';
 
-  const isClientContext =
-    window.location.pathname.startsWith('/portal') ||
-    window.location.pathname.startsWith('/client');
-  const clientToken =
-    localStorage.getItem('labClientToken') ||
-    localStorage.getItem('clientPortalToken');
+  const pathname = window.location.pathname;
+  const isLabRoute = pathname === '/client' || pathname.startsWith('/client/');
+  const isPartnerRoute = pathname === '/portal' || pathname.startsWith('/portal/');
+  const isClientContext = isLabRoute || isPartnerRoute;
+  const clientToken = isPartnerRoute
+    ? localStorage.getItem('clientPortalToken') || localStorage.getItem('labClientToken')
+    : localStorage.getItem('labClientToken') || localStorage.getItem('clientPortalToken');
   const adminToken = localStorage.getItem('adminToken');
   const masterToken = localStorage.getItem('hms_master_token');
 
@@ -72,12 +74,7 @@ export function getAuthenticatedFileUrl(rawUrl?: string | null, download?: boole
 
   try {
     const isFullUrl = trimmed.startsWith('http://') || trimmed.startsWith('https://');
-    const base = isFullUrl
-      ? undefined
-      : typeof window !== 'undefined'
-      ? window.location.origin
-      : // Only used to parse a relative path; the origin is dropped below.
-        'http://relative.invalid';
+    const base = isFullUrl ? undefined : getAppOrigin();
     const parsed = new URL(trimmed, base);
 
     if (!parsed.searchParams.has('token')) {

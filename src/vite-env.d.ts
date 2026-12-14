@@ -17,6 +17,14 @@ interface ImportMetaEnv {
    * Prod: absolute origin, e.g. `https://api.example.com/api`.
    */
   readonly VITE_API_BASE_URL: string;
+  readonly VITE_LOCAL_API_BASE_URL?: string;
+  readonly VITE_PROD_API_BASE_URL?: string;
+  readonly VITE_SOCKET_URL?: string;
+  readonly VITE_LOCAL_SOCKET_URL?: string;
+  readonly VITE_PROD_SOCKET_URL?: string;
+  readonly VITE_APP_URL?: string;
+  readonly VITE_LOCAL_APP_URL?: string;
+  readonly VITE_PROD_APP_URL?: string;
 
   /** Drives the environment badge and the cleartext-URL guard. */
   readonly VITE_ENVIRONMENT?: 'development' | 'staging' | 'production';

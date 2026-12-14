@@ -223,7 +223,7 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
     it('renders edit action icon in row actions and opens MedicineModal on click', async () => {
       localStorage.setItem('adminRole', 'ADMIN');
       vi.mocked(api.get).mockImplementation(async (url: string) => {
-        if (url.includes('rbac/roles/')) {
+        if (url.includes('rbac/portal-modules/me')) {
           return {
             data: {
               name: 'ADMIN',
@@ -356,7 +356,7 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
     it('opens view drawer when clicking on the table row or view eye icon', async () => {
       localStorage.setItem('adminRole', 'ADMIN');
       vi.mocked(api.get).mockImplementation(async (url: string) => {
-        if (url.includes('rbac/roles/')) {
+        if (url.includes('rbac/portal-modules/me')) {
           return {
             data: {
               name: 'ADMIN',

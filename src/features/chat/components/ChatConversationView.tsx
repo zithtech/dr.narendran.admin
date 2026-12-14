@@ -255,6 +255,14 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     };
   }, []);
 
+  // The parent's callback, read at call time. Depending on it directly made the
+  // conversation reload (and grab focus) whenever the parent re-rendered, e.g. on
+  // every keystroke in the Directory Search.
+  const onConversationIdResolvedRef = useRef(onConversationIdResolved);
+  useEffect(() => {
+    onConversationIdResolvedRef.current = onConversationIdResolved;
+  }, [onConversationIdResolved]);
+
   // Initialize or fetch conversation
   const initConversation = useCallback(async () => {
     if (!recipient) return;
@@ -283,8 +291,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
 
         convId = conv.id;
         setConversationId(conv.id);
-        if (conv.id && onConversationIdResolved) {
-          onConversationIdResolved(conv.id);
+        if (conv.id) {
+          onConversationIdResolvedRef.current?.(conv.id);
         }
       }
 
@@ -319,7 +327,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       setLoading(false);
       setTimeout(() => scrollToBottom(false), 50);
     }
-  }, [recipient, initialConversationId, onConversationIdResolved, scrollToBottom]);
+  }, [recipient, initialConversationId, scrollToBottom]);
 
   useEffect(() => {
     if (recipient) {
@@ -426,10 +434,15 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     };
   }, [conversationId, scrollToBottom]);
 
-  // Auto focus input when ready
+  // Auto focus input when ready, unless the user is typing in another field
+  // (e.g. the Directory Search): the two inputs must not take focus from each other.
   useEffect(() => {
     if (!loading && canSend) {
-      editorRef.current?.focus();
+      const active = document.activeElement as HTMLElement | null;
+      const typingElsewhere =
+        !!active &&
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+      if (!typingElsewhere) editorRef.current?.focus();
     }
   }, [loading, canSend]);
 

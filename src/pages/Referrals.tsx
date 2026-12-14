@@ -195,6 +195,7 @@ export default function Referrals() {
     <>
       <DataView
         moduleSlug="REFERRALS"
+        fallbackSlugs={['HOSPITALS', 'DOCTORS']}
         title="Referrals"
         subtitle="Manage patient referrals, partner doctors, and clinical network directory."
         icon={UserCheck}

@@ -199,7 +199,8 @@ describe('Annaamalai Cancer Center Letterhead Prescription Template System', () 
       patient: {
         name: 'PRIYA R',
         patient_id: 'ACC-2026-9021',
-        age: '42 Years',
+        // Age comes from the date of birth: 1 January, 42 years ago.
+        date_of_birth: `${new Date().getFullYear() - 42}-01-01`,
         gender: 'Female',
       },
       prescription: {

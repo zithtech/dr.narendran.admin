@@ -9,7 +9,7 @@ import {
   Phone,
   ShieldCheck,
 } from 'lucide-react';
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
@@ -48,7 +48,7 @@ export function validateBranchName(val: string): string | undefined {
 }
 
 export function validateBranchHospital(id: string): string | undefined {
-  if (!id || !id.trim()) return 'Please select a parent hospital.';
+  if (!id || !String(id).trim()) return 'Please select a parent hospital.';
   return undefined;
 }
 
@@ -147,6 +147,8 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
   const [hospitalsLoading, setHospitalsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const submittingRef = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Form validation state
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -176,10 +178,19 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
 
   useEffect(() => {
     if (isOpen) {
+      submittingRef.current = false;
       if (branch) {
+        const fallbackAddress =
+          !branch.address_line_1 &&
+          !branch.address_line_2 &&
+          !branch.city &&
+          !branch.state &&
+          !branch.pincode
+            ? branch.address || ''
+            : '';
         setName(branch.name || '');
-        setHospitalId(branch.hospital_id || '');
-        setAddressLine1(branch.address_line_1 || branch.address || '');
+        setHospitalId(branch.hospital_id ? String(branch.hospital_id) : '');
+        setAddressLine1(branch.address_line_1 || fallbackAddress);
         setAddressLine2(branch.address_line_2 || '');
         setCity(branch.city || '');
         setState(branch.state || '');
@@ -279,6 +290,7 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || submittingRef.current) return;
 
     const nameErr = validateBranchName(name);
     const hospErr = validateBranchHospital(hospitalId);
@@ -314,9 +326,11 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
 
     if (nameErr || hospErr || phoneErr || addr1Err || addr2Err || cityErr || stateErr || pincodeErr) {
       setError('Please correct the highlighted fields before saving.');
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setError('');
 
@@ -354,7 +368,9 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
       onSave();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save branch.'));
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -564,7 +580,7 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
           }
         `}</style>
 
-        <div className="ui-modal-body">
+        <div ref={bodyRef} className="ui-modal-body">
           {error && <Alert>{error}</Alert>}
 
           {/* Section 1: Hospital & Branch Identity */}

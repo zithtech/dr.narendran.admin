@@ -14,11 +14,16 @@ import { useResource } from '../hooks/useResource';
 import { formatDate, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
 
-const ROLE_TONE: Record<UserAccount['role'], BadgeTone> = {
+const ROLE_TONE: Record<string, BadgeTone> = {
   ADMIN: 'violet',
+  SUPER_ADMIN: 'violet',
   DOCTOR: 'blue',
   PATIENT: 'green',
 };
+
+function getRoleTone(role: string): BadgeTone {
+  return ROLE_TONE[(role || '').toUpperCase()] ?? 'amber';
+}
 
 const FACETS: Facet<UserAccount>[] = [
   {
@@ -66,7 +71,7 @@ export default function Users() {
       id: 'role',
       header: 'Role',
       sort: (u) => u.role,
-      cell: (u) => <Badge tone={ROLE_TONE[u.role] ?? 'neutral'}>{titleCase(u.role)}</Badge>,
+      cell: (u) => <Badge tone={getRoleTone(u.role)}>{titleCase(u.role)}</Badge>,
     },
     {
       id: 'status',
@@ -157,7 +162,7 @@ export default function Users() {
                     {u.username}
                   </button>
                   <div className="mt-1">
-                    <Badge tone={ROLE_TONE[u.role] ?? 'neutral'}>{titleCase(u.role)}</Badge>
+                    <Badge tone={getRoleTone(u.role)}>{titleCase(u.role)}</Badge>
                   </div>
                 </div>
               </div>

@@ -91,6 +91,17 @@ describe('Doctor validation functions', () => {
     it('accepts valid emails', () => {
       expect(validateDoctorEmail('doctor@hospital.org')).toBeUndefined();
     });
+
+    it('detects duplicate emails (case-insensitive)', () => {
+      const existing = ['dr.smith@hospital.org', 'jane@apollo.com'];
+      expect(validateDoctorEmail('dr.smith@hospital.org', existing)).toBe(
+        'A doctor with this email address already exists.',
+      );
+      expect(validateDoctorEmail('DR.SMITH@HOSPITAL.ORG', existing)).toBe(
+        'A doctor with this email address already exists.',
+      );
+      expect(validateDoctorEmail('new.doc@hospital.org', existing)).toBeUndefined();
+    });
   });
 
   describe('validateDoctorHospital', () => {

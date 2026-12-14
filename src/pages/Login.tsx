@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -13,13 +14,16 @@ import loginDoctorImg from '../assets/login-doctor-illustration.png';
 import { Alert } from '../components/ui/primitives';
 import { chatSocket } from '../features/chat/services/chatSocket';
 import { isPatientRole } from '../context/PermissionContext';
+import { notificationKeys } from '../features/notifications/hooks/useNotifications';
 import api from '../utils/api';
+import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
 
 export default function Login({ defaultForgot = false }: { defaultForgot?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
 
   const isForgotPath =
@@ -126,6 +130,9 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
       } catch {
         // ignore
       }
+
+      // Whoever used this tab before may have left their notifications in the cache.
+      queryClient.removeQueries({ queryKey: notificationKeys.all });
 
       // Axios handles non-2xx errors in the catch block
       // Clear previous cached permissions so fresh role permissions are loaded
@@ -343,7 +350,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                       type="text"
                       placeholder="e.g. admin or you@hospital.com"
                       value={forgotIdentifier}
-                      onChange={(e) => setForgotIdentifier(e.target.value)}
+                      {...noSpaceEmailHandlers(setForgotIdentifier)}
                       autoComplete="username"
                       required
                       className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
@@ -390,7 +397,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     type="text"
                     placeholder="name@example.com"
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    {...noSpaceEmailHandlers(setUsername)}
                     autoComplete="username"
                     required
                     className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"

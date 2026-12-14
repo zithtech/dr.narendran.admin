@@ -56,8 +56,15 @@ export function formatExportDate(value: string | null | undefined, withTime = fa
   return withTime ? `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
 }
 
-export function ageFrom(value: string | null | undefined): number | null {
-  if (!value) return null;
+/**
+ * Completed years of age on `referenceDate` (today by default) for a date of
+ * birth. A date-only value (YYYY-MM-DD) is read as a calendar date, so the
+ * result does not shift with the time zone; the year only counts once the
+ * birthday has been reached. Missing, invalid, impossible (e.g. 2026-02-31)
+ * or future dates give null.
+ */
+export function ageFrom(value: string | null | undefined, referenceDate = new Date()): number | null {
+  if (!value?.trim()) return null;
   const match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value.trim());
   let birthYear: number;
   let birthMonth: number;
@@ -66,6 +73,8 @@ export function ageFrom(value: string | null | undefined): number | null {
     birthYear = parseInt(match[1]!, 10);
     birthMonth = parseInt(match[2]!, 10) - 1;
     birthDay = parseInt(match[3]!, 10);
+    const calendarDate = new Date(birthYear, birthMonth, birthDay);
+    if (calendarDate.getMonth() !== birthMonth || calendarDate.getDate() !== birthDay) return null;
   } else {
     const parsed = new Date(value);
     if (Number.isNaN(parsed.getTime())) return null;
@@ -73,11 +82,11 @@ export function ageFrom(value: string | null | undefined): number | null {
     birthMonth = parsed.getMonth();
     birthDay = parsed.getDate();
   }
-  const now = new Date();
+  const now = referenceDate;
   let age = now.getFullYear() - birthYear;
   const m = now.getMonth() - birthMonth;
   if (m < 0 || (m === 0 && now.getDate() < birthDay)) age--;
-  return Math.max(0, age);
+  return age >= 0 ? age : null;
 }
 
 /**

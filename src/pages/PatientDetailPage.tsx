@@ -36,6 +36,7 @@ import { type Prescription, prescriptionsApi } from '../features/prescriptions/a
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
 import { MedicalRecordPreviewDrawer } from '../features/medical_records/components/MedicalRecordPreviewDrawer';
+import { useDownloadMedicalRecord } from '../features/medical_records/hooks/useDownloadMedicalRecord';
 import type { MedicalRecord } from '../features/medical_records/types/medicalRecords';
 import { TimelineEventItem } from '../features/timelines/components/TimelineEventItem';
 import { resolveImageUrl, toApiUrl, DEFAULT_PATIENT_AVATAR } from '../utils/doctorAvatar';
@@ -51,7 +52,6 @@ import { PatientSummaryPdfModal } from '../features/medical_history/components/P
 import { formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
-import { getAuthenticatedFileUrl } from '../utils/fileUrl';
 
 interface EmergencyContact {
   name?: string;
@@ -100,6 +100,7 @@ type PatientTab =
 export default function PatientDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
+  const { downloadRecord, downloadingId } = useDownloadMedicalRecord();
   const { canCreate, canUpdate } = usePermission();
   const isPatientEditable = canUpdate('PATIENTS');
   const isRxCreatable = canCreate('PRESCRIPTIONS');
@@ -1124,7 +1125,6 @@ export default function PatientDetailPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                     {medicalRecords.map((rec) => {
                       const docUrl = rec.documentUrl || rec.file_url || (rec.id ? `/api/medical-records/${rec.id}/file` : '');
-                      const downloadUrl = getAuthenticatedFileUrl(docUrl, true);
                       const title = rec.testName || rec.fileName || rec.title || rec.document_name || 'Medical Document';
                       const recordType = rec.isExternal ? 'External Record' : (rec.record_type || rec.type || 'Prescribed Lab Test');
                       const uploadDate = rec.createdAt || rec.created_at || rec.reportDate;
@@ -1154,15 +1154,15 @@ export default function PatientDetailPage() {
                                 </button>
                               )}
                               {docUrl && (
-                                <a
-                                  href={downloadUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => void downloadRecord(rec)}
+                                  disabled={downloadingId === rec.id}
                                   className="patient-action-pill-btn"
-                                  style={{ textDecoration: 'none' }}
+                                  style={{ cursor: 'pointer' }}
                                 >
-                                  <Download size={12} /> Download
-                                </a>
+                                  <Download size={12} /> {downloadingId === rec.id ? 'Downloading…' : 'Download'}
+                                </button>
                               )}
                             </div>
                           </div>

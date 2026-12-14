@@ -1,6 +1,7 @@
 import femaleImg from '../assets/femaleimg.png';
 import maleImg from '../assets/maleimg.png';
 import api from './api';
+import { getApiBaseUrl } from './appUrl';
 
 export { femaleImg, maleImg };
 
@@ -40,6 +41,7 @@ export function getApiOrigin(): string {
   const raw =
     (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
     api?.defaults?.baseURL ||
+    getApiBaseUrl() ||
     '';
 
   const trimmed = String(raw).trim();
@@ -123,6 +125,11 @@ export function resolveImageUrl(url?: string | null): string | null {
   // Normalize absolute localhost backend URLs to relative /uploads or /api paths so dev server proxies them
   const normalizedUrl = trimmed.replace(/^https?:\/\/localhost:\d+\/(uploads|api|branding)\//i, '/$1/');
 
+  // Already an absolute proxy URL (production API origin): use it as is. Its
+  // query string can contain "amazonaws.com", which must not wrap it again.
+  if (/^https?:\/\/[^/?#]+\/api\/(?:proxy\/image|patients\/proxy-image)(?:[?#]|$)/i.test(normalizedUrl)) {
+    return normalizedUrl;
+  }
   // If already proxied, ensure full API origin if relative
   if (
     normalizedUrl.startsWith('/api/proxy/image') || normalizedUrl.startsWith('api/proxy/image') ||

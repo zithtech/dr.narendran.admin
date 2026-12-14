@@ -11,7 +11,7 @@ import {
   Stethoscope,
   User,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   AllianceCategory,
@@ -20,6 +20,7 @@ import type {
   AllianceSpecialization,
 } from '../types/allianceDoctor';
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
@@ -58,7 +59,10 @@ export function validateAllianceDoctorName(val: string): string | undefined {
   return undefined;
 }
 
-export function validateAllianceDoctorPhone(val: string, label = 'Mobile number'): string | undefined {
+export function validateAllianceDoctorPhone(
+  val: string,
+  label = 'Mobile number',
+): string | undefined {
   const trimmed = val.trim();
   if (!trimmed) return undefined;
   if (/[a-zA-Z]/.test(val)) {
@@ -105,16 +109,132 @@ export function validateAllianceDoctorExperience(val: string): string | undefine
   return undefined;
 }
 
-export function validateAllianceDoctorPincode(val: string): string | undefined {
+export function validateAllianceDoctorPincode(val: string, country?: string): string | undefined {
   const trimmed = val.trim();
   if (!trimmed) return undefined;
   if (/[^0-9]/.test(trimmed)) {
     return 'Pincode must contain only numbers.';
   }
+  if (country && country.trim().toLowerCase() === 'india') {
+    if (!/^[1-9][0-9]{5}$/.test(trimmed)) {
+      return 'Indian pincode must be exactly 6 digits and cannot start with 0.';
+    }
+    return undefined;
+  }
   if (trimmed.length < 4 || trimmed.length > 10) {
     return 'Pincode must be between 4 and 10 digits.';
   }
   return undefined;
+}
+
+/** Category / Specialization: required on the doctor form, also used for custom names. */
+export function validateAllianceTaxonomyName(
+  val: string,
+  label: 'Category' | 'Specialization',
+  required = true,
+): string | undefined {
+  const trimmed = val.trim();
+  if (!trimmed) return required ? `${label} is required.` : undefined;
+  if (trimmed.length < 2) return `${label} must be at least 2 characters.`;
+  if (trimmed.length > 100) return `${label} cannot exceed 100 characters.`;
+  if (/[0-9]/.test(trimmed)) return `Numbers are not allowed in ${label.toLowerCase()}.`;
+  if (/[^a-zA-Z\s,()./&'-]/.test(trimmed)) {
+    return `${label} can only contain letters and standard punctuation.`;
+  }
+  if (!/[a-zA-Z]/.test(trimmed)) return `${label} must contain letters.`;
+  return undefined;
+}
+
+export function validateAllianceDoctorQualification(val: string): string | undefined {
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length < 2) return 'Qualification must be at least 2 characters.';
+  if (trimmed.length > 100) return 'Qualification cannot exceed 100 characters.';
+  if (/[0-9]/.test(trimmed)) return 'Numbers are not allowed in qualification.';
+  if (/[^a-zA-Z\s.,/()&-]/.test(trimmed)) {
+    return 'Qualification can only contain letters and academic punctuation.';
+  }
+  return undefined;
+}
+
+export function validateAllianceDoctorMobile(val: string): string | undefined {
+  if (!val.trim()) return 'Mobile number is required.';
+  return validateAllianceDoctorPhone(val, 'Mobile number');
+}
+
+export function validateAllianceDoctorAlternateMobile(
+  alt: string,
+  mobile: string,
+): string | undefined {
+  const err = validateAllianceDoctorPhone(alt, 'Alternate mobile number');
+  if (err) return err;
+  const altDigits = alt.replace(/\D/g, '');
+  if (altDigits && altDigits === mobile.replace(/\D/g, '')) {
+    return 'Alternate mobile number must be different from the mobile number.';
+  }
+  return undefined;
+}
+
+export function validateAllianceDoctorAddressLine(val: string, label: string): string | undefined {
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length < 3) return `${label} must be at least 3 characters.`;
+  if (trimmed.length > 255) return `${label} cannot exceed 255 characters.`;
+  if (/[^a-zA-Z0-9\s,./#&()'-]/.test(trimmed)) return `${label} contains invalid characters.`;
+  if (!/[a-zA-Z0-9]/.test(trimmed)) return `${label} must contain letters or numbers.`;
+  return undefined;
+}
+
+/** City, District, State and Country. */
+export function validateAlliancePlaceName(val: string, label: string): string | undefined {
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length < 2) return `${label} must be at least 2 characters.`;
+  if (trimmed.length > 100) return `${label} cannot exceed 100 characters.`;
+  if (/[0-9]/.test(trimmed)) return `Numbers are not allowed in ${label.toLowerCase()}.`;
+  if (/[^a-zA-Z\s.'-]/.test(trimmed)) {
+    return `${label} can only contain letters, spaces, hyphens, and periods.`;
+  }
+  return undefined;
+}
+
+export function validateAllianceHospitalName(val: string): string | undefined {
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length < 2) return 'Hospital / clinic name must be at least 2 characters.';
+  if (trimmed.length > 150) return 'Hospital / clinic name cannot exceed 150 characters.';
+  if (/[^a-zA-Z0-9\s,.&()'/-]/.test(trimmed)) {
+    return 'Hospital / clinic name contains invalid characters.';
+  }
+  if (!/[a-zA-Z]/.test(trimmed)) return 'Hospital / clinic name must contain letters.';
+  return undefined;
+}
+
+export function validateAllianceRegistrationNumber(val: string): string | undefined {
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length < 3) return 'Registration number must be at least 3 characters.';
+  if (trimmed.length > 50) return 'Registration number cannot exceed 50 characters.';
+  if (/[^a-zA-Z0-9/-]/.test(trimmed)) {
+    return 'Registration number can only contain letters, numbers, hyphens, and slashes.';
+  }
+  if (!/[0-9]/.test(trimmed)) return 'Registration number must contain at least one number.';
+  return undefined;
+}
+
+export function validateAllianceDescription(val: string, max = 1000): string | undefined {
+  if (val.trim().length > max) return `Description cannot exceed ${max} characters.`;
+  return undefined;
+}
+
+function AllianceFieldError({ message }: { message?: string | undefined }) {
+  if (!message) return null;
+  return (
+    <div className="alliance-error-text" role="alert">
+      <AlertCircle size={12} />
+      <span>{message}</span>
+    </div>
+  );
 }
 
 export default function AllianceDoctorModal({
@@ -156,6 +276,10 @@ export default function AllianceDoctorModal({
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const submittingRef = useRef(false);
+  const submittingCategoryRef = useRef(false);
+  const submittingSpecRef = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Dynamic Categories & Specializations state
   const [categoriesList, setCategoriesList] = useState<AllianceCategory[]>([]);
@@ -166,11 +290,15 @@ export default function AllianceDoctorModal({
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [addingCategoryLoading, setAddingCategoryLoading] = useState(false);
+  const [newCategoryError, setNewCategoryError] = useState<string | undefined>(undefined);
 
   // Inline custom specialization creation state
   const [isAddingSpecialization, setIsAddingSpecialization] = useState(false);
   const [newSpecializationName, setNewSpecializationName] = useState('');
   const [addingSpecializationLoading, setAddingSpecializationLoading] = useState(false);
+  const [newSpecializationError, setNewSpecializationError] = useState<string | undefined>(
+    undefined,
+  );
 
   const fetchOptions = async () => {
     setLoadingOptions(true);
@@ -192,9 +320,38 @@ export default function AllianceDoctorModal({
     }
   };
 
+  const selectTaxonomy = (field: 'category' | 'specialization', val: string) => {
+    if (field === 'category') setCategory(val);
+    else setSpecialization(val);
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    setErrors((prev) => ({
+      ...prev,
+      [field]: validateAllianceTaxonomyName(
+        val,
+        field === 'category' ? 'Category' : 'Specialization',
+      ),
+    }));
+  };
+
   const handleAddNewCategory = async () => {
-    const trimmed = newCategoryName.trim();
-    if (!trimmed) return;
+    const trimmed = newCategoryName.trim().replace(/\s+/g, ' ');
+    if (addingCategoryLoading || submittingCategoryRef.current) return;
+    const validationError = validateAllianceTaxonomyName(trimmed, 'Category');
+    if (validationError) {
+      setNewCategoryError(validationError);
+      return;
+    }
+    // Reuse an existing entry instead of creating a case-variant duplicate.
+    const existing = categoriesList.find(
+      (c) => c.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (existing) {
+      selectTaxonomy('category', existing.name);
+      setNewCategoryName('');
+      setIsAddingCategory(false);
+      return;
+    }
+    submittingCategoryRef.current = true;
     setAddingCategoryLoading(true);
     try {
       const res = await api.post<{ data: AllianceCategory }>('alliances/categories', {
@@ -205,21 +362,35 @@ export default function AllianceDoctorModal({
         if (prev.some((c) => c.name.toLowerCase() === created.name.toLowerCase())) return prev;
         return [...prev, created].sort((a, b) => a.name.localeCompare(b.name));
       });
-      setCategory(created.name);
+      selectTaxonomy('category', created.name);
       setNewCategoryName('');
       setIsAddingCategory(false);
-    } catch {
-      // If endpoint failed or already exists, still adopt entered text
-      setCategory(trimmed);
-      setIsAddingCategory(false);
+    } catch (err: unknown) {
+      setNewCategoryError(getErrorMessage(err, 'Failed to add category.'));
     } finally {
+      submittingCategoryRef.current = false;
       setAddingCategoryLoading(false);
     }
   };
 
   const handleAddNewSpecialization = async () => {
-    const trimmed = newSpecializationName.trim();
-    if (!trimmed) return;
+    const trimmed = newSpecializationName.trim().replace(/\s+/g, ' ');
+    if (addingSpecializationLoading || submittingSpecRef.current) return;
+    const validationError = validateAllianceTaxonomyName(trimmed, 'Specialization');
+    if (validationError) {
+      setNewSpecializationError(validationError);
+      return;
+    }
+    const existing = specializationsList.find(
+      (sp) => sp.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (existing) {
+      selectTaxonomy('specialization', existing.name);
+      setNewSpecializationName('');
+      setIsAddingSpecialization(false);
+      return;
+    }
+    submittingSpecRef.current = true;
     setAddingSpecializationLoading(true);
     try {
       const res = await api.post<{ data: AllianceSpecialization }>('alliances/specializations', {
@@ -227,17 +398,16 @@ export default function AllianceDoctorModal({
       });
       const created = res.data.data;
       setSpecializationsList((prev) => {
-        if (prev.some((s) => s.name.toLowerCase() === created.name.toLowerCase())) return prev;
+        if (prev.some((sp) => sp.name.toLowerCase() === created.name.toLowerCase())) return prev;
         return [...prev, created].sort((a, b) => a.name.localeCompare(b.name));
       });
-      setSpecialization(created.name);
+      selectTaxonomy('specialization', created.name);
       setNewSpecializationName('');
       setIsAddingSpecialization(false);
-    } catch {
-      // If endpoint failed or already exists, still adopt entered text
-      setSpecialization(trimmed);
-      setIsAddingSpecialization(false);
+    } catch (err: unknown) {
+      setNewSpecializationError(getErrorMessage(err, 'Failed to add specialization.'));
     } finally {
+      submittingSpecRef.current = false;
       setAddingSpecializationLoading(false);
     }
   };
@@ -258,14 +428,23 @@ export default function AllianceDoctorModal({
       value: s.name,
       label: s.name,
     }));
-    if (specialization && !list.some((o) => o.value.toLowerCase() === specialization.toLowerCase())) {
-      list.unshift({ value: specialization, label: specialization, badge: 'Custom', badgeTone: 'blue' });
+    if (
+      specialization &&
+      !list.some((o) => o.value.toLowerCase() === specialization.toLowerCase())
+    ) {
+      list.unshift({
+        value: specialization,
+        label: specialization,
+        badge: 'Custom',
+        badgeTone: 'blue',
+      });
     }
     return list;
   }, [specializationsList, specialization]);
 
   useEffect(() => {
     if (isOpen) {
+      submittingRef.current = false;
       setError(null);
       setErrors({});
       setTouched({});
@@ -273,6 +452,8 @@ export default function AllianceDoctorModal({
       setIsAddingSpecialization(false);
       setNewCategoryName('');
       setNewSpecializationName('');
+      setNewCategoryError(undefined);
+      setNewSpecializationError(undefined);
       void fetchOptions();
 
       if (doctor) {
@@ -331,53 +512,134 @@ export default function AllianceDoctorModal({
     }
   }, [isOpen, doctor]);
 
-  const handleBlur = (field: string) => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
-    let err: string | undefined;
-    if (field === 'name') err = validateAllianceDoctorName(name);
-    else if (field === 'mobileNumber') err = validateAllianceDoctorPhone(mobileNumber, 'Mobile number');
-    else if (field === 'alternateMobileNumber')
-      err = validateAllianceDoctorPhone(alternateMobileNumber, 'Alternate mobile number');
-    else if (field === 'email') err = validateAllianceDoctorEmail(email);
-    else if (field === 'experience') err = validateAllianceDoctorExperience(experience);
-    else if (field === 'pincode') err = validateAllianceDoctorPincode(pincode);
+  type FieldValues = {
+    name: string;
+    category: string;
+    specialization: string;
+    qualification: string;
+    experience: string;
+    mobileNumber: string;
+    alternateMobileNumber: string;
+    email: string;
+    addressLine1: string;
+    addressLine2: string;
+    city: string;
+    district: string;
+    state: string;
+    country: string;
+    pincode: string;
+    hospitalClinicName: string;
+    registrationNumber: string;
+    description: string;
+  };
 
-    setErrors((prev) => ({ ...prev, [field]: err }));
+  const currentValues = (): FieldValues => ({
+    name,
+    category,
+    specialization,
+    qualification,
+    experience,
+    mobileNumber,
+    alternateMobileNumber,
+    email,
+    addressLine1,
+    addressLine2,
+    city,
+    district,
+    state,
+    country,
+    pincode,
+    hospitalClinicName,
+    registrationNumber,
+    description,
+  });
+
+  const validateField = (field: keyof FieldValues, v: FieldValues): string | undefined => {
+    switch (field) {
+      case 'name':
+        return validateAllianceDoctorName(v.name);
+      case 'category':
+        return validateAllianceTaxonomyName(v.category, 'Category');
+      case 'specialization':
+        return validateAllianceTaxonomyName(v.specialization, 'Specialization');
+      case 'qualification':
+        return validateAllianceDoctorQualification(v.qualification);
+      case 'experience':
+        return validateAllianceDoctorExperience(v.experience);
+      case 'mobileNumber':
+        return validateAllianceDoctorMobile(v.mobileNumber);
+      case 'alternateMobileNumber':
+        return validateAllianceDoctorAlternateMobile(v.alternateMobileNumber, v.mobileNumber);
+      case 'email':
+        return validateAllianceDoctorEmail(v.email);
+      case 'addressLine1':
+        return validateAllianceDoctorAddressLine(v.addressLine1, 'Address line 1');
+      case 'addressLine2':
+        return validateAllianceDoctorAddressLine(v.addressLine2, 'Address line 2');
+      case 'city':
+        return validateAlliancePlaceName(v.city, 'City');
+      case 'district':
+        return validateAlliancePlaceName(v.district, 'District');
+      case 'state':
+        return validateAlliancePlaceName(v.state, 'State');
+      case 'country':
+        return validateAlliancePlaceName(v.country, 'Country');
+      case 'pincode':
+        return validateAllianceDoctorPincode(v.pincode, v.country);
+      case 'hospitalClinicName':
+        return validateAllianceHospitalName(v.hospitalClinicName);
+      case 'registrationNumber':
+        return validateAllianceRegistrationNumber(v.registrationNumber);
+      case 'description':
+        return validateAllianceDescription(v.description);
+      default:
+        return undefined;
+    }
+  };
+
+  /** Fields whose result depends on another field, re-checked when that field changes. */
+  const DEPENDENTS: Partial<Record<keyof FieldValues, Array<keyof FieldValues>>> = {
+    mobileNumber: ['alternateMobileNumber'],
+    country: ['pincode'],
+  };
+
+  const handleBlur = (field: keyof FieldValues) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    const v = currentValues();
+    setErrors((prev) => ({ ...prev, [field]: validateField(field, v) }));
+  };
+
+  /** Re-validates a field (and fields that depend on it) as the user types, once touched. */
+  const revalidate = (field: keyof FieldValues, value: string) => {
+    const v = { ...currentValues(), [field]: value };
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (touched[field]) next[field] = validateField(field, v);
+      for (const dep of DEPENDENTS[field] ?? []) {
+        if (touched[dep]) next[dep] = validateField(dep, v);
+      }
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || submittingRef.current) return;
 
-    const nameErr = validateAllianceDoctorName(name);
-    const mobileErr = validateAllianceDoctorPhone(mobileNumber, 'Mobile number');
-    const altMobileErr = validateAllianceDoctorPhone(alternateMobileNumber, 'Alternate mobile number');
-    const emailErr = validateAllianceDoctorEmail(email);
-    const expErr = validateAllianceDoctorExperience(experience);
-    const pinErr = validateAllianceDoctorPincode(pincode);
-
-    const newErrors = {
-      name: nameErr,
-      mobileNumber: mobileErr,
-      alternateMobileNumber: altMobileErr,
-      email: emailErr,
-      experience: expErr,
-      pincode: pinErr,
-    };
+    const v = currentValues();
+    const fields = Object.keys(v) as Array<keyof FieldValues>;
+    const newErrors: Record<string, string | undefined> = {};
+    for (const f of fields) newErrors[f] = validateField(f, v);
     setErrors(newErrors);
-    setTouched({
-      name: true,
-      mobileNumber: true,
-      alternateMobileNumber: true,
-      email: true,
-      experience: true,
-      pincode: true,
-    });
+    setTouched(Object.fromEntries(fields.map((f) => [f, true])));
 
     if (Object.values(newErrors).some(Boolean)) {
       setError('Please review and correct the errors highlighted below.');
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setError(null);
 
@@ -414,7 +676,9 @@ export default function AllianceDoctorModal({
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save alliance doctor.'));
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -528,7 +792,11 @@ export default function AllianceDoctorModal({
           }
         `}</style>
 
-        <div className="ui-modal-body" style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}>
+        <div
+          ref={bodyRef}
+          className="ui-modal-body"
+          style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}
+        >
           {error && (
             <div style={{ marginBottom: 16 }}>
               <Alert>{error}</Alert>
@@ -544,7 +812,7 @@ export default function AllianceDoctorModal({
               <span className="alliance-section-title">A. Doctor Information</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Doctor Name */}
               <div className="md:col-span-2">
                 <label className="alliance-field-label" htmlFor="alliance-doc-name">
@@ -572,27 +840,22 @@ export default function AllianceDoctorModal({
                     onChange={(e) => {
                       const val = e.target.value.replace(/[^a-zA-Z\s.-]/g, '').slice(0, 100);
                       setName(val);
-                      if (touched.name) {
-                        setErrors((prev) => ({ ...prev, name: validateAllianceDoctorName(val) }));
-                      }
+                      revalidate('name', val);
                     }}
                     onBlur={() => handleBlur('name')}
+                    aria-invalid={Boolean(errors.name)}
                     required
                   />
                 </div>
-                {errors.name && (
-                  <div className="alliance-error-text">
-                    <AlertCircle size={12} />
-                    <span>{errors.name}</span>
-                  </div>
-                )}
+                <AllianceFieldError message={errors.name} />
               </div>
 
               {/* Category (Dropdown with custom add option) */}
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="mb-1 flex items-center justify-between">
                   <label className="alliance-field-label !mb-0" htmlFor="alliance-doc-category">
                     <span>Category</span>
+                    <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   {!isAddingCategory ? (
                     <button
@@ -601,7 +864,7 @@ export default function AllianceDoctorModal({
                         setIsAddingCategory(true);
                         setNewCategoryName('');
                       }}
-                      className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline"
                     >
                       <Plus size={11} strokeWidth={2.5} />
                       <span>Add New</span>
@@ -610,7 +873,7 @@ export default function AllianceDoctorModal({
                     <button
                       type="button"
                       onClick={() => setIsAddingCategory(false)}
-                      className="text-[11px] font-medium text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-slate-600"
                     >
                       Cancel
                     </button>
@@ -618,13 +881,17 @@ export default function AllianceDoctorModal({
                 </div>
 
                 {isAddingCategory ? (
-                  <div className="flex items-center gap-1.5 mt-1">
+                  <div className="mt-1 flex items-center gap-1.5">
                     <input
                       type="text"
                       className="ui-input !h-9 text-xs"
                       placeholder="Enter new category name…"
                       value={newCategoryName}
-                      onChange={(e) => setNewCategoryName(e.target.value.slice(0, 150))}
+                      aria-invalid={Boolean(newCategoryError)}
+                      onChange={(e) => {
+                        setNewCategoryName(e.target.value.slice(0, 100));
+                        setNewCategoryError(undefined);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -637,7 +904,7 @@ export default function AllianceDoctorModal({
                       type="button"
                       disabled={addingCategoryLoading || !newCategoryName.trim()}
                       onClick={handleAddNewCategory}
-                      className="px-3 h-9 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold whitespace-nowrap shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                      className="h-9 cursor-pointer rounded-lg bg-blue-600 px-3 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-blue-700 disabled:opacity-50"
                     >
                       {addingCategoryLoading ? 'Saving…' : 'Add'}
                     </button>
@@ -647,24 +914,33 @@ export default function AllianceDoctorModal({
                     id="alliance-doc-category"
                     options={categoryOptions}
                     value={category}
-                    onChange={(val) => setCategory(val)}
+                    onChange={(val) => selectTaxonomy('category', val)}
                     placeholder="Select doctor category…"
                     searchPlaceholder="Search categories…"
                     clearable
-                    onClear={() => setCategory('')}
+                    onClear={() => selectTaxonomy('category', '')}
                     loading={loadingOptions}
                   />
                 )}
-                <span className="text-[11px] text-slate-400 mt-1 block">
+                {isAddingCategory ? (
+                  <AllianceFieldError message={newCategoryError} />
+                ) : (
+                  <AllianceFieldError message={errors.category} />
+                )}
+                <span className="mt-1 block text-[11px] text-slate-400">
                   Select doctor category or click Add New to customize
                 </span>
               </div>
 
               {/* Specialization (Dropdown with custom add option) */}
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="alliance-field-label !mb-0" htmlFor="alliance-doc-specialization">
+                <div className="mb-1 flex items-center justify-between">
+                  <label
+                    className="alliance-field-label !mb-0"
+                    htmlFor="alliance-doc-specialization"
+                  >
                     <span>Specialization</span>
+                    <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   {!isAddingSpecialization ? (
                     <button
@@ -673,7 +949,7 @@ export default function AllianceDoctorModal({
                         setIsAddingSpecialization(true);
                         setNewSpecializationName('');
                       }}
-                      className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-semibold text-blue-600 hover:text-blue-700 hover:underline"
                     >
                       <Plus size={11} strokeWidth={2.5} />
                       <span>Add New</span>
@@ -682,7 +958,7 @@ export default function AllianceDoctorModal({
                     <button
                       type="button"
                       onClick={() => setIsAddingSpecialization(false)}
-                      className="text-[11px] font-medium text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-slate-600"
                     >
                       Cancel
                     </button>
@@ -690,13 +966,17 @@ export default function AllianceDoctorModal({
                 </div>
 
                 {isAddingSpecialization ? (
-                  <div className="flex items-center gap-1.5 mt-1">
+                  <div className="mt-1 flex items-center gap-1.5">
                     <input
                       type="text"
                       className="ui-input !h-9 text-xs"
                       placeholder="Enter new specialization name…"
                       value={newSpecializationName}
-                      onChange={(e) => setNewSpecializationName(e.target.value.slice(0, 150))}
+                      aria-invalid={Boolean(newSpecializationError)}
+                      onChange={(e) => {
+                        setNewSpecializationName(e.target.value.slice(0, 100));
+                        setNewSpecializationError(undefined);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -709,7 +989,7 @@ export default function AllianceDoctorModal({
                       type="button"
                       disabled={addingSpecializationLoading || !newSpecializationName.trim()}
                       onClick={handleAddNewSpecialization}
-                      className="px-3 h-9 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold whitespace-nowrap shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                      className="h-9 cursor-pointer rounded-lg bg-blue-600 px-3 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-blue-700 disabled:opacity-50"
                     >
                       {addingSpecializationLoading ? 'Saving…' : 'Add'}
                     </button>
@@ -719,15 +999,20 @@ export default function AllianceDoctorModal({
                     id="alliance-doc-specialization"
                     options={specializationOptions}
                     value={specialization}
-                    onChange={(val) => setSpecialization(val)}
+                    onChange={(val) => selectTaxonomy('specialization', val)}
                     placeholder="Select doctor specialization…"
                     searchPlaceholder="Search specializations…"
                     clearable
-                    onClear={() => setSpecialization('')}
+                    onClear={() => selectTaxonomy('specialization', '')}
                     loading={loadingOptions}
                   />
                 )}
-                <span className="text-[11px] text-slate-400 mt-1 block">
+                {isAddingSpecialization ? (
+                  <AllianceFieldError message={newSpecializationError} />
+                ) : (
+                  <AllianceFieldError message={errors.specialization} />
+                )}
+                <span className="mt-1 block text-[11px] text-slate-400">
                   Select doctor specialization or click Add New to customize
                 </span>
               </div>
@@ -751,13 +1036,20 @@ export default function AllianceDoctorModal({
                   <input
                     id="alliance-doc-qualification"
                     type="text"
-                    className="ui-input"
+                    className={`ui-input ${errors.qualification ? 'alliance-input-error' : ''}`}
                     style={{ paddingLeft: 34 }}
                     placeholder="e.g. MBBS, MD, DM"
                     value={qualification}
-                    onChange={(e) => setQualification(e.target.value.slice(0, 255))}
+                    onChange={(e) => {
+                      const val = e.target.value.slice(0, 100);
+                      setQualification(val);
+                      revalidate('qualification', val);
+                    }}
+                    onBlur={() => handleBlur('qualification')}
+                    aria-invalid={Boolean(errors.qualification)}
                   />
                 </div>
+                <AllianceFieldError message={errors.qualification} />
               </div>
 
               {/* Experience */}
@@ -788,22 +1080,12 @@ export default function AllianceDoctorModal({
                     onChange={(e) => {
                       const val = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
                       setExperience(val);
-                      if (touched.experience) {
-                        setErrors((prev) => ({
-                          ...prev,
-                          experience: validateAllianceDoctorExperience(val),
-                        }));
-                      }
+                      revalidate('experience', val);
                     }}
                     onBlur={() => handleBlur('experience')}
                   />
                 </div>
-                {errors.experience && (
-                  <div className="alliance-error-text">
-                    <AlertCircle size={12} />
-                    <span>{errors.experience}</span>
-                  </div>
-                )}
+                <AllianceFieldError message={errors.experience} />
               </div>
 
               {/* Gender */}
@@ -830,11 +1112,12 @@ export default function AllianceDoctorModal({
               <span className="alliance-section-title">B. Contact Information</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Mobile Number */}
               <div>
                 <label className="alliance-field-label" htmlFor="alliance-doc-mobile">
                   <span>Mobile Number</span>
+                  <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Phone
@@ -857,22 +1140,12 @@ export default function AllianceDoctorModal({
                     onChange={(e) => {
                       const val = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
                       setMobileNumber(val);
-                      if (touched.mobileNumber) {
-                        setErrors((prev) => ({
-                          ...prev,
-                          mobileNumber: validateAllianceDoctorPhone(val, 'Mobile number'),
-                        }));
-                      }
+                      revalidate('mobileNumber', val);
                     }}
                     onBlur={() => handleBlur('mobileNumber')}
                   />
                 </div>
-                {errors.mobileNumber && (
-                  <div className="alliance-error-text">
-                    <AlertCircle size={12} />
-                    <span>{errors.mobileNumber}</span>
-                  </div>
-                )}
+                <AllianceFieldError message={errors.mobileNumber} />
               </div>
 
               {/* Alternate Mobile Number */}
@@ -901,25 +1174,12 @@ export default function AllianceDoctorModal({
                     onChange={(e) => {
                       const val = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
                       setAlternateMobileNumber(val);
-                      if (touched.alternateMobileNumber) {
-                        setErrors((prev) => ({
-                          ...prev,
-                          alternateMobileNumber: validateAllianceDoctorPhone(
-                            val,
-                            'Alternate mobile number',
-                          ),
-                        }));
-                      }
+                      revalidate('alternateMobileNumber', val);
                     }}
                     onBlur={() => handleBlur('alternateMobileNumber')}
                   />
                 </div>
-                {errors.alternateMobileNumber && (
-                  <div className="alliance-error-text">
-                    <AlertCircle size={12} />
-                    <span>{errors.alternateMobileNumber}</span>
-                  </div>
-                )}
+                <AllianceFieldError message={errors.alternateMobileNumber} />
               </div>
 
               {/* Email Address */}
@@ -945,22 +1205,23 @@ export default function AllianceDoctorModal({
                     style={{ paddingLeft: 34 }}
                     placeholder="e.g. doctor@hospital.com"
                     value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        const val = cleaned.slice(0, 150);
+                        setEmail(val);
+                        revalidate('email', val);
+                      })
+                    }
                     onChange={(e) => {
-                      const val = e.target.value.slice(0, 150);
+                      const val = stripEmailSpaces(e.target.value).slice(0, 150);
                       setEmail(val);
-                      if (touched.email) {
-                        setErrors((prev) => ({ ...prev, email: validateAllianceDoctorEmail(val) }));
-                      }
+                      revalidate('email', val);
                     }}
                     onBlur={() => handleBlur('email')}
                   />
                 </div>
-                {errors.email && (
-                  <div className="alliance-error-text">
-                    <AlertCircle size={12} />
-                    <span>{errors.email}</span>
-                  </div>
-                )}
+                <AllianceFieldError message={errors.email} />
               </div>
             </div>
           </div>
@@ -974,7 +1235,7 @@ export default function AllianceDoctorModal({
               <span className="alliance-section-title">C. Address Information</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Address Line 1 */}
               <div className="md:col-span-2">
                 <label className="alliance-field-label" htmlFor="alliance-doc-addr1">
@@ -983,11 +1244,18 @@ export default function AllianceDoctorModal({
                 <input
                   id="alliance-doc-addr1"
                   type="text"
-                  className="ui-input"
+                  className={`ui-input ${errors.addressLine1 ? 'alliance-input-error' : ''}`}
                   placeholder="House / Flat No., Building, Street"
                   value={addressLine1}
-                  onChange={(e) => setAddressLine1(e.target.value.slice(0, 255))}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 255);
+                    setAddressLine1(val);
+                    revalidate('addressLine1', val);
+                  }}
+                  onBlur={() => handleBlur('addressLine1')}
+                  aria-invalid={Boolean(errors.addressLine1)}
                 />
+                <AllianceFieldError message={errors.addressLine1} />
               </div>
 
               {/* Address Line 2 */}
@@ -998,11 +1266,18 @@ export default function AllianceDoctorModal({
                 <input
                   id="alliance-doc-addr2"
                   type="text"
-                  className="ui-input"
+                  className={`ui-input ${errors.addressLine2 ? 'alliance-input-error' : ''}`}
                   placeholder="Area, Landmark, Locality"
                   value={addressLine2}
-                  onChange={(e) => setAddressLine2(e.target.value.slice(0, 255))}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 255);
+                    setAddressLine2(val);
+                    revalidate('addressLine2', val);
+                  }}
+                  onBlur={() => handleBlur('addressLine2')}
+                  aria-invalid={Boolean(errors.addressLine2)}
                 />
+                <AllianceFieldError message={errors.addressLine2} />
               </div>
 
               {/* City */}
@@ -1013,11 +1288,18 @@ export default function AllianceDoctorModal({
                 <input
                   id="alliance-doc-city"
                   type="text"
-                  className="ui-input"
+                  className={`ui-input ${errors.city ? 'alliance-input-error' : ''}`}
                   placeholder="e.g. Chennai"
                   value={city}
-                  onChange={(e) => setCity(e.target.value.slice(0, 100))}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 100);
+                    setCity(val);
+                    revalidate('city', val);
+                  }}
+                  onBlur={() => handleBlur('city')}
+                  aria-invalid={Boolean(errors.city)}
                 />
+                <AllianceFieldError message={errors.city} />
               </div>
 
               {/* District */}
@@ -1028,11 +1310,18 @@ export default function AllianceDoctorModal({
                 <input
                   id="alliance-doc-district"
                   type="text"
-                  className="ui-input"
+                  className={`ui-input ${errors.district ? 'alliance-input-error' : ''}`}
                   placeholder="e.g. Chennai"
                   value={district}
-                  onChange={(e) => setDistrict(e.target.value.slice(0, 100))}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 100);
+                    setDistrict(val);
+                    revalidate('district', val);
+                  }}
+                  onBlur={() => handleBlur('district')}
+                  aria-invalid={Boolean(errors.district)}
                 />
+                <AllianceFieldError message={errors.district} />
               </div>
 
               {/* State */}
@@ -1043,11 +1332,18 @@ export default function AllianceDoctorModal({
                 <input
                   id="alliance-doc-state"
                   type="text"
-                  className="ui-input"
+                  className={`ui-input ${errors.state ? 'alliance-input-error' : ''}`}
                   placeholder="e.g. Tamil Nadu"
                   value={state}
-                  onChange={(e) => setState(e.target.value.slice(0, 100))}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 100);
+                    setState(val);
+                    revalidate('state', val);
+                  }}
+                  onBlur={() => handleBlur('state')}
+                  aria-invalid={Boolean(errors.state)}
                 />
+                <AllianceFieldError message={errors.state} />
               </div>
 
               {/* Country */}
@@ -1058,11 +1354,18 @@ export default function AllianceDoctorModal({
                 <input
                   id="alliance-doc-country"
                   type="text"
-                  className="ui-input"
+                  className={`ui-input ${errors.country ? 'alliance-input-error' : ''}`}
                   placeholder="e.g. India"
                   value={country}
-                  onChange={(e) => setCountry(e.target.value.slice(0, 100))}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 100);
+                    setCountry(val);
+                    revalidate('country', val);
+                  }}
+                  onBlur={() => handleBlur('country')}
+                  aria-invalid={Boolean(errors.country)}
                 />
+                <AllianceFieldError message={errors.country} />
               </div>
 
               {/* Pincode */}
@@ -1079,21 +1382,11 @@ export default function AllianceDoctorModal({
                   onChange={(e) => {
                     const val = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
                     setPincode(val);
-                    if (touched.pincode) {
-                      setErrors((prev) => ({
-                        ...prev,
-                        pincode: validateAllianceDoctorPincode(val),
-                      }));
-                    }
+                    revalidate('pincode', val);
                   }}
                   onBlur={() => handleBlur('pincode')}
                 />
-                {errors.pincode && (
-                  <div className="alliance-error-text">
-                    <AlertCircle size={12} />
-                    <span>{errors.pincode}</span>
-                  </div>
-                )}
+                <AllianceFieldError message={errors.pincode} />
               </div>
             </div>
           </div>
@@ -1107,7 +1400,7 @@ export default function AllianceDoctorModal({
               <span className="alliance-section-title">D. Other Information</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Hospital / Clinic Name */}
               <div>
                 <label className="alliance-field-label" htmlFor="alliance-doc-hospital">
@@ -1127,13 +1420,20 @@ export default function AllianceDoctorModal({
                   <input
                     id="alliance-doc-hospital"
                     type="text"
-                    className="ui-input"
+                    className={`ui-input ${errors.hospitalClinicName ? 'alliance-input-error' : ''}`}
                     style={{ paddingLeft: 34 }}
                     placeholder="e.g. Apollo Hospital, City Clinic"
                     value={hospitalClinicName}
-                    onChange={(e) => setHospitalClinicName(e.target.value.slice(0, 255))}
+                    onChange={(e) => {
+                      const val = e.target.value.slice(0, 150);
+                      setHospitalClinicName(val);
+                      revalidate('hospitalClinicName', val);
+                    }}
+                    onBlur={() => handleBlur('hospitalClinicName')}
+                    aria-invalid={Boolean(errors.hospitalClinicName)}
                   />
                 </div>
+                <AllianceFieldError message={errors.hospitalClinicName} />
               </div>
 
               {/* Registration Number */}
@@ -1155,13 +1455,20 @@ export default function AllianceDoctorModal({
                   <input
                     id="alliance-doc-regno"
                     type="text"
-                    className="ui-input"
+                    className={`ui-input ${errors.registrationNumber ? 'alliance-input-error' : ''}`}
                     style={{ paddingLeft: 34 }}
                     placeholder="e.g. MCI-2015-87654"
                     value={registrationNumber}
-                    onChange={(e) => setRegistrationNumber(e.target.value.slice(0, 100))}
+                    onChange={(e) => {
+                      const val = e.target.value.slice(0, 50);
+                      setRegistrationNumber(val);
+                      revalidate('registrationNumber', val);
+                    }}
+                    onBlur={() => handleBlur('registrationNumber')}
+                    aria-invalid={Boolean(errors.registrationNumber)}
                   />
                 </div>
+                <AllianceFieldError message={errors.registrationNumber} />
               </div>
 
               {/* Description */}
@@ -1171,12 +1478,19 @@ export default function AllianceDoctorModal({
                 </label>
                 <textarea
                   id="alliance-doc-desc"
-                  className="ui-input"
+                  className={`ui-input ${errors.description ? 'alliance-input-error' : ''}`}
                   style={{ minHeight: 76, padding: '8px 12px', resize: 'vertical' }}
                   placeholder="Enter notes, bio, or alliance agreement details..."
                   value={description}
-                  onChange={(e) => setDescription(e.target.value.slice(0, 1000))}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 1000);
+                    setDescription(val);
+                    revalidate('description', val);
+                  }}
+                  onBlur={() => handleBlur('description')}
+                  aria-invalid={Boolean(errors.description)}
                 />
+                <AllianceFieldError message={errors.description} />
               </div>
 
               {/* Status */}

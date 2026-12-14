@@ -33,14 +33,12 @@ const FACETS: Facet<AllianceDoctor>[] = [
 export default function AllianceDoctorsPage() {
   const resource = useResource<AllianceDoctor>('alliances/doctors', 'alliance doctors');
   const { message, modal } = App.useApp();
-  const { canCreate, canUpdate, canDelete } = usePermission();
+  const { canCreate, canUpdate, canDelete, canManage } = usePermission();
 
-  const isCreatable =
-    canCreate('ALLIANCE_DOCTORS') || canCreate('DOCTORS') || canCreate('HOSPITALS');
-  const isUpdatable =
-    canUpdate('ALLIANCE_DOCTORS') || canUpdate('DOCTORS') || canUpdate('HOSPITALS');
-  const isDeletable =
-    canDelete('ALLIANCE_DOCTORS') || canDelete('DOCTORS') || canDelete('HOSPITALS');
+  const isCreatable = canCreate('ALLIANCE_DOCTORS', ['DOCTORS', 'HOSPITALS']);
+  const isUpdatable = canUpdate('ALLIANCE_DOCTORS', ['DOCTORS', 'HOSPITALS']);
+  const isDeletable = canDelete('ALLIANCE_DOCTORS', ['DOCTORS', 'HOSPITALS']);
+  const isManageable = canManage('ALLIANCE_DOCTORS', ['DOCTORS', 'HOSPITALS']);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -64,6 +62,15 @@ export default function AllianceDoctorsPage() {
     setIsModalOpen(true);
   };
 
+  const performDelete = async (d: AllianceDoctor) => {
+    const res = await api.delete(`alliances/doctors/${d.id}`);
+    if (viewingId === d.id) {
+      setViewingId(null);
+      setSelectedDoctor(null);
+    }
+    return res;
+  };
+
   const handleDelete = (d: AllianceDoctor): Promise<void> => {
     return new Promise((resolve) => {
       modal.confirm({
@@ -73,12 +80,8 @@ export default function AllianceDoctorsPage() {
         okType: 'danger',
         onOk: async () => {
           try {
-            await api.delete(`alliances/doctors/${d.id}`);
+            await performDelete(d);
             void message.success('Alliance doctor deleted successfully');
-            if (viewingId === d.id) {
-              setViewingId(null);
-              setSelectedDoctor(null);
-            }
             void resource.refresh();
             resolve();
           } catch (err: any) {
@@ -224,18 +227,20 @@ export default function AllianceDoctorsPage() {
         createLabel="Add Alliance Doctor"
         onCreate={() => openEditor(null)}
         afterCreateAction={
-          <button
-            type="button"
-            className="ui-tap inline-flex shrink-0 items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 shadow-2xs transition-colors cursor-pointer"
-            onClick={() => setIsSettingsOpen(true)}
-            title="Alliances Settings (Categories & Specializations)"
-            aria-label="Settings"
-          >
-            <Settings size={14} />
-          </button>
+          isManageable ? (
+            <button
+              type="button"
+              className="ui-tap inline-flex shrink-0 items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 shadow-2xs transition-colors cursor-pointer"
+              onClick={() => setIsSettingsOpen(true)}
+              title="Alliances Settings (Categories & Specializations)"
+              aria-label="Settings"
+            >
+              <Settings size={14} />
+            </button>
+          ) : undefined
         }
         onEdit={openEditor}
-        onDelete={handleDelete}
+        onDelete={performDelete}
         nameOf={(d) => d.name}
         onRowClick={openDetails}
         activeId={viewingId}

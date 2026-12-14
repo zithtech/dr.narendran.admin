@@ -9,9 +9,10 @@ import {
   MapPin,
   ShieldCheck,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import api from '../utils/api';
+import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { Modal } from './ui/Modal';
 
@@ -165,12 +166,15 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const submittingRef = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Form validation state
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
   useEffect(() => {
+    submittingRef.current = false;
     if (lab) {
       setName(lab.name || '');
       setAddressLine1(lab.address_line_1 || '');
@@ -183,7 +187,13 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
       setMapLink(lab.map_link || '');
       setStartTime(lab.start_time || '');
       setEndTime(lab.end_time || '');
-      setSelectedServices(lab.services ? lab.services.map((s) => s.id) : []);
+      setSelectedServices(
+        Array.isArray(lab.services)
+          ? lab.services
+              .map((s) => (typeof s === 'string' ? s : s?.id))
+              .filter((id): id is string => Boolean(id))
+          : [],
+      );
       setStatus(lab.status || 'ACTIVE');
     } else {
       setName('');
@@ -237,7 +247,7 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
   };
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.slice(0, 150);
+    const val = stripEmailSpaces(e.target.value).slice(0, 150);
     setEmail(val);
     if (touched.email) {
       setErrors((prev) => ({ ...prev, email: validateLabEmail(val) }));
@@ -286,6 +296,7 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || submittingRef.current) return;
 
     const nameErr = validateLabName(name);
     const phoneErr = validateLabPhone(phone);
@@ -321,9 +332,11 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
 
     if (nameErr || phoneErr || emailErr || addr1Err || addr2Err || cityErr || stateErr || pincodeErr) {
       setError('Please correct the highlighted fields before saving.');
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     setError('');
 
@@ -355,7 +368,9 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save laboratory details.'));
+      bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -607,7 +622,7 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
           }
         `}</style>
 
-        <div className="ui-modal-body">
+        <div ref={bodyRef} className="ui-modal-body">
           {error && (
             <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
               <AlertCircle size={15} className="shrink-0 text-rose-600" />
@@ -695,6 +710,16 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
                     className="ui-input w-full"
                     type="email"
                     value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        const val = cleaned.slice(0, 150);
+                        setEmail(val);
+                        if (touched.email) {
+                          setErrors((prev) => ({ ...prev, email: validateLabEmail(val) }));
+                        }
+                      })
+                    }
                     onChange={handleEmailChange}
                     onBlur={() => {
                       setTouched((prev) => ({ ...prev, email: true }));

@@ -43,6 +43,7 @@ import { ViewModeSwitcher } from '../components/ui/ViewModeSwitcher';
 import { titleCase } from '../lib/format';
 import { usePermission } from '../context/PermissionContext';
 import api from '../utils/api';
+import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
 
 export interface DoctorOption {
@@ -315,9 +316,20 @@ export default function DoctorAvailabilityPage() {
     return matched.length > 0 ? matched : branches;
   }, [currentDoctor, branches]);
 
+  // Deduplicate slots to ensure duplicate schedules are never displayed
+  const uniqueSlots = useMemo(() => {
+    const seen = new Set<string>();
+    return slots.filter((s) => {
+      const key = `${s.doctor_id || ''}_${s.branch_id || ''}_${s.day_of_week}_${s.start_time?.slice(0, 5)}_${s.end_time?.slice(0, 5)}_${s.status}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [slots]);
+
   // Filter slots (by day or search term)
   const filteredSlots = useMemo(() => {
-    let result = slots;
+    let result = uniqueSlots;
 
     if (dayFilter !== 'all') {
       result = result.filter((s) => s.day_of_week === dayFilter);
@@ -333,11 +345,22 @@ export default function DoctorAvailabilityPage() {
     }
 
     return result;
-  }, [slots, dayFilter, searchTerm]);
+  }, [uniqueSlots, dayFilter, searchTerm]);
+
+  // Deduplicate blocked dates to ensure duplicate blocked dates are never displayed
+  const uniqueBlockedDates = useMemo(() => {
+    const seen = new Set<string>();
+    return blockedDates.filter((b) => {
+      const key = `${b.blocked_date}_${b.start_time?.slice(0, 5)}_${b.end_time?.slice(0, 5)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [blockedDates]);
 
   // Filter blocked dates
   const filteredBlockedDates = useMemo(() => {
-    let result = blockedDates;
+    let result = uniqueBlockedDates;
     if (blockedStatusFilter !== 'ALL') {
       result = result.filter((b) => b.status === blockedStatusFilter);
     }
@@ -350,7 +373,7 @@ export default function DoctorAvailabilityPage() {
       });
     }
     return result;
-  }, [blockedDates, blockedStatusFilter, blockedSearchTerm]);
+  }, [uniqueBlockedDates, blockedStatusFilter, blockedSearchTerm]);
 
   // Group slots by Day of Week
   const groupedSlots = useMemo(() => {
@@ -426,6 +449,29 @@ export default function DoctorAvailabilityPage() {
       return;
     }
 
+    // The server checks this again; here it stops the save before any day is written.
+    const targetDays = editingSlot
+      ? [formDay]
+      : [formDay, ...formCopyDays.filter((d) => d !== formDay)];
+    for (const day of targetDays) {
+      const conflict = findAvailabilityConflict(
+        slots,
+        {
+          branch_id: formBranchId,
+          day_of_week: day,
+          start_time: formStartTime,
+          end_time: formEndTime,
+          status: formStatus,
+        },
+        editingSlot?.id
+      );
+      if (conflict) {
+        message.error(conflict);
+        return;
+      }
+    }
+
+    const savedDays: DayOfWeek[] = [];
     setSavingSlot(true);
     try {
       const payload: CreateAvailabilityPayload = {
@@ -442,27 +488,31 @@ export default function DoctorAvailabilityPage() {
         await doctorAvailabilityApi.update(editingSlot.id, payload);
         message.success('Availability updated successfully in Doctor Profile!');
       } else {
-        await doctorAvailabilityApi.create(payload);
-
-        if (formCopyDays.length > 0) {
-          for (const copyDay of formCopyDays) {
-            await doctorAvailabilityApi.create({
-              ...payload,
-              day_of_week: copyDay,
-            });
-          }
-          message.success(
-            `Availability configured across ${formCopyDays.length + 1} days in Doctor Profile!`
-          );
-        } else {
-          message.success('Availability added to Doctor Profile!');
+        for (const day of targetDays) {
+          await doctorAvailabilityApi.create({ ...payload, day_of_week: day });
+          savedDays.push(day);
         }
+        message.success(
+          targetDays.length > 1
+            ? `Availability configured across ${targetDays.length} days in Doctor Profile!`
+            : 'Availability added to Doctor Profile!'
+        );
       }
 
       setIsEditorOpen(false);
       void fetchDoctorAvailability(selectedDoctorId);
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, 'Failed to save availability'));
+      const reason = getErrorMessage(err, 'Failed to save availability');
+      if (savedDays.length > 0) {
+        message.error(`Saved ${savedDays.map(titleCase).join(', ')} only. ${reason}`);
+        // Leave only the unsaved days in the form, so a retry does not repeat the saved ones.
+        const [nextDay = formDay, ...rest] = targetDays.filter((d) => !savedDays.includes(d));
+        setFormDay(nextDay);
+        setFormCopyDays(rest);
+      } else {
+        message.error(reason);
+      }
+      void fetchDoctorAvailability(selectedDoctorId);
     } finally {
       setSavingSlot(false);
     }
@@ -553,15 +603,38 @@ export default function DoctorAvailabilityPage() {
       return;
     }
 
+    let normalizedDate = blockFormDate.trim();
+    if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(normalizedDate)) {
+      const parts = normalizedDate.split(/[-/]/);
+      normalizedDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+
+    const isAllDay = blockFormMode === 'all_day';
+    const newStart = isAllDay ? '00:00' : blockFormStartTime;
+    const newEnd = isAllDay ? '23:59' : blockFormEndTime;
+
+    // Pre-validate duplicate or overlapping blocked date
+    const existingBlock = blockedDates.find((b) => {
+      if (editingBlock && b.id === editingBlock.id) return false;
+      if (b.blocked_date !== normalizedDate) return false;
+      const bStart = b.start_time.slice(0, 5);
+      const bEnd = b.end_time.slice(0, 5);
+      const isExAllDay = b.is_all_day || (bStart <= '00:00' && bEnd >= '23:59');
+      if (isAllDay || isExAllDay) return true;
+      return newStart < bEnd && newEnd > bStart;
+    });
+
+    if (existingBlock) {
+      message.error(
+        `This date (${normalizedDate}) is already blocked for this doctor${
+          existingBlock.reason ? ` (${existingBlock.reason})` : ''
+        }. Duplicate blocked dates are not allowed.`
+      );
+      return;
+    }
+
     setSavingBlock(true);
     try {
-      let normalizedDate = blockFormDate.trim();
-      if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(normalizedDate)) {
-        const parts = normalizedDate.split(/[-/]/);
-        normalizedDate = `${parts[2]}-${parts[1]}-${parts[0]}`;
-      }
-
-      const isAllDay = blockFormMode === 'all_day';
       const payload: CreateBlockedDatePayload = {
         doctor_id: selectedDoctorId,
         blocked_date: normalizedDate,

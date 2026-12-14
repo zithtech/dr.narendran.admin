@@ -17,6 +17,7 @@ import {
 } from '../../../components/PatientModal';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import api from '../../../utils/api';
+import { noSpaceEmailHandlers } from '../../../utils/emailInput';
 import { getErrorMessage } from '../../../utils/errors';
 
 const BLOOD_GROUPS: SearchableSelectOption[] = [
@@ -391,7 +392,7 @@ export function BasicDetailsStep({
                 className="patient-form-input"
                 placeholder="e.g. patient@example.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                {...noSpaceEmailHandlers(setEmail)}
                 style={{ height: 38, fontSize: 13 }}
               />
             </div>

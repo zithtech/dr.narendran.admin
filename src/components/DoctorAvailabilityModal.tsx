@@ -1,9 +1,10 @@
 import { CalendarClock, CalendarX2, Pencil, Plus, X } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 
-import { isDoctorRole, usePermission } from '../context/PermissionContext';
+import { usePermission } from '../context/PermissionContext';
 import { titleCase } from '../lib/format';
 import api from '../utils/api';
+import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
 import { type Branch } from './BranchModal';
 import { type Doctor } from './DoctorModal';
@@ -43,10 +44,9 @@ export default function DoctorAvailabilityModal({
   onClose,
   doctor,
 }: DoctorAvailabilityModalProps) {
-  const { canCreate, canUpdate, canDelete, roleName, hasRole } = usePermission();
-  const isDoctorUser = isDoctorRole(roleName) || hasRole('DOCTOR', 'Doctor');
-  const isCreatable = canCreate('AVAILABILITY') || isDoctorUser;
-  const isUpdatable = canUpdate('AVAILABILITY') || isDoctorUser;
+  const { canCreate, canUpdate, canDelete } = usePermission();
+  const isCreatable = canCreate('AVAILABILITY');
+  const isUpdatable = canUpdate('AVAILABILITY');
   const isDeletable = canDelete('AVAILABILITY');
 
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
@@ -117,6 +117,15 @@ export default function DoctorAvailabilityModal({
     }
     if (endTime <= startTime) {
       setError('End time must be after the start time.');
+      return;
+    }
+    const conflict = findAvailabilityConflict(
+      slots,
+      { branch_id: branchId, day_of_week: day, start_time: startTime, end_time: endTime },
+      editingSlotId,
+    );
+    if (conflict) {
+      setError(conflict);
       return;
     }
     setLoading(true);
