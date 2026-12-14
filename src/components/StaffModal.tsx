@@ -1069,13 +1069,13 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                color: '#2563eb',
-                border: '1px solid #bfdbfe',
+                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                color: 'var(--color-blue-600)',
+                border: '1px solid var(--color-blue-200)',
                 display: 'grid',
                 placeItems: 'center',
                 flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+                boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
               }}
             >
               {staff ? <Pencil size={18} /> : <UserPlus size={18} />}
@@ -1148,9 +1148,9 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1175,8 +1175,8 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
             transition: all 0.15s ease;
           }
           .staff-create-drawer-modal .ui-input:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .shift-grid {
@@ -1202,9 +1202,9 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
             position: relative;
           }
           .shift-card-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 1px 3px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 1px 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .shift-card-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -1227,9 +1227,9 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
             position: relative;
           }
           .staff-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .staff-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -1255,18 +1255,18 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
           }
           .staff-dropzone:hover,
           .staff-dropzone.has-file {
-            border-color: #2563eb;
-            background: #eff6ff;
+            border-color: var(--color-blue-600);
+            background: var(--color-blue-50);
           }
           .staff-submit-btn {
-            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+            background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
+            box-shadow: 0 2px 8px color-mix(in srgb, var(--color-blue-600) 28%, transparent) !important;
             border: none !important;
             color: #ffffff !important;
           }
           .staff-submit-btn:hover:not(:disabled) {
-            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36) !important;
+            background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
+            box-shadow: 0 4px 12px color-mix(in srgb, var(--color-blue-600) 36%, transparent) !important;
           }
         `}</style>
           <div className="ui-modal-body">
@@ -1856,14 +1856,14 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                         className={`shift-card-btn ${isSelected ? 'is-active' : ''}`}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                          <ShiftIcon size={15} style={{ color: isSelected ? '#2563eb' : '#64748b' }} />
+                          <ShiftIcon size={15} style={{ color: isSelected ? 'var(--color-blue-600)' : '#64748b' }} />
                           {isSelected && (
                             <span
                               style={{
                                 width: 15,
                                 height: 15,
                                 borderRadius: '50%',
-                                background: '#2563eb',
+                                background: 'var(--color-blue-600)',
                                 color: '#ffffff',
                                 display: 'grid',
                                 placeItems: 'center',
@@ -1874,10 +1874,10 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                           )}
                         </div>
                         <div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: isSelected ? '#1d4ed8' : '#1e293b' }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: isSelected ? 'var(--color-blue-700)' : '#1e293b' }}>
                             {shift.id}
                           </div>
-                          <div style={{ fontSize: 10, color: isSelected ? '#2563eb' : '#64748b', marginTop: 1 }}>
+                          <div style={{ fontSize: 10, color: isSelected ? 'var(--color-blue-600)' : '#64748b', marginTop: 1 }}>
                             {shift.period}
                           </div>
                         </div>
@@ -2086,8 +2086,8 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                                 fontSize: 11,
                                 padding: '3px 8px',
                                 borderRadius: 6,
-                                border: isActive ? '1px solid #2563eb' : '1px solid #cbd5e1',
-                                background: isActive ? '#2563eb' : '#ffffff',
+                                border: isActive ? '1px solid var(--color-blue-600)' : '1px solid #cbd5e1',
+                                background: isActive ? 'var(--color-blue-600)' : '#ffffff',
                                 color: isActive ? '#ffffff' : '#334155',
                                 cursor: 'pointer',
                                 fontWeight: isActive ? 600 : 500,
@@ -2169,16 +2169,16 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                             borderRadius: 8,
                             fontSize: 12,
                             fontWeight: isSelected ? 650 : 500,
-                            border: isSelected ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                            background: isSelected ? '#eff6ff' : '#ffffff',
-                            color: isSelected ? '#1d4ed8' : '#475569',
+                            border: isSelected ? '1.5px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                            background: isSelected ? 'var(--color-blue-50)' : '#ffffff',
+                            color: isSelected ? 'var(--color-blue-700)' : '#475569',
                             cursor: 'pointer',
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: 1,
-                            boxShadow: isSelected ? '0 1px 3px rgba(37, 99, 235, 0.12)' : 'none',
+                            boxShadow: isSelected ? '0 1px 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent)' : 'none',
                           }}
                         >
                           <span>{day.label}</span>
@@ -2187,7 +2187,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                               width: 4,
                               height: 4,
                               borderRadius: '50%',
-                              background: isSelected ? '#2563eb' : 'transparent',
+                              background: isSelected ? 'var(--color-blue-600)' : 'transparent',
                             }}
                           />
                         </button>
@@ -2239,7 +2239,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                       style={{
                         fontSize: 12.5,
                         fontWeight: 600,
-                        color: status === 'ACTIVE' ? '#1d4ed8' : '#1e293b',
+                        color: status === 'ACTIVE' ? 'var(--color-blue-700)' : '#1e293b',
                       }}
                     >
                       Active Profile
@@ -2251,7 +2251,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                   {status === 'ACTIVE' && (
                     <CheckCircle2
                       size={16}
-                      style={{ color: '#2563eb', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
+                      style={{ color: 'var(--color-blue-600)', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
                     />
                   )}
                 </button>
@@ -2277,7 +2277,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                       style={{
                         fontSize: 12.5,
                         fontWeight: 600,
-                        color: status === 'INACTIVE' ? '#1d4ed8' : '#1e293b',
+                        color: status === 'INACTIVE' ? 'var(--color-blue-700)' : '#1e293b',
                       }}
                     >
                       Inactive Profile
@@ -2289,7 +2289,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                   {status === 'INACTIVE' && (
                     <CheckCircle2
                       size={16}
-                      style={{ color: '#2563eb', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
+                      style={{ color: 'var(--color-blue-600)', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
                     />
                   )}
                 </button>
@@ -2410,14 +2410,14 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                       height: 40,
                       borderRadius: '50%',
                       background: '#ffffff',
-                      color: selectedFile ? '#2563eb' : '#64748b',
+                      color: selectedFile ? 'var(--color-blue-600)' : '#64748b',
                       display: 'grid',
                       placeItems: 'center',
                       border: '1px solid #e2e8f0',
                       boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
                     }}
                   >
-                    {selectedFile ? <CheckCircle2 size={22} style={{ color: '#2563eb' }} /> : <UploadCloud size={22} />}
+                    {selectedFile ? <CheckCircle2 size={22} style={{ color: 'var(--color-blue-600)' }} /> : <UploadCloud size={22} />}
                   </div>
 
                   {selectedFile ? (
@@ -2517,7 +2517,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 5,
-                      background: selectedFile ? '#2563eb' : '#e2e8f0',
+                      background: selectedFile ? 'var(--color-blue-600)' : '#e2e8f0',
                       color: selectedFile ? '#ffffff' : '#94a3b8',
                       border: 'none',
                       cursor: selectedFile ? 'pointer' : 'not-allowed',
@@ -2577,12 +2577,12 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                                 width: 30,
                                 height: 30,
                                 borderRadius: 7,
-                                background: '#eff6ff',
-                                color: '#2563eb',
+                                background: 'var(--color-blue-50)',
+                                color: 'var(--color-blue-600)',
                                 display: 'grid',
                                 placeItems: 'center',
                                 flexShrink: 0,
-                                border: '1px solid #dbeafe',
+                                border: '1px solid var(--color-blue-100)',
                               }}
                             >
                               <FileText size={15} />
@@ -2779,8 +2779,8 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
         cancelText="Cancel"
         okButtonProps={{
           style: {
-            background: '#2563eb',
-            borderColor: '#2563eb',
+            background: 'var(--color-blue-600)',
+            borderColor: 'var(--color-blue-600)',
             borderRadius: 6,
             fontWeight: 600,
           },
@@ -2882,7 +2882,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
               {modalDuration && (
                 <span
                   style={{
-                    background: '#2563eb',
+                    background: 'var(--color-blue-600)',
                     color: '#ffffff',
                     padding: '3px 10px',
                     borderRadius: 12,
@@ -2918,9 +2918,9 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                     style={{
                       padding: '6px 10px',
                       borderRadius: 6,
-                      border: isMatch ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                      background: isMatch ? '#eff6ff' : '#ffffff',
-                      color: isMatch ? '#1d4ed8' : '#334155',
+                      border: isMatch ? '1.5px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                      background: isMatch ? 'var(--color-blue-50)' : '#ffffff',
+                      color: isMatch ? 'var(--color-blue-700)' : '#334155',
                       fontSize: 11.5,
                       fontWeight: isMatch ? 700 : 500,
                       textAlign: 'left',
@@ -2931,7 +2931,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                     }}
                   >
                     <span>{preset.label}</span>
-                    <span style={{ fontSize: 10, color: isMatch ? '#2563eb' : '#94a3b8' }}>
+                    <span style={{ fontSize: 10, color: isMatch ? 'var(--color-blue-600)' : '#94a3b8' }}>
                       {preset.desc}
                     </span>
                   </button>

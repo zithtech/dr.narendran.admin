@@ -6,6 +6,7 @@ import { DataView, type Facet } from '../../../components/ui/DataView';
 import { Drawer, DrawerSection } from '../../../components/ui/Drawer';
 import { ConfirmDialog } from '../../../components/ui/Modal';
 import { Badge } from '../../../components/ui/primitives';
+import { QuickSelect } from '../../../components/ui/QuickSelect';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { timeAgo } from '../../../lib/format';
@@ -17,7 +18,6 @@ import {
   ArticleCard,
   articleColumns,
 } from '../components/ArticleListParts';
-import { QuickSelect } from '../components/QuickSelect';
 import { useSupportArticles } from '../hooks/useSupportArticles';
 import { ARTICLE_STATUS_LABELS, labelOf, type SupportAudience } from '../lib/supportLabels';
 import { articleStats, type ArticleView, inArticleView } from '../lib/supportStats';
@@ -479,10 +479,10 @@ export function KnowledgeBaseTab({
                 className="ui-btn ui-btn-primary"
                 disabled={submitting}
                 style={{
-                  background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                  borderColor: '#1d4ed8',
+                  background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
+                  borderColor: 'var(--color-blue-700)',
                   color: '#ffffff',
-                  boxShadow: '0 2px 6px rgba(37, 99, 235, 0.28)',
+                  boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
                 }}
               >
                 {submitting ? 'Saving…' : editingArticle ? 'Update Article' : 'Save Article'}

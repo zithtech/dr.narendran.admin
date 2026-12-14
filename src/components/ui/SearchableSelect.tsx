@@ -150,7 +150,7 @@ export function SearchableSelect({
       right = undefined;
     }
 
-    setIsTeal(triggerRef.current.closest('.ui-theme-teal') !== null);
+    setIsTeal(triggerRef.current.closest('.ui-theme-teal, .ui-drawer, .ui-overlay.is-drawer, .ant-drawer') !== null);
     setMenuStyle({
       position: 'fixed',
       top: openUpward ? 'auto' : `${Math.max(0, rect.bottom + 4)}px`,

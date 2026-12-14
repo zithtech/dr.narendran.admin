@@ -389,13 +389,13 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'grid',
               placeItems: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <GitBranch size={19} />
@@ -473,9 +473,9 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -500,8 +500,8 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
             transition: all 0.15s ease;
           }
           .branch-drawer-modal .ui-input:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .branch-status-btn {
@@ -517,9 +517,9 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
             position: relative;
           }
           .branch-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .branch-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -530,14 +530,14 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
             border-color: #cbd5e1;
           }
           .branch-submit-btn {
-            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+            background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
+            box-shadow: 0 2px 8px color-mix(in srgb, var(--color-blue-600) 28%, transparent) !important;
             border: none !important;
             color: #ffffff !important;
           }
           .branch-submit-btn:hover:not(:disabled) {
-            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36) !important;
+            background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
+            box-shadow: 0 4px 12px color-mix(in srgb, var(--color-blue-600) 36%, transparent) !important;
           }
           @media (max-width: 640px) {
             .branch-drawer-modal {
@@ -722,7 +722,7 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: '#475569' }}>
-                  <Info size={14} style={{ color: '#2563eb', flexShrink: 0 }} />
+                  <Info size={14} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
                   <span>Branch Reference Code:</span>
                 </div>
                 <div>
@@ -733,11 +733,11 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
                       style={{
                         fontSize: 11,
                         fontWeight: 600,
-                        color: '#1d4ed8',
-                        background: '#eff6ff',
+                        color: 'var(--color-blue-700)',
+                        background: 'var(--color-blue-50)',
                         padding: '2px 8px',
                         borderRadius: 6,
-                        border: '1px solid #dbeafe',
+                        border: '1px solid var(--color-blue-100)',
                       }}
                     >
                       Auto-generated (e.g. BRN-001)
@@ -1138,7 +1138,7 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
                     style={{
                       fontSize: 12.5,
                       fontWeight: 600,
-                      color: status === 'ACTIVE' ? '#1d4ed8' : '#1e293b',
+                      color: status === 'ACTIVE' ? 'var(--color-blue-700)' : '#1e293b',
                     }}
                   >
                     Active & Operational
@@ -1150,7 +1150,7 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
                 {status === 'ACTIVE' && (
                   <CheckCircle2
                     size={16}
-                    style={{ color: '#2563eb', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
+                    style={{ color: 'var(--color-blue-600)', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
                   />
                 )}
               </button>
@@ -1176,7 +1176,7 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
                     style={{
                       fontSize: 12.5,
                       fontWeight: 600,
-                      color: status === 'INACTIVE' ? '#1d4ed8' : '#1e293b',
+                      color: status === 'INACTIVE' ? 'var(--color-blue-700)' : '#1e293b',
                     }}
                   >
                     Inactive / Suspended
@@ -1188,7 +1188,7 @@ export default function BranchModal({ isOpen, onClose, branch, onSave }: BranchM
                 {status === 'INACTIVE' && (
                   <CheckCircle2
                     size={16}
-                    style={{ color: '#2563eb', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
+                    style={{ color: 'var(--color-blue-600)', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
                   />
                 )}
               </button>

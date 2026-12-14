@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import dayjs from 'dayjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -88,15 +88,13 @@ describe('Attendance Break Duration & Session Display', () => {
     expect(await screen.findByText('0h 15m')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
 
-    const expandBtns = screen.queryAllByTitle('Expand sessions');
-    if (expandBtns.length > 0) {
-      fireEvent.click(expandBtns[0]!);
-    }
-
-    expect(await screen.findByText('Break')).toBeInTheDocument();
-    expect(screen.getByText('Session 1')).toBeInTheDocument();
-    expect(screen.getByText('Session 2')).toBeInTheDocument();
-    expect(screen.getAllByText('15m').length).toBeGreaterThanOrEqual(2);
+    // The day's sessions open in a drawer.
+    fireEvent.click(await screen.findByRole('button', { name: /^Sessions of / }));
+    const sessions = within(await screen.findByRole('list', { name: 'Sessions' }));
+    expect(sessions.getByText('Break')).toBeInTheDocument();
+    expect(sessions.getByText('Session 1')).toBeInTheDocument();
+    expect(sessions.getByText('Session 2')).toBeInTheDocument();
+    expect(sessions.getByText('15m')).toBeInTheDocument();
   });
 });
 

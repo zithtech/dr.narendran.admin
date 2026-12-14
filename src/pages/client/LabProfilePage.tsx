@@ -1059,14 +1059,14 @@ export default function LabProfilePage() {
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                color: '#2563eb',
-                border: '1px solid #bfdbfe',
+                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                color: 'var(--color-blue-600)',
+                border: '1px solid var(--color-blue-200)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+                boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
               }}
             >
               <FlaskConical size={19} style={{ display: 'block', margin: 'auto' }} />
@@ -1142,9 +1142,9 @@ export default function LabProfilePage() {
               width: 26px;
               height: 26px;
               border-radius: 7px;
-              background: #eff6ff;
-              color: #2563eb;
-              border: 1px solid #dbeafe;
+              background: var(--color-blue-50);
+              color: var(--color-blue-600);
+              border: 1px solid var(--color-blue-100);
               display: flex;
               align-items: center;
               justify-content: center;
@@ -1177,8 +1177,8 @@ export default function LabProfilePage() {
               color: #0f172a;
             }
             .lab-drawer-modal .ui-input:focus {
-              border-color: #2563eb !important;
-              box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+              border-color: var(--color-blue-600) !important;
+              box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
               outline: none;
             }
             .lab-drawer-modal .ui-input.has-error {

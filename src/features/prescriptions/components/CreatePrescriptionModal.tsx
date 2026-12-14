@@ -891,10 +891,10 @@ export default function CreatePrescriptionModal({
                     fontSize: 10.5,
                     padding: '1px 6px',
                     borderRadius: 4,
-                    background: '#eff6ff',
-                    color: '#2563eb',
+                    background: 'var(--color-blue-50)',
+                    color: 'var(--color-blue-600)',
                     fontWeight: 600,
-                    border: '1px solid #dbeafe',
+                    border: '1px solid var(--color-blue-100)',
                   }}
                 >
                   {strengthStr}
@@ -1400,13 +1400,13 @@ export default function CreatePrescriptionModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#2563eb',
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.14)',
+              color: 'var(--color-blue-600)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 14%, transparent)',
               flexShrink: 0,
             }}
           >
@@ -1473,10 +1473,10 @@ export default function CreatePrescriptionModal({
                 padding: '0 20px',
                 fontSize: 13,
                 fontWeight: 600,
-                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
                 border: 'none',
                 borderRadius: 8,
-                boxShadow: '0 2px 8px rgba(37, 99, 235, 0.28)',
+                boxShadow: '0 2px 8px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
                 color: '#ffffff',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1526,9 +1526,9 @@ export default function CreatePrescriptionModal({
           width: 28px;
           height: 28px;
           border-radius: 8px;
-          background: #eff6ff;
-          color: #2563eb;
-          border: 1px solid #dbeafe;
+          background: var(--color-blue-50);
+          color: var(--color-blue-600);
+          border: 1px solid var(--color-blue-100);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1565,8 +1565,8 @@ export default function CreatePrescriptionModal({
           background: #f8fafc !important;
         }
         .rx-field-input:focus {
-          border-color: #2563eb !important;
-          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+          border-color: var(--color-blue-600) !important;
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
           background: #ffffff !important;
           outline: none !important;
         }
@@ -1589,8 +1589,8 @@ export default function CreatePrescriptionModal({
           background: #f8fafc !important;
         }
         .rx-drawer .rx-select-tall.ant-select-focused .ant-select-selector {
-          border-color: #2563eb !important;
-          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+          border-color: var(--color-blue-600) !important;
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
           background: #ffffff !important;
         }
         .rx-drawer .rx-select-tall .ant-select-selection-item,
@@ -1618,8 +1618,8 @@ export default function CreatePrescriptionModal({
           background: #f8fafc !important;
         }
         .rx-drawer .rx-select-compact.ant-select-focused .ant-select-selector {
-          border-color: #2563eb !important;
-          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+          border-color: var(--color-blue-600) !important;
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
           background: #ffffff !important;
         }
         .rx-drawer .rx-select-compact .ant-select-selection-item,
@@ -1643,8 +1643,8 @@ export default function CreatePrescriptionModal({
           background: #f8fafc !important;
         }
         .rx-field-compact:focus {
-          border-color: #2563eb !important;
-          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+          border-color: var(--color-blue-600) !important;
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
           background: #ffffff !important;
           outline: none !important;
         }
@@ -1690,7 +1690,7 @@ export default function CreatePrescriptionModal({
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: '#2563eb',
+                      color: 'var(--color-blue-600)',
                       fontSize: 11.5,
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -1721,7 +1721,7 @@ export default function CreatePrescriptionModal({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <User size={15} style={{ color: '#2563eb', flexShrink: 0 }} />
+                    <User size={15} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
                     <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       <span style={{ fontWeight: 650, color: '#0f172a', fontSize: 13 }}>
                         {formatPatientDisplayName(selectedPatient.name, selectedPatient.patient_id)}
@@ -1741,7 +1741,7 @@ export default function CreatePrescriptionModal({
                       style={{
                         background: 'none',
                         border: 'none',
-                        color: '#2563eb',
+                        color: 'var(--color-blue-600)',
                         fontSize: 11.5,
                         cursor: 'pointer',
                         fontWeight: 600,
@@ -1832,9 +1832,9 @@ export default function CreatePrescriptionModal({
                   fontSize: 11.5,
                   padding: '3px 9px',
                   borderRadius: 6,
-                  background: '#eff6ff',
-                  border: '1px solid #dbeafe',
-                  color: '#1d4ed8',
+                  background: 'var(--color-blue-50)',
+                  border: '1px solid var(--color-blue-100)',
+                  color: 'var(--color-blue-700)',
                   fontWeight: 600,
                 }}
               >
@@ -1859,7 +1859,7 @@ export default function CreatePrescriptionModal({
           <div
             className="rx-section-card"
             style={{
-              border: '1px solid #e0e7ff',
+              border: '1px solid var(--color-blue-100)',
               background: '#fcfdff',
               borderRadius: 12,
               padding: '16px 18px',
@@ -1897,7 +1897,7 @@ export default function CreatePrescriptionModal({
                       Physical Vitals &amp; Metrics
                     </div>
                     {vitalsLoading ? (
-                      <span style={{ fontSize: 11, color: '#6366f1', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span style={{ fontSize: 11, color: 'var(--color-blue-500)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         <RefreshCw size={11} className="animate-spin" /> Fetching vitals...
                       </span>
                     ) : (
@@ -1934,8 +1934,8 @@ export default function CreatePrescriptionModal({
                           style={{
                             fontSize: 11,
                             fontWeight: 700,
-                            color: '#4338ca',
-                            background: '#e0e7ff',
+                            color: 'var(--color-blue-700)',
+                            background: 'var(--color-blue-100)',
                             padding: '3px 9px',
                             borderRadius: 6,
                           }}
@@ -2166,9 +2166,9 @@ export default function CreatePrescriptionModal({
                     fontSize: 11.5,
                     padding: '4px 10px',
                     borderRadius: 6,
-                    border: diagnosis === cd ? '1px solid #93c5fd' : '1px solid #e2e8f0',
-                    background: diagnosis === cd ? '#eff6ff' : '#f8fafc',
-                    color: diagnosis === cd ? '#1d4ed8' : '#475569',
+                    border: diagnosis === cd ? '1px solid var(--color-blue-300, #93c5fd)' : '1px solid #e2e8f0',
+                    background: diagnosis === cd ? 'var(--color-blue-50)' : '#f8fafc',
+                    color: diagnosis === cd ? 'var(--color-blue-700)' : '#475569',
                     cursor: 'pointer',
                     fontWeight: diagnosis === cd ? 600 : 500,
                     transition: 'all 0.15s ease',
@@ -2250,7 +2250,7 @@ export default function CreatePrescriptionModal({
                                 {pkg.description}
                               </div>
                             )}
-                            <div style={{ fontSize: 10.5, color: '#2563eb', marginTop: 3 }}>
+                            <div style={{ fontSize: 10.5, color: 'var(--color-blue-600)', marginTop: 3 }}>
                               {(pkg.medicines || []).slice(0, 3).map((m) => m.medicine_name).join(', ')}
                               {(pkg.medicines?.length || 0) > 3 ? ` +${(pkg.medicines?.length || 0) - 3} more` : ''}
                             </div>
@@ -2267,9 +2267,9 @@ export default function CreatePrescriptionModal({
                   style={{
                     fontSize: 12,
                     fontWeight: 600,
-                    color: '#2563eb',
-                    background: '#eff6ff',
-                    border: '1px solid #dbeafe',
+                    color: 'var(--color-blue-600)',
+                    background: 'var(--color-blue-50)',
+                    border: '1px solid var(--color-blue-100)',
                     borderRadius: 6,
                     padding: '5px 12px',
                     cursor: 'pointer',
@@ -2309,9 +2309,9 @@ export default function CreatePrescriptionModal({
                   style={{
                     fontSize: 12,
                     fontWeight: 600,
-                    color: '#2563eb',
-                    background: '#eff6ff',
-                    border: '1px solid #dbeafe',
+                    color: 'var(--color-blue-600)',
+                    background: 'var(--color-blue-50)',
+                    border: '1px solid var(--color-blue-100)',
                     borderRadius: 6,
                     padding: '5px 12px',
                     cursor: 'pointer',
@@ -2348,8 +2348,8 @@ export default function CreatePrescriptionModal({
                 gap: 6,
                 marginBottom: 14,
                 padding: '8px 12px',
-                background: '#eff6ff',
-                border: '1px solid #dbeafe',
+                background: 'var(--color-blue-50)',
+                border: '1px solid var(--color-blue-100)',
                 borderRadius: 8,
               }}
             >
@@ -2357,14 +2357,14 @@ export default function CreatePrescriptionModal({
                 style={{
                   fontSize: 11.5,
                   fontWeight: 700,
-                  color: '#1e40af',
+                  color: 'var(--color-blue-800)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 5,
                   marginRight: 4,
                 }}
               >
-                <Package size={13} style={{ color: '#2563eb' }} /> Available Packages:
+                <Package size={13} style={{ color: 'var(--color-blue-600)' }} /> Available Packages:
               </span>
               {availablePackages.map((pkg) => {
                 const medNames = (pkg.medicines || []).map((m) => m.medicine_name).join(', ');
@@ -2377,7 +2377,7 @@ export default function CreatePrescriptionModal({
                         {pkg.description && (
                           <div style={{ color: '#cbd5e1', marginTop: 2 }}>{pkg.description}</div>
                         )}
-                        <div style={{ marginTop: 4, color: '#bfdbfe' }}>
+                        <div style={{ marginTop: 4, color: 'var(--color-blue-200)' }}>
                           <strong>Includes:</strong> {medNames || 'No medicines'}
                         </div>
                       </div>
@@ -2390,9 +2390,9 @@ export default function CreatePrescriptionModal({
                         fontSize: 11,
                         padding: '3px 9px',
                         borderRadius: 6,
-                        border: '1px solid #93c5fd',
+                        border: '1px solid var(--color-blue-300, #93c5fd)',
                         background: '#ffffff',
-                        color: '#1d4ed8',
+                        color: 'var(--color-blue-700)',
                         cursor: 'pointer',
                         fontWeight: 600,
                         display: 'inline-flex',
@@ -2401,14 +2401,14 @@ export default function CreatePrescriptionModal({
                         transition: 'all 0.15s ease',
                       }}
                       onMouseEnter={(e) => {
-                        e.currentTarget.style.background = '#2563eb';
+                        e.currentTarget.style.background = 'var(--color-blue-600)';
                         e.currentTarget.style.color = '#ffffff';
-                        e.currentTarget.style.borderColor = '#2563eb';
+                        e.currentTarget.style.borderColor = 'var(--color-blue-600)';
                       }}
                       onMouseLeave={(e) => {
                         e.currentTarget.style.background = '#ffffff';
-                        e.currentTarget.style.color = '#1d4ed8';
-                        e.currentTarget.style.borderColor = '#93c5fd';
+                        e.currentTarget.style.color = 'var(--color-blue-700)';
+                        e.currentTarget.style.borderColor = 'var(--color-blue-300, #93c5fd)';
                       }}
                     >
                       <Plus size={11} />
@@ -2428,14 +2428,14 @@ export default function CreatePrescriptionModal({
                 <div
                   key={med.key}
                   style={{
-                    border: isCatalogLinked ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                    border: isCatalogLinked ? '1px solid var(--color-blue-200)' : '1px solid #e2e8f0',
                     borderRadius: 10,
                     background: isCatalogLinked ? '#f8fbff' : '#fafbfc',
                     padding: '16px 18px',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 14,
-                    boxShadow: isCatalogLinked ? '0 1px 3px rgba(37, 99, 235, 0.06)' : 'none',
+                    boxShadow: isCatalogLinked ? '0 1px 3px color-mix(in srgb, var(--color-blue-600) 6%, transparent)' : 'none',
                   }}
                 >
                   {/* Top Bar: Number badge, Search/Name Autocomplete, Variants selector, Delete */}
@@ -2445,8 +2445,8 @@ export default function CreatePrescriptionModal({
                         width: 26,
                         height: 26,
                         borderRadius: '50%',
-                        background: isCatalogLinked ? '#2563eb' : '#dbeafe',
-                        color: isCatalogLinked ? '#ffffff' : '#1d4ed8',
+                        background: isCatalogLinked ? 'var(--color-blue-600)' : 'var(--color-blue-100)',
+                        color: isCatalogLinked ? '#ffffff' : 'var(--color-blue-700)',
                         fontSize: 11.5,
                         fontWeight: 700,
                         display: 'flex',
@@ -2492,9 +2492,9 @@ export default function CreatePrescriptionModal({
                                 style={{
                                   fontSize: 11.5,
                                   fontWeight: 600,
-                                  color: '#2563eb',
-                                  background: '#eff6ff',
-                                  border: '1px solid #dbeafe',
+                                  color: 'var(--color-blue-600)',
+                                  background: 'var(--color-blue-50)',
+                                  border: '1px solid var(--color-blue-100)',
                                   borderRadius: 5,
                                   padding: '3px 9px',
                                   cursor: 'pointer',
@@ -2570,7 +2570,7 @@ export default function CreatePrescriptionModal({
                           alignItems: 'center',
                           gap: 4,
                           fontWeight: 650,
-                          color: '#2563eb',
+                          color: 'var(--color-blue-600)',
                         }}
                       >
                         <ShieldCheck size={13} />
@@ -3180,9 +3180,9 @@ export default function CreatePrescriptionModal({
                         fontSize: 12,
                         fontWeight: followUpDays === days ? 650 : 500,
                         borderRadius: 7,
-                        border: followUpDays === days ? '1px solid #93c5fd' : '1px solid #e2e8f0',
-                        background: followUpDays === days ? '#eff6ff' : '#ffffff',
-                        color: followUpDays === days ? '#1d4ed8' : '#475569',
+                        border: followUpDays === days ? '1px solid var(--color-blue-300, #93c5fd)' : '1px solid #e2e8f0',
+                        background: followUpDays === days ? 'var(--color-blue-50)' : '#ffffff',
+                        color: followUpDays === days ? 'var(--color-blue-700)' : '#475569',
                         cursor: 'pointer',
                       }}
                     >

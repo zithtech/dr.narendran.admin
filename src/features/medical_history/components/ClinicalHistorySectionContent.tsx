@@ -1385,9 +1385,9 @@ export const ClinicalHistorySectionContent = forwardRef<
           width: 26px;
           height: 26px;
           border-radius: 7px;
-          background: #eff6ff;
-          color: #2563eb;
-          border: 1px solid #dbeafe;
+          background: var(--color-blue-50);
+          color: var(--color-blue-600);
+          border: 1px solid var(--color-blue-100);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1455,8 +1455,8 @@ export const ClinicalHistorySectionContent = forwardRef<
         .clinical-history-section-root select:focus,
         .clinical-history-section-root textarea:focus,
         .clinical-history-section-root .patient-form-input:focus {
-          border-color: #2563eb !important;
-          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+          border-color: var(--color-blue-600) !important;
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
           outline: none !important;
         }
         .clinical-dynamic-row {
@@ -1473,8 +1473,8 @@ export const ClinicalHistorySectionContent = forwardRef<
           height: 32px;
           border-radius: 8px;
           border: 1px dashed #93c5fd;
-          background: #eff6ff;
-          color: #1d4ed8;
+          background: var(--color-blue-50);
+          color: var(--color-blue-700);
           font-size: 12px;
           font-weight: 600;
           display: inline-flex;
@@ -1485,7 +1485,7 @@ export const ClinicalHistorySectionContent = forwardRef<
           transition: all 0.15s ease;
         }
         .clinical-add-btn:hover {
-          background: #dbeafe;
+          background: var(--color-blue-100);
           border-color: #60a5fa;
         }
       `}</style>
@@ -1514,13 +1514,13 @@ export const ClinicalHistorySectionContent = forwardRef<
                   width: 38,
                   height: 38,
                   borderRadius: 10,
-                  background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                  color: '#2563eb',
-                  border: '1px solid #bfdbfe',
+                  background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                  color: 'var(--color-blue-600)',
+                  border: '1px solid var(--color-blue-200)',
                   display: 'grid',
                   placeItems: 'center',
                   flexShrink: 0,
-                  boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+                  boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
                 }}
               >
                 <Stethoscope size={18} />
@@ -1595,9 +1595,9 @@ export const ClinicalHistorySectionContent = forwardRef<
                     gap: 6,
                     padding: '6px 12px',
                     borderRadius: 6,
-                    border: isActive ? '1px solid #2563eb' : '1px solid #e2e8f0',
-                    backgroundColor: isActive ? '#eff6ff' : '#ffffff',
-                    color: isActive ? '#1d4ed8' : '#475569',
+                    border: isActive ? '1px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                    backgroundColor: isActive ? 'var(--color-blue-50)' : '#ffffff',
+                    color: isActive ? 'var(--color-blue-700)' : '#475569',
                     fontSize: 12,
                     fontWeight: isActive ? 700 : 500,
                     cursor: 'pointer',
@@ -1610,7 +1610,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       width: 18,
                       height: 18,
                       borderRadius: '50%',
-                      backgroundColor: isActive ? '#2563eb' : '#f1f5f9',
+                      backgroundColor: isActive ? 'var(--color-blue-600)' : '#f1f5f9',
                       color: isActive ? '#ffffff' : '#64748b',
                       fontSize: 10,
                       display: 'inline-flex',
@@ -1718,7 +1718,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   step={1}
                   value={painLevel}
                   onChange={(e) => setPainLevel(parseInt(e.target.value, 10))}
-                  style={{ width: '100%', accentColor: '#2563eb' }}
+                  style={{ width: '100%', accentColor: 'var(--color-blue-600)' }}
                 />
               </div>
             </div>
@@ -2108,7 +2108,7 @@ export const ClinicalHistorySectionContent = forwardRef<
             <div className="patient-section-card">
               <div className="patient-section-header" style={{ justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div className="patient-section-badge" style={{ background: '#eff6ff', color: '#2563eb', borderColor: '#dbeafe' }}>
+                  <div className="patient-section-badge" style={{ background: 'var(--color-blue-50)', color: 'var(--color-blue-600)', borderColor: 'var(--color-blue-100)' }}>
                     <Activity size={14} />
                   </div>
                   <div className="patient-section-tag">Common Chronic Diseases</div>
@@ -2153,8 +2153,8 @@ export const ClinicalHistorySectionContent = forwardRef<
                     alignItems: 'center',
                     gap: 8,
                     padding: '8px 12px',
-                    backgroundColor: '#eff6ff',
-                    border: '1px solid #bfdbfe',
+                    backgroundColor: 'var(--color-blue-50)',
+                    border: '1px solid var(--color-blue-200)',
                     borderRadius: 8,
                   }}
                 >
@@ -2212,9 +2212,9 @@ export const ClinicalHistorySectionContent = forwardRef<
                         gap: 8,
                         fontSize: 12,
                         padding: '7px 10px',
-                        backgroundColor: checked ? '#eff6ff' : '#f8fafc',
+                        backgroundColor: checked ? 'var(--color-blue-50)' : '#f8fafc',
                         borderRadius: 8,
-                        border: `1.5px solid ${checked ? '#3b82f6' : '#e2e8f0'}`,
+                        border: `1.5px solid ${checked ? 'var(--color-blue-500)' : '#e2e8f0'}`,
                         cursor: 'pointer',
                         transition: 'all 0.15s ease',
                         boxShadow: checked ? '0 1px 2px rgba(59, 130, 246, 0.08)' : 'none',
@@ -2224,12 +2224,12 @@ export const ClinicalHistorySectionContent = forwardRef<
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleChronicDisease(disease)}
-                        style={{ accentColor: '#2563eb', cursor: 'pointer', width: 14, height: 14 }}
+                        style={{ accentColor: 'var(--color-blue-600)', cursor: 'pointer', width: 14, height: 14 }}
                       />
-                      <span style={{ color: checked ? '#1d4ed8' : '#334155', fontWeight: checked ? 600 : 500, flex: 1, userSelect: 'none' }}>
+                      <span style={{ color: checked ? 'var(--color-blue-700)' : '#334155', fontWeight: checked ? 600 : 500, flex: 1, userSelect: 'none' }}>
                         {disease}
                       </span>
-                      {checked && <Check size={13} style={{ color: '#2563eb', flexShrink: 0 }} />}
+                      {checked && <Check size={13} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />}
                       {isCustom && (
                         <button
                           type="button"
@@ -2278,8 +2278,8 @@ export const ClinicalHistorySectionContent = forwardRef<
                     fontWeight: 500,
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#3b82f6';
-                    e.currentTarget.style.color = '#2563eb';
+                    e.currentTarget.style.borderColor = 'var(--color-blue-500)';
+                    e.currentTarget.style.color = 'var(--color-blue-600)';
                     e.currentTarget.style.backgroundColor = '#f8fafc';
                   }}
                   onMouseLeave={(e) => {
@@ -2505,9 +2505,9 @@ export const ClinicalHistorySectionContent = forwardRef<
                 <div
                   style={{
                     padding: 12,
-                    backgroundColor: respHas === 'Yes' ? '#eff6ff' : '#f8fafc',
+                    backgroundColor: respHas === 'Yes' ? 'var(--color-blue-50)' : '#f8fafc',
                     borderRadius: 8,
-                    border: `1px solid ${respHas === 'Yes' ? '#bfdbfe' : '#e2e8f0'}`,
+                    border: `1px solid ${respHas === 'Yes' ? 'var(--color-blue-200)' : '#e2e8f0'}`,
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 8,
@@ -2516,7 +2516,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Activity size={13} style={{ color: '#2563eb' }} />
+                      <Activity size={13} style={{ color: 'var(--color-blue-600)' }} />
                       <span style={{ fontSize: 12.5, fontWeight: 650, color: '#0f172a' }}>Respiratory Diseases</span>
                     </div>
                     <SearchableSelect
@@ -2606,7 +2606,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       {/* Item Top Bar with Condition label and Remove button */}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #f1f5f9', paddingBottom: 8 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: '#2563eb', backgroundColor: '#eff6ff', padding: '2px 8px', borderRadius: 12, border: '1px solid #dbeafe' }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-blue-600)', backgroundColor: 'var(--color-blue-50)', padding: '2px 8px', borderRadius: 12, border: '1px solid var(--color-blue-100)' }}>
                             Condition #{idx + 1}
                           </span>
                           {d.disease_name && (
@@ -3477,7 +3477,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     size="small"
                     onClick={addFamilyMember}
                     icon={<Plus size={13} />}
-                    style={{ backgroundColor: '#2563eb', display: 'flex', alignItems: 'center', gap: 4 }}
+                    style={{ backgroundColor: 'var(--color-blue-600)', display: 'flex', alignItems: 'center', gap: 4 }}
                   >
                     Add Relative
                   </Button>
@@ -3533,11 +3533,11 @@ export const ClinicalHistorySectionContent = forwardRef<
                             style={{
                               fontSize: 11,
                               fontWeight: 700,
-                              color: '#2563eb',
-                              backgroundColor: '#eff6ff',
+                              color: 'var(--color-blue-600)',
+                              backgroundColor: 'var(--color-blue-50)',
                               padding: '2px 8px',
                               borderRadius: 12,
-                              border: '1px solid #dbeafe',
+                              border: '1px solid var(--color-blue-100)',
                             }}
                           >
                             Relative #{idx + 1}
@@ -3855,7 +3855,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
                     {/* Gravida */}
                     <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
-                      <span style={{ fontSize: 10.5, fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-blue-600)', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
                         Gravida (G)
                       </span>
                       <span style={{ fontSize: 10, color: '#64748b', display: 'block', marginBottom: 6 }}>Pregnancies</span>
@@ -3980,7 +3980,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                 {/* Breastfeeding, Contraception, HRT */}
                 <div className="patient-section-card">
                   <div className="patient-section-header">
-                    <div className="patient-section-badge" style={{ background: '#eff6ff', color: '#2563eb', borderColor: '#dbeafe' }}>
+                    <div className="patient-section-badge" style={{ background: 'var(--color-blue-50)', color: 'var(--color-blue-600)', borderColor: 'var(--color-blue-100)' }}>
                       <Pill size={14} />
                     </div>
                     <div className="patient-section-tag">
@@ -4209,7 +4209,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
                 <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                    <Activity size={13} style={{ color: '#2563eb' }} />
+                    <Activity size={13} style={{ color: 'var(--color-blue-600)' }} />
                     Physical Activity Level
                   </label>
                   <SearchableSelect
@@ -4288,7 +4288,7 @@ export const ClinicalHistorySectionContent = forwardRef<
             {/* Upload Box */}
             <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14, backgroundColor: '#f8fafc' }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Upload size={16} style={{ color: '#2563eb' }} />
+                <Upload size={16} style={{ color: 'var(--color-blue-600)' }} />
                 <span>Upload &amp; Attach Medical Documents</span>
               </div>
               <div style={{ fontSize: 11, color: '#64748b', marginBottom: 12 }}>
@@ -4380,7 +4380,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                 />
                 {docFile ? (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                    <FileText size={20} style={{ color: '#2563eb' }} />
+                    <FileText size={20} style={{ color: 'var(--color-blue-600)' }} />
                     <span style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{docFile.name}</span>
                     <span style={{ fontSize: 11, color: '#64748b' }}>({(docFile.size / 1024).toFixed(1)} KB)</span>
                     <button
@@ -4415,7 +4415,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   loading={uploadingDoc}
                   disabled={!docFile || !docTitle.trim()}
                   icon={<Upload size={14} />}
-                  style={{ backgroundColor: '#2563eb', display: 'flex', alignItems: 'center', gap: 6 }}
+                  style={{ backgroundColor: 'var(--color-blue-600)', display: 'flex', alignItems: 'center', gap: 6 }}
                 >
                   Upload &amp; Attach Document
                 </Button>
@@ -4454,8 +4454,8 @@ export const ClinicalHistorySectionContent = forwardRef<
                             width: 32,
                             height: 32,
                             borderRadius: 6,
-                            backgroundColor: '#eff6ff',
-                            color: '#2563eb',
+                            backgroundColor: 'var(--color-blue-50)',
+                            color: 'var(--color-blue-600)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',

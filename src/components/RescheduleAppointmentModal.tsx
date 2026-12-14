@@ -186,17 +186,17 @@ export default function RescheduleAppointmentModal({
           fontSize: 12.5,
           fontWeight: 600,
           border: isSelected
-            ? '2px solid #2563eb'
+            ? '2px solid var(--color-blue-600)'
             : isBooked
               ? '1px dashed #cbd5e1'
               : '1px solid #e2e8f0',
           background: isSelected
-            ? '#eff6ff'
+            ? 'var(--color-blue-50)'
             : isBooked
               ? '#f8fafc'
               : '#ffffff',
           color: isSelected
-            ? '#1d4ed8'
+            ? 'var(--color-blue-700)'
             : isBooked
               ? '#94a3b8'
               : '#1e293b',
@@ -240,14 +240,14 @@ export default function RescheduleAppointmentModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <CalendarClock size={18} style={{ display: 'block', margin: 'auto' }} />
@@ -301,9 +301,9 @@ export default function RescheduleAppointmentModal({
                 style={{
                   fontSize: 11,
                   fontWeight: 700,
-                  color: '#1d4ed8',
-                  background: '#eff6ff',
-                  border: '1px solid #dbeafe',
+                  color: 'var(--color-blue-700)',
+                  background: 'var(--color-blue-50)',
+                  border: '1px solid var(--color-blue-100)',
                   padding: '1.5px 6.5px',
                   borderRadius: 4,
                 }}
@@ -331,7 +331,7 @@ export default function RescheduleAppointmentModal({
           <div className="resched-section-card">
             <div className="resched-section-header">
               <div className="resched-section-badge">
-                <CalendarDays size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+                <CalendarDays size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
               </div>
               <div>
                 <div className="resched-section-title">Select New Date</div>
@@ -357,7 +357,7 @@ export default function RescheduleAppointmentModal({
           <div className="resched-section-card">
             <div className="resched-section-header">
               <div className="resched-section-badge">
-                <Clock size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+                <Clock size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: 6 }}>
                 <div>
@@ -368,9 +368,9 @@ export default function RescheduleAppointmentModal({
                   style={{
                     fontSize: 11,
                     fontWeight: 650,
-                    color: '#1d4ed8',
-                    background: '#eff6ff',
-                    border: '1px solid #dbeafe',
+                    color: 'var(--color-blue-700)',
+                    background: 'var(--color-blue-50)',
+                    border: '1px solid var(--color-blue-100)',
                     padding: '2px 7px',
                     borderRadius: 4,
                   }}
@@ -393,7 +393,7 @@ export default function RescheduleAppointmentModal({
                   fontSize: 13,
                 }}
               >
-                <Loader2 size={16} className="animate-spin" style={{ color: '#2563eb' }} />
+                <Loader2 size={16} className="animate-spin" style={{ color: 'var(--color-blue-600)' }} />
                 <span>Checking doctor availability slots...</span>
               </div>
             ) : dateBlockedReason ? (
@@ -488,7 +488,7 @@ export default function RescheduleAppointmentModal({
                         gap: 5,
                         fontSize: 11.5,
                         fontWeight: 700,
-                        color: '#4338ca',
+                        color: 'var(--color-blue-700)',
                         marginBottom: 6,
                       }}
                     >
@@ -508,7 +508,7 @@ export default function RescheduleAppointmentModal({
           <div className="resched-section-card">
             <div className="resched-section-header">
               <div className="resched-section-badge">
-                <FileText size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+                <FileText size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
               </div>
               <div>
                 <div className="resched-section-title">Reason for Reschedule</div>
@@ -563,10 +563,10 @@ export default function RescheduleAppointmentModal({
               padding: '0 18px',
               height: 36,
               fontWeight: 600,
-              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+              background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
               color: '#ffffff',
               border: 'none',
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 25%, transparent)',
               cursor: submitting || !selectedSlotId ? 'not-allowed' : 'pointer',
             }}
           >
@@ -606,8 +606,8 @@ export default function RescheduleAppointmentModal({
           width: 26px;
           height: 26px;
           border-radius: 6px;
-          background: #eff6ff;
-          border: 1px solid #dbeafe;
+          background: var(--color-blue-50);
+          border: 1px solid var(--color-blue-100);
           display: flex;
           align-items: center;
           justifyContent: center;

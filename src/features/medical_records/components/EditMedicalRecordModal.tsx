@@ -8,6 +8,8 @@ import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord } from '../types/medicalRecords';
 
 interface EditMedicalRecordModalProps {
+  /** Teal accent, to match a teal-themed page. */
+  teal?: boolean;
   record: MedicalRecord | null;
   open: boolean;
   onClose: () => void;
@@ -15,6 +17,7 @@ interface EditMedicalRecordModalProps {
 }
 
 export const EditMedicalRecordModal: React.FC<EditMedicalRecordModalProps> = ({
+  teal = false,
   record,
   open,
   onClose,
@@ -100,7 +103,7 @@ export const EditMedicalRecordModal: React.FC<EditMedicalRecordModalProps> = ({
         onClose={saving ? () => undefined : onClose}
         variant="drawer"
         size="md"
-        className="medical-edit-drawer-modal"
+        className={teal ? 'medical-edit-drawer-modal ui-theme-teal' : 'medical-edit-drawer-modal'}
         title={
           <div className="flex items-center gap-2">
             <FileText size={18} className="text-blue-600" />

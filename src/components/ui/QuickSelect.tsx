@@ -1,4 +1,4 @@
-import { SearchableSelect } from '../../../components/ui/SearchableSelect';
+import { SearchableSelect } from './SearchableSelect';
 
 /**
  * The filter that the stats cards also set. It stands in the toolbar, and on phones, where

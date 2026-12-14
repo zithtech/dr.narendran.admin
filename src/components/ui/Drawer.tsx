@@ -339,10 +339,10 @@ export function CreateDrawer({
         className="ui-btn ui-btn-primary"
         disabled={submitting}
         style={{
-          background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-          borderColor: '#1d4ed8',
+          background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
+          borderColor: 'var(--color-blue-700)',
           color: '#ffffff',
-          boxShadow: '0 2px 6px rgba(37, 99, 235, 0.28)',
+          boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
         }}
       >
         {submitting ? 'Saving...' : submitLabel}

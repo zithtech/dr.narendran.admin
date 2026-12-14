@@ -277,8 +277,8 @@ describe('RBAC UI Action Visibility', () => {
     expect(screen.queryByRole('button', { name: /Add Availability Slot/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Block Date \/ Time/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Add to Monday/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Edit$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Delete slot/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Edit Monday/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Delete Monday/i })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Apply Slot Duration to All Schedules/i }),
     ).not.toBeInTheDocument();
@@ -356,8 +356,8 @@ describe('RBAC UI Action Visibility', () => {
 
     expect(screen.getByRole('button', { name: /Add Availability Slot/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add to Monday/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Edit$/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Delete slot/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Edit Monday/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Delete Monday/i })).not.toBeInTheDocument();
   });
 
   it('distinguishes granular Create vs Update vs Manage permissions in DataView', async () => {

@@ -194,9 +194,9 @@ export default function DoctorAvailabilityModal({
                 width: 34,
                 height: 34,
                 borderRadius: 8,
-                background: '#eff6ff',
-                border: '1px solid #dbeafe',
-                color: '#2563eb',
+                background: 'var(--color-blue-50)',
+                border: '1px solid var(--color-blue-100)',
+                color: 'var(--color-blue-600)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -338,8 +338,8 @@ export default function DoctorAvailabilityModal({
                   disabled={loading}
                   className="ui-btn ui-btn-primary"
                   style={{
-                    background: '#2563eb',
-                    borderColor: '#2563eb',
+                    background: 'var(--color-blue-600)',
+                    borderColor: 'var(--color-blue-600)',
                     color: '#ffffff',
                     fontWeight: 600,
                   }}

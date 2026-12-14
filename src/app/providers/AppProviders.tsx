@@ -18,6 +18,13 @@ interface Props {
  * Order matters: ErrorBoundary is outermost so it still catches a crash thrown
  * while a provider below it is initialising.
  */
+/**
+ * Popups (selects, date pickers, tooltips) opened from a drawer are placed inside that
+ * drawer, so they take its teal accent; everywhere else they go to the page body as before.
+ */
+const popupContainer = (trigger?: HTMLElement): HTMLElement =>
+  trigger?.closest<HTMLElement>('.ant-drawer, .ui-overlay.is-drawer, .ui-drawer') ?? document.body;
+
 export function AppProviders({ children }: Props) {
   // `useState` rather than a module-level `createQueryClient()` call: a
   // module-level client is shared by every test file in the same process and
@@ -29,6 +36,7 @@ export function AppProviders({ children }: Props) {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <ConfigProvider
+          getPopupContainer={popupContainer}
           theme={{
             token: {
               // Mirrors --ui-primary / --ui-font in src/styles/ui.css.

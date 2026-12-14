@@ -1729,7 +1729,7 @@ export default function PatientModal({
               cx={gaugeSize / 2}
               cy={gaugeSize / 2}
               r={gaugeRadius}
-              stroke="#2563eb"
+              stroke="var(--color-blue-600)"
               strokeWidth={gaugeStroke}
               strokeDasharray={gaugeCircumference}
               strokeDashoffset={gaugeDashoffset}
@@ -1798,7 +1798,7 @@ export default function PatientModal({
               <ChevronLeft size={13} />
               <span>All Steps</span>
             </button>
-            <span style={{ fontSize: 10.5, fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-blue-600)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Step 2 of 5
             </span>
           </div>
@@ -1823,9 +1823,9 @@ export default function PatientModal({
                     justifyContent: 'space-between',
                     padding: '8px 10px',
                     borderRadius: 8,
-                    border: isActive ? '1px solid #bfdbfe' : '1px solid transparent',
-                    background: isActive ? '#eff6ff' : 'transparent',
-                    color: isActive ? '#2563eb' : '#475569',
+                    border: isActive ? '1px solid var(--color-blue-200)' : '1px solid transparent',
+                    background: isActive ? 'var(--color-blue-50)' : 'transparent',
+                    color: isActive ? 'var(--color-blue-600)' : '#475569',
                     cursor: 'pointer',
                     textAlign: 'left',
                     transition: 'all 0.15s ease',
@@ -1844,7 +1844,7 @@ export default function PatientModal({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                    <span style={{ color: isActive ? '#2563eb' : '#64748b', flexShrink: 0 }}>
+                    <span style={{ color: isActive ? 'var(--color-blue-600)' : '#64748b', flexShrink: 0 }}>
                       {sub.icon}
                     </span>
                     <span
@@ -1867,7 +1867,7 @@ export default function PatientModal({
                           width: 14,
                           height: 14,
                           borderRadius: '50%',
-                          background: '#2563eb',
+                          background: 'var(--color-blue-600)',
                           color: '#ffffff',
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -1929,9 +1929,9 @@ export default function PatientModal({
                   justifyContent: 'space-between',
                   padding: '8px 10px',
                   borderRadius: 8,
-                  border: isCurrentActive ? '1px solid #bfdbfe' : '1px solid transparent',
-                  background: isCurrentActive ? '#eff6ff' : 'transparent',
-                  color: isCurrentActive ? '#2563eb' : '#475569',
+                  border: isCurrentActive ? '1px solid var(--color-blue-200)' : '1px solid transparent',
+                  background: isCurrentActive ? 'var(--color-blue-50)' : 'transparent',
+                  color: isCurrentActive ? 'var(--color-blue-600)' : '#475569',
                   cursor: 'pointer',
                   textAlign: 'left',
                   transition: 'all 0.15s ease',
@@ -1950,7 +1950,7 @@ export default function PatientModal({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                  <span style={{ color: isCurrentActive ? '#2563eb' : '#64748b', flexShrink: 0 }}>
+                  <span style={{ color: isCurrentActive ? 'var(--color-blue-600)' : '#64748b', flexShrink: 0 }}>
                     {sec.icon}
                   </span>
                   <span
@@ -1976,7 +1976,7 @@ export default function PatientModal({
                         width: 14,
                         height: 14,
                         borderRadius: '50%',
-                        background: '#2563eb',
+                        background: 'var(--color-blue-600)',
                         color: '#ffffff',
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -2052,9 +2052,9 @@ export default function PatientModal({
                   gap: 6,
                   padding: '6px 12px',
                   borderRadius: 8,
-                  border: isActive ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                  backgroundColor: isActive ? '#eff6ff' : '#ffffff',
-                  color: isActive ? '#1d4ed8' : '#475569',
+                  border: isActive ? '1.5px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                  backgroundColor: isActive ? 'var(--color-blue-50)' : '#ffffff',
+                  color: isActive ? 'var(--color-blue-700)' : '#475569',
                   fontSize: 12.5,
                   fontWeight: isActive ? 700 : 500,
                   cursor: 'pointer',
@@ -2067,7 +2067,7 @@ export default function PatientModal({
                     width: 18,
                     height: 18,
                     borderRadius: '50%',
-                    backgroundColor: isActive ? '#2563eb' : '#f1f5f9',
+                    backgroundColor: isActive ? 'var(--color-blue-600)' : '#f1f5f9',
                     color: isActive ? '#ffffff' : '#64748b',
                     fontSize: 10,
                     display: 'inline-flex',
@@ -2183,6 +2183,10 @@ export default function PatientModal({
             margin-bottom: 8px !important;
           }
           .patient-create-drawer-modal {
+            --ui-primary: #0f766e;
+            --ui-primary-hover: #115e59;
+            --ui-primary-soft: #f0fdfa;
+            --ui-primary-border: #99f6e4;
             width: min(1080px, 94vw) !important;
             max-width: 1080px !important;
             background: #ffffff;
@@ -2226,9 +2230,9 @@ export default function PatientModal({
             width: 38px;
             height: 38px;
             border-radius: 9px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -2320,8 +2324,8 @@ export default function PatientModal({
           .patient-create-drawer-modal input:focus,
           .patient-create-drawer-modal select:focus,
           .patient-create-drawer-modal textarea:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12) !important;
             outline: none !important;
           }
           .patient-status-btn {
@@ -2337,9 +2341,9 @@ export default function PatientModal({
             position: relative;
           }
           .patient-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px rgba(15, 118, 110, 0.12);
           }
           .patient-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -2350,8 +2354,8 @@ export default function PatientModal({
             border-color: #cbd5e1;
           }
           .patient-submit-btn {
-            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+            background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
+            box-shadow: 0 2px 8px rgba(15, 118, 110, 0.28) !important;
             border: none !important;
             color: #ffffff !important;
             height: 38px;
@@ -2365,8 +2369,8 @@ export default function PatientModal({
             cursor: pointer;
           }
           .patient-submit-btn:hover:not(:disabled) {
-            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36) !important;
+            background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
+            box-shadow: 0 4px 12px rgba(15, 118, 110, 0.36) !important;
           }
         `}</style>
 
@@ -2415,7 +2419,7 @@ export default function PatientModal({
                     }}
                   >
                     <span>Patient Code</span>
-                    <span style={{ fontSize: 11, fontWeight: 500, color: '#0284c7', background: '#e0f2fe', padding: '1px 6px', borderRadius: 4 }}>
+                    <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-blue-700)', background: 'var(--color-blue-50)', padding: '1px 6px', borderRadius: 4 }}>
                       Unique Identifier
                     </span>
                   </label>
@@ -2867,14 +2871,14 @@ export default function PatientModal({
                         width: 36,
                         height: 36,
                         borderRadius: '50%',
-                        background: '#eff6ff',
-                        color: '#1d4ed8',
+                        background: 'var(--color-blue-50)',
+                        color: 'var(--color-blue-700)',
                         display: 'grid',
                         placeItems: 'center',
                         fontWeight: 700,
                         fontSize: 13,
                         flexShrink: 0,
-                        border: '1px solid #bfdbfe',
+                        border: '1px solid var(--color-blue-200)',
                       }}
                     >
                       <UserCheck size={16} />
@@ -2946,14 +2950,14 @@ export default function PatientModal({
                         width: 36,
                         height: 36,
                         borderRadius: '50%',
-                        background: '#eff6ff',
-                        color: '#2563eb',
+                        background: 'var(--color-blue-50)',
+                        color: 'var(--color-blue-600)',
                         display: 'grid',
                         placeItems: 'center',
                         fontWeight: 700,
                         fontSize: 13,
                         flexShrink: 0,
-                        border: '1px solid #bfdbfe',
+                        border: '1px solid var(--color-blue-200)',
                       }}
                     >
                       {selectedReferral.name.charAt(0).toUpperCase()}
@@ -3748,7 +3752,7 @@ export default function PatientModal({
                         style={{
                           fontSize: 13,
                           fontWeight: 650,
-                          color: status === 'ACTIVE' ? '#1d4ed8' : '#334155',
+                          color: status === 'ACTIVE' ? 'var(--color-blue-700)' : '#334155',
                         }}
                       >
                         Active
@@ -3758,7 +3762,7 @@ export default function PatientModal({
                       </div>
                     </div>
                     {status === 'ACTIVE' && (
-                      <CheckCircle2 size={16} style={{ color: '#2563eb', flexShrink: 0 }} />
+                      <CheckCircle2 size={16} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
                     )}
                   </button>
 
@@ -3782,7 +3786,7 @@ export default function PatientModal({
                         style={{
                           fontSize: 13,
                           fontWeight: 650,
-                          color: status === 'INACTIVE' ? '#1d4ed8' : '#334155',
+                          color: status === 'INACTIVE' ? 'var(--color-blue-700)' : '#334155',
                         }}
                       >
                         Inactive
@@ -3792,7 +3796,7 @@ export default function PatientModal({
                       </div>
                     </div>
                     {status === 'INACTIVE' && (
-                      <CheckCircle2 size={16} style={{ color: '#2563eb', flexShrink: 0 }} />
+                      <CheckCircle2 size={16} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
                     )}
                   </button>
                 </div>
@@ -3925,10 +3929,10 @@ export default function PatientModal({
           <div
             style={{
               padding: '18px 22px',
-              background: 'linear-gradient(to right, #ffffff, #eff6ff)',
+              background: 'linear-gradient(to right, #ffffff, var(--color-blue-50))',
               borderRadius: 12,
-              border: '1px solid #bfdbfe',
-              boxShadow: '0 1px 3px rgba(37, 99, 235, 0.04)',
+              border: '1px solid var(--color-blue-200)',
+              boxShadow: '0 1px 3px rgba(15, 118, 110, 0.04)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -3940,9 +3944,9 @@ export default function PatientModal({
                   width: 38,
                   height: 38,
                   borderRadius: 10,
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  border: '1px solid #bfdbfe',
+                  background: 'var(--color-blue-50)',
+                  color: 'var(--color-blue-600)',
+                  border: '1px solid var(--color-blue-200)',
                   display: 'grid',
                   placeItems: 'center',
                   flexShrink: 0,
@@ -3970,8 +3974,8 @@ export default function PatientModal({
                 gap: 7,
                 padding: '7px 18px',
                 fontSize: 12.5,
-                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                boxShadow: '0 2px 8px rgba(37, 99, 235, 0.28)',
+                background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
+                boxShadow: '0 2px 8px rgba(15, 118, 110, 0.28)',
               }}
             >
               <Plus size={15} />
@@ -4029,7 +4033,7 @@ export default function PatientModal({
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10, borderBottom: '1px solid #f1f5f9' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Stethoscope size={16} style={{ color: '#2563eb' }} />
+                <Stethoscope size={16} style={{ color: 'var(--color-blue-600)' }} />
                 <h4 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
                   Prescriptions Issued ({patientPrescriptions.length})
                 </h4>
@@ -4110,9 +4114,9 @@ export default function PatientModal({
                         fontWeight: 700,
                         padding: '3px 8px',
                         borderRadius: 6,
-                        background: '#eff6ff',
-                        color: '#1d4ed8',
-                        border: '1px solid #bfdbfe',
+                        background: 'var(--color-blue-50)',
+                        color: 'var(--color-blue-700)',
+                        border: '1px solid var(--color-blue-200)',
                         textTransform: 'uppercase',
                       }}
                     >
@@ -4157,10 +4161,10 @@ export default function PatientModal({
           <div
             style={{
               padding: '18px 22px',
-              background: 'linear-gradient(to right, #ffffff, #eff6ff)',
+              background: 'linear-gradient(to right, #ffffff, var(--color-blue-50))',
               borderRadius: 12,
-              border: '1px solid #bfdbfe',
-              boxShadow: '0 1px 3px rgba(37, 99, 235, 0.04)',
+              border: '1px solid var(--color-blue-200)',
+              boxShadow: '0 1px 3px rgba(15, 118, 110, 0.04)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -4172,9 +4176,9 @@ export default function PatientModal({
                   width: 38,
                   height: 38,
                   borderRadius: 10,
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  border: '1px solid #bfdbfe',
+                  background: 'var(--color-blue-50)',
+                  color: 'var(--color-blue-600)',
+                  border: '1px solid var(--color-blue-200)',
                   display: 'grid',
                   placeItems: 'center',
                   flexShrink: 0,
@@ -4202,8 +4206,8 @@ export default function PatientModal({
                 gap: 7,
                 padding: '7px 18px',
                 fontSize: 12.5,
-                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                boxShadow: '0 2px 8px rgba(37, 99, 235, 0.28)',
+                background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
+                boxShadow: '0 2px 8px rgba(15, 118, 110, 0.28)',
               }}
             >
               <CalendarPlus size={15} />
@@ -4283,7 +4287,7 @@ export default function PatientModal({
                     ? { bg: '#f0fdf4', border: '#bbf7d0', text: '#15803d' }
                     : isCancel
                       ? { bg: '#fef2f2', border: '#fecaca', text: '#b91c1c' }
-                      : { bg: '#eff6ff', border: '#bfdbfe', text: '#1d4ed8' };
+                      : { bg: 'var(--color-blue-50)', border: 'var(--color-blue-200)', text: 'var(--color-blue-700)' };
 
                   const startDisplay = appt.scheduledStart || appt.scheduled_start
                     ? formatDate(appt.scheduledStart || appt.scheduled_start)
@@ -4796,7 +4800,7 @@ export default function PatientModal({
 
     return (
       <div
-        className="patient-page-layout patient-create-drawer-modal"
+        className="patient-page-layout patient-create-drawer-modal ui-theme-teal"
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -4843,13 +4847,13 @@ export default function PatientModal({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                color: '#2563eb',
-                border: '1px solid #bfdbfe',
+                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                color: 'var(--color-blue-600)',
+                border: '1px solid var(--color-blue-200)',
                 display: 'grid',
                 placeItems: 'center',
                 flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+                boxShadow: '0 2px 6px rgba(15, 118, 110, 0.16)',
               }}
             >
               {patient ? <Pencil size={18} /> : <UserPlus size={18} />}
@@ -4923,7 +4927,7 @@ export default function PatientModal({
         onClose={onClose}
         size="xl"
         variant="drawer"
-        className="patient-create-drawer-modal"
+        className="patient-create-drawer-modal ui-theme-teal"
         title={
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div
@@ -4931,13 +4935,13 @@ export default function PatientModal({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                color: '#2563eb',
-                border: '1px solid #bfdbfe',
+                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                color: 'var(--color-blue-600)',
+                border: '1px solid var(--color-blue-200)',
                 display: 'grid',
                 placeItems: 'center',
                 flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+                boxShadow: '0 2px 6px rgba(15, 118, 110, 0.16)',
               }}
             >
               {patient ? <Pencil size={18} /> : <UserPlus size={18} />}

@@ -46,12 +46,15 @@ interface LoadedDocument {
 }
 
 export interface MedicalRecordPreviewDrawerProps {
+  /** Teal accent, to match a teal-themed page. */
+  teal?: boolean;
   record: MedicalRecord | null;
   open: boolean;
   onClose: () => void;
 }
 
 export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProps> = ({
+  teal = false,
   record,
   open,
   onClose,
@@ -170,7 +173,7 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
         onClose={onClose}
         width="min(1040px, 98vw)"
         destroyOnClose
-        className="medical-record-preview-drawer"
+        className={teal ? 'medical-record-preview-drawer ui-theme-teal' : 'medical-record-preview-drawer'}
         title={
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full pr-1 sm:pr-4">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -179,12 +182,12 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
                   width: 36,
                   height: 36,
                   borderRadius: 8,
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
+                  background: 'var(--color-blue-50)',
+                  border: '1px solid var(--color-blue-200)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#2563eb',
+                  color: 'var(--color-blue-600)',
                   flexShrink: 0,
                 }}
               >

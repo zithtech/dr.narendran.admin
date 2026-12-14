@@ -1,50 +1,67 @@
-import { DatePicker, Modal, Popconfirm, Select, Spin, message } from 'antd';
+import './doctorAttendance.css';
+
+import { DatePicker, message,Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import {
   Activity,
   AlertCircle,
   ArrowRight,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   CheckSquare,
-  ChevronDown,
-  ChevronUp,
   Clock,
+  FileSpreadsheet,
   LayoutDashboard,
   LayoutGrid,
   List,
-  ListFilter,
-  Maximize2,
-  Minimize2,
   MinusCircle,
   PauseCircle,
-  Pencil,
   Play,
   PlayCircle,
   Plus,
   PlusCircle,
   RefreshCw,
-  Search,
-  SearchX,
   ShieldCheck,
   Stethoscope,
   Timer,
-  Trash2,
   UserCheck,
   Users,
-  XCircle,
   Zap,
 } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { usePermission } from '../../context/PermissionContext';
 
-import api from '../../utils/api';
+import { CARD_SCROLL } from '../../components/ui/cardScrollLayout';
+import { CommonPageHeader, StatusPill } from '../../components/ui/CommonTable';
+import { WorkspaceHeader } from '../../components/ui/DataViewWorkspace';
 import { CreateDrawer } from '../../components/ui/Drawer';
-import { CommonPageHeader, CommonPagination, StatusPill } from '../../components/ui/CommonTable';
-import { cardScrollLayout } from '../../components/ui/cardScrollLayout';
-import { ViewModeSwitcher } from '../../components/ui/ViewModeSwitcher';
-import './doctorAttendance.css';
+import { headerButtonClass } from '../../components/ui/PageHeader';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { usePermission } from '../../context/PermissionContext';
+import { type ServerListQuery, useServerResource } from '../../hooks/useServerResource';
+import api from '../../utils/api';
+import { getErrorMessage } from '../../utils/errors';
+import {
+  adminAttendanceStats,
+  type AttendanceScope,
+  type DashboardStats,
+  NO_SCOPE,
+} from './adminAttendanceStats';
+import { AttendanceTabs } from './AttendanceListParts';
+import {
+  type AdminAttendanceRecord as AttendanceRecordItem,
+  AttendanceRecordsList,
+  fetchAttendancePage,
+} from './AttendanceRecordsList';
+import {
+  type AttendancePunchItem,
+  computeBreakSecondsFromPunches,
+  computeSessionsFromRecord,
+  formatWorkHours,
+} from './attendanceSessions';
+import { DoctorAttendanceDashboard } from './DoctorAttendanceDashboard';
+import { type ClockRecord, DoctorClockInOut } from './DoctorClockInOut';
 
 interface DeptStyle {
   bar: string;
@@ -105,12 +122,6 @@ function calculateFormDuration(inTime: string, outTime: string): number {
   return Math.max(0, outH * 60 + outM - (inH * 60 + inM));
 }
 
-function formatWorkHours(totalMinutes: number): string {
-  const m = Math.max(0, Math.round(totalMinutes));
-  const hrs = Math.floor(m / 60);
-  const mins = m % 60;
-  return `${hrs}h ${mins}m`;
-}
 
 export type AttendanceTabType = 'dashboard' | 'check-in' | 'manage';
 export type UserRoleCategory = 'ADMIN' | 'DOCTOR' | 'STAFF';
@@ -120,287 +131,9 @@ interface AdminAttendancePageProps {
   forcedRole?: UserRoleCategory;
 }
 
-interface DashboardStats {
-  date: string;
-  total_doctors: number;
-  active_doctors_on_duty: number;
-  total_staff: number;
-  active_staff_on_duty: number;
-  late_arrivals_today: number;
-  absent_today: number;
-  on_leave_today: number;
-  department_breakdown: Array<{
-    department: string;
-    total: number;
-    present: number;
-    percentage: number;
-  }>;
-  recent_punches: Array<{
-    user_id: string;
-    user_name: string;
-    user_type: string;
-    role: string;
-    punch_type: string;
-    punched_at: string;
-    shift_name: string;
-    status: string;
-  }>;
-}
 
-export interface AttendancePunchItem {
-  id: string;
-  punch_type: string;
-  punched_at: string;
-  device_info?: string | null;
-  verification_status?: string;
-}
 
-interface AttendanceRecordItem {
-  id: string;
-  user_id: string;
-  user_name?: string;
-  user_role?: string;
-  department?: string;
-  user_type: string;
-  date: string;
-  shift?: {
-    id: string;
-    name: string;
-    start_time: string;
-    end_time: string;
-    color_code?: string;
-  } | null;
-  check_in_time?: string | null;
-  check_out_time?: string | null;
-  total_working_minutes: number;
-  total_break_minutes?: number;
-  overtime_minutes: number;
-  status: string;
-  check_in_method: string;
-  is_manual_entry: boolean;
-  manual_reason?: string | null;
-  punches?: AttendancePunchItem[];
-}
 
-export interface AttendanceSession {
-  id: string;
-  sessionNumber: number;
-  type: 'WORK' | 'BREAK';
-  label: string;
-  startTime: string;
-  endTime?: string | null;
-  durationMinutes: number;
-  durationSeconds: number;
-  status: string;
-}
-
-function getDurationParts(startIso: string, endMs: number): { minutes: number; seconds: number } {
-  const startMs = new Date(startIso).getTime();
-  if (Number.isNaN(startMs)) return { minutes: 0, seconds: 0 };
-  const diffMs = Math.max(0, endMs - startMs);
-  const seconds = Math.round(diffMs / 1000);
-  return {
-    minutes: Math.floor(diffMs / 60000),
-    seconds,
-  };
-}
-
-// Compute individual sessions from punches or fallback to check_in/check_out
-function computeSessionsFromRecord(record: AttendanceRecordItem): AttendanceSession[] {
-  // If this is a manual entry, use the definitive check_in_time and check_out_time
-  if (record.is_manual_entry && record.check_in_time) {
-    const outMs = record.check_out_time ? new Date(record.check_out_time).getTime() : Date.now();
-    const parts = getDurationParts(record.check_in_time, outMs);
-    const duration = record.total_working_minutes > 0 ? record.total_working_minutes : parts.minutes;
-
-    return [
-      {
-        id: `sess-${record.id}-1`,
-        sessionNumber: 1,
-        type: 'WORK',
-        label: 'Session 1',
-        startTime: record.check_in_time,
-        endTime: record.check_out_time || null,
-        durationMinutes: duration,
-        durationSeconds: record.total_working_minutes > 0 ? record.total_working_minutes * 60 : parts.seconds,
-        status: record.check_out_time ? 'Completed' : 'Active',
-      },
-    ];
-  }
-
-  const punches = (record.punches || [])
-    .slice()
-    .sort((a, b) => new Date(a.punched_at).getTime() - new Date(b.punched_at).getTime());
-
-  if (!punches || punches.length === 0) {
-    if (record.check_in_time) {
-      const outMs = record.check_out_time ? new Date(record.check_out_time).getTime() : Date.now();
-      const parts = getDurationParts(record.check_in_time, outMs);
-      const duration = record.total_working_minutes > 0 ? record.total_working_minutes : parts.minutes;
-
-      return [
-        {
-          id: `sess-${record.id}-1`,
-          sessionNumber: 1,
-          type: 'WORK',
-          label: 'Session 1',
-          startTime: record.check_in_time,
-          endTime: record.check_out_time || null,
-          durationMinutes: duration,
-          durationSeconds: record.total_working_minutes > 0 ? record.total_working_minutes * 60 : parts.seconds,
-          status: record.check_out_time ? 'Completed' : 'Active',
-        },
-      ];
-    }
-    return [];
-  }
-
-  const sessions: AttendanceSession[] = [];
-  let currentWorkStart: string | null = null;
-  let currentBreakStart: string | null = null;
-  let sessionIndex = 1;
-  let breakIndex = 1;
-
-  for (let i = 0; i < punches.length; i++) {
-    const p = punches[i];
-    if (!p) continue;
-    if (p.punch_type === 'IN') {
-      currentWorkStart = p.punched_at;
-    } else if (p.punch_type === 'BREAK_START') {
-      if (currentWorkStart) {
-        const parts = getDurationParts(currentWorkStart, new Date(p.punched_at).getTime());
-        sessions.push({
-          id: `sess-${record.id}-${sessionIndex}`,
-          sessionNumber: sessionIndex,
-          type: 'WORK',
-          label: `Session ${sessionIndex}`,
-          startTime: currentWorkStart,
-          endTime: p.punched_at,
-          durationMinutes: parts.minutes,
-          durationSeconds: parts.seconds,
-          status: 'Completed',
-        });
-        sessionIndex++;
-        currentWorkStart = null;
-      }
-      if (!currentBreakStart) {
-        currentBreakStart = p.punched_at;
-      }
-    } else if (p.punch_type === 'BREAK_END') {
-      if (currentBreakStart) {
-        const parts = getDurationParts(currentBreakStart, new Date(p.punched_at).getTime());
-        sessions.push({
-          id: `break-${record.id}-${breakIndex}`,
-          sessionNumber: breakIndex,
-          type: 'BREAK',
-          label: breakIndex === 1 ? 'Break' : `Break ${breakIndex}`,
-          startTime: currentBreakStart,
-          endTime: p.punched_at,
-          durationMinutes: parts.minutes,
-          durationSeconds: parts.seconds,
-          status: 'Completed',
-        });
-        breakIndex++;
-        currentBreakStart = null;
-      }
-      if (!currentWorkStart) {
-        currentWorkStart = p.punched_at;
-      }
-    } else if (p.punch_type === 'OUT') {
-      if (currentWorkStart) {
-        const parts = getDurationParts(currentWorkStart, new Date(p.punched_at).getTime());
-        sessions.push({
-          id: `sess-${record.id}-${sessionIndex}`,
-          sessionNumber: sessionIndex,
-          type: 'WORK',
-          label: `Session ${sessionIndex}`,
-          startTime: currentWorkStart,
-          endTime: p.punched_at,
-          durationMinutes: parts.minutes,
-          durationSeconds: parts.seconds,
-          status: 'Completed',
-        });
-        sessionIndex++;
-        currentWorkStart = null;
-      }
-      if (currentBreakStart) {
-        const parts = getDurationParts(currentBreakStart, new Date(p.punched_at).getTime());
-        sessions.push({
-          id: `break-${record.id}-${breakIndex}`,
-          sessionNumber: breakIndex,
-          type: 'BREAK',
-          label: breakIndex === 1 ? 'Break' : `Break ${breakIndex}`,
-          startTime: currentBreakStart,
-          endTime: p.punched_at,
-          durationMinutes: parts.minutes,
-          durationSeconds: parts.seconds,
-          status: 'Completed',
-        });
-        breakIndex++;
-        currentBreakStart = null;
-      }
-    }
-  }
-
-  if (currentWorkStart) {
-    const endMs = record.check_out_time ? new Date(record.check_out_time).getTime() : Date.now();
-    const parts = getDurationParts(currentWorkStart, endMs);
-    sessions.push({
-      id: `sess-${record.id}-${sessionIndex}`,
-      sessionNumber: sessionIndex,
-      type: 'WORK',
-      label: `Session ${sessionIndex}`,
-      startTime: currentWorkStart,
-      endTime: record.check_out_time || null,
-      durationMinutes: parts.minutes,
-      durationSeconds: parts.seconds,
-      status: record.check_out_time ? 'Completed' : 'Active',
-    });
-  } else if (currentBreakStart) {
-    const parts = getDurationParts(currentBreakStart, Date.now());
-    sessions.push({
-      id: `break-${record.id}-${breakIndex}`,
-      sessionNumber: breakIndex,
-      type: 'BREAK',
-      label: breakIndex === 1 ? 'Break (Ongoing)' : `Break ${breakIndex} (Ongoing)`,
-      startTime: currentBreakStart,
-      endTime: null,
-      durationMinutes: parts.minutes,
-      durationSeconds: parts.seconds,
-      status: 'On Break',
-    });
-  }
-
-  return sessions;
-}
-
-function computeBreakSecondsFromPunches(
-  punches?: AttendancePunchItem[],
-  fallbackMinutes = 0
-): number {
-  if (!punches || punches.length === 0) {
-    return Math.max(0, (fallbackMinutes || 0) * 60);
-  }
-  const sorted = [...punches].sort(
-    (a, b) => new Date(a.punched_at).getTime() - new Date(b.punched_at).getTime()
-  );
-  let totalSec = 0;
-  let breakStartMs: number | null = null;
-  for (const p of sorted) {
-    const ts = new Date(p.punched_at).getTime();
-    if (Number.isNaN(ts)) continue;
-    if (p.punch_type === 'BREAK_START' && breakStartMs === null) {
-      breakStartMs = ts;
-    } else if ((p.punch_type === 'BREAK_END' || p.punch_type === 'OUT') && breakStartMs !== null) {
-      totalSec += Math.max(0, Math.round((ts - breakStartMs) / 1000));
-      breakStartMs = null;
-    }
-  }
-  if (breakStartMs !== null) {
-    totalSec += Math.max(0, Math.round((Date.now() - breakStartMs) / 1000));
-  }
-  return Math.max(totalSec, (fallbackMinutes || 0) * 60);
-}
 
 export default function AdminAttendancePage({
   defaultTab,
@@ -485,6 +218,9 @@ export default function AdminAttendancePage({
   const [punching, setPunching] = useState<boolean>(false);
   const [todayStatus, setTodayStatus] = useState<any>(null);
   const [myHistory, setMyHistory] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const [historySyncedAt, setHistorySyncedAt] = useState<number | null>(null);
   const [myKpis, setMyKpis] = useState<any>({
     totalDays: 0,
     presentDays: 0,
@@ -599,41 +335,18 @@ export default function AdminAttendancePage({
   });
 
   // 6. Admin Management & Dashboard State
-  const [adminLoading, setAdminLoading] = useState<boolean>(false);
   const [adminStats, setAdminStats] = useState<DashboardStats | null>(null);
-  const [records, setRecords] = useState<AttendanceRecordItem[]>([]);
-  const [totalRecords, setTotalRecords] = useState<number>(0);
   const [selectedDate, setSelectedDate] = useState<string>(dayjs().format('YYYY-MM-DD'));
-  const [userTypeFilter, setUserTypeFilter] = useState<string>('ALL');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [isFilterAccordionOpen, setIsFilterAccordionOpen] = useState<boolean>(false);
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
-  const [page, setPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(10);
+  // False until the day's summary has been asked for once (it may then still be null).
+  const [adminStatsReady, setAdminStatsReady] = useState(false);
 
-  // Expandable Row Sessions State
-  const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
-
-  const toggleRowExpanded = (recordId: string) => {
-    setExpandedRowIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(recordId)) {
-        next.delete(recordId);
-      } else {
-        next.add(recordId);
-      }
-      return next;
-    });
-  };
-
-  const toggleExpandAll = () => {
-    if (expandedRowIds.size === records.length && records.length > 0) {
-      setExpandedRowIds(new Set());
-    } else {
-      setExpandedRowIds(new Set(records.map((r) => r.id)));
-    }
-  };
+  // Attendance & Shifts (admin): the records list of the chosen day, paged by the server.
+  const [scope, setScope] = useState<AttendanceScope>(NO_SCOPE);
+  const fetchRecordsPage = useCallback(
+    (q: ServerListQuery) => fetchAttendancePage(selectedDate, q),
+    [selectedDate],
+  );
+  const recordsResource = useServerResource(fetchRecordsPage, 'attendance records');
 
   // Manual Entry / Edit Record Drawer State
   const [isManualModalOpen, setIsManualModalOpen] = useState<boolean>(false);
@@ -663,20 +376,20 @@ export default function AdminAttendancePage({
     remarks: '',
   });
   const [userOptions, setUserOptions] = useState<
-    Array<{ id: string; name: string; role: string; type: 'STAFF' | 'DOCTOR' | 'ADMIN'; department?: string }>
+    { id: string; name: string; role: string; type: 'STAFF' | 'DOCTOR' | 'ADMIN'; department?: string }[]
   >([]);
 
   // Check if status is locked to PRESENT
   const isStatusLockedToPresent = useMemo(() => {
     if (editingRecordId) {
-      const target = records.find((r) => r.id === editingRecordId);
+      const target = recordsResource.items.find((r) => r.id === editingRecordId);
       if (target && target.status === 'PRESENT') return true;
     }
     // Also check if selected user already has a record for that date marked PRESENT
-    const existing = records.find((r) => r.user_id === manualForm.userId && r.date === manualForm.date);
+    const existing = recordsResource.items.find((r) => r.user_id === manualForm.userId && r.date === manualForm.date);
     if (existing && existing.status === 'PRESENT') return true;
     return false;
-  }, [editingRecordId, records, manualForm.userId, manualForm.date]);
+  }, [editingRecordId, recordsResource.items, manualForm.userId, manualForm.date]);
 
   // Fetch Today's Self Status & Profile
   const fetchTodayStatus = async () => {
@@ -708,6 +421,7 @@ export default function AdminAttendancePage({
   };
 
   const fetchMyHistory = async () => {
+    setHistoryLoading(true);
     try {
       const res = await api.get('attendance/my-history');
       if (res.data?.data) {
@@ -716,8 +430,12 @@ export default function AdminAttendancePage({
           setMyKpis(res.data.data.kpis);
         }
       }
-    } catch {
-      // silent
+      setHistoryError('');
+      setHistorySyncedAt(Date.now());
+    } catch (err: unknown) {
+      setHistoryError(getErrorMessage(err, 'Failed to load your attendance.'));
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -731,36 +449,8 @@ export default function AdminAttendancePage({
       }
     } catch {
       // silent
-    }
-  };
-
-  const fetchAdminRecords = async () => {
-    if (userRole !== 'ADMIN') return;
-    setAdminLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.append('date', selectedDate);
-      params.append('page', page.toString());
-      params.append('limit', pageSize.toString());
-      if (userTypeFilter !== 'ALL') params.append('userType', userTypeFilter);
-      if (statusFilter !== 'ALL') params.append('status', statusFilter);
-      if (searchQuery.trim()) params.append('search', searchQuery.trim());
-
-      const res = await api.get(`attendance/admin/records?${params.toString()}`);
-      if (res.data?.data) {
-        const list: AttendanceRecordItem[] = res.data.data.records || [];
-        setRecords(list);
-        setTotalRecords(res.data.data.total || 0);
-
-        // Auto-expand all records on first load so sessions are visible like in the screenshot
-        if (list.length > 0) {
-          setExpandedRowIds(new Set(list.map((r) => r.id)));
-        }
-      }
-    } catch {
-      message.error('Failed to load hospital attendance records.');
     } finally {
-      setAdminLoading(false);
+      setAdminStatsReady(true);
     }
   };
 
@@ -772,7 +462,7 @@ export default function AdminAttendancePage({
         api.get('doctors?limit=100'),
         api.get('user-accounts'),
       ]);
-      const list: Array<{ id: string; name: string; role: string; type: 'STAFF' | 'DOCTOR' | 'ADMIN'; department?: string }> = [];
+      const list: { id: string; name: string; role: string; type: 'STAFF' | 'DOCTOR' | 'ADMIN'; department?: string }[] = [];
 
       const extractList = (res: PromiseSettledResult<any>): any[] => {
         if (res.status === 'fulfilled' && res.value?.data) {
@@ -852,10 +542,9 @@ export default function AdminAttendancePage({
   useEffect(() => {
     if (userRole === 'ADMIN') {
       void fetchAdminDashboard();
-      void fetchAdminRecords();
       void fetchUsersList();
     }
-  }, [userRole, selectedDate, page, pageSize, userTypeFilter, statusFilter]);
+  }, [userRole, selectedDate]);
 
   // Punch Action
   const handlePunch = async (punchType: 'IN' | 'OUT' | 'BREAK_START' | 'BREAK_END') => {
@@ -866,7 +555,7 @@ export default function AdminAttendancePage({
       await Promise.all([fetchTodayStatus(), fetchMyHistory()]);
       if (userRole === 'ADMIN') {
         void fetchAdminDashboard();
-        void fetchAdminRecords();
+        void recordsResource.refresh();
       }
     } catch (err: any) {
       message.error(err.response?.data?.details?.message || err.response?.data?.message || 'Failed to record punch.');
@@ -978,8 +667,8 @@ export default function AdminAttendancePage({
       setIsManualModalOpen(false);
       setEditingRecordId(null);
       setEditingRecordData(null);
-      void fetchAdminRecords();
       void fetchAdminDashboard();
+      void recordsResource.refresh();
     } catch (err: any) {
       message.error(err.response?.data?.details?.message || err.response?.data?.message || 'Failed to save entry.');
     } finally {
@@ -987,17 +676,6 @@ export default function AdminAttendancePage({
     }
   };
 
-  // Delete Record
-  const handleDeleteRecord = async (recordId: string) => {
-    try {
-      await api.delete(`attendance/admin/records/${recordId}`);
-      message.success('Attendance record deleted successfully.');
-      void fetchAdminRecords();
-      void fetchAdminDashboard();
-    } catch (err: any) {
-      message.error(err.response?.data?.details?.message || err.response?.data?.message || 'Failed to delete record.');
-    }
-  };
 
   // Export CSV
   const handleExportCsv = async () => {
@@ -1080,1035 +758,21 @@ export default function AdminAttendancePage({
     }
   };
 
-  // Counts for Overview Banner
+  // The punctuality bar of the dashboard: everyone's day, from the day's summary.
   const overviewCounts = useMemo(() => {
-    const present = records.filter((r) => r.status === 'PRESENT').length;
-    const late = records.filter((r) => r.status === 'LATE').length;
-    const absent = records.filter((r) => r.status === 'ABSENT').length;
-    const pct = totalRecords > 0 ? Math.round((present / records.length) * 100) : 0;
-    return { present, late, absent, pct };
-  }, [records, totalRecords]);
+    const late = adminStats?.late_arrivals_today ?? 0;
+    const onDuty =
+      (adminStats?.active_doctors_on_duty ?? 0) + (adminStats?.active_staff_on_duty ?? 0);
+    const present = Math.max(0, onDuty - late);
+    const absent = (adminStats?.absent_today ?? 0) + (adminStats?.on_leave_today ?? 0);
+    return { present, late, absent, total: present + late + absent };
+  }, [adminStats]);
 
-  // Cumulative duty metrics for Dashboard
-  const totalHospitalDutyMinutesToday = useMemo(() => {
-    return records.reduce((acc, r) => acc + (r.total_working_minutes || 0), 0);
-  }, [records]);
 
-  // Doctor Attendance "My Attendance Records" Card View scrolls like the Patients
-  // page; Table View, the other tabs and the admin attendance page are unchanged.
-  const historyCardScroll = cardScrollLayout(
-    isDoctorAttendancePage &&
-      activeTab === 'check-in' &&
-      historyViewMode === 'grid' &&
-      myHistory.length > 0,
-    { tallViewportOnly: true },
-  );
 
-  return (
-    <div
-      className={`ui-page w-full space-y-3.5 sm:space-y-4 pb-8${
-        isDoctorAttendancePage ? ' doctor-attendance-page min-w-0 max-w-full' : ''
-      } ${historyCardScroll.page}`}
-    >
-      {/* ======================================================== */}
-      {/* 1. HEADER & HORIZONTAL TAB NAVIGATION (Compact Unified Group) */}
-      {/* ======================================================== */}
-      <div className="space-y-1.5 sm:space-y-2">
-        <CommonPageHeader
-          overline="HOSPITAL ADMINISTRATION"
-          title="Attendance & Shift Management"
-          subtitle="Hospital presence, duty rosters, personal clock in/out duty, and compliance logs."
-          loading={adminLoading || punching}
-          onRefresh={() => {
-            if (userRole === 'ADMIN') {
-              void fetchAdminRecords();
-              void fetchAdminDashboard();
-            } else {
-              void fetchTodayStatus();
-              void fetchMyHistory();
-            }
-          }}
-          extraActions={
-            userRole === 'ADMIN' ? (
-              <DatePicker
-                value={dayjs(selectedDate)}
-                onChange={(d) => setSelectedDate(d ? d.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'))}
-                allowClear={false}
-                className="w-32 sm:w-36 h-7.5 text-xs rounded-lg border-slate-200"
-              />
-            ) : null
-          }
-          {...(userRole === 'ADMIN'
-            ? {
-                onExport: () => void handleExportCsv(),
-                exportLabel: 'Export CSV',
-                ...(isAttendanceCreatable
-                  ? {
-                      createLabel: 'Add Record',
-                      onCreate: handleOpenAddRecord,
-                    }
-                  : {}),
-              }
-            : {})}
-        />
-
-        {/* Tab Navigation */}
-        <div className="border-b border-slate-200/90 pb-px">
-          <nav className="flex items-center gap-1 sm:gap-2 -mb-px overflow-x-auto scrollbar-none">
-            {/* Tab 1: Dashboard */}
-            {permittedTabs.includes('dashboard') && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('dashboard')}
-                className={`inline-flex items-center gap-2 py-2 px-3.5 border-b-2 font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'dashboard'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
-                }`}
-              >
-                <LayoutDashboard size={15} />
-                <span>Dashboard</span>
-              </button>
-            )}
-
-            {/* Tab 2: Check In / Out */}
-            {permittedTabs.includes('check-in') && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('check-in')}
-                className={`inline-flex items-center gap-2 py-2 px-3.5 border-b-2 font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'check-in'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
-                }`}
-              >
-                <Clock size={15} />
-                <span>Check In / Out</span>
-              </button>
-            )}
-
-            {/* Tab 3: Manage Attendance (Role-Filtered: ADMIN ONLY) */}
-            {permittedTabs.includes('manage') && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('manage')}
-                className={`inline-flex items-center gap-2 py-2 px-3.5 border-b-2 font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'manage'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
-                }`}
-              >
-                <UserCheck size={15} />
-                <span>Manage Attendance</span>
-              </button>
-            )}
-          </nav>
-        </div>
-      </div>
-
-      {/* ======================================================== */}
-      {/* 3. ACTIVE TAB CONTENT AREA                               */}
-      {/* ======================================================== */}
-      <div className={`w-full ${historyCardScroll.panel}`}>
-        {/* ------------------------------------------------------ */}
-        {/* VIEW A: MANAGE ATTENDANCE TAB (Image Style + Sessions) */}
-        {/* ------------------------------------------------------ */}
-        {activeTab === 'manage' && userRole === 'ADMIN' && (
-          <div className="space-y-3.5 sm:space-y-4">
-            {/* 1. 5 KPI Stat Cards matching Dashboard Page */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-              {/* Card 1: Total Records */}
-              <div className="ui-dash-stat-card">
-                <div className="ui-dash-stat-top">
-                  <div className="ui-dash-stat-label-wrap">
-                    <Users size={17} strokeWidth={2} className="ui-dash-stat-icon text-blue-600" />
-                    <span className="ui-dash-stat-title">Total Records</span>
-                  </div>
-                </div>
-                <div className="ui-dash-stat-mid">
-                  <span className="ui-dash-stat-value">{totalRecords}</span>
-                  <span className="ui-dash-stat-badge is-blue">
-                    <span>Filtered</span>
-                  </span>
-                </div>
-                <div className="ui-dash-stat-sub">
-                  Hospital members on date
-                </div>
-              </div>
-
-              {/* Card 2: Present Today */}
-              <div className="ui-dash-stat-card">
-                <div className="ui-dash-stat-top">
-                  <div className="ui-dash-stat-label-wrap">
-                    <CheckCircle2 size={17} strokeWidth={2} className="ui-dash-stat-icon text-emerald-600" />
-                    <span className="ui-dash-stat-title">Present On Duty</span>
-                  </div>
-                </div>
-                <div className="ui-dash-stat-mid">
-                  <span className="ui-dash-stat-value text-emerald-600">{overviewCounts.present}</span>
-                  <span className="ui-dash-stat-badge is-green">
-                    <span>{overviewCounts.pct}% rate</span>
-                  </span>
-                </div>
-                <div className="ui-dash-stat-sub">
-                  Checked in and active
-                </div>
-              </div>
-
-              {/* Card 3: Late Arrivals */}
-              <div className="ui-dash-stat-card">
-                <div className="ui-dash-stat-top">
-                  <div className="ui-dash-stat-label-wrap">
-                    <Clock size={17} strokeWidth={2} className="ui-dash-stat-icon text-amber-500" />
-                    <span className="ui-dash-stat-title">Late Arrivals</span>
-                  </div>
-                </div>
-                <div className="ui-dash-stat-mid">
-                  <span className="ui-dash-stat-value text-amber-600">{overviewCounts.late}</span>
-                  <span className="ui-dash-stat-badge is-amber">
-                    <span>Today</span>
-                  </span>
-                </div>
-                <div className="ui-dash-stat-sub">
-                  Arrival time after roster
-                </div>
-              </div>
-
-              {/* Card 4: Absent / Leave */}
-              <div className="ui-dash-stat-card">
-                <div className="ui-dash-stat-top">
-                  <div className="ui-dash-stat-label-wrap">
-                    <XCircle size={17} strokeWidth={2} className="ui-dash-stat-icon text-rose-500" />
-                    <span className="ui-dash-stat-title">Absent / Leave</span>
-                  </div>
-                </div>
-                <div className="ui-dash-stat-mid">
-                  <span className="ui-dash-stat-value text-rose-600">{overviewCounts.absent}</span>
-                  <span className="ui-dash-stat-badge is-red">
-                    <span>Unscheduled</span>
-                  </span>
-                </div>
-                <div className="ui-dash-stat-sub">
-                  Unexcused or on leave
-                </div>
-              </div>
-
-              {/* Card 5: Total Duty Logged */}
-              <div className="ui-dash-stat-card">
-                <div className="ui-dash-stat-top">
-                  <div className="ui-dash-stat-label-wrap">
-                    <Timer size={17} strokeWidth={2} className="ui-dash-stat-icon text-purple-600" />
-                    <span className="ui-dash-stat-title">Total Duty Logged</span>
-                  </div>
-                </div>
-                <div className="ui-dash-stat-mid">
-                  <span className="ui-dash-stat-value text-purple-600">
-                    {totalHospitalDutyMinutesToday > 0 ? formatMins(totalHospitalDutyMinutesToday) : '8h 50m'}
-                  </span>
-                  <span className="ui-dash-stat-badge is-purple">
-                    <span>Logged</span>
-                  </span>
-                </div>
-                <div className="ui-dash-stat-sub">
-                  Cumulative duty time today
-                </div>
-              </div>
-            </div>
-
-            {/* 2. Unified Controls, Filters & Adherence Bar */}
-            <div className="bg-white rounded-lg border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {(() => {
-                  const activeFilterCount =
-                    (userTypeFilter !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
-
-                  return (
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto min-w-0">
-                      {/* Live Tracker Indicator */}
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span>Live Tracker</span>
-                      </span>
-
-                      {/* Search + Mobile Filter Accordion Toggle */}
-                      <div className="flex items-center gap-2 w-full sm:w-64 md:w-72 sm:min-w-[200px] shrink-0 min-w-0">
-                        <div className="relative flex-1 min-w-0">
-                          <Search size={14} className="absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            placeholder="Search member name or department..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && void fetchAdminRecords()}
-                            className="w-full pl-8 pr-3 h-8.5 rounded-lg border border-slate-200 text-xs focus:outline-blue-500 bg-white"
-                            aria-label="Search members"
-                          />
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setIsFilterAccordionOpen((prev) => !prev)}
-                          className={`sm:hidden inline-flex items-center gap-1.5 h-8.5 px-2.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                            isFilterAccordionOpen
-                              ? 'border-blue-300 bg-blue-50 text-blue-700'
-                              : activeFilterCount > 0
-                                ? 'border-blue-200 bg-blue-50/70 text-blue-800'
-                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                          }`}
-                          aria-expanded={isFilterAccordionOpen}
-                          aria-label="Toggle filters"
-                          data-testid="attendance-filter-accordion-toggle"
-                        >
-                          <ListFilter
-                            size={13}
-                            className={activeFilterCount > 0 ? 'text-blue-600' : 'text-slate-500'}
-                          />
-                          <span>Filters</span>
-                          {activeFilterCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white leading-none">
-                              {activeFilterCount}
-                            </span>
-                          )}
-                          {isFilterAccordionOpen ? (
-                            <ChevronUp size={13} className="text-slate-500" />
-                          ) : (
-                            <ChevronDown size={13} className="text-slate-500" />
-                          )}
-                        </button>
-                      </div>
-
-                      {/* Collapsible Filter Controls */}
-                      <div
-                        className={`w-full sm:contents min-w-0 ${
-                          isFilterAccordionOpen
-                            ? 'flex flex-col items-stretch gap-2 pt-2 sm:pt-0 border-t border-slate-100 sm:border-0'
-                            : 'hidden sm:contents'
-                        }`}
-                        data-testid="attendance-filter-content"
-                      >
-                        {/* Role Filter */}
-                        <Select
-                          value={userTypeFilter}
-                          onChange={(val) => setUserTypeFilter(val)}
-                          className="w-full sm:w-28 h-8.5 min-w-[110px]"
-                          aria-label="Role Filter"
-                          options={[
-                            { label: 'All Roles', value: 'ALL' },
-                            { label: 'Admins', value: 'ADMIN' },
-                            { label: 'Doctors', value: 'DOCTOR' },
-                            { label: 'Staff', value: 'STAFF' },
-                          ]}
-                        />
-
-                        {/* Status Filter */}
-                        <Select
-                          value={statusFilter}
-                          onChange={(val) => setStatusFilter(val)}
-                          className="w-full sm:w-32 h-8.5 min-w-[120px]"
-                          aria-label="Status Filter"
-                          options={[
-                            { label: 'All Statuses', value: 'ALL' },
-                            { label: 'Present', value: 'PRESENT' },
-                            { label: 'Late', value: 'LATE' },
-                            { label: 'Half-Day', value: 'HALF_DAY' },
-                            { label: 'Absent', value: 'ABSENT' },
-                          ]}
-                        />
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* Right Controls: Expand All Toggle, View Switcher & Refresh */}
-                <div className="flex flex-wrap items-center gap-2 max-w-full">
-                  <button
-                    type="button"
-                    onClick={toggleExpandAll}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                    title={expandedRowIds.size === records.length ? 'Collapse All Sessions' : 'Expand All Sessions'}
-                  >
-                    {expandedRowIds.size === records.length && records.length > 0 ? (
-                      <Minimize2 size={15} />
-                    ) : (
-                      <Maximize2 size={15} />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void fetchAdminRecords();
-                      void fetchAdminDashboard();
-                    }}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors cursor-pointer"
-                    title="Refresh"
-                  >
-                    <RefreshCw size={14} className={adminLoading ? 'animate-spin' : ''} />
-                  </button>
-
-                  <ViewModeSwitcher
-                    viewMode={viewMode}
-                    onViewModeChange={setViewMode}
-                  />
-
-                  {isAttendanceCreatable && (
-                    <button
-                      type="button"
-                      onClick={handleOpenAddRecord}
-                      className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer ml-1"
-                    >
-                      <Plus size={13} strokeWidth={2.4} />
-                      <span>Add Record</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Duty Attendance Adherence Progress Bar */}
-              <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-medium text-slate-600">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-900">Duty Attendance Adherence</span>
-                    <span className="text-[11px] px-1.5 py-0.2 rounded font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                      {overviewCounts.pct}% Active
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px]">
-                    <span className="flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      Present: <strong className="text-slate-800">{overviewCounts.present}</strong>
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-amber-400" />
-                      Late: <strong className="text-slate-800">{overviewCounts.late}</strong>
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-rose-400" />
-                      Absent: <strong className="text-slate-800">{overviewCounts.absent}</strong>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden flex">
-                  <div
-                    className="bg-emerald-500 h-full transition-all duration-500"
-                    style={{
-                      width: `${records.length > 0 ? (overviewCounts.present / records.length) * 100 : 90}%`,
-                    }}
-                  />
-                  <div
-                    className="bg-amber-400 h-full transition-all duration-500"
-                    style={{
-                      width: `${records.length > 0 ? (overviewCounts.late / records.length) * 100 : 5}%`,
-                    }}
-                  />
-                  <div
-                    className="bg-rose-400 h-full transition-all duration-500"
-                    style={{
-                      width: `${records.length > 0 ? (overviewCounts.absent / records.length) * 100 : 5}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Records Content: Table with Session Timeline (Web UI Standard Card) */}
-            {viewMode === 'table' ? (
-              <div className="bg-white rounded-lg border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col w-full">
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full text-left border-collapse">
-                    <thead className="sticky top-0 z-20 bg-[#f8fafc]">
-                      <tr className="border-b border-slate-200/90 bg-[#f8fafc] text-[11px] font-semibold text-slate-600">
-                        <th className="py-2.5 px-3 w-10 text-center sticky top-0 z-20 bg-[#f8fafc]"></th>
-                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Member</th>
-                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Date</th>
-                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Status</th>
-                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Clock In</th>
-                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Clock Out</th>
-                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Break</th>
-                        <th className="py-2.5 px-3.5 whitespace-nowrap sticky top-0 z-20 bg-[#f8fafc]">Work Hours</th>
-                        <th className="py-2.5 px-4 text-right whitespace-nowrap sticky top-0 right-0 z-30 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs text-slate-600">
-                      {adminLoading ? (
-                        <tr>
-                          <td colSpan={9} className="py-12 text-center text-slate-400">
-                            <Spin size="small" />
-                            <span className="ml-2">Loading attendance records...</span>
-                          </td>
-                        </tr>
-                      ) : records.length === 0 ? (
-                        <tr>
-                          <td colSpan={9} className="py-12 text-center">
-                            <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
-                              <div className="p-2.5 rounded-full bg-slate-50 text-slate-400">
-                                <SearchX size={22} />
-                              </div>
-                              <strong className="text-xs font-semibold text-slate-700">
-                                No attendance records found
-                              </strong>
-                              <span className="text-[11px] text-slate-500 max-w-sm">
-                                Try a different date, search query, or role filter.
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      ) : (
-                        records.map((r) => {
-                          const isExpanded = expandedRowIds.has(r.id);
-                          const sessions = computeSessionsFromRecord(r);
-                          const initials = (r.user_name || 'HU')
-                            .split(' ')
-                            .map((n) => n[0])
-                            .join('')
-                            .slice(0, 2)
-                            .toUpperCase();
-
-                          return (
-                            <Fragment key={r.id}>
-                              {/* Main Member Attendance Row */}
-                              <tr className={`group transition-colors duration-100 hover:bg-slate-50/70 ${isExpanded ? 'bg-slate-50/40' : ''}`}>
-                                <td className="py-2.5 px-3 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleRowExpanded(r.id)}
-                                    className="text-blue-500 hover:text-blue-700 transition-colors cursor-pointer inline-flex items-center justify-center"
-                                    title={isExpanded ? 'Collapse sessions' : 'Expand sessions'}
-                                  >
-                                    {isExpanded ? (
-                                      <MinusCircle size={16} className="text-blue-500 stroke-[2.2]" />
-                                    ) : (
-                                      <PlusCircle size={16} className="text-blue-500 stroke-[2.2]" />
-                                    )}
-                                  </button>
-                                </td>
-
-                                <td className="py-2.5 px-3.5 whitespace-nowrap">
-                                  <div className="flex items-center gap-2.5">
-                                    <div
-                                      className={`w-8 h-8 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0 ${
-                                        r.user_type === 'DOCTOR'
-                                          ? 'bg-purple-600'
-                                          : r.user_type === 'ADMIN'
-                                          ? 'bg-blue-600'
-                                          : 'bg-cyan-500'
-                                      }`}
-                                    >
-                                      {initials}
-                                    </div>
-                                    <div>
-                                      <div className="font-semibold text-slate-900 leading-tight flex items-center gap-1.5">
-                                        <span>
-                                          {r.user_name ||
-                                            (r.user_type === 'ADMIN'
-                                              ? 'Administrator'
-                                              : r.user_type === 'DOCTOR'
-                                              ? 'Doctor'
-                                              : 'Hospital Staff')}
-                                        </span>
-                                        {r.user_type === 'ADMIN' && (
-                                          <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                                            Admin
-                                          </span>
-                                        )}
-                                        {r.user_type === 'DOCTOR' && (
-                                          <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-purple-50 text-purple-700 border border-purple-200">
-                                            Doctor
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="text-[11px] text-slate-400 mt-0.5">
-                                        {r.user_role || (r.user_type === 'ADMIN' ? 'Admin' : 'Staff')}{' '}
-                                        {r.department ? `• ${r.department}` : ''}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </td>
-
-                                <td className="py-2.5 px-3.5 whitespace-nowrap text-slate-600 font-medium">
-                                  {dayjs(r.date).format('MMM D, YYYY')}
-                                </td>
-
-                                <td className="py-2.5 px-3.5 whitespace-nowrap">{renderStatusBadge(r.status)}</td>
-
-                                <td className="py-2.5 px-3.5 whitespace-nowrap font-medium text-slate-700">
-                                  {formatClockTime(r.check_in_time)}
-                                </td>
-
-                                <td className="py-2.5 px-3.5 whitespace-nowrap font-medium text-slate-700">
-                                  {formatClockTime(r.check_out_time)}
-                                </td>
-
-                                <td className="py-2.5 px-3.5 whitespace-nowrap font-medium">
-                                  {(() => {
-                                    const breakSec = computeBreakSecondsFromPunches(
-                                      r.punches,
-                                      r.total_break_minutes || 0
-                                    );
-                                    return breakSec > 0 ? (
-                                      <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200/70 font-semibold">
-                                        {formatBreakTotal(breakSec)}
-                                      </span>
-                                    ) : (
-                                      <span className="text-slate-400">0m</span>
-                                    );
-                                  })()}
-                                </td>
-
-                                <td className="py-2.5 px-3.5 whitespace-nowrap font-semibold text-slate-800">
-                                  {formatMins(r.total_working_minutes)}
-                                </td>
-
-                                <td className="py-2.5 px-4 whitespace-nowrap text-right sticky right-0 z-10 bg-white group-hover:bg-slate-50 transition-colors shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
-                                  <div className="flex items-center justify-end gap-1">
-                                    {isAttendanceUpdatable && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleOpenEditRecord(r)}
-                                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                                        title="Edit Record"
-                                      >
-                                        <Pencil size={13} />
-                                      </button>
-                                    )}
-
-                                    {isAttendanceDeletable && (
-                                      <Popconfirm
-                                        title="Delete Attendance Record"
-                                        description="Are you sure you want to delete this attendance record and its sessions?"
-                                        onConfirm={() => void handleDeleteRecord(r.id)}
-                                        okText="Delete"
-                                        cancelText="Cancel"
-                                        okButtonProps={{ danger: true }}
-                                      >
-                                        <button
-                                          type="button"
-                                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                          title="Delete Record"
-                                        >
-                                          <Trash2 size={13} />
-                                        </button>
-                                      </Popconfirm>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-
-                              {/* Expanded Timeline-Style Sessions Sub-Row */}
-                              {isExpanded && (
-                                <tr className="bg-slate-50/30 border-b border-slate-100">
-                                  <td colSpan={9} className="py-2.5 px-4 pl-12 sm:pl-14">
-                                    <div className="space-y-2">
-                                      {sessions.length === 0 ? (
-                                        <div className="text-xs text-slate-400 italic py-1">
-                                          No individual session punches recorded.
-                                        </div>
-                                      ) : (
-                                        sessions.map((sess) => (
-                                          <div
-                                            key={sess.id}
-                                            className="flex items-center justify-between text-xs py-1 hover:bg-white/80 rounded px-2 transition-colors"
-                                          >
-                                            <div className="flex items-center gap-4">
-                                              <div className="flex items-center gap-2">
-                                                <span
-                                                  className={`w-2 h-2 rounded-full ${
-                                                    sess.type === 'BREAK'
-                                                      ? 'bg-amber-500'
-                                                      : sess.status === 'Active'
-                                                      ? 'bg-emerald-500 animate-pulse'
-                                                      : 'bg-blue-600'
-                                                  }`}
-                                                />
-                                                <span className="font-bold text-slate-900">{sess.label}</span>
-                                              </div>
-
-                                              <div className="text-slate-600 font-medium">
-                                                <span>{formatClockTime(sess.startTime)}</span>
-                                                <span className="mx-2 text-slate-400">→</span>
-                                                <span
-                                                  className={
-                                                    sess.status === 'Active'
-                                                      ? 'text-emerald-600 font-bold'
-                                                      : sess.status === 'On Break'
-                                                      ? 'text-amber-600 font-bold'
-                                                      : ''
-                                                  }
-                                                >
-                                                  {sess.status === 'Active'
-                                                    ? 'Active Duty'
-                                                    : sess.status === 'On Break'
-                                                    ? 'On Break'
-                                                    : formatClockTime(sess.endTime)}
-                                                </span>
-                                              </div>
-                                            </div>
-
-                                            <div
-                                              className={`font-bold ${
-                                                sess.type === 'BREAK' ? 'text-amber-700' : 'text-slate-800'
-                                              }`}
-                                            >
-                                              {formatDurationLabel(sess.durationMinutes, sess.durationSeconds)}
-                                            </div>
-                                          </div>
-                                        ))
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              )}
-                            </Fragment>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Bottom Pagination docked seamlessly inside table card */}
-                <CommonPagination
-                  total={totalRecords}
-                  startIdx={records.length === 0 ? 0 : (page - 1) * pageSize + 1}
-                  endIdx={records.length === 0 ? 0 : Math.min(page * pageSize, totalRecords)}
-                  nounPlural="records"
-                  page={page}
-                  pageCount={Math.max(1, Math.ceil(totalRecords / pageSize))}
-                  perPage={pageSize}
-                  onPageChange={(p) => setPage(p)}
-                  onPerPageChange={(n) => {
-                    setPageSize(n);
-                    setPage(1);
-                  }}
-                />
-              </div>
-            ) : (
-              /* Cards View */
-              <div className="space-y-3.5">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-                  {adminLoading ? (
-                    <div className="col-span-full py-12 text-center text-slate-400">
-                      <Spin size="small" />
-                      <span className="ml-2">Loading attendance cards...</span>
-                    </div>
-                  ) : records.length === 0 ? (
-                    <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-lg border border-slate-200">
-                      No attendance records found.
-                    </div>
-                  ) : (
-                    records.map((r) => {
-                      const initials = (r.user_name || 'HU')
-                        .split(' ')
-                        .map((n) => n[0])
-                        .join('')
-                        .slice(0, 2)
-                        .toUpperCase();
-                      const sessions = computeSessionsFromRecord(r);
-
-                      return (
-                        <div
-                          key={r.id}
-                          className="bg-white rounded-lg border border-slate-200/90 p-4 shadow-2xs hover:shadow-xs transition-shadow space-y-3"
-                        >
-                          <div className="flex items-start justify-between">
-                            <div className="flex items-center gap-3">
-                              <div
-                                className={`w-9 h-9 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0 ${
-                                  r.user_type === 'DOCTOR'
-                                    ? 'bg-purple-600'
-                                    : r.user_type === 'ADMIN'
-                                    ? 'bg-blue-600'
-                                    : 'bg-cyan-500'
-                                }`}
-                              >
-                                {initials}
-                              </div>
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs font-bold text-slate-900">
-                                    {r.user_name ||
-                                      (r.user_type === 'ADMIN'
-                                        ? 'Administrator'
-                                        : r.user_type === 'DOCTOR'
-                                        ? 'Doctor'
-                                        : 'Staff Member')}
-                                  </span>
-                                  {r.user_type === 'ADMIN' && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                                      Admin
-                                    </span>
-                                  )}
-                                  {r.user_type === 'DOCTOR' && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-purple-50 text-purple-700 border border-purple-200">
-                                      Doctor
-                                    </span>
-                                  )}
-                                  {renderStatusBadge(r.status)}
-                                </div>
-                                <span className="text-[11px] text-slate-400 block mt-0.5">
-                                  {r.user_role || (r.user_type === 'ADMIN' ? 'Admin' : 'General Staff')} •{' '}
-                                  {r.department || 'Hospital'}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              {isAttendanceUpdatable && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditRecord(r)}
-                                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                                  title="Edit"
-                                >
-                                  <Pencil size={13} />
-                                </button>
-                              )}
-                              {isAttendanceDeletable && (
-                                <Popconfirm
-                                  title="Delete record?"
-                                  onConfirm={() => void handleDeleteRecord(r.id)}
-                                  okText="Delete"
-                                  cancelText="Cancel"
-                                  okButtonProps={{ danger: true }}
-                                >
-                                  <button type="button" className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer" title="Delete">
-                                    <Trash2 size={13} />
-                                  </button>
-                                </Popconfirm>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="border-t border-slate-100 pt-2 flex items-center justify-between text-xs text-slate-500">
-                            <div>
-                              <span className="text-slate-400">Date:</span>{' '}
-                              <strong className="text-slate-700">{dayjs(r.date).format('MMM D, YYYY')}</strong>
-                            </div>
-                            <div>
-                              <span className="text-slate-400">Break:</span>{' '}
-                              <strong className="text-amber-700">
-                                {formatBreakTotal(
-                                  computeBreakSecondsFromPunches(r.punches, r.total_break_minutes || 0)
-                                )}
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-slate-400">Work:</span>{' '}
-                              <strong className="text-slate-700">{formatMins(r.total_working_minutes)}</strong>
-                            </div>
-                          </div>
-
-                          {/* Sessions inside card */}
-                          <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5 text-xs">
-                            {sessions.map((sess) => (
-                              <div key={sess.id} className="flex items-center justify-between text-[11.5px]">
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className={`w-1.5 h-1.5 rounded-full ${
-                                      sess.type === 'BREAK'
-                                        ? 'bg-amber-500'
-                                        : sess.status === 'Active'
-                                        ? 'bg-emerald-500'
-                                        : 'bg-blue-600'
-                                    }`}
-                                  />
-                                  <span className="font-semibold text-slate-800">{sess.label}:</span>
-                                  <span className="text-slate-600">
-                                    {formatClockTime(sess.startTime)} →{' '}
-                                    {sess.status === 'Active'
-                                      ? 'Active'
-                                      : sess.status === 'On Break'
-                                      ? 'On Break'
-                                      : formatClockTime(sess.endTime)}
-                                  </span>
-                                </div>
-                                <span
-                                  className={`font-bold ${
-                                    sess.type === 'BREAK' ? 'text-amber-700' : 'text-slate-700'
-                                  }`}
-                                >
-                                  {formatDurationLabel(sess.durationMinutes, sess.durationSeconds)}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {/* Bottom Pagination docked seamlessly */}
-                <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden">
-                  <CommonPagination
-                    total={totalRecords}
-                    startIdx={records.length === 0 ? 0 : (page - 1) * pageSize + 1}
-                    endIdx={records.length === 0 ? 0 : Math.min(page * pageSize, totalRecords)}
-                    nounPlural="records"
-                    page={page}
-                    pageCount={Math.max(1, Math.ceil(totalRecords / pageSize))}
-                    perPage={pageSize}
-                    onPageChange={(p) => setPage(p)}
-                    onPerPageChange={(n) => {
-                      setPageSize(n);
-                      setPage(1);
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-          </div>
-        )}
-
-        {/* ------------------------------------------------------ */}
-        {/* VIEW B: DASHBOARD TAB                                  */}
-        {/* ------------------------------------------------------ */}
-        {activeTab === 'dashboard' && (
-          <div className="space-y-3.5 sm:space-y-4">
-            {/* Header Controls for Admin */}
-            {userRole === 'ADMIN' ? (
-              <>
-                {/* 1. Main KPI Stats Grid - 5 Key Executive Attendance Metrics */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                  {/* Card 1: Doctors On Duty */}
-                  <div
-                    className="ui-dash-stat-card"
-                    onClick={() => {
-                      setUserTypeFilter('DOCTOR');
-                      handleTabChange('manage');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <div className="ui-dash-stat-top">
-                      <div className="ui-dash-stat-label-wrap">
-                        <Stethoscope size={17} strokeWidth={2} className="ui-dash-stat-icon text-blue-600" />
-                        <span className="ui-dash-stat-title">Doctors On Duty</span>
-                      </div>
-                    </div>
-                    <div className="ui-dash-stat-mid">
-                      <span className="ui-dash-stat-value">
-                        {adminStats?.active_doctors_on_duty || 0}
-                      </span>
-                      <span className="ui-dash-stat-badge is-blue">
-                        <span>/ {adminStats?.total_doctors || 0} active</span>
-                      </span>
-                    </div>
-                    <div className="ui-dash-stat-sub">
-                      Clinical consultants on shift
-                    </div>
-                  </div>
-
-                  {/* Card 2: Staff On Duty */}
-                  <div
-                    className="ui-dash-stat-card"
-                    onClick={() => {
-                      setUserTypeFilter('STAFF');
-                      handleTabChange('manage');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <div className="ui-dash-stat-top">
-                      <div className="ui-dash-stat-label-wrap">
-                        <Users size={17} strokeWidth={2} className="ui-dash-stat-icon text-emerald-600" />
-                        <span className="ui-dash-stat-title">Staff On Duty</span>
-                      </div>
-                    </div>
-                    <div className="ui-dash-stat-mid">
-                      <span className="ui-dash-stat-value">
-                        {adminStats?.active_staff_on_duty || 0}
-                      </span>
-                      <span className="ui-dash-stat-badge is-green">
-                        <span>/ {adminStats?.total_staff || 0} active</span>
-                      </span>
-                    </div>
-                    <div className="ui-dash-stat-sub">
-                      Nursing, technical &amp; support
-                    </div>
-                  </div>
-
-                  {/* Card 3: Late Arrivals */}
-                  <div
-                    className="ui-dash-stat-card"
-                    onClick={() => {
-                      setStatusFilter('LATE');
-                      handleTabChange('manage');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <div className="ui-dash-stat-top">
-                      <div className="ui-dash-stat-label-wrap">
-                        <Clock size={17} strokeWidth={2} className="ui-dash-stat-icon text-amber-500" />
-                        <span className="ui-dash-stat-title">Late Arrivals</span>
-                      </div>
-                    </div>
-                    <div className="ui-dash-stat-mid">
-                      <span className="ui-dash-stat-value text-amber-600">
-                        {adminStats?.late_arrivals_today || 0}
-                      </span>
-                      <span className="ui-dash-stat-badge is-amber">
-                        <span>Today</span>
-                      </span>
-                    </div>
-                    <div className="ui-dash-stat-sub">
-                      Punctuality deviations logged
-                    </div>
-                  </div>
-
-                  {/* Card 4: Absent / On Leave */}
-                  <div
-                    className="ui-dash-stat-card"
-                    onClick={() => {
-                      setStatusFilter('ABSENT');
-                      handleTabChange('manage');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <div className="ui-dash-stat-top">
-                      <div className="ui-dash-stat-label-wrap">
-                        <XCircle size={17} strokeWidth={2} className="ui-dash-stat-icon text-rose-500" />
-                        <span className="ui-dash-stat-title">Absent / Leave</span>
-                      </div>
-                    </div>
-                    <div className="ui-dash-stat-mid">
-                      <span className="ui-dash-stat-value text-rose-600">
-                        {(adminStats?.absent_today || 0) + (adminStats?.on_leave_today || 0)}
-                      </span>
-                      <span className="ui-dash-stat-badge is-red">
-                        <span>{adminStats?.on_leave_today || 0} on leave</span>
-                      </span>
-                    </div>
-                    <div className="ui-dash-stat-sub">
-                      Unexcused &amp; approved leaves
-                    </div>
-                  </div>
-
-                  {/* Card 5: Cumulative Duty Hours */}
-                  <div className="ui-dash-stat-card">
-                    <div className="ui-dash-stat-top">
-                      <div className="ui-dash-stat-label-wrap">
-                        <Timer size={17} strokeWidth={2} className="ui-dash-stat-icon text-purple-600" />
-                        <span className="ui-dash-stat-title">Hospital Duty Hours</span>
-                      </div>
-                    </div>
-                    <div className="ui-dash-stat-mid">
-                      <span className="ui-dash-stat-value text-purple-600">
-                        {formatMins(totalHospitalDutyMinutesToday)}
-                      </span>
-                      <span className="ui-dash-stat-badge is-purple">
-                        <span>Cumulative</span>
-                      </span>
-                    </div>
-                    <div className="ui-dash-stat-sub">
-                      Total working hours logged today
-                    </div>
-                  </div>
-                </div>
-
+  // Attendance & Shifts: department presence, punctuality, live punches and shortcuts.
+  const adminDashboardPanels = (
+    <>
                 {/* 2. Two-Column Layout: Department Presence Breakdown (7 cols) + Live Punches & Shortcuts (5 cols) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
                   {/* Left Column (7 cols): Department Breakdown & Punctuality Distribution */}
@@ -2184,7 +848,7 @@ export default function AdminAttendancePage({
                           </div>
                         </div>
                         <span className="text-xs font-semibold text-slate-600">
-                          {records.length} Total Checked
+                          {overviewCounts.total} Total Checked
                         </span>
                       </div>
 
@@ -2195,9 +859,9 @@ export default function AdminAttendancePage({
                             className="bg-emerald-500 h-full transition-all"
                             style={{
                               width: `${
-                                records.length > 0
-                                  ? Math.round((overviewCounts.present / records.length) * 100)
-                                  : 92
+                                overviewCounts.total > 0
+                                  ? Math.round((overviewCounts.present / overviewCounts.total) * 100)
+                                  : 0
                               }%`,
                             }}
                             title="On-Time Present"
@@ -2206,9 +870,9 @@ export default function AdminAttendancePage({
                             className="bg-amber-400 h-full transition-all"
                             style={{
                               width: `${
-                                records.length > 0
-                                  ? Math.round((overviewCounts.late / records.length) * 100)
-                                  : 5
+                                overviewCounts.total > 0
+                                  ? Math.round((overviewCounts.late / overviewCounts.total) * 100)
+                                  : 0
                               }%`,
                             }}
                             title="Late Arrival"
@@ -2217,9 +881,9 @@ export default function AdminAttendancePage({
                             className="bg-rose-400 h-full transition-all"
                             style={{
                               width: `${
-                                records.length > 0
-                                  ? Math.round((overviewCounts.absent / records.length) * 100)
-                                  : 3
+                                overviewCounts.total > 0
+                                  ? Math.round((overviewCounts.absent / overviewCounts.total) * 100)
+                                  : 0
                               }%`,
                             }}
                             title="Absent / Leave"
@@ -2379,9 +1043,801 @@ export default function AdminAttendancePage({
                     </div>
                   </div>
                 </div>
-              </>
+    </>
+  );
+
+  // The record drawer and the regularization modal, shared by every layout of the page.
+  const dialogs = (
+    <>
+      {/* ======================================================== */}
+      {/* 3. DRAWERS & MODALS                                      */}
+      {/* ======================================================== */}
+      {/* Admin Manual Entry / Edit Record Common Drawer */}
+      <CreateDrawer
+        open={isManualModalOpen}
+        onClose={() => {
+          setIsManualModalOpen(false);
+          setEditingRecordId(null);
+          setEditingRecordData(null);
+        }}
+        eyebrow="ATTENDANCE MANAGEMENT"
+        title={editingRecordId ? 'Edit Attendance Record' : 'Record Manual Attendance Entry'}
+        subtitle={
+          editingRecordId
+            ? 'Adjust attendance details and timestamps for this member.'
+            : 'Add manual attendance entry for Doctors or Staff.'
+        }
+        icon={<Clock size={22} className="text-blue-600" />}
+        size="md"
+        width={560}
+        onSubmit={(e) => void handleManualSubmit(e)}
+        submitLabel={editingRecordId ? 'Update Record' : 'Save Attendance'}
+        cancelLabel="Cancel"
+        submitting={manualSubmitting}
+      >
+        <div className="space-y-4 py-1 text-xs">
+          {/* Status locked banner if already Present */}
+          {isStatusLockedToPresent && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2.5 font-medium leading-relaxed">
+              <CheckCircle2 size={16} className="shrink-0 text-emerald-600 mt-0.5" />
+              <div>
+                <span className="font-semibold block text-emerald-900 mb-0.5">Attendance Status Locked</span>
+                This member is marked as Present for this date. Once marked Present, the attendance status cannot be changed.
+              </div>
+            </div>
+          )}
+
+          {/* Member Selection Section (Supports both Doctors and Staff) */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-slate-700 font-semibold text-xs flex items-center gap-1.5">
+                <Users size={14} className="text-blue-600" />
+                <span>Select Member (Doctor, Staff or Admin) *</span>
+              </label>
+              {!editingRecordId && (
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMemberType('ALL')}
+                    className={`px-2.5 py-1 rounded-md transition-colors font-medium cursor-pointer ${
+                      drawerMemberType === 'ALL'
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    All ({userOptions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMemberType('DOCTOR')}
+                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
+                      drawerMemberType === 'DOCTOR'
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Stethoscope size={12} />
+                    <span>Doctors ({userOptions.filter((u) => u.type === 'DOCTOR').length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMemberType('STAFF')}
+                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
+                      drawerMemberType === 'STAFF'
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Users size={12} />
+                    <span>Staff ({userOptions.filter((u) => u.type === 'STAFF').length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerMemberType('ADMIN')}
+                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
+                      drawerMemberType === 'ADMIN'
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ShieldCheck size={12} />
+                    <span>Admins ({userOptions.filter((u) => u.type === 'ADMIN').length})</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {editingRecordId && editingRecordData ? (
+              <div className="flex items-center gap-3 p-2.5 rounded-lg bg-white border border-slate-200">
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold text-xs ${
+                    editingRecordData.user_type === 'DOCTOR'
+                      ? 'bg-purple-100 text-purple-800'
+                      : editingRecordData.user_type === 'ADMIN'
+                      ? 'bg-blue-100 text-blue-800'
+                      : 'bg-cyan-100 text-cyan-800'
+                  }`}
+                >
+                  {(editingRecordData.user_name || 'HU').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-slate-800 flex items-center gap-2">
+                    <span>{editingRecordData.user_name}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold uppercase ${
+                        editingRecordData.user_type === 'DOCTOR'
+                          ? 'bg-purple-100 text-purple-700 border border-purple-200'
+                          : editingRecordData.user_type === 'ADMIN'
+                          ? 'bg-blue-100 text-blue-700 border border-blue-200'
+                          : 'bg-teal-100 text-teal-700 border border-teal-200'
+                      }`}
+                    >
+                      {editingRecordData.user_type || 'STAFF'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {editingRecordData.user_role} • {editingRecordData.department || 'General'}
+                  </div>
+                </div>
+              </div>
             ) : (
-              /* Doctor / Staff Personal Duty Dashboard */
+              <div>
+                <Select
+                  showSearch
+                  placeholder="Search and select doctor, staff, or admin..."
+                  className="w-full h-9"
+                  value={manualForm.userId || undefined}
+                  onChange={(val) => {
+                    const opt = userOptions.find((u) => u.id === val);
+                    setManualForm((f) => ({
+                      ...f,
+                      userId: val || '',
+                      userType: opt?.type || 'STAFF',
+                    }));
+                  }}
+                  filterOption={(input, option) =>
+                    (option?.label!)?.toLowerCase().includes(input.toLowerCase())
+                  }
+                  options={userOptions
+                    .filter((u) => drawerMemberType === 'ALL' || u.type === drawerMemberType)
+                    .map((u) => ({
+                      label: `${u.type === 'DOCTOR' ? '🩺' : u.type === 'ADMIN' ? '🛡️' : '👤'} ${u.name} (${u.role}${u.department ? ` - ${u.department}` : ''})`,
+                      value: u.id,
+                    }))}
+                />
+                {manualForm.userId && (
+                  <div className="mt-2 text-[11px] text-slate-600 flex items-center gap-2">
+                    <span>Selected:</span>
+                    <span className="font-semibold text-slate-800">
+                      {userOptions.find((u) => u.id === manualForm.userId)?.name}
+                    </span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold uppercase ${
+                        manualForm.userType === 'DOCTOR'
+                          ? 'bg-purple-100 text-purple-700 border border-purple-200'
+                          : manualForm.userType === 'ADMIN'
+                          ? 'bg-blue-100 text-blue-700 border border-blue-200'
+                          : 'bg-teal-100 text-teal-700 border border-teal-200'
+                      }`}
+                    >
+                      {manualForm.userType}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Date & Status */}
+          <div className="grid grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1">Duty Date *</label>
+              <input
+                type="date"
+                disabled={!!editingRecordId}
+                value={manualForm.date}
+                onChange={(e) => setManualForm((f) => ({ ...f, date: e.target.value }))}
+                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs disabled:bg-slate-50 disabled:text-slate-500 bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1">Attendance Status *</label>
+              <Select
+                value={isStatusLockedToPresent ? 'PRESENT' : manualForm.status}
+                disabled={isStatusLockedToPresent}
+                onChange={(val) => setManualForm((f) => ({ ...f, status: val }))}
+                className="w-full h-9"
+                options={[
+                  { label: isStatusLockedToPresent ? 'Present (Locked)' : 'Present', value: 'PRESENT' },
+                  { label: 'Late', value: 'LATE' },
+                  { label: 'Half-Day', value: 'HALF_DAY' },
+                  { label: 'Absent', value: 'ABSENT' },
+                  { label: 'On Leave', value: 'ON_LEAVE' },
+                ]}
+              />
+            </div>
+          </div>
+
+          {/* Timings: Clock In & Clock Out */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-slate-700 font-semibold text-xs flex items-center gap-1.5">
+                <Clock size={14} className="text-blue-600" />
+                <span>Duty Session Timings</span>
+              </label>
+              {manualForm.checkInTime && manualForm.checkOutTime && (
+                <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                  Duration: {formatMins(calculateFormDuration(manualForm.checkInTime, manualForm.checkOutTime))}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">Clock In Time (HH:MM)</label>
+                <input
+                  type="time"
+                  value={manualForm.checkInTime}
+                  onChange={(e) => setManualForm((f) => ({ ...f, checkInTime: e.target.value }))}
+                  className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">Clock Out Time (HH:MM)</label>
+                <input
+                  type="time"
+                  value={manualForm.checkOutTime}
+                  onChange={(e) => setManualForm((f) => ({ ...f, checkOutTime: e.target.value }))}
+                  className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs bg-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Reason & Remarks */}
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Mandatory Override / Entry Reason *</label>
+            <input
+              type="text"
+              placeholder="e.g. Biometric device offline, emergency ward duty, remote consultation..."
+              value={manualForm.reason}
+              onChange={(e) => setManualForm((f) => ({ ...f, reason: e.target.value }))}
+              className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs bg-white focus:outline-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Administrative Remarks (Optional)</label>
+            <textarea
+              rows={2}
+              placeholder="Add optional notes or supervisor approvals..."
+              value={manualForm.remarks}
+              onChange={(e) => setManualForm((f) => ({ ...f, remarks: e.target.value }))}
+              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs bg-white focus:outline-blue-500 resize-none"
+            />
+          </div>
+        </div>
+      </CreateDrawer>
+
+      {/* Doctor / Staff Regularization Modal */}
+      <Modal
+        title="Submit Duty Regularization Request"
+        open={isRegModalOpen}
+        onCancel={() => setIsRegModalOpen(false)}
+        onOk={() => void handleRegularizeSubmit()}
+        okText="Submit to Administrator"
+        destroyOnClose
+      >
+        <div className="space-y-4 pt-3 text-xs">
+          <div>
+            <label className="block text-slate-600 font-medium mb-1">Duty Date</label>
+            <input
+              type="date"
+              value={regForm.date}
+              onChange={(e) => setRegForm((f) => ({ ...f, date: e.target.value }))}
+              className="w-full h-8.5 rounded-lg border border-slate-200 px-2 text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-slate-600 font-medium mb-1">Request Category</label>
+            <Select
+              value={regForm.requestType}
+              onChange={(val) => setRegForm((f) => ({ ...f, requestType: val }))}
+              className="w-full"
+              options={[
+                { label: 'Missed Punch In', value: 'MISSED_PUNCH_IN' },
+                { label: 'Missed Punch Out', value: 'MISSED_PUNCH_OUT' },
+                { label: 'Emergency Clinical Duty', value: 'EMERGENCY_ON_DUTY' },
+                { label: 'Correction', value: 'CORRECTION' },
+              ]}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-slate-600 font-medium mb-1">Requested Check In</label>
+              <input
+                type="time"
+                value={regForm.requestedCheckIn}
+                onChange={(e) => setRegForm((f) => ({ ...f, requestedCheckIn: e.target.value }))}
+                className="w-full h-8.5 rounded-lg border border-slate-200 px-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-600 font-medium mb-1">Requested Check Out</label>
+              <input
+                type="time"
+                value={regForm.requestedCheckOut}
+                onChange={(e) => setRegForm((f) => ({ ...f, requestedCheckOut: e.target.value }))}
+                className="w-full h-8.5 rounded-lg border border-slate-200 px-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-slate-600 font-medium mb-1">Detailed Reason *</label>
+            <textarea
+              rows={3}
+              placeholder="Please explain the clinical duty or missed punch reason..."
+              value={regForm.reason}
+              onChange={(e) => setRegForm((f) => ({ ...f, reason: e.target.value }))}
+              className="w-full rounded-lg border border-slate-200 p-2 text-xs"
+            />
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+
+  // Shared by the Check In / Out tab of every attendance page; its look must not change.
+  const dutyShiftCard = (
+    <div
+      className={`bg-white rounded-lg border border-slate-200/90 ${
+        isDoctorAttendancePage ? 'p-3.5 sm:p-5 min-w-0' : 'p-4 sm:p-5'
+      } shadow-2xs w-full`}
+    >
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        {/* Current Shift Info */}
+        <div className={isDoctorAttendancePage ? 'space-y-1 min-w-0 w-full lg:w-auto lg:min-w-[170px]' : 'space-y-1 min-w-[170px]'}>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              CURRENT DUTY SHIFT
+            </span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          </div>
+          <span className="text-sm sm:text-base font-bold text-slate-900 block leading-tight">
+            {todayStatus?.activeShift?.name || 'General Hospital Shift'}
+          </span>
+          <span className="text-xs font-semibold text-blue-600 inline-block">
+            {todayStatus?.activeShift?.start_time && todayStatus?.activeShift?.end_time
+              ? `${todayStatus.activeShift.start_time.slice(0, 5)} - ${todayStatus.activeShift.end_time.slice(0, 5)}`
+              : 'Flexible hours'}
+          </span>
+        </div>
+
+        {/* Punch Action Buttons */}
+        <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2.5 w-full lg:w-auto' : 'flex items-center gap-2.5'}>
+          {!todayStatus?.isCheckedIn ? (
+            <button
+              type="button"
+              disabled={punching}
+              onClick={() => void handlePunch('IN')}
+              className={`h-9 sm:h-9.5 px-4.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60${
+                isDoctorAttendancePage ? ' w-full sm:w-auto' : ''
+              }`}
+            >
+              <Play size={15} />
+              <span>{punching ? 'Clocking in...' : 'Start Working Day'}</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={punching}
+                onClick={() => void handlePunch(todayStatus?.isOnBreak ? 'BREAK_END' : 'BREAK_START')}
+                className={`h-9 sm:h-9.5 px-3.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100/70 text-amber-700 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs disabled:opacity-60${
+                  isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
+                }`}
+              >
+                {todayStatus?.isOnBreak ? <PlayCircle size={15} /> : <PauseCircle size={15} />}
+                <span>{todayStatus?.isOnBreak ? 'Resume Duty' : 'Pause / Break'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={punching}
+                onClick={() => void handlePunch('OUT')}
+                className={`h-9 sm:h-9.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60${
+                  isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
+                }`}
+              >
+                <CheckSquare size={15} />
+                <span>{punching ? 'Completing...' : 'Day Complete'}</span>
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Metrics Columns */}
+        <div
+          className={
+            isDoctorAttendancePage
+              ? 'doctor-attendance-shift-metrics grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center sm:justify-between lg:justify-end gap-2.5 sm:gap-5 lg:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 w-full lg:w-auto min-w-0'
+              : 'flex items-center justify-between lg:justify-end gap-3 sm:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100'
+          }
+        >
+          <div className="hidden sm:block h-9 w-px bg-slate-100" />
+          <div
+            className={
+              isDoctorAttendancePage
+                ? 'text-left lg:text-center min-w-0 sm:min-w-[70px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                : 'text-left lg:text-center min-w-[70px]'
+            }
+          >
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              TODAY'S HOURS
+            </span>
+            <span className="text-xs sm:text-sm md:text-base font-bold text-slate-900 block mt-0.5">
+              {formatWorkHours(todayStatus?.elapsedWorkingMinutes || 0)}
+            </span>
+          </div>
+
+          <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+          <div
+            className={
+              isDoctorAttendancePage
+                ? 'text-left lg:text-center min-w-0 sm:min-w-[65px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                : 'text-left lg:text-center min-w-[65px]'
+            }
+          >
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              STATUS
+            </span>
+            <span
+              className={`text-xs sm:text-sm md:text-base font-bold block mt-0.5 ${
+                todayStatus?.isCheckedIn
+                  ? todayStatus?.isOnBreak
+                    ? 'text-amber-600'
+                    : 'text-emerald-600'
+                  : todayStatus?.record?.check_out_time
+                  ? 'text-blue-600'
+                  : 'text-slate-400'
+              }`}
+            >
+              {todayStatus?.isCheckedIn
+                ? todayStatus?.isOnBreak
+                  ? 'On Break'
+                  : 'Working'
+                : todayStatus?.record?.check_out_time
+                ? 'Completed'
+                : 'Not Started'}
+            </span>
+          </div>
+
+          <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+          <div
+            className={
+              isDoctorAttendancePage
+                ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                : 'text-left lg:text-center min-w-[55px]'
+            }
+          >
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              SESSIONS
+            </span>
+            <span className="text-xs sm:text-sm md:text-base font-bold text-slate-900 block mt-0.5">
+              {todaySessionsCount}
+            </span>
+          </div>
+
+          <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
+          <div
+            className={
+              isDoctorAttendancePage
+                ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
+                : 'text-left lg:text-center min-w-[55px]'
+            }
+          >
+            <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              BREAK
+            </span>
+            <span className="text-xs sm:text-sm md:text-base font-bold text-slate-900 block mt-0.5">
+              {formatBreakTotal(todayBreakSeconds, true)}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  // The signed-in user's own days, for the Check In / Out and personal Dashboard tabs.
+  const myHistoryResource = {
+    items: myHistory as ClockRecord[],
+    loading: historyLoading,
+    error: historyError,
+    syncedAt: historySyncedAt,
+    refresh: async () => {
+      await Promise.all([fetchTodayStatus(), fetchMyHistory()]);
+    },
+  };
+  const myTodayMinutes = todayStatus
+    ? Number((todayStatus as { elapsedWorkingMinutes?: number }).elapsedWorkingMinutes ?? 0)
+    : null;
+  const myTodayPunches = (todayStatus as { punches?: AttendancePunchItem[] } | null)?.punches;
+
+  // Attendance & Shifts for admins: the list layout of the other admin pages.
+  if (!forcedRole && userRole === 'ADMIN') {
+    const title = 'Attendance & Shifts';
+    const datePicker = (
+      <DatePicker
+        value={dayjs(selectedDate)}
+        onChange={(d) => setSelectedDate(d ? d.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'))}
+        allowClear={false}
+        aria-label="Attendance day"
+        className="h-8 w-32 shrink-0 rounded-lg border-slate-200 text-xs"
+      />
+    );
+    const tabsNode = (
+      <AttendanceTabs active={activeTab} onChange={handleTabChange} tabs={permittedTabs} />
+    );
+    const statStrip = (
+      <StatStrip
+        label="Attendance summary"
+        items={adminAttendanceStats(adminStats, scope, (next) => {
+          setScope(next);
+          if (activeTab !== 'manage') handleTabChange('manage');
+        })}
+        loading={!adminStatsReady}
+      />
+    );
+
+    if (activeTab === 'check-in') {
+      return (
+        <>
+          <DoctorClockInOut
+            title={title}
+            tabs={permittedTabs}
+            prefsKey="ADMIN_ATTENDANCE_CLOCK"
+            resource={myHistoryResource}
+            todayMinutes={myTodayMinutes}
+            todayPunches={myTodayPunches}
+            dutyCard={dutyShiftCard}
+            onTabChange={handleTabChange}
+          />
+          {dialogs}
+        </>
+      );
+    }
+
+    if (activeTab === 'manage') {
+      return (
+        <>
+          <AttendanceRecordsList
+            resource={recordsResource}
+            title={title}
+            summary={
+              <>
+                {tabsNode}
+                {statStrip}
+              </>
+            }
+            scope={scope}
+            onScopeChange={setScope}
+            extraActions={datePicker}
+            onExport={() => void handleExportCsv()}
+            onCreate={handleOpenAddRecord}
+            onEdit={handleOpenEditRecord}
+            onDelete={(r) =>
+              api.delete(`attendance/admin/records/${r.id}`).then((res) => {
+                void fetchAdminDashboard();
+                return res;
+              })
+            }
+            canCreate={isAttendanceCreatable}
+            canUpdate={isAttendanceUpdatable}
+            canDelete={isAttendanceDeletable}
+          />
+          {dialogs}
+        </>
+      );
+    }
+
+    return (
+      <>
+        <div className={`ui-page ui-page--workspace ui-theme-teal ${CARD_SCROLL.page}`}>
+          <div className={`flex min-w-0 flex-col overflow-hidden ${CARD_SCROLL.panel}`}>
+            <WorkspaceHeader
+              title={title}
+              subtitle="The hospital's attendance on the chosen day: who is on duty, departments and live punches."
+              icon={CalendarCheck}
+              count={null}
+              syncedLabel=""
+              actions={
+                <>
+                  <button
+                    type="button"
+                    className={headerButtonClass.icon}
+                    onClick={() => {
+                      setAdminStatsReady(false);
+                      void fetchAdminDashboard();
+                    }}
+                    aria-label="Refresh"
+                    title="Refresh"
+                  >
+                    <RefreshCw size={14} className={adminStatsReady ? '' : 'animate-spin'} />
+                  </button>
+                  {datePicker}
+                  <button
+                    type="button"
+                    className={headerButtonClass.secondary}
+                    onClick={() => void handleExportCsv()}
+                  >
+                    <FileSpreadsheet size={13} aria-hidden="true" />
+                    Export CSV
+                  </button>
+                </>
+              }
+              primaryAction={
+                isAttendanceCreatable ? (
+                  <button
+                    type="button"
+                    className={headerButtonClass.primary}
+                    onClick={handleOpenAddRecord}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    Add Record
+                  </button>
+                ) : undefined
+              }
+            />
+            {tabsNode}
+            {statStrip}
+            <div className="min-h-0 flex-1 overflow-y-auto p-2.5">{adminDashboardPanels}</div>
+          </div>
+        </div>
+        {dialogs}
+      </>
+    );
+  }
+
+  // Doctor Attendance's Check In / Out tab: the same duty card above the list of days.
+  if (isDoctorAttendancePage && activeTab === 'check-in') {
+    return (
+      <DoctorClockInOut
+        resource={myHistoryResource}
+        todayMinutes={myTodayMinutes}
+        todayPunches={myTodayPunches}
+        dutyCard={dutyShiftCard}
+        onTabChange={handleTabChange}
+      />
+    );
+  }
+
+  // Doctor Attendance's Dashboard tab uses the list layout of the other admin pages.
+  if (isDoctorAttendancePage && activeTab === 'dashboard') {
+    return (
+      <DoctorAttendanceDashboard
+        resource={myHistoryResource}
+        todayMinutes={myTodayMinutes}
+        onTabChange={handleTabChange}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`ui-page w-full space-y-3.5 sm:space-y-4 pb-8${
+        isDoctorAttendancePage ? ' doctor-attendance-page min-w-0 max-w-full' : ''
+      }`}
+    >
+      {/* ======================================================== */}
+      {/* 1. HEADER & HORIZONTAL TAB NAVIGATION (Compact Unified Group) */}
+      {/* ======================================================== */}
+      <div className="space-y-1.5 sm:space-y-2">
+        <CommonPageHeader
+          overline="HOSPITAL ADMINISTRATION"
+          title="Attendance & Shift Management"
+          subtitle="Hospital presence, duty rosters, personal clock in/out duty, and compliance logs."
+          loading={punching}
+          onRefresh={() => {
+            if (userRole === 'ADMIN') {
+              void recordsResource.refresh();
+              void fetchAdminDashboard();
+            } else {
+              void fetchTodayStatus();
+              void fetchMyHistory();
+            }
+          }}
+          extraActions={
+            userRole === 'ADMIN' ? (
+              <DatePicker
+                value={dayjs(selectedDate)}
+                onChange={(d) => setSelectedDate(d ? d.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'))}
+                allowClear={false}
+                className="w-32 sm:w-36 h-7.5 text-xs rounded-lg border-slate-200"
+              />
+            ) : null
+          }
+          {...(userRole === 'ADMIN'
+            ? {
+                onExport: () => void handleExportCsv(),
+                exportLabel: 'Export CSV',
+                ...(isAttendanceCreatable
+                  ? {
+                      createLabel: 'Add Record',
+                      onCreate: handleOpenAddRecord,
+                    }
+                  : {}),
+              }
+            : {})}
+        />
+
+        {/* Tab Navigation */}
+        <div className="border-b border-slate-200/90 pb-px">
+          <nav className="flex items-center gap-1 sm:gap-2 -mb-px overflow-x-auto scrollbar-none">
+            {/* Tab 1: Dashboard */}
+            {permittedTabs.includes('dashboard') && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('dashboard')}
+                className={`inline-flex items-center gap-2 py-2 px-3.5 border-b-2 font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'dashboard'
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <LayoutDashboard size={15} />
+                <span>Dashboard</span>
+              </button>
+            )}
+
+            {/* Tab 2: Check In / Out */}
+            {permittedTabs.includes('check-in') && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('check-in')}
+                className={`inline-flex items-center gap-2 py-2 px-3.5 border-b-2 font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'check-in'
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <Clock size={15} />
+                <span>Check In / Out</span>
+              </button>
+            )}
+
+            {/* Tab 3: Manage Attendance (Role-Filtered: ADMIN ONLY) */}
+            {permittedTabs.includes('manage') && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('manage')}
+                className={`inline-flex items-center gap-2 py-2 px-3.5 border-b-2 font-bold text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'manage'
+                    ? 'border-blue-600 text-blue-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <UserCheck size={15} />
+                <span>Manage Attendance</span>
+              </button>
+            )}
+          </nav>
+        </div>
+      </div>
+
+      {/* ======================================================== */}
+      {/* 3. ACTIVE TAB CONTENT AREA                               */}
+      {/* ======================================================== */}
+      <div className="w-full">
+        {/* ------------------------------------------------------ */}
+        {/* VIEW B: DASHBOARD TAB                                  */}
+        {/* ------------------------------------------------------ */}
+        {activeTab === 'dashboard' && (
+          <div className="space-y-3.5 sm:space-y-4">
+            {/* Doctor / staff personal duty dashboard; admins have their own layout */}
+            {(
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="ui-dash-stat-card">
@@ -2549,9 +2005,7 @@ export default function AdminAttendancePage({
         {/* ------------------------------------------------------ */}
         {activeTab === 'check-in' && (
           <div
-            className={`w-full space-y-3.5 sm:space-y-4${isDoctorAttendancePage ? ' min-w-0 max-w-full' : ''} ${
-              historyCardScroll.panel
-            }`}
+            className={`w-full space-y-3.5 sm:space-y-4${isDoctorAttendancePage ? ' min-w-0 max-w-full' : ''}`}
           >
             {/* 1. Header Banner matching Dashboard & HMS Design */}
             <div
@@ -2714,169 +2168,13 @@ export default function AdminAttendancePage({
             </div>
 
             {/* 3. CURRENT SHIFT & Action Bar Card */}
-            <div
-              className={`bg-white rounded-lg border border-slate-200/90 ${
-                isDoctorAttendancePage ? 'p-3.5 sm:p-5 min-w-0' : 'p-4 sm:p-5'
-              } shadow-2xs w-full`}
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                {/* Current Shift Info */}
-                <div className={isDoctorAttendancePage ? 'space-y-1 min-w-0 w-full lg:w-auto lg:min-w-[170px]' : 'space-y-1 min-w-[170px]'}>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      CURRENT DUTY SHIFT
-                    </span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  </div>
-                  <span className="text-sm sm:text-base font-bold text-slate-900 block leading-tight">
-                    {todayStatus?.activeShift?.name || 'General Hospital Shift'}
-                  </span>
-                  <span className="text-xs font-semibold text-blue-600 inline-block">
-                    {todayStatus?.activeShift?.start_time && todayStatus?.activeShift?.end_time
-                      ? `${todayStatus.activeShift.start_time.slice(0, 5)} - ${todayStatus.activeShift.end_time.slice(0, 5)}`
-                      : 'Flexible hours'}
-                  </span>
-                </div>
-
-                {/* Punch Action Buttons */}
-                <div className={isDoctorAttendancePage ? 'flex flex-wrap items-center gap-2.5 w-full lg:w-auto' : 'flex items-center gap-2.5'}>
-                  {!todayStatus?.isCheckedIn ? (
-                    <button
-                      type="button"
-                      disabled={punching}
-                      onClick={() => void handlePunch('IN')}
-                      className={`h-9 sm:h-9.5 px-4.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60${
-                        isDoctorAttendancePage ? ' w-full sm:w-auto' : ''
-                      }`}
-                    >
-                      <Play size={15} />
-                      <span>{punching ? 'Clocking in...' : 'Start Working Day'}</span>
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={punching}
-                        onClick={() => void handlePunch(todayStatus?.isOnBreak ? 'BREAK_END' : 'BREAK_START')}
-                        className={`h-9 sm:h-9.5 px-3.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100/70 text-amber-700 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs disabled:opacity-60${
-                          isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
-                        }`}
-                      >
-                        {todayStatus?.isOnBreak ? <PlayCircle size={15} /> : <PauseCircle size={15} />}
-                        <span>{todayStatus?.isOnBreak ? 'Resume Duty' : 'Pause / Break'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={punching}
-                        onClick={() => void handlePunch('OUT')}
-                        className={`h-9 sm:h-9.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60${
-                          isDoctorAttendancePage ? ' flex-1 sm:flex-initial min-w-[130px] whitespace-nowrap' : ''
-                        }`}
-                      >
-                        <CheckSquare size={15} />
-                        <span>{punching ? 'Completing...' : 'Day Complete'}</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                {/* Metrics Columns */}
-                <div
-                  className={
-                    isDoctorAttendancePage
-                      ? 'doctor-attendance-shift-metrics grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center sm:justify-between lg:justify-end gap-2.5 sm:gap-5 lg:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 w-full lg:w-auto min-w-0'
-                      : 'flex items-center justify-between lg:justify-end gap-3 sm:gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100'
-                  }
-                >
-                  <div className="hidden sm:block h-9 w-px bg-slate-100" />
-                  <div
-                    className={
-                      isDoctorAttendancePage
-                        ? 'text-left lg:text-center min-w-0 sm:min-w-[70px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
-                        : 'text-left lg:text-center min-w-[70px]'
-                    }
-                  >
-                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                      TODAY'S HOURS
-                    </span>
-                    <span className="text-xs sm:text-sm md:text-base font-bold text-slate-900 block mt-0.5">
-                      {formatWorkHours(todayStatus?.elapsedWorkingMinutes || 0)}
-                    </span>
-                  </div>
-
-                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
-                  <div
-                    className={
-                      isDoctorAttendancePage
-                        ? 'text-left lg:text-center min-w-0 sm:min-w-[65px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
-                        : 'text-left lg:text-center min-w-[65px]'
-                    }
-                  >
-                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                      STATUS
-                    </span>
-                    <span
-                      className={`text-xs sm:text-sm md:text-base font-bold block mt-0.5 ${
-                        todayStatus?.isCheckedIn
-                          ? todayStatus?.isOnBreak
-                            ? 'text-amber-600'
-                            : 'text-emerald-600'
-                          : todayStatus?.record?.check_out_time
-                          ? 'text-blue-600'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {todayStatus?.isCheckedIn
-                        ? todayStatus?.isOnBreak
-                          ? 'On Break'
-                          : 'Working'
-                        : todayStatus?.record?.check_out_time
-                        ? 'Completed'
-                        : 'Not Started'}
-                    </span>
-                  </div>
-
-                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
-                  <div
-                    className={
-                      isDoctorAttendancePage
-                        ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
-                        : 'text-left lg:text-center min-w-[55px]'
-                    }
-                  >
-                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                      SESSIONS
-                    </span>
-                    <span className="text-xs sm:text-sm md:text-base font-bold text-slate-900 block mt-0.5">
-                      {todaySessionsCount}
-                    </span>
-                  </div>
-
-                  <div className={`${isDoctorAttendancePage ? 'hidden sm:block ' : ''}h-9 w-px bg-slate-100`} />
-                  <div
-                    className={
-                      isDoctorAttendancePage
-                        ? 'text-left lg:text-center min-w-0 sm:min-w-[55px] rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 px-2.5 py-2 sm:p-0'
-                        : 'text-left lg:text-center min-w-[55px]'
-                    }
-                  >
-                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                      BREAK
-                    </span>
-                    <span className="text-xs sm:text-sm md:text-base font-bold text-slate-900 block mt-0.5">
-                      {formatBreakTotal(todayBreakSeconds, true)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            {dutyShiftCard}
 
             {/* 4. Month My Attendance Section */}
             <div
               className={`bg-white rounded-2xl border border-slate-200/90 ${
                 isDoctorAttendancePage ? 'p-3.5 sm:p-4 min-w-0' : 'p-4'
-              } shadow-2xs space-y-3.5 w-full ${historyCardScroll.panel}`}
+              } shadow-2xs space-y-3.5 w-full`}
             >
               <div
                 className={
@@ -3099,7 +2397,7 @@ export default function AdminAttendancePage({
               ) : (
                 /* Grid / Cards View matching Web UI Card System */
                 <div
-                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 w-full content-start ${historyCardScroll.list}`}
+                  className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 w-full content-start`}
                 >
                   {paginatedMyHistory.map((rec) => {
                     const isToday = dayjs(rec.date).isSame(dayjs(), 'day');
@@ -3239,344 +2537,7 @@ export default function AdminAttendancePage({
         )}
       </div>
 
-      {/* ======================================================== */}
-      {/* 3. DRAWERS & MODALS                                      */}
-      {/* ======================================================== */}
-      {/* Admin Manual Entry / Edit Record Common Drawer */}
-      <CreateDrawer
-        open={isManualModalOpen}
-        onClose={() => {
-          setIsManualModalOpen(false);
-          setEditingRecordId(null);
-          setEditingRecordData(null);
-        }}
-        eyebrow="ATTENDANCE MANAGEMENT"
-        title={editingRecordId ? 'Edit Attendance Record' : 'Record Manual Attendance Entry'}
-        subtitle={
-          editingRecordId
-            ? 'Adjust attendance details and timestamps for this member.'
-            : 'Add manual attendance entry for Doctors or Staff.'
-        }
-        icon={<Clock size={22} className="text-blue-600" />}
-        size="md"
-        width={560}
-        onSubmit={(e) => void handleManualSubmit(e)}
-        submitLabel={editingRecordId ? 'Update Record' : 'Save Attendance'}
-        cancelLabel="Cancel"
-        submitting={manualSubmitting}
-      >
-        <div className="space-y-4 py-1 text-xs">
-          {/* Status locked banner if already Present */}
-          {isStatusLockedToPresent && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2.5 font-medium leading-relaxed">
-              <CheckCircle2 size={16} className="shrink-0 text-emerald-600 mt-0.5" />
-              <div>
-                <span className="font-semibold block text-emerald-900 mb-0.5">Attendance Status Locked</span>
-                This member is marked as Present for this date. Once marked Present, the attendance status cannot be changed.
-              </div>
-            </div>
-          )}
-
-          {/* Member Selection Section (Supports both Doctors and Staff) */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-slate-700 font-semibold text-xs flex items-center gap-1.5">
-                <Users size={14} className="text-blue-600" />
-                <span>Select Member (Doctor, Staff or Admin) *</span>
-              </label>
-              {!editingRecordId && (
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs shadow-2xs">
-                  <button
-                    type="button"
-                    onClick={() => setDrawerMemberType('ALL')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium cursor-pointer ${
-                      drawerMemberType === 'ALL'
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    All ({userOptions.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerMemberType('DOCTOR')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
-                      drawerMemberType === 'DOCTOR'
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Stethoscope size={12} />
-                    <span>Doctors ({userOptions.filter((u) => u.type === 'DOCTOR').length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerMemberType('STAFF')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
-                      drawerMemberType === 'STAFF'
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Users size={12} />
-                    <span>Staff ({userOptions.filter((u) => u.type === 'STAFF').length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDrawerMemberType('ADMIN')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
-                      drawerMemberType === 'ADMIN'
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <ShieldCheck size={12} />
-                    <span>Admins ({userOptions.filter((u) => u.type === 'ADMIN').length})</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {editingRecordId && editingRecordData ? (
-              <div className="flex items-center gap-3 p-2.5 rounded-lg bg-white border border-slate-200">
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold text-xs ${
-                    editingRecordData.user_type === 'DOCTOR'
-                      ? 'bg-purple-100 text-purple-800'
-                      : editingRecordData.user_type === 'ADMIN'
-                      ? 'bg-blue-100 text-blue-800'
-                      : 'bg-cyan-100 text-cyan-800'
-                  }`}
-                >
-                  {(editingRecordData.user_name || 'HU').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-slate-800 flex items-center gap-2">
-                    <span>{editingRecordData.user_name}</span>
-                    <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold uppercase ${
-                        editingRecordData.user_type === 'DOCTOR'
-                          ? 'bg-purple-100 text-purple-700 border border-purple-200'
-                          : editingRecordData.user_type === 'ADMIN'
-                          ? 'bg-blue-100 text-blue-700 border border-blue-200'
-                          : 'bg-teal-100 text-teal-700 border border-teal-200'
-                      }`}
-                    >
-                      {editingRecordData.user_type || 'STAFF'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {editingRecordData.user_role} • {editingRecordData.department || 'General'}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <Select
-                  showSearch
-                  placeholder="Search and select doctor, staff, or admin..."
-                  className="w-full h-9"
-                  value={manualForm.userId || undefined}
-                  onChange={(val) => {
-                    const opt = userOptions.find((u) => u.id === val);
-                    setManualForm((f) => ({
-                      ...f,
-                      userId: val || '',
-                      userType: opt?.type || 'STAFF',
-                    }));
-                  }}
-                  filterOption={(input, option) =>
-                    (option?.label as string)?.toLowerCase().includes(input.toLowerCase())
-                  }
-                  options={userOptions
-                    .filter((u) => drawerMemberType === 'ALL' || u.type === drawerMemberType)
-                    .map((u) => ({
-                      label: `${u.type === 'DOCTOR' ? '🩺' : u.type === 'ADMIN' ? '🛡️' : '👤'} ${u.name} (${u.role}${u.department ? ` - ${u.department}` : ''})`,
-                      value: u.id,
-                    }))}
-                />
-                {manualForm.userId && (
-                  <div className="mt-2 text-[11px] text-slate-600 flex items-center gap-2">
-                    <span>Selected:</span>
-                    <span className="font-semibold text-slate-800">
-                      {userOptions.find((u) => u.id === manualForm.userId)?.name}
-                    </span>
-                    <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold uppercase ${
-                        manualForm.userType === 'DOCTOR'
-                          ? 'bg-purple-100 text-purple-700 border border-purple-200'
-                          : manualForm.userType === 'ADMIN'
-                          ? 'bg-blue-100 text-blue-700 border border-blue-200'
-                          : 'bg-teal-100 text-teal-700 border border-teal-200'
-                      }`}
-                    >
-                      {manualForm.userType}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Date & Status */}
-          <div className="grid grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1">Duty Date *</label>
-              <input
-                type="date"
-                disabled={!!editingRecordId}
-                value={manualForm.date}
-                onChange={(e) => setManualForm((f) => ({ ...f, date: e.target.value }))}
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs disabled:bg-slate-50 disabled:text-slate-500 bg-white"
-              />
-            </div>
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1">Attendance Status *</label>
-              <Select
-                value={isStatusLockedToPresent ? 'PRESENT' : manualForm.status}
-                disabled={isStatusLockedToPresent}
-                onChange={(val) => setManualForm((f) => ({ ...f, status: val }))}
-                className="w-full h-9"
-                options={[
-                  { label: isStatusLockedToPresent ? 'Present (Locked)' : 'Present', value: 'PRESENT' },
-                  { label: 'Late', value: 'LATE' },
-                  { label: 'Half-Day', value: 'HALF_DAY' },
-                  { label: 'Absent', value: 'ABSENT' },
-                  { label: 'On Leave', value: 'ON_LEAVE' },
-                ]}
-              />
-            </div>
-          </div>
-
-          {/* Timings: Clock In & Clock Out */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-slate-700 font-semibold text-xs flex items-center gap-1.5">
-                <Clock size={14} className="text-blue-600" />
-                <span>Duty Session Timings</span>
-              </label>
-              {manualForm.checkInTime && manualForm.checkOutTime && (
-                <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                  Duration: {formatMins(calculateFormDuration(manualForm.checkInTime, manualForm.checkOutTime))}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-slate-600 font-medium mb-1">Clock In Time (HH:MM)</label>
-                <input
-                  type="time"
-                  value={manualForm.checkInTime}
-                  onChange={(e) => setManualForm((f) => ({ ...f, checkInTime: e.target.value }))}
-                  className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-600 font-medium mb-1">Clock Out Time (HH:MM)</label>
-                <input
-                  type="time"
-                  value={manualForm.checkOutTime}
-                  onChange={(e) => setManualForm((f) => ({ ...f, checkOutTime: e.target.value }))}
-                  className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs bg-white"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Reason & Remarks */}
-          <div>
-            <label className="block text-slate-700 font-semibold mb-1">Mandatory Override / Entry Reason *</label>
-            <input
-              type="text"
-              placeholder="e.g. Biometric device offline, emergency ward duty, remote consultation..."
-              value={manualForm.reason}
-              onChange={(e) => setManualForm((f) => ({ ...f, reason: e.target.value }))}
-              className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs bg-white focus:outline-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-slate-700 font-semibold mb-1">Administrative Remarks (Optional)</label>
-            <textarea
-              rows={2}
-              placeholder="Add optional notes or supervisor approvals..."
-              value={manualForm.remarks}
-              onChange={(e) => setManualForm((f) => ({ ...f, remarks: e.target.value }))}
-              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs bg-white focus:outline-blue-500 resize-none"
-            />
-          </div>
-        </div>
-      </CreateDrawer>
-
-      {/* Doctor / Staff Regularization Modal */}
-      <Modal
-        title="Submit Duty Regularization Request"
-        open={isRegModalOpen}
-        onCancel={() => setIsRegModalOpen(false)}
-        onOk={() => void handleRegularizeSubmit()}
-        okText="Submit to Administrator"
-        destroyOnClose
-      >
-        <div className="space-y-4 pt-3 text-xs">
-          <div>
-            <label className="block text-slate-600 font-medium mb-1">Duty Date</label>
-            <input
-              type="date"
-              value={regForm.date}
-              onChange={(e) => setRegForm((f) => ({ ...f, date: e.target.value }))}
-              className="w-full h-8.5 rounded-lg border border-slate-200 px-2 text-xs"
-            />
-          </div>
-
-          <div>
-            <label className="block text-slate-600 font-medium mb-1">Request Category</label>
-            <Select
-              value={regForm.requestType}
-              onChange={(val) => setRegForm((f) => ({ ...f, requestType: val }))}
-              className="w-full"
-              options={[
-                { label: 'Missed Punch In', value: 'MISSED_PUNCH_IN' },
-                { label: 'Missed Punch Out', value: 'MISSED_PUNCH_OUT' },
-                { label: 'Emergency Clinical Duty', value: 'EMERGENCY_ON_DUTY' },
-                { label: 'Correction', value: 'CORRECTION' },
-              ]}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-slate-600 font-medium mb-1">Requested Check In</label>
-              <input
-                type="time"
-                value={regForm.requestedCheckIn}
-                onChange={(e) => setRegForm((f) => ({ ...f, requestedCheckIn: e.target.value }))}
-                className="w-full h-8.5 rounded-lg border border-slate-200 px-2 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-slate-600 font-medium mb-1">Requested Check Out</label>
-              <input
-                type="time"
-                value={regForm.requestedCheckOut}
-                onChange={(e) => setRegForm((f) => ({ ...f, requestedCheckOut: e.target.value }))}
-                className="w-full h-8.5 rounded-lg border border-slate-200 px-2 text-xs"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-slate-600 font-medium mb-1">Detailed Reason *</label>
-            <textarea
-              rows={3}
-              placeholder="Please explain the clinical duty or missed punch reason..."
-              value={regForm.reason}
-              onChange={(e) => setRegForm((f) => ({ ...f, reason: e.target.value }))}
-              className="w-full rounded-lg border border-slate-200 p-2 text-xs"
-            />
-          </div>
-        </div>
-      </Modal>
+      {dialogs}
     </div>
   );
 }

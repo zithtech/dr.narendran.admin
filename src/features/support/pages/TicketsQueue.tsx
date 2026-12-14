@@ -3,13 +3,13 @@ import { LifeBuoy } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { DataView, type Facet } from '../../../components/ui/DataView';
+import { QuickSelect } from '../../../components/ui/QuickSelect';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { useCountedServerResource } from '../../../hooks/useCountedServerResource';
 import type { FacetCounts, ServerListQuery, ServerPage } from '../../../hooks/useServerResource';
 import { getErrorMessage } from '../../../utils/errors';
 import { adminSupportApi } from '../api/adminSupportApi';
-import { QuickSelect } from '../components/QuickSelect';
 import {
   isDoctorTicket,
   OpenTicketButton,

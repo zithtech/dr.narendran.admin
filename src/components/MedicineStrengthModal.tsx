@@ -484,14 +484,14 @@ export default function MedicineStrengthModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <Layers size={19} style={{ display: 'block', margin: 'auto' }} />
@@ -566,9 +566,9 @@ export default function MedicineStrengthModal({
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -605,8 +605,8 @@ export default function MedicineStrengthModal({
           }
           .medicine-variant-drawer-modal .ui-input:focus,
           .medicine-variant-drawer-modal .ui-textarea:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .variant-status-btn {
@@ -622,9 +622,9 @@ export default function MedicineStrengthModal({
             position: relative;
           }
           .variant-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .variant-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -647,8 +647,8 @@ export default function MedicineStrengthModal({
             transition: all 0.15s ease;
           }
           .variant-status-btn.is-active .variant-radio-circle {
-            border-color: #2563eb;
-            background: #2563eb;
+            border-color: var(--color-blue-600);
+            background: var(--color-blue-600);
           }
           .variant-radio-inner {
             width: 6px;
@@ -747,9 +747,9 @@ export default function MedicineStrengthModal({
                         width: 32,
                         height: 32,
                         borderRadius: 8,
-                        background: '#eff6ff',
-                        border: '1px solid #dbeafe',
-                        color: '#2563eb',
+                        background: 'var(--color-blue-50)',
+                        border: '1px solid var(--color-blue-100)',
+                        color: 'var(--color-blue-600)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -1217,7 +1217,7 @@ export default function MedicineStrengthModal({
           </button>
           <button
             type="submit"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-600 bg-gradient-to-r from-purple-600 to-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:from-purple-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             disabled={loading}
           >
             {loading ? (

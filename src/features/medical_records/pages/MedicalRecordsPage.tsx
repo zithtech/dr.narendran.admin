@@ -1,4 +1,4 @@
-import { App } from 'antd';
+import { App, ConfigProvider } from 'antd';
 import { FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -37,6 +37,11 @@ import type {
   PatientDossier,
   PrescribedPendingTest,
 } from '../types/medicalRecords';
+
+/** Same teal as `.ui-theme-teal`, for the antd fields and buttons inside the drawers. */
+const TEAL_THEME = {
+  token: { colorPrimary: '#0f766e', colorInfo: '#0f766e', colorLink: '#0f766e' },
+};
 
 const TITLE = 'Medical Records';
 
@@ -459,29 +464,34 @@ export default function MedicalRecordsPage() {
         />
       )}
 
-      <UploadMedicalRecordModal
-        open={isUploadOpen}
-        onClose={() => {
-          setIsUploadOpen(false);
-          setUploadTest(null);
-        }}
-        onSuccess={refreshAll}
-        defaultPatient={uploadPatient}
-        defaultPrescribedTest={uploadTest}
-      />
+      <ConfigProvider theme={TEAL_THEME}>
+        <UploadMedicalRecordModal
+          teal
+          open={isUploadOpen}
+          onClose={() => {
+            setIsUploadOpen(false);
+            setUploadTest(null);
+          }}
+          onSuccess={refreshAll}
+          defaultPatient={uploadPatient}
+          defaultPrescribedTest={uploadTest}
+        />
 
-      <MedicalRecordPreviewDrawer
-        record={previewRecord}
-        open={Boolean(previewRecord)}
-        onClose={() => setPreviewRecord(null)}
-      />
+        <MedicalRecordPreviewDrawer
+          teal
+          record={previewRecord}
+          open={Boolean(previewRecord)}
+          onClose={() => setPreviewRecord(null)}
+        />
 
-      <EditMedicalRecordModal
-        record={editingRecord}
-        open={Boolean(editingRecord)}
-        onClose={() => setEditingRecord(null)}
-        onSuccess={refreshAll}
-      />
+        <EditMedicalRecordModal
+          teal
+          record={editingRecord}
+          open={Boolean(editingRecord)}
+          onClose={() => setEditingRecord(null)}
+          onSuccess={refreshAll}
+        />
+      </ConfigProvider>
 
       <ConfirmDialog
         open={Boolean(recordToDelete)}

@@ -2177,39 +2177,39 @@ body {
 }
 
 .ui-modal.is-drawer .ui-btn-primary {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--color-blue-600);
+  border-color: var(--color-blue-600);
   color: #ffffff;
 }
 
 .ui-modal.is-drawer .ui-btn-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--color-blue-700);
+  border-color: var(--color-blue-700);
 }
 
 .ui-modal.is-drawer .ui-icon-btn:hover {
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--color-blue-50);
+  color: var(--color-blue-600);
 }
 
 .ui-modal.is-drawer .ui-input:focus,
 .ui-modal.is-drawer .ui-textarea:focus,
 .ui-modal.is-drawer select.ui-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-blue-600);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
   outline: none;
 }
 
 .ui-modal.is-drawer .ui-btn-soft {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: var(--color-blue-50);
+  border-color: var(--color-blue-200);
+  color: var(--color-blue-700);
 }
 
 .ui-modal.is-drawer .ui-btn-soft:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
-  color: #1e40af;
+  background: var(--color-blue-100);
+  border-color: var(--color-blue-300, #93c5fd);
+  color: var(--color-blue-800);
 }
 
 .ui-drawer-overlay {
@@ -2238,9 +2238,9 @@ body {
 
 /* Blue theme for all drawer actions & accents */
 .ui-drawer .ui-eyebrow {
-  color: #2563eb;
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
+  color: var(--color-blue-600);
+  background: var(--color-blue-50);
+  border: 1px solid var(--color-blue-100);
   padding: 2px 9px;
   border-radius: 9999px;
   font-size: 11px;
@@ -2250,31 +2250,31 @@ body {
 }
 
 .ui-drawer .ui-icon-btn:hover {
-  background: #eff6ff;
-  color: #2563eb;
+  background: var(--color-blue-50);
+  color: var(--color-blue-600);
 }
 
 .ui-drawer .ui-btn-primary {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--color-blue-600);
+  border-color: var(--color-blue-600);
   color: #ffffff;
 }
 
 .ui-drawer .ui-btn-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--color-blue-700);
+  border-color: var(--color-blue-700);
 }
 
 .ui-drawer .ui-btn-soft {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: var(--color-blue-50);
+  border-color: var(--color-blue-200);
+  color: var(--color-blue-700);
 }
 
 .ui-drawer .ui-btn-soft:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
-  color: #1e40af;
+  background: var(--color-blue-100);
+  border-color: var(--color-blue-300, #93c5fd);
+  color: var(--color-blue-800);
 }
 
 .ui-drawer.is-lg {
@@ -3694,10 +3694,15 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
  * 600 is teal-700: white text on it passes the 4.5:1 contrast minimum.
  */
 .ui-theme-teal,
-.ui-nav-dark .ui-top-navbar {
+.ui-nav-dark .ui-top-navbar,
+.ui-drawer,
+.ui-overlay.is-drawer,
+.ant-drawer {
   --color-blue-50: #f0fdfa;
   --color-blue-100: #ccfbf1;
   --color-blue-200: #99f6e4;
+  --color-blue-300: #5eead4;
+  --color-blue-400: #2dd4bf;
   --color-blue-500: #0d9488;
   --color-blue-600: #0f766e;
   --color-blue-700: #115e59;
@@ -3710,6 +3715,59 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
   --color-blue-800: #134e4a;
   --color-blue-900: #134e4a;
   --color-indigo-500: #0d9488;
+}
+
+/* Every drawer and side panel uses the teal accent, whatever page opens it. */
+.ui-drawer,
+.ui-overlay.is-drawer,
+.ant-drawer {
+  --ui-primary: #0f766e;
+  --ui-primary-hover: #115e59;
+  --ui-primary-soft: #f0fdfa;
+  --ui-primary-border: #99f6e4;
+}
+
+/*
+ * antd sets its colours as variables on a class of each component root, so they are
+ * repointed on those elements (two classes, to outrank antd's one). Tints follow the
+ * Tailwind teal scale rather than antd's generated palette, which turns grey for this teal.
+ */
+.ant-drawer[class],
+.ant-drawer [class*='css-var-'],
+.ui-drawer [class*='css-var-'],
+.ui-overlay.is-drawer [class*='css-var-'] {
+  --ant-color-primary: #0f766e;
+  --ant-color-primary-hover: #0d9488;
+  --ant-color-primary-active: #115e59;
+  --ant-color-primary-bg: #f0fdfa;
+  --ant-color-primary-bg-hover: #ccfbf1;
+  --ant-color-primary-border: #99f6e4;
+  --ant-color-primary-border-hover: #5eead4;
+  --ant-color-primary-text: #0f766e;
+  --ant-color-primary-text-hover: #0d9488;
+  --ant-color-primary-text-active: #115e59;
+  --ant-color-info: #0f766e;
+  --ant-color-info-hover: #0d9488;
+  --ant-color-info-active: #115e59;
+  --ant-color-info-bg: #f0fdfa;
+  --ant-color-info-bg-hover: #ccfbf1;
+  --ant-color-info-border: #99f6e4;
+  --ant-color-info-border-hover: #5eead4;
+  --ant-color-info-text: #0f766e;
+  --ant-color-info-text-hover: #0d9488;
+  --ant-color-info-text-active: #115e59;
+  --ant-color-link: #0f766e;
+  --ant-color-link-hover: #0d9488;
+  --ant-color-link-active: #115e59;
+  --ant-control-item-bg-active: #f0fdfa;
+  --ant-control-item-bg-active-hover: #ccfbf1;
+  --ant-control-outline: rgba(15, 118, 110, 0.14);
+}
+
+.ui-drawer input[type='checkbox'],
+.ui-overlay.is-drawer input[type='checkbox'],
+.ant-drawer input[type='checkbox'] {
+  accent-color: var(--color-blue-600);
 }
 
 .ui-theme-teal input[type='checkbox'] {
@@ -4768,23 +4826,23 @@ input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
 
 .patient-footer-btn-secondary:hover:not(:disabled) {
   background: #f8fafc;
-  border-color: #2563eb;
-  color: #2563eb;
+  border-color: var(--color-blue-600);
+  color: var(--color-blue-600);
 }
 
 /* Primary (Save & Next) */
 .patient-footer-btn-primary {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  border: 1px solid #2563eb;
+  background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%);
+  border: 1px solid var(--color-blue-600);
   color: #ffffff !important;
   font-weight: 650;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 25%, transparent);
 }
 
 .patient-footer-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
-  border-color: #1d4ed8;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%);
+  border-color: var(--color-blue-700);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-blue-600) 35%, transparent);
 }
 
 /* Success (Finish & Complete) */

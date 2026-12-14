@@ -387,7 +387,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
           .join(' · ') || undefined,
         badge: h.status === 'ACTIVE' ? 'Active' : 'Inactive',
         badgeTone: h.status === 'ACTIVE' ? ('blue' as const) : ('neutral' as const),
-        icon: <Building2 size={14} style={{ color: '#2563eb' }} />,
+        icon: <Building2 size={14} style={{ color: 'var(--color-blue-600)' }} />,
         extraSearchTerms: [code, h.address, h.phone, h.email, h.city].filter(Boolean) as string[],
       };
     });
@@ -578,7 +578,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       onClose={onClose}
       size="lg"
       variant="drawer"
-      className="doctor-create-drawer-modal"
+      className="doctor-create-drawer-modal ui-theme-teal"
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div
@@ -586,13 +586,13 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'grid',
               placeItems: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px rgba(15, 118, 110, 0.16)',
             }}
           >
             {doctor ? <Pencil size={18} /> : <Stethoscope size={18} />}
@@ -628,6 +628,10 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       >
         <style>{`
           .doctor-create-drawer-modal {
+            --ui-primary: #0f766e;
+            --ui-primary-hover: #115e59;
+            --ui-primary-soft: #f0fdfa;
+            --ui-primary-border: #99f6e4;
             width: min(720px, 100vw) !important;
             max-width: 720px !important;
             background: #ffffff;
@@ -756,9 +760,9 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -790,8 +794,8 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
           .doctor-create-drawer-modal .ui-input:focus,
           .doctor-create-drawer-modal .ui-select:focus,
           .doctor-create-drawer-modal .ui-textarea:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12) !important;
             outline: none;
           }
           .doctor-status-btn {
@@ -807,9 +811,9 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
             position: relative;
           }
           .doctor-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px rgba(15, 118, 110, 0.12);
           }
           .doctor-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -820,8 +824,8 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
             border-color: #cbd5e1;
           }
           .doctor-submit-btn {
-            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+            background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
+            box-shadow: 0 2px 8px rgba(15, 118, 110, 0.28) !important;
             border: none !important;
             color: #ffffff !important;
             height: 38px;
@@ -835,8 +839,8 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
             cursor: pointer;
           }
           .doctor-submit-btn:hover:not(:disabled) {
-            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36) !important;
+            background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
+            box-shadow: 0 4px 12px rgba(15, 118, 110, 0.36) !important;
           }
         `}</style>
 
@@ -1152,8 +1156,8 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                         style={{
                           fontSize: 10.5,
                           fontFamily: 'monospace',
-                          background: '#e0e7ff',
-                          color: '#3730a3',
+                          background: 'var(--color-blue-100)',
+                          color: 'var(--color-blue-800)',
                           padding: '1px 5px',
                           borderRadius: 4,
                         }}
@@ -1671,7 +1675,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                 }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <ShieldCheck size={13} style={{ color: '#2563eb' }} />
+                  <ShieldCheck size={13} style={{ color: 'var(--color-blue-600)' }} />
                   <span>Linked User Account</span>
                 </span>
                 <span style={{ fontSize: 10.5, fontWeight: 400, color: '#64748b' }}>
@@ -1762,7 +1766,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                       style={{
                         fontSize: 13,
                         fontWeight: 650,
-                        color: status === 'ACTIVE' ? '#1d4ed8' : '#334155',
+                        color: status === 'ACTIVE' ? 'var(--color-blue-700)' : '#334155',
                       }}
                     >
                       Active Doctor
@@ -1772,7 +1776,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     </div>
                   </div>
                   {status === 'ACTIVE' && (
-                    <CheckCircle2 size={16} style={{ color: '#2563eb', flexShrink: 0 }} />
+                    <CheckCircle2 size={16} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
                   )}
                 </button>
 
@@ -1796,7 +1800,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                       style={{
                         fontSize: 13,
                         fontWeight: 650,
-                        color: status === 'INACTIVE' ? '#1d4ed8' : '#334155',
+                        color: status === 'INACTIVE' ? 'var(--color-blue-700)' : '#334155',
                       }}
                     >
                       Inactive
@@ -1806,7 +1810,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                     </div>
                   </div>
                   {status === 'INACTIVE' && (
-                    <CheckCircle2 size={16} style={{ color: '#2563eb', flexShrink: 0 }} />
+                    <CheckCircle2 size={16} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
                   )}
                 </button>
               </div>

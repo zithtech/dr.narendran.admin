@@ -729,13 +729,13 @@ export default function ReduceMedicineManagement() {
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                color: '#2563eb',
-                border: '1px solid #bfdbfe',
+                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                color: 'var(--color-blue-600)',
+                border: '1px solid var(--color-blue-200)',
                 display: 'grid',
                 placeItems: 'center',
                 flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+                boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
               }}
             >
               <PackageMinus size={18} />
@@ -811,9 +811,9 @@ export default function ReduceMedicineManagement() {
               width: 26px;
               height: 26px;
               border-radius: 7px;
-              background: #eff6ff;
-              color: #2563eb;
-              border: 1px solid #dbeafe;
+              background: var(--color-blue-50);
+              color: var(--color-blue-600);
+              border: 1px solid var(--color-blue-100);
               display: flex;
               align-items: center;
               justify-content: center;
@@ -845,13 +845,13 @@ export default function ReduceMedicineManagement() {
             .doctor-create-drawer-modal .ui-input:focus,
             .doctor-create-drawer-modal .ui-select:focus,
             .doctor-create-drawer-modal .ui-textarea:focus {
-              border-color: #2563eb !important;
-              box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+              border-color: var(--color-blue-600) !important;
+              box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
               outline: none;
             }
             .doctor-submit-btn {
-              background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-              box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+              background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
+              box-shadow: 0 2px 8px color-mix(in srgb, var(--color-blue-600) 28%, transparent) !important;
               border: none !important;
               color: #ffffff !important;
               height: 38px;
@@ -865,8 +865,8 @@ export default function ReduceMedicineManagement() {
               cursor: pointer;
             }
             .doctor-submit-btn:hover:not(:disabled) {
-              background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-              box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36) !important;
+              background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
+              box-shadow: 0 4px 12px color-mix(in srgb, var(--color-blue-600) 36%, transparent) !important;
             }
             @media (max-width: 640px) {
               .doctor-create-drawer-modal {
@@ -1101,9 +1101,9 @@ export default function ReduceMedicineManagement() {
                           fontSize: 12,
                           fontWeight: 600,
                           cursor: 'pointer',
-                          border: formQuantity === qty ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                          background: formQuantity === qty ? '#eff6ff' : '#ffffff',
-                          color: formQuantity === qty ? '#1d4ed8' : '#475569',
+                          border: formQuantity === qty ? '1.5px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                          background: formQuantity === qty ? 'var(--color-blue-50)' : '#ffffff',
+                          color: formQuantity === qty ? 'var(--color-blue-700)' : '#475569',
                           transition: 'all 0.15s ease',
                         }}
                       >
@@ -1232,9 +1232,9 @@ export default function ReduceMedicineManagement() {
                               fontWeight: 600,
                               padding: '1px 6px',
                               borderRadius: 9999,
-                              background: '#eff6ff',
-                              color: '#1d4ed8',
-                              border: '1px solid #bfdbfe',
+                              background: 'var(--color-blue-50)',
+                              color: 'var(--color-blue-700)',
+                              border: '1px solid var(--color-blue-200)',
                               flexShrink: 0,
                             }}
                           >

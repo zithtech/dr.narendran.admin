@@ -24,9 +24,12 @@ export interface UploadMedicalRecordModalProps {
   onSuccess: (newRecord: MedicalRecord) => void;
   defaultPatient?: { id: string; name: string } | null;
   defaultPrescribedTest?: PrescribedPendingTest | null;
+  /** Teal accent, to match a teal-themed page. */
+  teal?: boolean;
 }
 
 export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> = ({
+  teal = false,
   open,
   onClose,
   onSuccess,
@@ -328,7 +331,7 @@ export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> =
       <Drawer
         open={open}
         onClose={onClose}
-        className="upload-medical-record-drawer"
+        className={teal ? 'upload-medical-record-drawer ui-theme-teal' : 'upload-medical-record-drawer'}
         label="Medical Records"
         icon={<UploadCloud size={22} className="text-blue-600" />}
         title="Upload Patient Medical Record"
@@ -397,8 +400,8 @@ export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> =
                       width: 26,
                       height: 26,
                       borderRadius: '50%',
-                      background: '#eff6ff',
-                      color: '#2563eb',
+                      background: 'var(--color-blue-50)',
+                      color: 'var(--color-blue-600)',
                       display: 'grid',
                       placeItems: 'center',
                       fontWeight: 700,
@@ -538,7 +541,7 @@ export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> =
             }}
           >
             <p className="ant-upload-drag-icon">
-              <Inbox size={36} style={{ color: '#0284c7', margin: '0 auto' }} />
+              <Inbox size={36} style={{ color: 'var(--color-blue-600)', margin: '0 auto' }} />
             </p>
             <p className="ant-upload-text">Click or drag document to this area to upload</p>
             <p className="ant-upload-hint">
