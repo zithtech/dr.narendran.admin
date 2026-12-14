@@ -14,6 +14,58 @@ export interface PatientPortalProfile {
   patientCode: string | null;
 }
 
+export interface PatientEmergencyContact {
+  name: string;
+  relation: string;
+  phone: string;
+}
+
+/** The signed-in patient's own record. */
+export interface PatientOwnProfile {
+  id: string;
+  patient_code: string | null;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  date_of_birth: string | null;
+  gender: string | null;
+  marital_status: string | null;
+  occupation: string | null;
+  blood_group: string | null;
+  height_cm: string | null;
+  weight_kg: string | null;
+  address: string | null;
+  address_line_1: string | null;
+  address_line_2: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
+  profile_image_url: string | null;
+  status: string;
+  hospital_name: string | null;
+  branch_name: string | null;
+  created_at: string;
+  emergency_contact: PatientEmergencyContact | null;
+}
+
+/** The fields a patient may change; phone and email are changed by the hospital. */
+export type PatientOwnProfileUpdate = Partial<
+  Pick<
+    PatientOwnProfile,
+    | 'name'
+    | 'date_of_birth'
+    | 'gender'
+    | 'marital_status'
+    | 'occupation'
+    | 'address_line_1'
+    | 'address_line_2'
+    | 'city'
+    | 'state'
+    | 'pincode'
+    | 'emergency_contact'
+  >
+>;
+
 export interface PatientDoctorLocation {
   id: string;
   location_name: string;
@@ -58,6 +110,31 @@ export interface PatientAppointmentItem extends Appointment {
 export const patientPortalApi = {
   async getMe(): Promise<PatientPortalProfile> {
     const res = await api.get<{ status: string; data: PatientPortalProfile }>('patient-portal/me');
+    return res.data.data;
+  },
+
+  /** Null when the login is not linked to a patient record. */
+  async getProfile(): Promise<PatientOwnProfile | null> {
+    const res = await api.get<{ data: PatientOwnProfile | null }>('patient-portal/profile');
+    return res.data.data;
+  },
+
+  async updateProfile(changes: PatientOwnProfileUpdate): Promise<PatientOwnProfile> {
+    const res = await api.put<{ data: PatientOwnProfile }>('patient-portal/profile', changes);
+    return res.data.data;
+  },
+
+  async uploadPhoto(file: File): Promise<PatientOwnProfile> {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await api.post<{ data: PatientOwnProfile }>('patient-portal/profile/photo', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data.data;
+  },
+
+  async removePhoto(): Promise<PatientOwnProfile> {
+    const res = await api.delete<{ data: PatientOwnProfile }>('patient-portal/profile/photo');
     return res.data.data;
   },
 

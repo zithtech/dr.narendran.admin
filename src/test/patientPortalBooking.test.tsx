@@ -42,7 +42,7 @@ describe('Patient Login & Appointment Booking Flow', () => {
   });
 
   describe('Existing Login Page multi-role routing', () => {
-    it('routes ADMIN to /, DOCTOR to /doctor/profile, and PATIENT to /patient/dashboard', async () => {
+    it('routes ADMIN to /, DOCTOR to /doctor/profile, and PATIENT to /patient/profile', async () => {
       vi.mocked(api.get).mockResolvedValue({ data: {} });
 
       // 1. Admin login
@@ -89,7 +89,7 @@ describe('Patient Login & Appointment Booking Flow', () => {
         target: { value: 'Pat123!' },
       });
       fireEvent.click(screen.getByRole('button', { name: /^Log in$/i }));
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/patient/dashboard'));
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/patient/profile'));
       expect(localStorage.getItem('adminRole')).toBe('PATIENT');
     });
   });

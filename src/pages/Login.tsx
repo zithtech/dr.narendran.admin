@@ -174,7 +174,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
       if (roleUpper === 'DOCTOR') {
         void navigate('/doctor/profile');
       } else if (isPatientRole(data.role)) {
-        void navigate('/patient/dashboard');
+        void navigate('/patient/profile');
       } else {
         void navigate('/');
       }

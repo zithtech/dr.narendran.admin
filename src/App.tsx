@@ -57,9 +57,13 @@ import AdminAttendancePage from './pages/attendance/AdminAttendancePage';
 import DoctorAttendancePage from './pages/attendance/DoctorAttendancePage';
 import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
 import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
+import BedBookingsPage from './features/wards/pages/BedBookingsPage';
+import BedsPage from './features/wards/pages/BedsPage';
+import RoomsPage from './features/wards/pages/RoomsPage';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
 import PatientPortalLayout from './components/PatientPortalLayout';
 import PatientDashboardPage from './pages/patient/PatientDashboardPage';
+import PatientProfilePage from './pages/patient/PatientProfilePage';
 import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
 import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
 import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
@@ -196,6 +200,8 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* Personal account data, like a doctor's own profile, so it needs no module. */}
+          <Route path="profile" element={<PatientProfilePage />} />
           <Route
             path="doctors"
             element={
@@ -272,6 +278,30 @@ function App() {
             element={
               <ModuleRouteGuard module="BRANCHES" title="Hospital Branches">
                 <Branches />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/rooms"
+            element={
+              <ModuleRouteGuard module="ROOMS" title="Room Management">
+                <RoomsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/beds"
+            element={
+              <ModuleRouteGuard module="BEDS" title="Bed Management">
+                <BedsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/bed-bookings"
+            element={
+              <ModuleRouteGuard module="BED_BOOKINGS" title="Bed Booking">
+                <BedBookingsPage />
               </ModuleRouteGuard>
             }
           />
