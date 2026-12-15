@@ -174,8 +174,13 @@ export default function PatientProfilePage() {
   const [savingName, setSavingName] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const profileVersionRef = useRef(0);
+  const appliedVersionRef = useRef(0);
+  const pendingMutationsRef = useRef(0);
+  const needsRefreshRef = useRef(false);
 
   const loadProfile = useCallback(async () => {
+    const version = ++profileVersionRef.current;
     setLoading(true);
     setError('');
     try {
@@ -184,7 +189,14 @@ export default function PatientProfilePage() {
         patientPortalApi.getProfile(),
       ]);
       setAccount(me);
-      setProfile(own);
+      if (
+        pendingMutationsRef.current === 0 &&
+        version === profileVersionRef.current &&
+        version >= appliedVersionRef.current
+      ) {
+        appliedVersionRef.current = version;
+        setProfile(own);
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load your profile.'));
     } finally {
@@ -232,9 +244,43 @@ export default function PatientProfilePage() {
     };
   }, [canViewPrescriptions]);
 
+  const runProfileMutation = async (
+    mutate: () => Promise<PatientOwnProfile>,
+  ): Promise<PatientOwnProfile> => {
+    const version = ++profileVersionRef.current;
+    pendingMutationsRef.current += 1;
+    try {
+      const updated = await mutate();
+      needsRefreshRef.current = true;
+      if (version > appliedVersionRef.current) {
+        appliedVersionRef.current = version;
+        setProfile(updated);
+      }
+      return updated;
+    } finally {
+      pendingMutationsRef.current -= 1;
+      if (pendingMutationsRef.current === 0 && needsRefreshRef.current) {
+        needsRefreshRef.current = false;
+        const settledVersion = profileVersionRef.current;
+        try {
+          const fresh = await patientPortalApi.getProfile();
+          if (
+            pendingMutationsRef.current === 0 &&
+            settledVersion === profileVersionRef.current
+          ) {
+            appliedVersionRef.current = settledVersion;
+            setProfile(fresh);
+          }
+        } catch {
+          // Keep the latest applied mutation result if the follow-up refresh fails.
+        }
+      }
+    }
+  };
+
   const save = async (changes: PatientOwnProfileUpdate, label: string) => {
     try {
-      setProfile(await patientPortalApi.updateProfile(changes));
+      await runProfileMutation(() => patientPortalApi.updateProfile(changes));
     } catch (err) {
       throw new Error(getErrorMessage(err, `Failed to update ${label.toLowerCase()}.`), {
         cause: err,
@@ -264,7 +310,7 @@ export default function PatientProfilePage() {
   const changePhoto = async (action: () => Promise<PatientOwnProfile>, done: string) => {
     setPhotoBusy(true);
     try {
-      setProfile(await action());
+      await runProfileMutation(action);
       message.success(done);
     } catch (err) {
       message.error(getErrorMessage(err, 'Failed to update the photo.'));

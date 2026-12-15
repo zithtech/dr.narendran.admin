@@ -62,12 +62,19 @@ const appointment = (id: string, status: string, startsIn: number) => ({
 });
 
 function serve(own: PatientOwnProfile | null) {
+  let currentOwn = own;
+  let profileGetHandler:
+    | (() => Promise<{ data: { status: string; data: unknown } }>)
+    | null = null;
   vi.mocked(api.get).mockImplementation((url: string, config) => {
+    if (url === 'patient-portal/profile' && profileGetHandler) {
+      return profileGetHandler();
+    }
     let data: unknown = [];
     if (url === 'patient-portal/me') {
       data = { name: 'asha.login', email: 'login@example.com', phone: null };
     } else if (url === 'patient-portal/profile') {
-      data = own;
+      data = currentOwn;
     } else if (url === 'patient-portal/appointments') {
       data =
         (config?.params as { tab?: string } | undefined)?.tab === 'upcoming'
@@ -81,6 +88,29 @@ function serve(own: PatientOwnProfile | null) {
     }
     return Promise.resolve({ data: { status: 'success', data } });
   });
+  return {
+    setProfile: (next: PatientOwnProfile | null) => {
+      currentOwn = next;
+    },
+    onProfileGetOnce: (
+      handler: () => Promise<{ data: { status: string; data: unknown } }>,
+    ) => {
+      profileGetHandler = async () => {
+        profileGetHandler = null;
+        return handler();
+      };
+    },
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 }
 
 const count = (label: string) => screen.getByText(label).closest('.doctor-count-row')?.lastChild;
@@ -115,8 +145,11 @@ describe('PatientProfilePage', () => {
   });
 
   it('saves personal details, clearing emptied fields, and shows the saved record', async () => {
-    vi.mocked(api.put).mockResolvedValue({
-      data: { data: { ...profile, marital_status: 'MARRIED', occupation: 'Teacher' } },
+    const server = serve(profile);
+    const saved = { ...profile, marital_status: 'MARRIED', occupation: 'Teacher' };
+    vi.mocked(api.put).mockImplementation(async () => {
+      server.setProfile(saved);
+      return { data: { data: saved } };
     });
     renderWithProviders(<PatientProfilePage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Personal Details' }));
@@ -132,6 +165,88 @@ describe('PatientProfilePage', () => {
       marital_status: 'MARRIED',
       occupation: 'Teacher',
     });
+  });
+
+  it('prevents an older delayed save response from overwriting a newer photo update and refreshes authoritatively', async () => {
+    const server = serve(profile);
+    const putDeferred = deferred<{ data: { data: PatientOwnProfile } }>();
+    const postDeferred = deferred<{ data: { data: PatientOwnProfile } }>();
+    const refreshDeferred = deferred<{ data: { status: string; data: PatientOwnProfile } }>();
+
+    vi.mocked(api.put).mockReturnValueOnce(putDeferred.promise);
+    vi.mocked(api.post).mockReturnValueOnce(postDeferred.promise);
+
+    const { container } = renderWithProviders(<PatientProfilePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Personal Details' }));
+    fireEvent.change(screen.getByLabelText('Occupation'), { target: { value: 'Surgeon' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['img'], 'avatar.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalledTimes(1);
+      expect(api.post).toHaveBeenCalledTimes(1);
+    });
+
+    // Newer photo mutation completes first and updates screen immediately.
+    const withPhoto: PatientOwnProfile = {
+      ...profile,
+      profile_image_url: 'https://cdn.example/new.jpg',
+    };
+    postDeferred.resolve({ data: { data: withPhoto } });
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'Asha Kumar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example/new.jpg',
+      );
+    });
+
+    // Prepare authoritative GET after both mutations settle so we can inspect state right
+    // after the stale PUT response arrives, before refresh settles.
+    server.onProfileGetOnce(() => refreshDeferred.promise);
+
+    // Delayed older PUT response (missing the new photo) resolves second — must not wipe out photo.
+    putDeferred.resolve({
+      data: {
+        data: {
+          ...profile,
+          occupation: 'Surgeon',
+          profile_image_url: null,
+        },
+      },
+    });
+
+    await waitFor(() => {
+      const profileGetCount = vi
+        .mocked(api.get)
+        .mock.calls.filter(([url]) => url === 'patient-portal/profile').length;
+      expect(profileGetCount).toBe(2);
+    });
+    expect(screen.getByRole('img', { name: 'Asha Kumar' })).toHaveAttribute(
+      'src',
+      'https://cdn.example/new.jpg',
+    );
+
+    // Authoritative server refresh converges both edits on screen.
+    refreshDeferred.resolve({
+      data: {
+        status: 'success',
+        data: {
+          ...profile,
+          occupation: 'Surgeon',
+          profile_image_url: 'https://cdn.example/new.jpg',
+        },
+      },
+    });
+
+    expect(await screen.findByText('Surgeon')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Asha Kumar' })).toHaveAttribute(
+      'src',
+      'https://cdn.example/new.jpg',
+    );
   });
 
   it('keeps the form open with the reason when a save is refused', async () => {
