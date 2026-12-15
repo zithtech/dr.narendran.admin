@@ -29,6 +29,7 @@ import { cx } from '../../components/ui/primitives';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../utils/uploadLimits';
 
 export interface UpcomingTestItem {
   id: string;
@@ -670,8 +671,9 @@ export default function LabUpcomingTestsPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 15 * 1024 * 1024) {
-        void message.error('File size exceeds the 15MB limit.');
+      const sizeError = getUploadSizeError(file);
+      if (sizeError) {
+        void message.error(sizeError);
         return;
       }
       setSelectedFile(file);
@@ -1779,7 +1781,7 @@ export default function LabUpcomingTestsPage() {
                     Click to browse or drop report file here
                   </div>
                   <p className="text-[10.5px] text-slate-400">
-                    Supported: PDF, JPG, PNG (Max 15MB)
+                    Supported: PDF, JPG, PNG (Max {MAX_UPLOAD_SIZE_MB}MB)
                   </p>
                 </label>
               )}

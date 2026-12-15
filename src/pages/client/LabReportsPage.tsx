@@ -25,7 +25,8 @@ import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { Avatar, Badge, cx } from '../../components/ui/primitives';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
-import { getAuthenticatedFileUrl } from '../../utils/fileUrl';
+import { isProtectedFileUrl, openFile } from '../../utils/fileUrl';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../utils/uploadLimits';
 
 interface PatientSummary {
   id: string;
@@ -138,6 +139,13 @@ function saveRecentPatientsToStorage(patients: PatientSummary[]): void {
   } catch {
     // ignore storage quota errors safely
   }
+}
+
+/** Pre-signed links open as normal links; files behind the API need the Authorization header. */
+function openReportFile(e: React.MouseEvent<HTMLAnchorElement>, report: LabReport): void {
+  if (!isProtectedFileUrl(report.documentUrl)) return;
+  e.preventDefault();
+  void openFile(report.documentUrl, report.fileName);
 }
 
 export default function LabReportsPage() {
@@ -306,8 +314,9 @@ export default function LabReportsPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files?.[0]) {
       const file = e.target.files[0];
-      if (file.size > 15 * 1024 * 1024) {
-        void message.error('File size exceeds the 15MB limit.');
+      const sizeError = getUploadSizeError(file);
+      if (sizeError) {
+        void message.error(sizeError);
         return;
       }
       setSelectedFile(file);
@@ -769,7 +778,8 @@ export default function LabReportsPage() {
                               </div>
                               <div className="min-w-0 flex-1">
                                 <a
-                                  href={getAuthenticatedFileUrl(uploadedReport.documentUrl)}
+                                  href={uploadedReport.documentUrl}
+                                  onClick={(e) => openReportFile(e, uploadedReport)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="font-medium text-xs text-blue-600 hover:text-blue-800 hover:underline truncate max-w-[170px] inline-flex items-center gap-1"
@@ -945,7 +955,7 @@ export default function LabReportsPage() {
                     Click to browse or drop report file here
                   </div>
                   <p className="text-[10.5px] text-slate-400">
-                    Supported: PDF, JPG, PNG (Max 15MB)
+                    Supported: PDF, JPG, PNG (Max {MAX_UPLOAD_SIZE_MB}MB)
                   </p>
                 </label>
               )}
@@ -1145,7 +1155,8 @@ export default function LabReportsPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <a
-                            href={getAuthenticatedFileUrl(rpt.documentUrl)}
+                            href={rpt.documentUrl}
+                            onClick={(e) => openReportFile(e, rpt)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="font-medium text-xs text-blue-600 hover:text-blue-800 hover:underline truncate block"
@@ -1161,7 +1172,8 @@ export default function LabReportsPage() {
                         </div>
                       </div>
                       <a
-                        href={getAuthenticatedFileUrl(rpt.documentUrl)}
+                        href={rpt.documentUrl}
+                        onClick={(e) => openReportFile(e, rpt)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors"

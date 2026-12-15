@@ -351,6 +351,8 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
       expect(api.delete).toHaveBeenCalledTimes(1);
       expect(api.delete).toHaveBeenCalledWith('referrals/ref-1');
     });
+    // Only DataView's confirmation: no second "Delete referral partner …?" dialog.
+    expect(screen.queryByText(/Delete referral partner/i)).toBeNull();
   });
 
   it('triggers DELETE API cleanly after single ConfirmDialog confirmation in AllianceDoctorsPage', async () => {
