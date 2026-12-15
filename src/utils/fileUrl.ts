@@ -11,7 +11,7 @@ import api from './api';
  */
 
 /** API routes that stream files and need a login. */
-const PROTECTED_PATH = /^\/api\/(?:medical-records|prescriptions|staff)(?:\/|$)/;
+const PROTECTED_PATH = /^\/api\/(?:medical-records|prescriptions|staff|proxy\/image)(?:\/|$)/;
 
 /** How long a blob URL stays valid after it was handed to a tab or a download. */
 const BLOB_URL_LIFETIME_MS = 60_000;
@@ -33,7 +33,7 @@ function toApiRequestPath(url: string): string | null {
     const parsed = new URL(url, window.location.origin);
     if (isAbsolute && !PROTECTED_PATH.test(parsed.pathname)) return null;
     // Links saved by older versions may still carry a login token.
-    parsed.searchParams.delete('token');
+    if (parsed.searchParams.has('token')) parsed.searchParams.delete('token');
     return parsed.pathname.slice('/api'.length) + parsed.search;
   } catch {
     return null;
@@ -135,4 +135,37 @@ export async function downloadFile(rawUrl?: string | null, fileName = 'document'
   } catch (err) {
     void message.error(await describeDocumentError(err));
   }
+}
+
+const SIGNED_STORAGE_URL = /[?&](?:X-Amz-Signature|X-Amz-Credential)=/i;
+const STORAGE_HOST = /^https?:\/\/[^/?#]*(?:\.amazonaws\.com|\.cloudflarestorage\.com)(?:[/?#]|$)/i;
+
+/**
+ * Resolves a stored document reference (an S3 key, a storage URL or an API
+ * path) to a URL for openFile / downloadFile / fetchProtectedFile, without
+ * building a direct bucket URL. The result never carries a login token: those
+ * helpers send the Authorization header instead.
+ *
+ * - Bare keys and unsigned bucket URLs go through the authenticated
+ *   /api/proxy/image route, which checks the caller may read that key and
+ *   serves it from the private bucket.
+ * - Presigned URLs from the backend, API paths, data: and blob: URLs keep
+ *   working as before.
+ */
+export function resolveStoredDocumentUrl(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed;
+  if (trimmed.startsWith('/api/') || /^https?:\/\/[^?#]*\/api\//i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    if (STORAGE_HOST.test(trimmed) && !SIGNED_STORAGE_URL.test(trimmed)) {
+      return `/api/proxy/image?url=${encodeURIComponent(trimmed)}`;
+    }
+    return trimmed;
+  }
+  return `/api/proxy/image?key=${encodeURIComponent(trimmed.replace(/^\/+/, ''))}`;
 }

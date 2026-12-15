@@ -127,7 +127,7 @@ describe('Chat Attachments - Utils', () => {
     Object.defineProperty(oversizedFile, 'size', { value: 16 * 1024 * 1024 });
     const sizeResult = validateAttachment(oversizedFile);
     expect(sizeResult.valid).toBe(false);
-    expect(sizeResult.error).toContain('exceeds the 15 MB limit');
+    expect(sizeResult.error).toContain('exceeds the 10 MB limit');
 
     // Unsupported extension
     const invalidExt = new File(['binary'], 'virus.exe', { type: 'application/x-msdownload' });

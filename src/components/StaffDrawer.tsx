@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Building2,
   Calendar,
-  Clock,
   Download,
   ExternalLink,
   FileText,
@@ -19,7 +18,6 @@ import React, { useState } from 'react';
 import {
   DEFAULT_WORK_DAYS,
   formatWorkDays,
-  getShiftTimingDisplay,
   WORK_DAY_OPTIONS,
   type StaffDocument,
   type StaffMember,
@@ -28,9 +26,12 @@ import {
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { usePermission } from '../context/PermissionContext';
+import type { Resolution } from '../pages/shifts/shiftTypes';
+import { ResolutionChip } from '../pages/shifts/shiftUi';
 import { Drawer } from './ui/Drawer';
 import { Modal } from './ui/Modal';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
+import { getUploadSizeError } from '../utils/uploadLimits';
 
 const DRAWER_DOC_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: 'ID_PROOF', label: 'ID Proof', badge: 'ID' },
@@ -42,6 +43,8 @@ const DRAWER_DOC_TYPE_OPTIONS: SearchableSelectOption[] = [
 
 interface StaffDrawerProps {
   staff: StaffMember | null;
+  /** Today's shift from Shift Management; omitted when the viewer may not see shifts. */
+  todayShift?: Resolution | undefined;
   onClose: () => void;
   onEdit: (staff: StaffMember) => void;
   onStatusChange: (staff: StaffMember, newStatus: StaffStatus) => void;
@@ -78,6 +81,7 @@ export function validateDocumentTitle(val: string): string | undefined {
 
 export default function StaffDrawer({
   staff,
+  todayShift,
   onClose,
   onEdit,
   onStatusChange,
@@ -119,8 +123,12 @@ export default function StaffDrawer({
       link.download = doc.fileName || `${doc.name}.pdf`;
       document.body.appendChild(link);
       link.click();
-      window.URL.revokeObjectURL(downloadUrl);
       document.body.removeChild(link);
+      // Revoking synchronously after click() can cancel the download in some
+      // browsers; give it a moment to start, as prescriptionsApi.ts does.
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(downloadUrl);
+      }, 1000);
       message?.success?.(`Downloaded "${doc.name}" successfully.`);
     } catch (err) {
       console.error('Download error:', err);
@@ -143,6 +151,10 @@ export default function StaffDrawer({
       const blob = new Blob([res.data], { type: doc.mimeType || 'application/pdf' });
       const viewUrl = window.URL.createObjectURL(blob);
       window.open(viewUrl, '_blank');
+      // The new tab has loaded the document well before this; free the blob.
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(viewUrl);
+      }, 60_000);
     } catch (err) {
       console.error('View error:', err);
       if (doc.fileUrl && doc.fileUrl.startsWith('http') && !doc.fileUrl.includes('s3.local')) {
@@ -414,27 +426,7 @@ export default function StaffDrawer({
         </span>
       ),
     },
-    {
-      label: 'Shift Timing',
-      value: (
-        <span
-          style={{
-            fontWeight: 650,
-            color: '#1d4ed8',
-            fontSize: 12,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-            whiteSpace: 'normal',
-            lineHeight: 1.35,
-          }}
-          title={getShiftTimingDisplay(staff.shiftTiming, staff.customShiftDetails)}
-        >
-          <Clock size={12.5} style={{ color: '#2563eb', flexShrink: 0 }} />
-          <span>{getShiftTimingDisplay(staff.shiftTiming, staff.customShiftDetails)}</span>
-        </span>
-      ),
-    },
+    ...(todayShift ? [{ label: "Today's Shift", value: <ResolutionChip r={todayShift} /> }] : []),
     {
       label: 'Joining Date',
       value: (
@@ -520,7 +512,7 @@ export default function StaffDrawer({
               </div>
               <div>
                 <div className="staff-view-title">Hospital & Branch Assignment</div>
-                <div className="staff-view-subtitle">Operational location, branch unit, and shift details</div>
+                <div className="staff-view-subtitle">Operational location, branch unit, and work days</div>
               </div>
             </div>
 
@@ -536,35 +528,6 @@ export default function StaffDrawer({
                 <span className="staff-view-label">Hospital Branch</span>
                 <span className="staff-view-val" style={{ fontWeight: 600 }}>
                   {staff.branchName || 'Central Campus'}
-                </span>
-              </div>
-
-              <div className="staff-view-item">
-                <span className="staff-view-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Clock size={11.5} style={{ color: '#2563eb' }} />
-                  <span>Scheduled Shift</span>
-                </span>
-                <span
-                  className="staff-view-val"
-                  style={{
-                    fontWeight: 650,
-                    color: '#1d4ed8',
-                    background: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    padding: '3px 8px',
-                    borderRadius: 6,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    marginTop: 2,
-                    width: 'fit-content',
-                    maxWidth: '100%',
-                    whiteSpace: 'normal',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  <Clock size={12.5} style={{ color: '#2563eb', flexShrink: 0 }} />
-                  <span>{getShiftTimingDisplay(staff.shiftTiming, staff.customShiftDetails)}</span>
                 </span>
               </div>
 
@@ -988,6 +951,13 @@ export default function StaffDrawer({
                   className="ui-input"
                   onChange={(e) => {
                     const file = e.target.files?.[0] || null;
+                    const sizeError = file ? getUploadSizeError(file) : null;
+                    if (sizeError) {
+                      message.error(sizeError);
+                      e.target.value = '';
+                      setDocFile(null);
+                      return;
+                    }
                     setDocFile(file);
                     if (file && !docName) {
                       setDocName(file.name.replace(/\.[^/.]+$/, ''));

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { usePermission } from '../context/PermissionContext';
 import { titleCase } from '../lib/format';
 import api from '../utils/api';
+import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
 import { type Branch } from './BranchModal';
 import { type Doctor } from './DoctorModal';
@@ -116,6 +117,15 @@ export default function DoctorAvailabilityModal({
     }
     if (endTime <= startTime) {
       setError('End time must be after the start time.');
+      return;
+    }
+    const conflict = findAvailabilityConflict(
+      slots,
+      { branch_id: branchId, day_of_week: day, start_time: startTime, end_time: endTime },
+      editingSlotId,
+    );
+    if (conflict) {
+      setError(conflict);
       return;
     }
     setLoading(true);

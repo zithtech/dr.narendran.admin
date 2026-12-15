@@ -39,8 +39,12 @@ export function Avatar({
     if (trimmed.includes('amazonaws.com') && !trimmed.includes('X-Amz-Signature')) {
       setImgSrc(toApiUrl(`/api/proxy/image?url=${encodeURIComponent(trimmed)}`));
       setTriedProxy(true);
-    } else if (trimmed.startsWith('/api/proxy/image') || trimmed.startsWith('/uploads/')) {
+    } else if (trimmed.startsWith('/api/proxy/image')) {
       setImgSrc(toApiUrl(trimmed));
+      setTriedProxy(true);
+    } else if (trimmed.startsWith('/uploads/')) {
+      // No static /uploads mount anymore: legacy paths stream from storage via the proxy.
+      setImgSrc(toApiUrl(`/api/proxy/image?key=${encodeURIComponent(trimmed.replace(/^\/+/, ''))}`));
       setTriedProxy(true);
     } else {
       setImgSrc(trimmed);

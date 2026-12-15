@@ -2,7 +2,7 @@ import { message } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import api from '../utils/api';
-import { downloadFile, isProtectedFileUrl, openFile } from '../utils/fileUrl';
+import { downloadFile, isProtectedFileUrl, openFile, resolveStoredDocumentUrl } from '../utils/fileUrl';
 
 vi.mock('../utils/api', () => ({ default: { get: vi.fn() } }));
 
@@ -80,5 +80,26 @@ describe('protected file access', () => {
 
     expect(tab.close).toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith('No access.');
+  });
+
+  it('fetches private bucket files through the API proxy, without a token in the URL', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: new Blob(['%PDF'], { type: 'application/pdf' }) });
+    const url = resolveStoredDocumentUrl('uploads/rx 1.pdf');
+
+    expect(url).toBe('/api/proxy/image?key=uploads%2Frx%201.pdf');
+    await openFile(url, 'rx.pdf');
+
+    expect(api.get).toHaveBeenCalledWith('/proxy/image?key=uploads%2Frx%201.pdf', { responseType: 'blob' });
+    expect(tab.location.href).toBe('blob:http://localhost/file-1');
+  });
+
+  it('proxies unsigned bucket URLs and leaves pre-signed ones alone', () => {
+    const bucketUrl = 'https://bucket.s3.amazonaws.com/a.pdf';
+    const signed = `${bucketUrl}?X-Amz-Signature=abc`;
+
+    expect(resolveStoredDocumentUrl(bucketUrl)).toBe(`/api/proxy/image?url=${encodeURIComponent(bucketUrl)}`);
+    expect(resolveStoredDocumentUrl(signed)).toBe(signed);
+    expect(resolveStoredDocumentUrl(FILE_URL)).toBe(FILE_URL);
+    expect(resolveStoredDocumentUrl('  ')).toBeUndefined();
   });
 });

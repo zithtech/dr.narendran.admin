@@ -36,6 +36,7 @@ import { type Prescription, prescriptionsApi } from '../features/prescriptions/a
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
 import { MedicalRecordPreviewDrawer } from '../features/medical_records/components/MedicalRecordPreviewDrawer';
+import { useDownloadMedicalRecord } from '../features/medical_records/hooks/useDownloadMedicalRecord';
 import type { MedicalRecord } from '../features/medical_records/types/medicalRecords';
 import { TimelineEventItem } from '../features/timelines/components/TimelineEventItem';
 import { resolveImageUrl, toApiUrl, DEFAULT_PATIENT_AVATAR } from '../utils/doctorAvatar';
@@ -51,7 +52,6 @@ import { PatientSummaryPdfModal } from '../features/medical_history/components/P
 import { formatDate, formatPatientAge, formatPatientDisplayName, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
-import { downloadFile } from '../utils/fileUrl';
 
 interface EmergencyContact {
   name?: string;
@@ -100,6 +100,7 @@ type PatientTab =
 export default function PatientDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
+  const { downloadRecord, downloadingId } = useDownloadMedicalRecord();
   const { canCreate, canUpdate } = usePermission();
   const isPatientEditable = canUpdate('PATIENTS');
   const isRxCreatable = canCreate('PRESCRIPTIONS');
@@ -1155,11 +1156,12 @@ export default function PatientDetailPage() {
                               {docUrl && (
                                 <button
                                   type="button"
-                                  onClick={() => { void downloadFile(docUrl, rec.fileName ?? rec.file_name ?? title); }}
+                                  onClick={() => void downloadRecord({ id: rec.id, fileName: rec.fileName ?? rec.file_name ?? title })}
+                                  disabled={downloadingId === rec.id}
                                   className="patient-action-pill-btn"
                                   style={{ cursor: 'pointer' }}
                                 >
-                                  <Download size={12} /> Download
+                                  <Download size={12} /> {downloadingId === rec.id ? 'Downloading…' : 'Download'}
                                 </button>
                               )}
                             </div>

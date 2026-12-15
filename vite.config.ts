@@ -1,9 +1,11 @@
 /// <reference types="vitest/config" />
+import { readdirSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { createLogger, defineConfig } from 'vite';
+import { createLogger, defineConfig, type Plugin } from 'vite';
 
 /** Backend dev server pointing to dr.narendran.adminbackend on port 5000 */
 const API_DEV_TARGET = 'http://localhost:5000';
@@ -24,9 +26,63 @@ customLogger.error = (msg, options) => {
   originalLoggerError(msg, options);
 };
 
+/**
+ * Keeps source maps out of the deployed bundle. `build.sourcemap: 'hidden'`
+ * writes the .map files without the sourceMappingURL comment, but the files
+ * would still be uploaded with dist/ and downloadable by URL. This deletes them
+ * after the build. Set KEEP_SOURCEMAPS=true for a build that uploads them to an
+ * error tracker, and delete them from dist/ after the upload, before deploying.
+ */
+function stripSourceMaps(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'strip-source-maps',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      if (process.env.KEEP_SOURCEMAPS === 'true') return;
+      const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name);
+          if (entry.isDirectory()) walk(full);
+          else if (entry.name.endsWith('.map')) rmSync(full);
+        }
+      };
+      walk(outDir);
+    },
+  };
+}
+
+/**
+ * Fails `vite build` when VITE_API_BASE_URL is missing, instead of shipping a
+ * bundle that silently calls localhost. Production builds also refuse a
+ * localhost API. Same rule as src/shared/config/env.ts, enforced at build time.
+ */
+function requireApiBaseUrl(): Plugin {
+  return {
+    name: 'require-api-base-url',
+    apply: 'build',
+    configResolved(config) {
+      const url = (config.env['VITE_API_BASE_URL'] as string | undefined)?.trim();
+      if (!url) {
+        throw new Error(
+          'VITE_API_BASE_URL is not set. Set it in the build environment or .env.' + config.mode + '.',
+        );
+      }
+      if (config.mode === 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url)) {
+        throw new Error(`VITE_API_BASE_URL points at ${url} in a production build.`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   customLogger,
   plugins: [
+    requireApiBaseUrl(),
+    stripSourceMaps(),
     react(),
     // Tailwind v4 runs as a Vite plugin. There is no tailwind.config.js and no
     // PostCSS chain any more - theme tokens live in src/styles/index.css
@@ -90,9 +146,10 @@ export default defineConfig({
   },
 
   build: {
-    // Source maps ship to Vercel so production stack traces stay readable.
-    // They expose original source; drop to `false` if that is unacceptable.
-    sourcemap: true,
+    // 'hidden': maps are generated (for an error tracker) but the bundle does
+    // not reference them, and stripSourceMaps() deletes them from dist/ so the
+    // original source is never deployed. See KEEP_SOURCEMAPS above.
+    sourcemap: 'hidden',
   },
 
   test: {

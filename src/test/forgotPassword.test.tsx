@@ -33,7 +33,7 @@ describe('Login & Forgot Password Feature', () => {
     expect(forgotBtn).toBeInTheDocument();
   });
 
-  it('clicking Forgot password switches to the Reset Password view with reset fields and Back to Sign in', async () => {
+  it('clicking Forgot password switches to the Reset Password view with an identifier field only', async () => {
     renderWithProviders(<Login />);
 
     const usernameInput = screen.getByPlaceholderText(/name@example\.com|you@hospital\.com/i);
@@ -42,89 +42,52 @@ describe('Login & Forgot Password Feature', () => {
     const forgotBtn = screen.getByRole('button', { name: /Forgot password\?/i });
     fireEvent.click(forgotBtn);
 
-    // Should switch to Reset Password view
     expect(screen.getByRole('heading', { name: /Reset Password/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/e\.g\. admin or you@hospital\.com/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('At least 6 characters')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Re-enter your new password')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Reset Password/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send Reset Link/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Back to Sign in/i })).toBeInTheDocument();
+
+    // A password is only ever set from the emailed link (ResetPasswordPage),
+    // so this view must not offer new-password fields.
+    expect(screen.queryByPlaceholderText('At least 6 characters')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Re-enter your new password')).not.toBeInTheDocument();
 
     // Pre-fills identifier from login form
     const identifierInput = screen.getByPlaceholderText(/e\.g\. admin or you@hospital\.com/i);
     expect(identifierInput).toHaveValue('admin');
   });
 
-  it('validates password mismatch on the reset form', async () => {
-    renderWithProviders(<Login defaultForgot={true} />);
-
-    const identifierInput = screen.getByPlaceholderText(/e\.g\. admin or you@hospital\.com/i);
-    const newPassInput = screen.getByPlaceholderText('At least 6 characters');
-    const confirmPassInput = screen.getByPlaceholderText('Re-enter your new password');
-
-    fireEvent.change(identifierInput, { target: { value: 'testuser' } });
-    fireEvent.change(newPassInput, { target: { value: 'secret123' } });
-    fireEvent.change(confirmPassInput, { target: { value: 'different123' } });
-
-    const submitBtn = screen.getByRole('button', { name: /Reset Password/i });
-    fireEvent.click(submitBtn);
-
-    expect(screen.getByText(/Passwords do not match/i)).toBeInTheDocument();
-    expect(api.post).not.toHaveBeenCalled();
-  });
-
-  it('submits reset password successfully and allows signing in with new credentials', async () => {
+  it('sends a reset link via forgot-password and never resets by identifier', async () => {
     vi.mocked(api.post).mockResolvedValue({
-      data: { message: 'Password has been reset successfully.' },
-    });
-
-    renderWithProviders(<Login defaultForgot={true} />);
-
-    const identifierInput = screen.getByPlaceholderText(/e\.g\. admin or you@hospital\.com/i);
-    const newPassInput = screen.getByPlaceholderText('At least 6 characters');
-    const confirmPassInput = screen.getByPlaceholderText('Re-enter your new password');
-
-    fireEvent.change(identifierInput, { target: { value: 'dr_narendran' } });
-    fireEvent.change(newPassInput, { target: { value: 'newSecurePass123' } });
-    fireEvent.change(confirmPassInput, { target: { value: 'newSecurePass123' } });
-
-    const submitBtn = screen.getByRole('button', { name: /Reset Password/i });
-    fireEvent.click(submitBtn);
-
-    await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('tenant/auth/reset-password', {
-        identifier: 'dr_narendran',
-        password: 'newSecurePass123',
-      });
-      expect(screen.getByText(/Password has been reset successfully/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Sign in with New Password/i })).toBeInTheDocument();
-    });
-
-    // Clicking "Sign in with New Password" navigates back to Login
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with New Password/i }));
-    expect(screen.getByRole('heading', { name: /^Log in\.$/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/name@example\.com|you@hospital\.com/i)).toHaveValue('dr_narendran');
-  });
-
-  it('supports requesting reset assistance via forgot-password API', async () => {
-    vi.mocked(api.post).mockResolvedValue({
-      data: { message: 'If the account exists, a password reset request has been processed.' },
+      data: { message: 'If an account exists, a password reset link has been sent.' },
     });
 
     renderWithProviders(<Login defaultForgot={true} />);
 
     const identifierInput = screen.getByPlaceholderText(/e\.g\. admin or you@hospital\.com/i);
     fireEvent.change(identifierInput, { target: { value: 'admin@hospital.com' } });
-
-    const assistanceBtn = screen.getByRole('button', { name: /Request reset assistance/i });
-    fireEvent.click(assistanceBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Send Reset Link/i }));
 
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith('tenant/auth/forgot-password', {
         identifier: 'admin@hospital.com',
       });
-      expect(screen.getByText(/password reset request has been processed/i)).toBeInTheDocument();
+      expect(screen.getByText(/password reset link has been sent/i)).toBeInTheDocument();
     });
+    expect(api.post).not.toHaveBeenCalledWith('tenant/auth/reset-password', expect.anything());
+
+    // After the link is requested, the view offers a way back to sign in.
+    fireEvent.click(screen.getByRole('button', { name: /Back to Sign in/i }));
+    expect(screen.getByRole('heading', { name: /^Log in\.$/i })).toBeInTheDocument();
+  });
+
+  it('asks for an identifier before requesting a link', async () => {
+    renderWithProviders(<Login defaultForgot={true} />);
+
+    const form = screen.getByRole('button', { name: /Send Reset Link/i }).closest('form');
+    if (form) fireEvent.submit(form);
+
+    expect(await screen.findByText(/Please enter your username, email, or mobile number/i)).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('clicking Back to Sign in returns back to the standard login form', async () => {

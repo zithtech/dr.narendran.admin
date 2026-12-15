@@ -1,7 +1,8 @@
 import { Button, Drawer, Space, Spin, Tag, Typography } from 'antd';
 import { AlertTriangle, Calendar, Download, ExternalLink, FileText, Stethoscope, User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { describeDocumentError, downloadFile, openFile } from '../../../utils/fileUrl';
+import { describeDocumentError, openFile } from '../../../utils/fileUrl';
+import { useDownloadMedicalRecord } from '../hooks/useDownloadMedicalRecord';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord } from '../types/medicalRecords';
 
@@ -26,6 +27,8 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
   open,
   onClose,
 }) => {
+  const { downloadRecord, downloadingId } = useDownloadMedicalRecord();
+
   // After the API checks access, it gives a short-lived pre-signed S3 link and the
   // preview loads the document straight from S3. When no direct link can be given
   // (e.g. a legacy file), the API streams the document and it is shown from a blob.
@@ -93,7 +96,7 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
   };
 
   const handleDownload = () => {
-    void downloadFile(fileUrl, record.fileName);
+    void downloadRecord(record);
   };
 
   return (
@@ -190,6 +193,7 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
               <Button
                 type="primary"
                 icon={<Download size={14} />}
+                loading={downloadingId === record.id}
                 onClick={handleDownload}
                 aria-label="Download document"
               >
@@ -287,7 +291,7 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
             <div style={{ textAlign: 'center', color: '#94a3b8', padding: 32 }}>
               <FileText size={48} style={{ marginBottom: 12, opacity: 0.6 }} />
               <p style={{ fontSize: 14, marginBottom: 14 }}>Preview not available for this file format.</p>
-              <Button type="primary" icon={<Download size={15} />} onClick={handleDownload}>
+              <Button type="primary" icon={<Download size={15} />} loading={downloadingId === record.id} onClick={handleDownload}>
                 Download Document
               </Button>
             </div>

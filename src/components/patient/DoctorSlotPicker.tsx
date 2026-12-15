@@ -6,6 +6,7 @@ import type {
   PatientDateSlotSummary,
   PatientDoctorLocation,
 } from '../../api/patientPortalApi';
+import { useNow } from '../../hooks/useNow';
 import { SearchableSelect, type SearchableSelectOption } from '../ui/SearchableSelect';
 
 export function formatSlotTimeLabel(slot: PatientAppointmentSlot): string {
@@ -79,6 +80,8 @@ export default function DoctorSlotPicker({
     [summaries, selectedDate],
   );
 
+  const now = useNow(true);
+
   const groupedSlots = useMemo(() => {
     const allSlots = activeDaySummary?.slots || [];
     return {
@@ -90,7 +93,10 @@ export default function DoctorSlotPicker({
 
   const renderSlotButton = (slot: PatientAppointmentSlot) => {
     const isCurrentSlot = Boolean(currentSlotId && slot.id === currentSlotId);
-    const unavailable = Boolean(slot.isBooked || slot.isPast || isCurrentSlot);
+    // Patients may only book a slot that has not started (the server enforces the
+    // same); rechecked here so slots grey out while the page stays open.
+    const isPast = Boolean(slot.isPast) || new Date(`${slot.slotTime}+05:30`).getTime() <= now;
+    const unavailable = Boolean(slot.isBooked || isPast || isCurrentSlot);
     const isSelected = selectedSlot?.id === slot.id;
     const timeLabel = formatSlotTimeLabel(slot);
 
@@ -107,7 +113,7 @@ export default function DoctorSlotPicker({
         title={
           isCurrentSlot
             ? 'Current appointment slot'
-            : slot.isPast
+            : isPast
               ? 'Slot time has passed'
               : slot.isBooked
                 ? 'Slot already booked'
@@ -152,7 +158,7 @@ export default function DoctorSlotPicker({
           <span style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#ef4444', fontWeight: 600 }}>
             Booked
           </span>
-        ) : slot.isPast ? (
+        ) : isPast ? (
           <span style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#94a3b8', fontWeight: 600 }}>
             Passed
           </span>

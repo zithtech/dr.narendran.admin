@@ -20,7 +20,7 @@ import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '..
 import { getErrorMessage } from '../utils/errors';
 import { type Branch } from './BranchModal';
 import { type Hospital } from './HospitalModal';
-import { Modal, SwitchRow } from './ui/Modal';
+import { Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
 import { ImageUploadField } from './ui/ImageUploadField';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
@@ -284,7 +284,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
   const [profileImageUrl, setProfileImageUrl] = useState('');
   const [podcastUrl, setPodcastUrl] = useState('');
   const [gender, setGender] = useState('');
-  const [isActive, setIsActive] = useState<boolean>(true);
 
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
@@ -341,9 +340,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       setProfileImageUrl(doctor.profile_image_url || '');
       setPodcastUrl(doctor.podcast_url || '');
       setGender(doctor.gender ? doctor.gender.trim().toUpperCase() : '');
-      setIsActive(
-        doctor.is_active !== undefined && doctor.is_active !== null ? doctor.is_active : true,
-      );
     } else {
       setName('');
       setHospitalId('');
@@ -364,7 +360,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       setProfileImageUrl('');
       setPodcastUrl('');
       setGender('');
-      setIsActive(true);
     }
     setError('');
     setErrors({});
@@ -556,7 +551,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
           profile_image_url: normalizeUrl(profileImageUrl),
           podcast_url: normalizeUrl(podcastUrl),
           gender: gender || null,
-          is_active: isActive,
         },
       });
 
@@ -1768,7 +1762,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                       Active Doctor
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                      Doctor is available for patient consultation slots & queues.
+                      Doctor appears in booking, search and scheduling.
                     </div>
                   </div>
                   {status === 'ACTIVE' && (
@@ -1802,7 +1796,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                       Inactive
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                      Temporarily unavailable for bookings or consultations.
+                      Hidden from new bookings and scheduling.
                     </div>
                   </div>
                   {status === 'INACTIVE' && (
@@ -1810,15 +1804,6 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
                   )}
                 </button>
               </div>
-            </div>
-
-            <div style={{ paddingTop: 4 }}>
-              <SwitchRow
-                checked={isActive}
-                onChange={setIsActive}
-                title="Active in system"
-                description="Allow this doctor to appear in booking, search, and scheduling directories."
-              />
             </div>
           </div>
         </div>

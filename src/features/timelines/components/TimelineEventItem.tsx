@@ -17,9 +17,9 @@ import {
   fetchProtectedFile,
   isProtectedFileUrl,
   openFile,
+  resolveStoredDocumentUrl,
 } from '@/utils/fileUrl';
 
-import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import type { TimelineEvent } from '../types/patientTimelines';
 
 interface TimelineMedicineItem {
@@ -199,16 +199,14 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
   const medicines: TimelineMedicineItem[] = (event.medicines as TimelineMedicineItem[] | undefined) ?? (details.medicines as TimelineMedicineItem[] | undefined) ?? [];
   const vitals = details.vitals as Record<string, string | number | undefined> | undefined;
   const rawDoc = (details.documentUrl ?? details.document_url ?? details.prescriptionUrl ?? details.imageUrl) as string | undefined;
-  const isLocalApi = typeof rawDoc === 'string' && rawDoc.startsWith('/api/');
-  const isAbsolute = typeof rawDoc === 'string' && (rawDoc.startsWith('http://') || rawDoc.startsWith('https://') || rawDoc.startsWith('data:') || rawDoc.startsWith('blob:'));
-  const documentUrl = typeof rawDoc === 'string' && rawDoc.trim()
-    ? isAbsolute || isLocalApi
-      ? rawDoc.trim()
-      : resolveImageUrl(rawDoc) ?? undefined
-    : undefined;
+  // Keys and unsigned bucket URLs resolve through the authenticated backend
+  // proxy; the bucket is private and is never addressed directly.
+  const documentUrl = resolveStoredDocumentUrl(rawDoc);
 
+  // Test the stored reference, not the resolved URL: a proxied key carries its
+  // file extension inside the query string.
   const isImage = typeof documentUrl === 'string' && (
-    /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(documentUrl) ||
+    /\.(png|jpe?g|webp|gif|svg)$/i.test(String(rawDoc).split('?')[0] ?? '') ||
     String(details.file_type ?? details.fileType ?? '').toLowerCase().startsWith('image/')
   );
   const documentName = details.fileName ? String(details.fileName) : undefined;
