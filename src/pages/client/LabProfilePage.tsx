@@ -42,6 +42,7 @@ import { Badge, cx } from '../../components/ui/primitives';
 import api from '../../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../../utils/emailInput';
 import { getErrorMessage } from '../../utils/errors';
+import { getUploadSizeError } from '../../utils/uploadLimits';
 
 export interface LabProfile {
   id: string;
@@ -184,8 +185,9 @@ export default function LabProfilePage() {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      void message.error('Logo image size exceeds 5MB limit.');
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      void message.error(sizeError);
       return;
     }
 

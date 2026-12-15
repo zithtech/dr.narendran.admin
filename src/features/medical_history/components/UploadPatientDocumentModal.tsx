@@ -9,6 +9,7 @@ import {
   type MedicalDocumentType,
   type PatientMedicalDocument,
 } from '../types/medicalHistory.types';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../../utils/uploadLimits';
 
 const DOCUMENT_TYPE_OPTIONS: SearchableSelectOption[] = MEDICAL_DOCUMENT_TYPES.map((type) => ({
   value: type,
@@ -44,8 +45,9 @@ export function UploadPatientDocumentModal({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 25 * 1024 * 1024) {
-        message.error('File size exceeds the 25MB maximum limit.');
+      const sizeError = getUploadSizeError(file);
+      if (sizeError) {
+        message.error(sizeError);
         return;
       }
       setSelectedFile(file);
@@ -61,8 +63,9 @@ export function UploadPatientDocumentModal({
     e.preventDefault();
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      if (file.size > 25 * 1024 * 1024) {
-        message.error('File size exceeds the 25MB maximum limit.');
+      const sizeError = getUploadSizeError(file);
+      if (sizeError) {
+        message.error(sizeError);
         return;
       }
       setSelectedFile(file);
@@ -242,7 +245,7 @@ export function UploadPatientDocumentModal({
                   Click to browse or drag &amp; drop file here
                 </div>
                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
-                  Supports PDF, PNG, JPG, WEBP, DOC, DOCX up to 25MB
+                  Supports PDF, PNG, JPG, WEBP, DOC, DOCX up to {MAX_UPLOAD_SIZE_MB}MB
                 </div>
               </div>
             )}

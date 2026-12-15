@@ -23,6 +23,7 @@ import {
 import { Modal } from '../../../components/ui/Modal';
 import { Alert, cx } from '../../../components/ui/primitives';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../../utils/uploadLimits';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type {
   MedicalRecord,
@@ -60,14 +61,10 @@ const CATEGORIES = [
 ] as const;
 
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
-const MAX_FILE_MB = 15;
 
 function fileProblem(file: File): string | undefined {
   if (!FILE_TYPES.includes(file.type)) return 'Choose a PDF, PNG or JPG file.';
-  if (file.size >= MAX_FILE_MB * 1024 * 1024) {
-    return `The file must be smaller than ${MAX_FILE_MB} MB.`;
-  }
-  return undefined;
+  return getUploadSizeError(file) ?? undefined;
 }
 
 const fileSize = (bytes: number) =>
@@ -532,7 +529,7 @@ function UploadMedicalRecordForm({
                   >
                     <FileUp size={20} aria-hidden="true" />
                     <strong>Click to choose a file, or drop it here</strong>
-                    <span>PDF, PNG or JPG, up to {MAX_FILE_MB} MB</span>
+                    <span>PDF, PNG or JPG, up to {MAX_UPLOAD_SIZE_MB} MB</span>
                   </button>
                 )}
               </FormDrawerField>

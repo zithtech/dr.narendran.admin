@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
-import { getAuthenticatedFileUrl } from '../../../utils/fileUrl';
+import { downloadFile, openFile } from '../../../utils/fileUrl';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import { medicalHistoryApi } from '../services/medicalHistoryApi';
 import {
@@ -46,6 +46,7 @@ import {
   type PreviousDisease,
   type Surgery,
 } from '../types/medicalHistory.types';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../../utils/uploadLimits';
 
 export interface ClinicalHistorySectionHandle {
   save: () => Promise<PatientMedicalHistoryRecord>;
@@ -4384,6 +4385,12 @@ export const ClinicalHistorySectionContent = forwardRef<
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) {
+                      const sizeError = getUploadSizeError(f);
+                      if (sizeError) {
+                        message.error(sizeError);
+                        e.target.value = '';
+                        return;
+                      }
                       setDocFile(f);
                       if (!docTitle) {
                         const clean = f.name.replace(/\.[^/.]+$/, '').replace(/[_.-]+/g, ' ');
@@ -4417,7 +4424,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       Click or drag file here to attach
                     </div>
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                      Supports PDF, PNG, JPG, WEBP, DOCX (up to 25MB)
+                      Supports PDF, PNG, JPG, WEBP, DOCX (up to {MAX_UPLOAD_SIZE_MB}MB)
                     </div>
                   </div>
                 )}
@@ -4495,7 +4502,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                           size="small"
                           type="text"
                           icon={<Eye size={13} />}
-                          onClick={() => window.open(getAuthenticatedFileUrl(doc.file_url, false), '_blank')}
+                          onClick={() => { void openFile(doc.file_url, doc.file_name); }}
                         >
                           View
                         </Button>
@@ -4503,7 +4510,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                           size="small"
                           type="text"
                           icon={<Download size={13} />}
-                          onClick={() => window.open(getAuthenticatedFileUrl(doc.file_url, true), '_blank')}
+                          onClick={() => { void downloadFile(doc.file_url, doc.file_name); }}
                         >
                           Download
                         </Button>

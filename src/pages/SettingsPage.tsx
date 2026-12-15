@@ -21,6 +21,7 @@ import { usePermission } from '../context/PermissionContext';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
+import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../utils/uploadLimits';
 
 interface SettingsResponse {
   firstName?: string;
@@ -236,12 +237,13 @@ export default function SettingsPage() {
   // Handle Logo File Selection: upload straight away so the logo survives a reload
   const handleFileChange = async (file: File) => {
     if (!isSettingsEditable) return;
-    if (!file.type.startsWith('image/')) {
-      message.error('Please upload a valid image file (PNG, JPG, JPEG, SVG, WebP).');
+    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type.toLowerCase())) {
+      message.error('Please upload a valid image file (PNG, JPG, JPEG or WebP).');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      message.error('Logo file size must not exceed 10 MB.');
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      message.error(sizeError);
       return;
     }
     if (uploadingFile) return;
@@ -550,7 +552,7 @@ export default function SettingsPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                    accept="image/png,image/jpeg,image/jpg,image/webp"
                     className="hidden"
                     onChange={(e) => {
                       if (e.target.files && e.target.files[0]) {
@@ -566,7 +568,7 @@ export default function SettingsPage() {
                     Click to choose logo or drag &amp; drop
                   </span>
                   <p className="text-[11px] text-slate-400 mt-1">
-                    Supports PNG, JPG, JPEG, WebP, or SVG (Max 10 MB)
+                    Supports PNG, JPG, JPEG or WebP (Max {MAX_UPLOAD_SIZE_MB} MB)
                   </p>
                 </div>
               )}

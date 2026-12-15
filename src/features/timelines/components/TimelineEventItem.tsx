@@ -1,4 +1,4 @@
-import { Button, Image } from 'antd';
+import { Button, Image, message } from 'antd';
 import {
   Activity,
   Calendar,
@@ -19,9 +19,15 @@ import {
   Stethoscope,
   StickyNote,
 } from 'lucide-react';
-import React, { useState } from 'react';
-
-import { getAuthenticatedFileUrl } from '@/utils/fileUrl';
+import React, { useEffect, useState } from 'react';
+import {
+  describeDocumentError,
+  downloadFile,
+  fetchProtectedFile,
+  isProtectedFileUrl,
+  openFile,
+  resolveStoredDocumentUrl,
+} from '@/utils/fileUrl';
 
 import type { TimelineEvent } from '../types/patientTimelines';
 
@@ -81,6 +87,15 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [previewVisible, setPreviewVisible] = useState<boolean>(false);
+  // Blob URL of a protected image: an <img> request cannot send the Authorization header.
+  const [protectedImageSrc, setProtectedImageSrc] = useState<string>('');
+
+  useEffect(
+    () => () => {
+      if (protectedImageSrc) URL.revokeObjectURL(protectedImageSrc);
+    },
+    [protectedImageSrc],
+  );
 
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -172,20 +187,35 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
   const medicines: TimelineMedicineItem[] = (event.medicines as TimelineMedicineItem[] | undefined) ?? (details.medicines as TimelineMedicineItem[] | undefined) ?? [];
   const vitals = details.vitals as Record<string, string | number | undefined> | undefined;
   const rawDoc = (details.documentUrl ?? details.document_url ?? details.prescriptionUrl ?? details.imageUrl) as string | undefined;
-  const isLocalApi = typeof rawDoc === 'string' && rawDoc.startsWith('/api/');
-  const isAbsolute = typeof rawDoc === 'string' && (rawDoc.startsWith('http://') || rawDoc.startsWith('https://') || rawDoc.startsWith('data:') || rawDoc.startsWith('blob:'));
-  const documentUrl = typeof rawDoc === 'string' && rawDoc.trim()
-    ? isAbsolute
-      ? (rawDoc.includes('/api/') ? getAuthenticatedFileUrl(rawDoc.trim()) : rawDoc.trim())
-      : isLocalApi
-      ? getAuthenticatedFileUrl(rawDoc.trim())
-      : `https://zithtech-s3-bucket-431451850777-eu-north-1-an.s3.eu-north-1.amazonaws.com/${rawDoc.trim().replace(/^\/+/, '')}`
-    : undefined;
+  // Keys and unsigned bucket URLs resolve through the authenticated backend
+  // proxy; the bucket is private and is never addressed directly.
+  const documentUrl = resolveStoredDocumentUrl(rawDoc);
 
+  // Test the stored reference, not the resolved URL: a proxied key carries its
+  // file extension inside the query string.
   const isImage = typeof documentUrl === 'string' && (
-    /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(documentUrl) ||
+    /\.(png|jpe?g|webp|gif|svg)$/i.test(String(rawDoc).split('?')[0] ?? '') ||
     String(details.file_type ?? details.fileType ?? '').toLowerCase().startsWith('image/')
   );
+  const documentName = details.fileName ? String(details.fileName) : undefined;
+  const imageSrc = isProtectedFileUrl(documentUrl) ? protectedImageSrc : documentUrl;
+
+  const handleViewDocument = async () => {
+    if (!documentUrl) return;
+    if (!isImage) {
+      await openFile(documentUrl, documentName);
+      return;
+    }
+    if (!imageSrc) {
+      try {
+        setProtectedImageSrc(URL.createObjectURL(await fetchProtectedFile(documentUrl)));
+      } catch (err) {
+        void message.error(await describeDocumentError(err));
+        return;
+      }
+    }
+    setPreviewVisible(true);
+  };
 
   return (
     <div className="relative pl-9 sm:pl-11 pb-2.5">
@@ -300,13 +330,13 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
             {/* Document button if present */}
             {documentUrl && (
               <div className="flex items-center gap-2">
-                {isImage && (
+                {isImage && imageSrc && (
                   <Image
                     style={{ display: 'none' }}
-                    src={documentUrl}
+                    src={imageSrc}
                     preview={{
                       visible: previewVisible,
-                      src: documentUrl,
+                      src: imageSrc,
                       onVisibleChange: (value) => setPreviewVisible(value),
                     }}
                   />
@@ -315,11 +345,7 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isImage) {
-                      setPreviewVisible(true);
-                    } else {
-                      window.open(documentUrl, '_blank', 'noopener,noreferrer');
-                    }
+                    void handleViewDocument();
                   }}
                   className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-teal-800 bg-white hover:bg-teal-50 px-2 py-1 rounded-md border border-teal-200 hover:border-teal-300 transition-colors cursor-pointer"
                 >
@@ -465,13 +491,7 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
                     <Button
                       size="small"
                       type="link"
-                      onClick={() => {
-                        if (isImage) {
-                          setPreviewVisible(true);
-                        } else {
-                          window.open(documentUrl, '_blank', 'noopener,noreferrer');
-                        }
-                      }}
+                      onClick={() => { void handleViewDocument(); }}
                       icon={<ExternalLink className="w-3.5 h-3.5" />}
                       className="!p-0 !text-teal-800 font-semibold"
                     >
@@ -480,9 +500,7 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
                     <Button
                       size="small"
                       type="link"
-                      href={getAuthenticatedFileUrl(documentUrl, true)}
-                      target="_blank"
-                      download
+                      onClick={() => { void downloadFile(documentUrl, documentName); }}
                       icon={<Download className="w-3.5 h-3.5" />}
                       className="!p-0 !text-teal-700 font-semibold"
                     >

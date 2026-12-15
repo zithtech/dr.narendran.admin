@@ -29,6 +29,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Badge, cx } from '../../components/ui/primitives';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
+import { getUploadSizeError } from '../../utils/uploadLimits';
 
 export interface AccountInfo {
   id: string;
@@ -103,8 +104,9 @@ export default function LabAccountPage() {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      void message.error('Profile image size exceeds 5MB limit.');
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      void message.error(sizeError);
       return;
     }
 

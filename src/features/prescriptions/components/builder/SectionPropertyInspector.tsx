@@ -28,6 +28,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { resolveImageUrl } from '../../../../utils/doctorAvatar';
+import { getUploadSizeError } from '../../../../utils/uploadLimits';
 import { prescriptionTemplatesApi } from '../../services/prescriptionTemplatesApi';
 import {
   DEFAULT_VITALS_FIELDS,
@@ -100,6 +101,12 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
 
   const displayImage = previewBlobUrl || imageUrl;
 
+  // Free each local preview blob once it is replaced, cleared, or the inspector unmounts.
+  useEffect(() => {
+    if (!previewBlobUrl) return undefined;
+    return () => URL.revokeObjectURL(previewBlobUrl);
+  }, [previewBlobUrl]);
+
   // Resolve storage keys and unsigned S3 URLs through image proxy
   const resolvedSrc = useMemo(() => {
     if (!displayImage) return '';
@@ -116,15 +123,16 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
 
   const handleUploadFile = async (file: File) => {
     // 1. Validate file format
-    const validMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/svg+xml'];
-    if (!validMimes.includes(file.type.toLowerCase()) && !file.type.startsWith('image/')) {
+    const validMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!validMimes.includes(file.type.toLowerCase())) {
       setUploadError('Please select a valid image file (PNG, JPG, or WEBP).');
       return;
     }
 
-    // 2. Validate file size (10MB limit)
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('Image size exceeds 10MB limit. Please choose a smaller image.');
+    // 2. Validate file size (shared upload limit)
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      setUploadError(sizeError);
       return;
     }
 
@@ -194,7 +202,7 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp"
         style={{ display: 'none' }}
         onChange={handleFileChange}
         disabled={isUploading}
