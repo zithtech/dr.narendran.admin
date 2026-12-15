@@ -1156,7 +1156,7 @@ export default function PatientDetailPage() {
                               {docUrl && (
                                 <button
                                   type="button"
-                                  onClick={() => void downloadRecord(rec)}
+                                  onClick={() => void downloadRecord({ id: rec.id, fileName: rec.fileName ?? rec.file_name ?? title })}
                                   disabled={downloadingId === rec.id}
                                   className="patient-action-pill-btn"
                                   style={{ cursor: 'pointer' }}

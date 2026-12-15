@@ -1,10 +1,8 @@
 import { Button, Drawer, Space, Spin, Tag, Typography } from 'antd';
 import { AlertTriangle, Calendar, Download, ExternalLink, FileText, Stethoscope, User } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { toApiUrl } from '../../../utils/doctorAvatar';
-import { getAuthenticatedFileUrl } from '../../../utils/fileUrl';
+import { describeDocumentError, openFile } from '../../../utils/fileUrl';
 import { useDownloadMedicalRecord } from '../hooks/useDownloadMedicalRecord';
-import { describeDocumentError } from '../services/documentError';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord } from '../types/medicalRecords';
 
@@ -87,15 +85,14 @@ export const MedicalRecordPreviewDrawer: React.FC<MedicalRecordPreviewDrawerProp
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   };
 
-  // Always the API's own proxy endpoint, on the API's origin (not the web app's).
-  const rawUrl = toApiUrl(`/api/medical-records/${record.id}/file`);
-  const viewUrl = getAuthenticatedFileUrl(rawUrl, false);
+  // Always the API's own proxy endpoint.
+  const fileUrl = `/api/medical-records/${record.id}/file`;
 
   const handleOpenNewTab = () => {
     // The S3 link while it is valid for at least 30 more seconds; otherwise the API's authenticated stream.
     const liveS3Url =
       isCurrent && loaded.url && loaded.s3ExpiresAt && loaded.s3ExpiresAt - Date.now() > 30_000 ? loaded.url : undefined;
-    window.open(liveS3Url ?? viewUrl, '_blank', 'noopener,noreferrer');
+    void openFile(liveS3Url ?? fileUrl, record.fileName);
   };
 
   const handleDownload = () => {

@@ -1,7 +1,7 @@
 import { App } from 'antd';
 import { useCallback, useRef, useState } from 'react';
 
-import { describeDocumentError } from '../services/documentError';
+import { describeDocumentError } from '../../../utils/fileUrl';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord } from '../types/medicalRecords';
 
