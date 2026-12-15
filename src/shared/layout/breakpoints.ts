@@ -66,8 +66,8 @@ export function useMediaQuery(query: string): boolean {
         return () => undefined;
       }
       const mql = window.matchMedia(query);
-      mql.addEventListener?.('change', onChange);
-      return () => mql.removeEventListener?.('change', onChange);
+      mql?.addEventListener?.('change', onChange);
+      return () => mql?.removeEventListener?.('change', onChange);
     },
     [query],
   );
