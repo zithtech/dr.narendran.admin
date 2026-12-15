@@ -207,8 +207,9 @@ export default function ReduceMedicineManagement() {
   );
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const { canCreate, canUpdate } = usePermission();
-  const isInvUpdatable = canUpdate('INVENTORY') || canCreate('INVENTORY');
+  const { canUpdate } = usePermission();
+  // Dispensing changes stock levels, which the backend guards with INVENTORY update.
+  const isInvUpdatable = canUpdate('INVENTORY');
 
   // Modals & Drawer state
   const [isReduceDrawerOpen, setIsReduceDrawerOpen] = useState(false);

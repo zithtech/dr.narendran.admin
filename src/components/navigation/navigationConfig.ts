@@ -137,7 +137,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/patient-timelines',
         icon: History,
         slug: 'PATIENT_TIMELINES',
-        fallbackSlugs: ['PATIENTS'],
         description: 'Patient timelines, medical history & health records',
       },
       {
@@ -145,7 +144,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/medical-records',
         icon: HeartPulse,
         slug: 'MEDICAL_RECORDS',
-        fallbackSlugs: ['PATIENTS'],
         description: 'Patient health records, medical history & health records',
       },
       {
@@ -153,7 +151,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/locations',
         icon: MapPin,
         slug: 'LOCATIONS',
-        fallbackSlugs: ['DOCTORS'],
         description: 'Location management, clinics & facilities',
       },
       {
@@ -175,7 +172,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/doctor/attendance',
         icon: UserCheck,
         slug: 'DOCTOR_ATTENDANCE',
-        fallbackSlugs: ['ATTENDANCE'],
         description: 'Doctor personal shift, check-in/out and duty history',
         hiddenFromMenu: true,
       },
@@ -236,7 +232,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/alliances/doctors',
         icon: UserCheck,
         slug: 'ALLIANCE_DOCTORS',
-        fallbackSlugs: ['DOCTORS', 'HOSPITALS'],
         description: 'Alliance doctors, external medical specialists & partner network',
         aliases: ['/alliance-doctors'],
       },
@@ -335,7 +330,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/attendance',
         icon: Clock,
         slug: 'ATTENDANCE',
-        fallbackSlugs: ['STAFF', 'USERS'],
         description: 'Hospital attendance dashboard, shift management & payroll reports',
       },
       {
@@ -343,7 +337,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/shifts',
         icon: CalendarClock,
         slug: 'SHIFT_MANAGEMENT',
-        fallbackSlugs: ['SHIFT_ASSIGNMENTS'],
         description: 'Shift definitions, assignments, rotations & shift calendar',
       },
       {
@@ -358,7 +351,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/settings',
         icon: Settings,
         slug: 'SETTINGS',
-        fallbackSlugs: ['USERS', 'ROLES'],
         description: 'Hospital branding, admin profile & portal preferences',
       },
     ],
@@ -375,7 +367,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/support',
         icon: LifeBuoy,
         slug: 'PATIENT_SUPPORT',
-        fallbackSlugs: ['SUPPORT'],
         description: 'Patient helpdesk, ticketing, chat & issue resolution',
       },
       {
@@ -383,7 +374,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/doctor-support',
         icon: Stethoscope,
         slug: 'DOCTOR_SUPPORT',
-        fallbackSlugs: ['SUPPORT'],
         description: 'Physician assistance, technical queries & escalation tickets',
       },
       {
@@ -391,7 +381,6 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         path: '/support/chat',
         icon: MessageSquare,
         slug: 'CHAT',
-        fallbackSlugs: ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'],
         description: 'Direct messaging and real-time communication',
         aliases: ['/chat'],
       },
@@ -507,7 +496,6 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
         path: '/patient/dashboard',
         icon: LayoutDashboard,
         slug: 'DASHBOARD',
-        fallbackSlugs: ['APPOINTMENTS', 'DOCTORS'],
         description: 'Personalized patient health and appointment overview',
       },
     ],
@@ -518,7 +506,6 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       path: '/patient/doctors',
       icon: Stethoscope,
       slug: 'DOCTORS',
-      fallbackSlugs: ['APPOINTMENTS', 'AVAILABILITY'],
       description: 'Browse active doctors, check availability & book slots',
     },
     {
@@ -533,7 +520,6 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       path: '/patient/medical-records',
       icon: HeartPulse,
       slug: 'MEDICAL_RECORDS',
-      fallbackSlugs: ['PRESCRIPTIONS', 'APPOINTMENTS'],
       description: 'View lab reports and medical documents linked to your prescriptions',
     },
   ]),
@@ -543,14 +529,52 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       path: '/patient/prescriptions',
       icon: FileText,
       slug: 'PRESCRIPTIONS',
-      fallbackSlugs: ['APPOINTMENTS'],
       description: 'View your prescriptions & download official A4 letterhead PDFs',
     },
   ]),
 ];
 
+const PATIENT_OVERRIDE_SLUGS = new Set([
+  'DASHBOARD',
+  'DOCTORS',
+  'APPOINTMENTS',
+  'MEDICAL_RECORDS',
+  'PRESCRIPTIONS',
+]);
+
 /**
- * Filters navigation items according to RBAC permissions.
+ * Full navigation tree for a Patient role: keeps dedicated `/patient/*` pages
+ * from `PATIENT_NAV_CATEGORIES` for the Patient portal modules, and merges all
+ * remaining modules from `NAVIGATION_CATEGORIES` so any additional modules
+ * enabled under RBAC "All Modules" become visible in the same top categories.
+ */
+export function buildPatientNavCategories(options?: {
+  showAvailabilityPage?: boolean;
+}): NavCategory[] {
+  const showAvailabilityPage = Boolean(options?.showAvailabilityPage);
+
+  return NAVIGATION_CATEGORIES.map((staffCat) => {
+    const patientCat = PATIENT_NAV_CATEGORIES.find((c) => c.key === staffCat.key);
+    const patientModules = patientCat ? patientCat.modules : [];
+    const extraModules = staffCat.modules.filter((mod) => {
+      const upper = mod.slug.toUpperCase();
+      if (PATIENT_OVERRIDE_SLUGS.has(upper)) return false;
+      if (upper === 'AVAILABILITY' && !showAvailabilityPage) return false;
+      return true;
+    });
+
+    const modules = [...patientModules, ...extraModules];
+    return {
+      ...staffCat,
+      description: patientCat?.description ?? staffCat.description,
+      defaultPath: modules[0]?.path ?? staffCat.defaultPath,
+      modules,
+    };
+  }).filter((cat) => cat.modules.length > 0);
+}
+
+/**
+ * Filters navigation items strictly according to the role's RBAC permissions.
  */
 export function filterNavigationByPermissions(
   categories: NavCategory[],
@@ -563,7 +587,16 @@ export function filterNavigationByPermissions(
     return categories
       .map((cat) => ({
         ...cat,
-        modules: cat.modules.filter((mod) => canViewFn(mod.slug, mod.fallbackSlugs)),
+        modules: cat.modules
+          .filter((mod) => canViewFn(mod.slug))
+          .map((mod) =>
+            mod.children
+              ? {
+                  ...mod,
+                  children: mod.children.filter((child) => canViewFn(child.slug)),
+                }
+              : mod,
+          ),
       }))
       .filter((cat) => cat.modules.length > 0);
   }
@@ -578,17 +611,13 @@ export function filterNavigationByPermissions(
         .filter((mod) => {
           if (mod.slug === 'DASHBOARD') return true;
           if (deniedSlugs.includes(mod.slug)) return false;
-          if (allowedSlugs.includes(mod.slug)) return true;
-          if (mod.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
-          return false;
+          return allowedSlugs.includes(mod.slug);
         })
         .map((mod) => {
           if (!mod.children) return mod;
           const filteredChildren = mod.children.filter((child) => {
             if (deniedSlugs.includes(child.slug)) return false;
-            if (allowedSlugs.includes(child.slug)) return true;
-            if (child.fallbackSlugs?.some((fb) => allowedSlugs.includes(fb))) return true;
-            return false;
+            return allowedSlugs.includes(child.slug);
           });
           return {
             ...mod,

@@ -43,8 +43,8 @@ export interface NormalizedPermission {
 
 type GranularPermInput = Partial<Permission>;
 
-/** COMMON = Common Modules; the others are each role's Default Package. */
-type PortalTabKey = 'COMMON' | 'PATIENT' | 'DOCTOR' | 'ADMIN';
+/** Each login type's Default Package. */
+type PortalTabKey = 'PATIENT' | 'DOCTOR' | 'ADMIN';
 interface PortalConfigRow {
   module_slug: string;
   is_mandatory: boolean;
@@ -54,11 +54,25 @@ interface PortalModulesPayload {
   portals?: Partial<Record<PortalTabKey, unknown>>;
   configurable?: Partial<Record<PortalTabKey, string[]>>;
 }
-const PACKAGE_TABS: { key: Exclude<PortalTabKey, 'COMMON'>; label: string }[] = [
+const PACKAGE_TABS: { key: PortalTabKey; label: string }[] = [
   { key: 'PATIENT', label: 'Patient' },
   { key: 'DOCTOR', label: 'Doctor' },
   { key: 'ADMIN', label: 'Admin' },
 ];
+
+/**
+ * The Default Package that applies to a role, by its name. Mirrors
+ * resolvePortalType in the backend's rbac.service.ts, which decides access.
+ * Custom staff roles have none: their permissions alone decide access.
+ */
+export function rolePackageOf(roleName: string): PortalTabKey | null {
+  const upper = roleName.trim().toUpperCase();
+  if (!upper || ['SUPER_ADMIN', 'SUPER ADMIN', 'SYSTEM ADMINISTRATOR'].includes(upper)) return null;
+  if (upper.includes('PATIENT')) return 'PATIENT';
+  if (upper === 'PHYSICIAN' || upper === 'CLINICIAN' || upper.includes('DOCTOR')) return 'DOCTOR';
+  if (upper === 'ADMIN' || upper === 'ADMINISTRATOR') return 'ADMIN';
+  return null;
+}
 
 function emptyModulePermission(moduleSlug: string): NormalizedPermission {
   return {
@@ -82,12 +96,13 @@ function normalizeModulePermission(
   const canCreateRaw = p.can_create !== undefined ? Boolean(p.can_create) : canWriteLegacy;
   const canUpdateRaw = p.can_update !== undefined ? Boolean(p.can_update) : canWriteLegacy;
   const canDeleteRaw = Boolean(p.can_delete);
+  // Create, Update or Delete imply Read (as the backend resolves a row).
+  const canReadImplied = canReadRaw || canCreateRaw || canUpdateRaw || canDeleteRaw;
+  // All four together are Manage, as the backend resolves it.
   const canManage =
-    p.can_manage !== undefined
-      ? Boolean(p.can_manage)
-      : canReadRaw && canCreateRaw && canUpdateRaw && canDeleteRaw;
+    Boolean(p.can_manage) || (canReadImplied && canCreateRaw && canUpdateRaw && canDeleteRaw);
 
-  const canRead = canManage || canReadRaw;
+  const canRead = canManage || canReadImplied;
   const canCreate = canManage || canCreateRaw;
   const canUpdate = canManage || canUpdateRaw;
   const canDelete = canManage || canDeleteRaw;
@@ -164,7 +179,8 @@ interface RoleModalProps {
   isOpen: boolean;
   onClose: () => void;
   role: Role | null;
-  onSave: () => void;
+  /** Called once the role is saved, with its name as the server stored it. */
+  onSave: (savedName: string) => void;
 }
 
 const TOP_NAV_DATA = (() => {
@@ -217,10 +233,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const [portalTab, setPortalTab] = useState<PortalTabKey>('PATIENT');
   const [portalConfigs, setPortalConfigs] = useState<
     Record<PortalTabKey, PortalConfigRow[]>
-  >({ COMMON: [], PATIENT: [], DOCTOR: [], ADMIN: [] });
+  >({ PATIENT: [], DOCTOR: [], ADMIN: [] });
   const [portalConfigurable, setPortalConfigurable] = useState<Record<PortalTabKey, string[]>>({
-    // Common Modules lists every module; filled from the server.
-    COMMON: [],
     PATIENT: ['DASHBOARD', 'DOCTORS', 'AVAILABILITY', 'APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS'],
     DOCTOR: ['DASHBOARD', 'TODAYS_SCHEDULE', 'AVAILABILITY', 'APPOINTMENTS', 'PATIENTS', 'PATIENT_TIMELINES', 'PRESCRIPTIONS', 'MEDICAL_RECORDS', 'ATTENDANCE'],
     ADMIN: ['DASHBOARD', 'HOSPITALS', 'BRANCHES', 'DOCTORS', 'APPOINTMENTS', 'PATIENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS', 'ROLES', 'USERS', 'STAFF', 'ATTENDANCE', 'SETTINGS'],
@@ -228,12 +242,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const [portalLoading, setPortalLoading] = useState(false);
   const [portalSaving, setPortalSaving] = useState(false);
 
-  /**
-   * Loads Common Modules + Default Packages from a GET or PUT
-   * `rbac/portal-modules` response. A save returns the full set, so changes the
-   * server made to keep them in step (Common turned on, packages turned off)
-   * show straight away.
-   */
+  /** Loads the Default Packages from a GET or PUT `rbac/portal-modules` response. */
   const applyPortalPayload = (body: unknown) => {
     // Responses come either wrapped as { data: {...} } or bare.
     const wrapped = body as { data?: PortalModulesPayload } | null;
@@ -243,22 +252,29 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
       const rows = payload.portals?.[key];
       return Array.isArray(rows) ? (rows as PortalConfigRow[]) : [];
     };
-    setPortalConfigs({ COMMON: list('COMMON'), PATIENT: list('PATIENT'), DOCTOR: list('DOCTOR'), ADMIN: list('ADMIN') });
-    if (payload.configurable && typeof payload.configurable === 'object') {
-      setPortalConfigurable((prev) => ({ ...prev, ...payload.configurable }));
+    setPortalConfigs({ PATIENT: list('PATIENT'), DOCTOR: list('DOCTOR'), ADMIN: list('ADMIN') });
+    const configurable = payload.configurable;
+    if (configurable && typeof configurable === 'object') {
+      setPortalConfigurable((prev) => ({
+        PATIENT: configurable.PATIENT ?? prev.PATIENT,
+        DOCTOR: configurable.DOCTOR ?? prev.DOCTOR,
+        ADMIN: configurable.ADMIN ?? prev.ADMIN,
+      }));
     }
   };
 
   useEffect(() => {
-    if (!isOpen || !role) return;
-    const upperRole = (role?.name || '').trim().toUpperCase();
-    const matchedPortal: 'PATIENT' | 'DOCTOR' | 'ADMIN' =
-      upperRole.includes('PATIENT')
-        ? 'PATIENT'
-        : upperRole.includes('DOCTOR')
-          ? 'DOCTOR'
-          : 'ADMIN';
-    setPortalTab(matchedPortal);
+    if (!isOpen) return;
+    if (role) {
+      const upperRole = (role.name || '').trim().toUpperCase();
+      const matchedPortal: PortalTabKey =
+        upperRole.includes('PATIENT')
+          ? 'PATIENT'
+          : upperRole.includes('DOCTOR')
+            ? 'DOCTOR'
+            : 'ADMIN';
+      setPortalTab(matchedPortal);
+    }
     void (async () => {
       try {
         setPortalLoading(true);
@@ -325,6 +341,22 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     setExpandedModules({});
   }, [role, isOpen]);
 
+  // The role's Default Package (by name, as the backend resolves it). Every
+  // module switched on there is part of the role automatically and is listed
+  // first and tagged in All Modules; every other module stays listed so it can
+  // be added. The role sees both sets combined (see getEffectiveAccess).
+  const rolePackage = rolePackageOf(name);
+  const packageOnModules = useMemo(() => {
+    const rows = rolePackage ? portalConfigs[rolePackage] : [];
+    if (!rolePackage || rows.length === 0) return new Set<string>();
+    const configurable = new Set((portalConfigurable[rolePackage] ?? []).map((s) => s.toUpperCase()));
+    return new Set(
+      rows
+        .filter((r) => configurable.has(r.module_slug.toUpperCase()) && (r.is_enabled || r.is_mandatory))
+        .map((r) => r.module_slug.toUpperCase()),
+    );
+  }, [rolePackage, portalConfigs, portalConfigurable]);
+
   // Compute resolved modules grouped according to Top Navigation Bar categories
   const resolvedModules = useMemo(() => {
     const allowedSlugs = new Set(INITIAL_MODULES.map((m) => m.slug.toUpperCase()));
@@ -363,8 +395,12 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
           (m.description && m.description.toLowerCase().includes(q))
         );
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [resolvedModules, searchQuery, selectedCategory]);
+      .sort(
+        (a, b) =>
+          Number(packageOnModules.has(b.slug)) - Number(packageOnModules.has(a.slug)) ||
+          a.name.localeCompare(b.name),
+      );
+  }, [resolvedModules, searchQuery, selectedCategory, packageOnModules]);
 
   const tabTotalCount = useMemo(() => {
     const base =
@@ -434,6 +470,14 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         ...current,
         [field]: !current[field],
       };
+      // Create, Update and Delete need the records in view: they bring Read
+      // with them, and clearing Read clears them.
+      if (field !== 'can_read' && updated[field]) updated.can_read = true;
+      if (field === 'can_read' && !updated.can_read) {
+        updated.can_create = false;
+        updated.can_update = false;
+        updated.can_delete = false;
+      }
       const allFour =
         updated.can_create && updated.can_read && updated.can_update && updated.can_delete;
       updated.can_manage = allFour;
@@ -481,7 +525,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   // Quick batch actions for permissions
   const handleGrantFullAccess = () => {
     const next: Record<string, NormalizedPermission> = {};
-    modules.forEach((m) => {
+    // Only the modules listed in the matrix (the role's Default Package applies).
+    resolvedModules.forEach((m) => {
       next[m.slug] = {
         module_slug: m.slug,
         can_create: true,
@@ -571,7 +616,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         }
       });
 
-      await api({
+      const saveRes = await api({
         method,
         url,
         data: {
@@ -581,9 +626,11 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         },
       });
 
-      if (!role) setSavedRoleName(name.trim());
+      const savedBody = saveRes?.data as { name?: string; data?: { name?: string } } | undefined;
+      const savedName = savedBody?.data?.name ?? savedBody?.name ?? name.trim();
+      if (!role) setSavedRoleName(savedName);
 
-      if (portalConfigs[portalTab]?.length > 0) {
+      if (role && portalConfigs[portalTab]?.length > 0) {
         try {
           await api.put(`rbac/portal-modules/${portalTab}`, {
             modules: portalConfigs[portalTab],
@@ -605,7 +652,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
 
       window.dispatchEvent(new Event('admin-auth-changed'));
       window.dispatchEvent(new Event('rbac-roles-changed'));
-      onSave();
+      onSave(savedName);
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save role permissions.'));
@@ -1027,6 +1074,17 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
               </div>
             </div>
 
+            {rolePackage && (
+              <div
+                className="mx-4 mt-2 rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-[11px] text-blue-800"
+                data-testid="role-package-note"
+              >
+                {packageOnModules.size} module{packageOnModules.size === 1 ? '' : 's'} from the{' '}
+                {PACKAGE_TABS.find((t) => t.key === rolePackage)?.label} Default Package are included
+                automatically (tagged below). Grant any other module here to add it: the role sees both.
+              </div>
+            )}
+
             {/* Module-wise Accordion Cards List */}
             <div className="px-4 pb-4 space-y-2.5 bg-slate-50/40 pt-2">
               {modules.length === 0 ? (
@@ -1144,8 +1202,21 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                             className="min-w-0 cursor-pointer"
                             onClick={() => toggleCollapseModule(m.slug)}
                           >
-                            <div className="text-[13px] font-semibold text-slate-900 leading-tight truncate">
+                            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-900 leading-tight truncate">
                               {m.name}
+                              {packageOnModules.has(m.slug) && (
+                                <Tag
+                                  color="purple"
+                                  className="m-0 text-[10px] font-medium"
+                                  title={
+                                    hasAny
+                                      ? 'In the Default Package; these permissions set its actions'
+                                      : 'In the Default Package: included with its default access'
+                                  }
+                                >
+                                  Default Package
+                                </Tag>
+                              )}
                             </div>
                             <div className="text-[11px] font-mono text-slate-400 leading-tight mt-0.5">
                               {m.slug.toLowerCase()}
@@ -1208,16 +1279,13 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 <div className="role-section-badge">
                   <ShieldCheck size={15} />
                 </div>
-                <span className="role-section-tag">Common Modules &amp; Default Packages</span>
+                <span className="role-section-tag">Default Packages</span>
               </div>
 
               <Tabs
                 activeKey={portalTab}
                 onChange={(k) => setPortalTab(k as PortalTabKey)}
-                items={[
-                  { key: 'COMMON', label: 'Common Modules' },
-                  ...PACKAGE_TABS.map((t) => ({ key: t.key, label: `${t.label} Default Package` })),
-                ]}
+                items={PACKAGE_TABS.map((t) => ({ key: t.key, label: `${t.label} Default Package` }))}
               />
 
               {portalLoading ? (
@@ -1228,72 +1296,13 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 <div className="space-y-2">
                   <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white">
                     {modules
-                      .filter((mod) =>
-                        portalTab === 'COMMON' && (portalConfigurable.COMMON ?? []).length === 0
-                          ? true
-                          : (portalConfigurable[portalTab] ?? []).includes(mod.slug),
-                      )
+                      .filter((mod) => (portalConfigurable[portalTab] ?? []).includes(mod.slug))
                       .map((mod) => {
                         const entry = portalConfigs[portalTab]?.find((e) => e.module_slug === mod.slug) ?? {
                           module_slug: mod.slug,
                           is_mandatory: false,
                           is_enabled: false,
                         };
-                        if (portalTab === 'COMMON') {
-                          // Default Packages that switch this module on (or make it mandatory).
-                          const usedBy = PACKAGE_TABS.filter((t) => {
-                            if (!(portalConfigurable[t.key] ?? []).includes(mod.slug)) return false;
-                            const pkg = portalConfigs[t.key]?.find((e) => e.module_slug === mod.slug);
-                            return pkg ? pkg.is_enabled || pkg.is_mandatory : false;
-                          });
-                          const lockedBy = usedBy.filter(
-                            (t) => portalConfigs[t.key]?.find((e) => e.module_slug === mod.slug)?.is_mandatory,
-                          );
-                          const locked = entry.is_enabled && lockedBy.length > 0;
-                          return (
-                            <div
-                              key={mod.slug}
-                              className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-xs font-semibold text-slate-900">{mod.name}</span>
-                                  {usedBy.map((t) => (
-                                    <Tag key={t.key} color="purple" className="m-0 text-[10px]">
-                                      {t.label}
-                                    </Tag>
-                                  ))}
-                                </div>
-                                <div className="text-[11px] text-slate-400">{mod.slug}</div>
-                              </div>
-                              <div
-                                className="flex items-center gap-1.5 text-[11px] text-slate-600 shrink-0"
-                                title={
-                                  locked
-                                    ? `Mandatory in the ${lockedBy.map((t) => t.label).join(', ')} Default Package`
-                                    : undefined
-                                }
-                              >
-                                <span>Enabled</span>
-                                <Switch
-                                  size="small"
-                                  disabled={locked}
-                                  checked={entry.is_enabled}
-                                  onChange={(checked) => {
-                                    setPortalConfigs((prev) => ({
-                                      ...prev,
-                                      COMMON: prev.COMMON.map((item) =>
-                                        item.module_slug === mod.slug ? { ...item, is_enabled: checked } : item,
-                                      ),
-                                    }));
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        }
-                        const offInCommon =
-                          portalConfigs.COMMON.find((e) => e.module_slug === mod.slug)?.is_enabled === false;
                         return (
                           <div
                             key={mod.slug}
@@ -1305,11 +1314,6 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                 {entry.is_mandatory && (
                                   <Tag color="blue" className="m-0 text-[10px] inline-flex items-center gap-1">
                                     <Lock size={9} /> Mandatory
-                                  </Tag>
-                                )}
-                                {offInCommon && (
-                                  <Tag color="default" className="m-0 text-[10px]">
-                                    Off in Common
                                   </Tag>
                                 )}
                               </div>
@@ -1361,9 +1365,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
 
                   <div className="flex items-center justify-between pt-1">
                     <span className="text-[11px] text-slate-500">
-                      {portalTab === 'COMMON'
-                        ? 'Turning a module off here also turns it off in every Default Package.'
-                        : 'A role sees a module only if it is on in Common Modules, on in its Default Package, and allowed by its permissions. Mandatory modules need no permission. Turning a module on here also turns it on in Common Modules.'}
+                      A role sees a module only if it is on in its Default Package and allowed by its
+                      permissions. Mandatory modules need no permission.
                     </span>
                     <button
                       type="button"
@@ -1377,9 +1380,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                           applyPortalPayload(res.data);
                           window.dispatchEvent(new Event('admin-auth-changed'));
                           window.dispatchEvent(new Event('rbac-roles-changed'));
-                          void message.success(
-                            portalTab === 'COMMON' ? 'Common Modules saved' : `${portalTab} Default Package saved`,
-                          );
+                          void message.success(`${portalTab} Default Package saved`);
                         } catch (err: any) {
                           void message.error(err?.response?.data?.error || 'Failed to save default modules');
                         } finally {
@@ -1388,11 +1389,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                       }}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 cursor-pointer disabled:opacity-50"
                     >
-                      {portalSaving
-                        ? 'Saving...'
-                        : portalTab === 'COMMON'
-                          ? 'Save Common Modules'
-                          : `Save ${portalTab} Default Package`}
+                      {portalSaving ? 'Saving...' : `Save ${portalTab} Default Package`}
                     </button>
                   </div>
                 </div>

@@ -13,7 +13,7 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNow } from '../hooks/useNow';
 import type { AppointmentSlot, DateSlotSummary } from '../types/appointment';
@@ -152,6 +152,9 @@ export default function ScheduleAppointmentModal({
 
   // Form handling
   const [submitting, setSubmitting] = useState(false);
+  // Set synchronously, so a second submit (double click, Enter + click) that
+  // arrives before `submitting` re-renders the button disabled is ignored.
+  const submitLockRef = useRef(false);
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
@@ -312,6 +315,7 @@ export default function ScheduleAppointmentModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     setError('');
 
     const validationErrors: Record<string, string | undefined> = {};
@@ -369,6 +373,7 @@ export default function ScheduleAppointmentModal({
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
 
     try {
@@ -400,6 +405,7 @@ export default function ScheduleAppointmentModal({
         )
       );
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };

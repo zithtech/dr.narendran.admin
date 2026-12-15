@@ -4404,8 +4404,8 @@ export default function PatientModal({
         onClose={() => setIsApptDrawerOpen(false)}
         preselectedPatientId={activePatient?.id || patient?.id}
         onSuccess={() => {
+          // ScheduleAppointmentModal shows its own success toast.
           setIsApptDrawerOpen(false);
-          toastMessage.success('Appointment scheduled successfully!');
           void fetchPatientAppointments();
         }}
         zIndex={1150}

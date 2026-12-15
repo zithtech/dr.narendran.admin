@@ -13,6 +13,7 @@ import {
   Pencil,
   Pill,
   Scale,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -38,6 +39,7 @@ interface MedicineInventoryDrawerProps {
   onAdjust?: (variant: MedicineStrength) => void;
   onHistory?: (variant: MedicineStrength) => void;
   onEdit?: (variant: MedicineStrength) => void;
+  onDelete?: (variant: MedicineStrength) => void;
 }
 
 export default function MedicineInventoryDrawer({
@@ -48,10 +50,12 @@ export default function MedicineInventoryDrawer({
   onAdjust,
   onHistory,
   onEdit,
+  onDelete,
 }: MedicineInventoryDrawerProps) {
   const navigate = useNavigate();
-  const { canUpdate, canView } = usePermission();
+  const { canUpdate, canDelete, canView } = usePermission();
   const isInvUpdatable = canUpdate('INVENTORY');
+  const isInvDeletable = canDelete('INVENTORY');
   const isPharmViewable = canView('PHARMACY');
 
   // Recent stock transactions ledger preview
@@ -539,6 +543,28 @@ export default function MedicineInventoryDrawer({
         >
           <Pencil size={14} />
           <span>Edit Variant</span>
+        </button>
+      )}
+
+      {isInvDeletable && onDelete && (
+        <button
+          type="button"
+          className="ui-btn ui-btn-neutral"
+          style={{
+            fontSize: 12.5,
+            height: 35,
+            padding: '0 14px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            color: '#b91c1c',
+            borderColor: '#fecaca',
+          }}
+          onClick={() => onDelete(variant)}
+          title="Delete this strength variant"
+        >
+          <Trash2 size={14} />
+          <span>Delete</span>
         </button>
       )}
 

@@ -7,13 +7,11 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  RefreshCw,
   Send,
   Shield,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Stethoscope,
-  User,
   UserCog,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -86,6 +84,8 @@ interface RoleOptionItem {
   subtitle: string;
   icon: typeof UserCog;
   isSystemRole?: boolean;
+  /** True when the role is not (or no longer) defined in Roles & Permissions. */
+  isUnlisted?: boolean;
 }
 
 interface ApiRbacRole {
@@ -102,29 +102,41 @@ interface ApiRbacRole {
   }>;
 }
 
-const DEFAULT_ROLE_DEFINITIONS: RoleOptionItem[] = [
-  {
-    role: 'ADMIN',
-    title: 'Administrator',
-    subtitle: 'Full access to clinical settings, staff, hospitals, and analytics.',
-    icon: ShieldAlert,
-    isSystemRole: true,
-  },
-  {
-    role: 'DOCTOR',
-    title: 'Doctor / Clinician',
-    subtitle: 'Access to appointment queues, patient consults, and e-prescriptions.',
-    icon: Stethoscope,
-    isSystemRole: false,
-  },
-  {
-    role: 'PATIENT',
-    title: 'Patient',
-    subtitle: 'Patient portal access for viewing personal records and visit summaries.',
-    icon: User,
-    isSystemRole: false,
-  },
-];
+/**
+ * Normalises the GET rbac/roles payload (a plain array, or { data: [...] }) to
+ * the list of roles defined in Roles & Permissions. Entries that are not roles
+ * (no name, or a module row with a slug) are dropped.
+ */
+export function parseRbacRolesResponse(payload: unknown): ApiRbacRole[] {
+  const raw: unknown[] = Array.isArray(payload)
+    ? payload
+    : Array.isArray((payload as { data?: unknown } | null)?.data)
+      ? ((payload as { data: unknown[] }).data)
+      : [];
+  const seen = new Set<string>();
+  const roles: ApiRbacRole[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || 'slug' in item) continue;
+    const name = typeof (item as ApiRbacRole).name === 'string' ? (item as ApiRbacRole).name.trim() : '';
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    roles.push({ ...(item as ApiRbacRole), name });
+  }
+  return roles;
+}
+
+/**
+ * Finds the role a stored value refers to: the exact name first, then a
+ * case-insensitive match (legacy accounts may store e.g. "PATIENT" for "Patient").
+ */
+export function matchRoleName(value: string, roleNames: string[]): string | undefined {
+  const clean = (value || '').trim();
+  if (!clean) return undefined;
+  return (
+    roleNames.find((r) => r === clean) ??
+    roleNames.find((r) => r.toLowerCase() === clean.toLowerCase())
+  );
+}
 
 export default function UserModal({
   isOpen,
@@ -135,11 +147,12 @@ export default function UserModal({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<string>('PATIENT');
+  const [role, setRole] = useState<string>('');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [rbacRoles, setRbacRoles] = useState<ApiRbacRole[]>([]);
   const [rolesLoading, setRolesLoading] = useState(false);
+  const [rolesError, setRolesError] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -153,23 +166,11 @@ export default function UserModal({
   const fetchAvailableRoles = useCallback(async () => {
     setRolesLoading(true);
     try {
-      const promise = api?.get?.('rbac/roles');
-      if (promise && typeof promise.then === 'function') {
-        const res = await promise;
-        const raw = Array.isArray(res?.data)
-          ? res.data
-          : Array.isArray((res?.data as any)?.data)
-            ? (res.data as any).data
-            : [];
-        const looksLikeRbacRoles = raw.some(
-          (item: any) => item && typeof item.name === 'string' && !('slug' in item),
-        );
-        if (looksLikeRbacRoles) {
-          setRbacRoles(raw.filter((item: any) => item && typeof item.name === 'string'));
-        }
-      }
-    } catch {
-      // Keep default fallback roles if RBAC endpoint is unavailable
+      const res = await api.get('rbac/roles');
+      setRbacRoles(parseRbacRolesResponse(res?.data));
+      setRolesError('');
+    } catch (err: unknown) {
+      setRolesError(getErrorMessage(err, 'Could not load roles from Roles & Permissions.'));
     } finally {
       setRolesLoading(false);
     }
@@ -189,22 +190,7 @@ export default function UserModal({
   }, [isOpen, fetchAvailableRoles]);
 
   const roleDefinitions = useMemo<RoleOptionItem[]>(() => {
-    const byKey = new Map<string, RoleOptionItem>();
-    const defaultMetaMap = new Map(
-      DEFAULT_ROLE_DEFINITIONS.map((d) => [d.role.toUpperCase(), d]),
-    );
-
-    // Seed built-in defaults first so familiar cards remain in place
-    for (const def of DEFAULT_ROLE_DEFINITIONS) {
-      byKey.set(def.role.toUpperCase(), def);
-    }
-
-    // Merge all roles fetched from Role Management (preserving every newly created custom role)
-    for (const r of rbacRoles) {
-      const roleName = (r.name || '').trim();
-      if (!roleName) continue;
-      const upper = roleName.toUpperCase();
-      const builtin = defaultMetaMap.get(upper);
+    const defs: RoleOptionItem[] = rbacRoles.map((r) => {
       const accessibleCount = Array.isArray(r.permissions)
         ? r.permissions.filter(
             (p) =>
@@ -221,37 +207,52 @@ export default function UserModal({
           ? `${accessibleCount} module${accessibleCount === 1 ? '' : 's'} accessible`
           : r.is_system_role
             ? 'Full system access'
-            : 'Custom role defined in Role Management';
-
-      byKey.set(upper, {
-        role: roleName,
-        title: builtin ? builtin.title : roleName,
-        subtitle: (r.description && r.description.trim()) || builtin?.subtitle || permNote,
-        icon: builtin ? builtin.icon : r.is_system_role ? Shield : UserCog,
+            : 'Role defined in Roles & Permissions';
+      return {
+        role: r.name,
+        title: r.name,
+        subtitle: (r.description && r.description.trim()) || permNote,
+        icon: r.is_system_role ? Shield : UserCog,
         isSystemRole: Boolean(r.is_system_role),
-      });
-    }
+      };
+    });
 
-    // Preserve currently assigned role if editing a legacy account
+    // An account being edited may hold a role that no longer exists in
+    // Roles & Permissions: show it (flagged) so the form reflects reality.
     const currentRole = (role || '').trim();
-    if (currentRole && !byKey.has(currentRole.toUpperCase())) {
-      byKey.set(currentRole.toUpperCase(), {
+    if (
+      currentRole &&
+      !rolesLoading &&
+      !matchRoleName(
+        currentRole,
+        defs.map((d) => d.role),
+      )
+    ) {
+      defs.push({
         role: currentRole,
         title: currentRole,
-        subtitle: 'Assigned user role',
+        subtitle: 'Not found in Roles & Permissions — choose an existing role.',
         icon: UserCog,
         isSystemRole: false,
+        isUnlisted: true,
       });
     }
+    return defs;
+  }, [rbacRoles, role, rolesLoading]);
 
-    return Array.from(byKey.values());
-  }, [rbacRoles, role]);
+  const listedRoleNames = useMemo(
+    () => roleDefinitions.filter((d) => !d.isUnlisted).map((d) => d.role),
+    [roleDefinitions],
+  );
+  /** The Roles & Permissions entry the current value refers to (case-tolerant for legacy data). */
+  const selectedRoleName = matchRoleName(role, roleDefinitions.map((d) => d.role)) ?? role;
 
   const roleSelectOptions = useMemo<SearchableSelectOption[]>(
     () =>
       roleDefinitions.map((def) => ({
         value: def.role,
         label: def.title === def.role ? def.role : `${def.title} (${def.role})`,
+        disabled: def.isUnlisted,
         sublabel: def.subtitle,
       })),
     [roleDefinitions],
@@ -262,13 +263,13 @@ export default function UserModal({
       setUsername(userAccount.username || '');
       setPassword('');
       setShowPassword(false);
-      setRole(userAccount.role || 'PATIENT');
+      setRole(userAccount.role || '');
       setStatus(userAccount.status || 'ACTIVE');
     } else {
       setUsername('');
       setPassword('');
       setShowPassword(false);
-      setRole('PATIENT');
+      setRole('');
       setStatus('ACTIVE');
     }
     setTouched({});
@@ -300,6 +301,7 @@ export default function UserModal({
 
   const usernameError = touched['username'] ? validateUserUsername(username) : undefined;
   const passwordError = touched['password'] ? validateUserPassword(password, !userAccount) : undefined;
+  const roleError = touched.role ? validateUserRole(role, listedRoleNames) : undefined;
 
   const handleGeneratePassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*';
@@ -383,13 +385,10 @@ export default function UserModal({
 
     const usernameValidation = validateUserUsername(username);
     const passwordValidation = validateUserPassword(password, !userAccount);
-    const roleValidation = validateUserRole(
-      role,
-      roleDefinitions.map((d) => d.role),
-    );
+    const roleValidation = validateUserRole(role, listedRoleNames);
 
     if (usernameValidation || passwordValidation || roleValidation) {
-      setTouched({ username: true, password: true });
+      setTouched({ username: true, password: true, role: true });
       if (usernameValidation) {
         document.getElementById('user-username-input')?.focus();
       } else if (passwordValidation) {
@@ -411,7 +410,7 @@ export default function UserModal({
         data: {
           username: username.trim(),
           password: password || null,
-          role,
+          role: matchRoleName(role, listedRoleNames) ?? role.trim(),
           status,
         },
       });
@@ -889,7 +888,7 @@ export default function UserModal({
                   htmlFor="user-assigned-role-select"
                   className="block text-xs font-semibold text-slate-800"
                 >
-                  Assigned By Role <span className="font-bold text-rose-500">*</span>
+                  Assigned Role <span className="font-bold text-rose-500">*</span>
                 </label>
                 {rolesLoading && (
                   <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
@@ -899,25 +898,61 @@ export default function UserModal({
               </div>
 
               <SearchableSelect
-                value={role}
+                value={selectedRoleName}
                 onChange={(val) => {
-                  if (val) setRole(val);
+                  if (val) {
+                    setRole(val);
+                    setTouched((prev) => ({ ...prev, role: true }));
+                  }
                 }}
                 options={roleSelectOptions}
-                placeholder="Select a role from Role Management…"
+                placeholder="Select a role from Roles & Permissions…"
                 searchPlaceholder="Search roles..."
+                emptyText={rolesLoading ? 'Loading roles…' : 'No roles found in Roles & Permissions'}
               />
+
+              {rolesError && (
+                <div
+                  role="alert"
+                  data-testid="user-roles-error"
+                  className="flex items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <AlertCircle size={13} className="shrink-0 text-rose-600" />
+                    {rolesError}
+                  </span>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 font-semibold text-rose-700 hover:underline"
+                    onClick={() => {
+                      fetchAvailableRoles().catch(() => undefined);
+                    }}
+                  >
+                    <RefreshCw size={11} /> Retry
+                  </button>
+                </div>
+              )}
+              {touched.role && roleError && (
+                <div className="flex items-center gap-1.5 text-[11px] text-rose-600">
+                  <AlertCircle size={13} className="shrink-0 text-rose-600" />
+                  {roleError}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-0.5">
                 {roleDefinitions.map((def) => {
                   const Icon = def.icon;
-                  const isSelected = role.toLowerCase() === def.role.toLowerCase();
+                  const isSelected = selectedRoleName === def.role;
                   return (
                     <button
                       key={def.role}
                       type="button"
                       className={`user-role-card ${isSelected ? 'is-active' : ''}`}
-                      onClick={() => setRole(def.role)}
+                      disabled={def.isUnlisted}
+                      onClick={() => {
+                        setRole(def.role);
+                        setTouched((prev) => ({ ...prev, role: true }));
+                      }}
                     >
                       <div className="user-radio-circle">
                         {isSelected && <div className="user-radio-inner" />}

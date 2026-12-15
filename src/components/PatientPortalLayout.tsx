@@ -6,11 +6,12 @@ import { NotificationBell } from '../features/notifications/components/Notificat
 import api from '../utils/api';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
+  buildPatientNavCategories,
   filterNavigationByPermissions,
   findActiveNavigation,
   type NavCategory,
   type NavModule,
-  PATIENT_NAV_CATEGORIES,
+  removeHiddenModules,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
 import { TopNavbar } from './navigation/TopNavbar';
@@ -19,7 +20,8 @@ export default function PatientPortalLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { canView, isSystemAdmin, permissions } = usePermission();
+  const { canView, isSystemAdmin, permissions, explicitSlugs, roleName } = usePermission();
+  const currentRole = roleName || localStorage.getItem('adminRole') || 'Patient';
 
   const [currentUsername, setCurrentUsername] = useState<string>(
     () => localStorage.getItem('adminUsername') || localStorage.getItem('adminEmail') || 'Patient',
@@ -46,16 +48,29 @@ export default function PatientPortalLayout() {
     [permissions, canView],
   );
 
+  const patientCategories = useMemo(
+    () =>
+      buildPatientNavCategories({
+        showAvailabilityPage: explicitSlugs.includes('AVAILABILITY'),
+      }),
+    [explicitSlugs],
+  );
+
   const visibleCategories = useMemo(
     () =>
       filterNavigationByPermissions(
-        PATIENT_NAV_CATEGORIES,
+        patientCategories,
         allowedSlugs,
         isSystemAdmin,
         [],
         canView,
       ),
-    [allowedSlugs, isSystemAdmin, canView],
+    [patientCategories, allowedSlugs, isSystemAdmin, canView],
+  );
+
+  const menuCategories = useMemo(
+    () => removeHiddenModules(visibleCategories),
+    [visibleCategories],
   );
 
   const { activeCategory: matchedCategory, activeModule } = useMemo(
@@ -65,11 +80,11 @@ export default function PatientPortalLayout() {
 
   const currentCategory = useMemo(() => {
     if (selectedCategoryKey) {
-      const found = visibleCategories.find((c) => c.key === selectedCategoryKey);
+      const found = menuCategories.find((c) => c.key === selectedCategoryKey);
       if (found) return found;
     }
-    return matchedCategory;
-  }, [selectedCategoryKey, visibleCategories, matchedCategory]);
+    return menuCategories.find((c) => c.key === matchedCategory?.key) ?? menuCategories[0] ?? null;
+  }, [selectedCategoryKey, menuCategories, matchedCategory]);
 
   useEffect(() => {
     if (matchedCategory && matchedCategory.key !== selectedCategoryKey) {
@@ -153,7 +168,7 @@ export default function PatientPortalLayout() {
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
         currentUsername={currentUsername}
-        currentRole="Patient"
+        currentRole={currentRole}
         userInitials={userInitials}
         onLogout={handleLogout}
         brandFirstName={brandFirstName}
@@ -163,13 +178,13 @@ export default function PatientPortalLayout() {
 
       <div className="ui-app-right-column">
         <TopNavbar
-          categories={visibleCategories}
+          categories={menuCategories}
           activeCategory={currentCategory}
           activeModule={activeModule}
           onSelectCategory={handleSelectCategory}
           onSelectModule={handleSelectModule}
           currentUsername={currentUsername}
-          currentRole="Patient"
+          currentRole={currentRole}
           userInitials={userInitials}
           onLogout={handleLogout}
           isMobileMenuOpen={isMobileMenuOpen}
@@ -185,12 +200,12 @@ export default function PatientPortalLayout() {
       <MobileNavDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
-        categories={visibleCategories}
+        categories={menuCategories}
         activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
         currentUsername={currentUsername}
-        currentRole="Patient"
+        currentRole={currentRole}
         userInitials={userInitials}
         onLogout={handleLogout}
         brandFirstName={brandFirstName}

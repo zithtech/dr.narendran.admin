@@ -3,9 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import api from '../utils/api';
-import { usePermission } from '../context/PermissionContext';
+import { isPatientRole, usePermission } from '../context/PermissionContext';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
+  buildPatientNavCategories,
   filterNavigationByPermissions,
   findActiveNavigation,
   NAVIGATION_CATEGORIES,
@@ -47,8 +48,9 @@ export default function SidebarLayout() {
     localStorage.getItem('adminUsername') ||
     localStorage.getItem('adminEmail') ||
     'Super Admin';
-  const { canView, isSystemAdmin, permissions, roleName } = usePermission();
+  const { canView, isSystemAdmin, permissions, explicitSlugs, roleName } = usePermission();
   const currentRole = roleName || localStorage.getItem('adminRole') || 'System Administrator';
+  const isPatient = isPatientRole(currentRole);
 
   const userInitials = useMemo(() => {
     const parts = (currentUsername || 'SA')
@@ -216,17 +218,27 @@ export default function SidebarLayout() {
     [permissions, canView],
   );
 
+  const navSourceCategories = useMemo(
+    () =>
+      isPatient
+        ? buildPatientNavCategories({
+            showAvailabilityPage: explicitSlugs.includes('AVAILABILITY'),
+          })
+        : NAVIGATION_CATEGORIES,
+    [isPatient, explicitSlugs],
+  );
+
   // Filtered categories based on RBAC permissions
   const visibleCategories = useMemo(
     () =>
       filterNavigationByPermissions(
-        NAVIGATION_CATEGORIES,
+        navSourceCategories,
         allowedSlugs,
         isSystemAdmin,
         deniedSlugs,
         canView,
       ),
-    [allowedSlugs, isSystemAdmin, deniedSlugs, canView],
+    [navSourceCategories, allowedSlugs, isSystemAdmin, deniedSlugs, canView],
   );
 
   // What the menus list. Hidden modules stay in visibleCategories so that opening
@@ -289,7 +301,7 @@ export default function SidebarLayout() {
       try {
         const token = localStorage.getItem('adminToken');
         if (!token) return;
-        const res = await api.get('settings');
+        const res = await api.get(isPatient ? 'settings/public-branding' : 'settings');
         if (!ignore && res.data) {
           if (res.data.logoUrl) {
             localStorage.setItem('adminLogoUrl', res.data.logoUrl);
@@ -319,7 +331,7 @@ export default function SidebarLayout() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [isPatient]);
 
   // Listen to custom settings events
   useEffect(() => {

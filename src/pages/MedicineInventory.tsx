@@ -20,6 +20,7 @@ import {
   Scale,
   Search,
   SearchX,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -69,13 +70,14 @@ const DOSAGE_FORMS = [
 const SKELETON_ROWS = Array.from({ length: 6 }, (_, i) => i);
 
 export default function MedicineInventory() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { canCreate, canUpdate } = usePermission();
+  const { canCreate, canUpdate, canDelete } = usePermission();
 
   const isInvCreatable = canCreate('INVENTORY');
   const isInvUpdatable = canUpdate('INVENTORY');
+  const isInvDeletable = canDelete('INVENTORY');
   const urlSearch = searchParams.get('search') ?? '';
 
   // Data state
@@ -236,6 +238,26 @@ export default function MedicineInventory() {
   const reloadAll = () => {
     loadSummary();
     loadVariants();
+  };
+
+  const handleDeleteVariant = (v: MedicineStrength) => {
+    if (!isInvDeletable) return;
+    modal.confirm({
+      title: 'Delete strength variant?',
+      content: `${v.medicine_name} ${v.strength} will be removed from inventory. This cannot be undone.`,
+      okText: 'Delete',
+      okType: 'danger',
+      onOk: async () => {
+        try {
+          await api.delete(`medicine-strengths/${v.id}`);
+          void message.success('Strength variant deleted');
+          setViewingVariant((cur) => (cur?.id === v.id ? null : cur));
+          reloadAll();
+        } catch (err: unknown) {
+          void message.error(getErrorMessage(err, 'Failed to delete strength variant'));
+        }
+      },
+    });
   };
 
   const activeFilterCount =
@@ -912,6 +934,20 @@ export default function MedicineInventory() {
                               <Pencil size={13} />
                             </button>
                           )}
+                          {isInvDeletable && (
+                            <button
+                              type="button"
+                              className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteVariant(v);
+                              }}
+                              title="Delete Strength Variant"
+                              aria-label="Delete Variant"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1218,6 +1254,20 @@ export default function MedicineInventory() {
                               <Pencil size={13} />
                             </button>
                           )}
+                          {isInvDeletable && (
+                            <button
+                              type="button"
+                              className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteVariant(v);
+                              }}
+                              title="Delete Strength Variant"
+                              aria-label="Delete Variant"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1270,6 +1320,7 @@ export default function MedicineInventory() {
           setSelectedVariant(v);
           setIsVariantModalOpen(true);
         }}
+        onDelete={handleDeleteVariant}
       />
 
       {/* Modals */}
