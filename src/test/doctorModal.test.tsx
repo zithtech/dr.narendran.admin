@@ -99,6 +99,9 @@ describe('Doctor Create/Edit Modal - Clinic Address fields', () => {
     fireEvent.change(screen.getByLabelText(/Assigned Hospital/i), {
       target: { value: 'hosp-1' },
     });
+    fireEvent.change(screen.getByLabelText(/Linked User Account/i), {
+      target: { value: 'usr-1' },
+    });
 
     fireEvent.change(screen.getByLabelText('Address Line 1'), {
       target: { value: 'Suite 401, OPD Block B' },

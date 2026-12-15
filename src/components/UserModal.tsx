@@ -75,7 +75,8 @@ interface UserModalProps {
   isOpen: boolean;
   onClose: () => void;
   userAccount: UserAccount | null;
-  onSave: () => void;
+  onSave: (savedAccount?: UserAccount) => void;
+  initialRole?: string | undefined;
 }
 
 interface RoleOptionItem {
@@ -143,6 +144,7 @@ export default function UserModal({
   onClose,
   userAccount,
   onSave,
+  initialRole,
 }: UserModalProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -269,7 +271,7 @@ export default function UserModal({
       setUsername('');
       setPassword('');
       setShowPassword(false);
-      setRole('');
+      setRole(initialRole || '');
       setStatus('ACTIVE');
     }
     setTouched({});
@@ -279,7 +281,7 @@ export default function UserModal({
     setCopied(false);
     setIsSendingOtp(false);
     setOtpMessage(null);
-  }, [userAccount, isOpen]);
+  }, [userAccount, isOpen, initialRole]);
 
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -366,7 +368,7 @@ export default function UserModal({
         setOtpMessage(`Verification reset OTP dispatched to registered mobile: ${target}`);
       } else if (target.includes('@')) {
         try {
-          await api.post('/api/tenant/auth/forgot-password', { email: target });
+          await api.post('tenant/auth/forgot-password', { email: target });
         } catch {
           // fallback in sandbox/mock environments
         }
@@ -404,7 +406,7 @@ export default function UserModal({
       const url = userAccount ? `user-accounts/${userAccount.id}` : `user-accounts`;
       const method = userAccount ? 'PUT' : 'POST';
 
-      await api({
+      const response = await api<UserAccount>({
         method,
         url,
         data: {
@@ -415,7 +417,7 @@ export default function UserModal({
         },
       });
 
-      onSave();
+      onSave(response?.data);
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save user account.'));

@@ -106,6 +106,9 @@ describe('Unified Register New Patient Drawer with Save & Next Workflow', () => 
     });
 
     // Fill Step 1 required personal fields
+    fireEvent.change(screen.getByLabelText(/Linked User Account/i), {
+      target: { value: 'user-1' },
+    });
     fireEvent.change(screen.getByPlaceholderText(/e.g. John Doe/i), {
       target: { value: 'Ramesh Sundaram' },
     });

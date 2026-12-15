@@ -51,7 +51,6 @@ function renderPortal(
         <Route element={<SidebarLayout />}>
           <Route path="/users" element={<p>User Accounts page</p>} />
           <Route path="/hospitals" element={<p>Hospitals page</p>} />
-          <Route path="/support" element={<p>Support page</p>} />
         </Route>
       </Routes>
     </PermissionProvider>,
