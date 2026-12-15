@@ -451,11 +451,6 @@ export function DoctorClockInOut({
         columns={cols}
         onRowClick={(r) => setOpenId(r.id)}
         activeId={openId}
-        rowActions={(r) =>
-          r.sessions.length ? (
-            <RecordAction icon={ListTree} label="View sessions" onClick={() => setOpenId(r.id)} />
-          ) : null
-        }
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(r) => <ClockCard key={r.id} record={r} onOpen={() => setOpenId(r.id)} />}

@@ -1,6 +1,6 @@
 import { ConfigProvider } from 'antd';
 import { CalendarDays, ClipboardList, History } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { type ExistingPatientListingItem, existingPatientsApi } from '../api/existingPatientsApi';
 import { AddExistingPatientDrawer } from '../components/AddExistingPatientDrawer';
@@ -15,9 +15,11 @@ import {
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, bloodFacet, genderFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useExistingPatients } from '../hooks/useExistingPatients';
 import { ageFrom, formatDate, formatPatientDisplayName } from '../lib/format';
+import { existingPatientStats } from './patientStats';
 
 const FACETS: Facet<ExistingPatientListingItem>[] = [
   { ...genderFacet<ExistingPatientListingItem>(), quick: true },
@@ -61,6 +63,11 @@ export default function ExistingPatientsPage() {
   // Kept while the drawer closes; `isRecordOpen` is what shows it.
   const [record, setRecord] = useState<OpenRecord | null>(null);
   const [isRecordOpen, setIsRecordOpen] = useState(false);
+
+  const stats = useMemo(
+    () => existingPatientStats(resource.items, new Date(resource.syncedAt ?? 0)),
+    [resource.items, resource.syncedAt],
+  );
 
   const openRecord = (
     p: ExistingPatientListingItem,
@@ -165,6 +172,16 @@ export default function ExistingPatientsPage() {
         layout="workspace"
         accent="teal"
         columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip
+              label="Existing patient summary"
+              items={stats}
+              loading={!resource.syncedAt}
+            />
+          )
+        }
         title="Existing Patients"
         subtitle="Previous visits, medical history and documents of existing hospital patients."
         icon={ClipboardList}

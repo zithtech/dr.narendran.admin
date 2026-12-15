@@ -241,6 +241,7 @@ export const OrdersPage: React.FC = () => {
         dateLabel="Ordered"
         columns={columnsFor(handleOpenDetails)}
         nameOf={(o) => o.order_number}
+        view="own"
         onRowClick={(o) => handleOpenDetails(o.id)}
         activeId={selectedOrderId}
         enableDesktopCardView

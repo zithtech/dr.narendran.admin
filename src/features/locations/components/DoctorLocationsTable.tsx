@@ -201,6 +201,8 @@ export function DoctorLocationsTable() {
       facets={FACETS}
       columns={columns}
       nameOf={(d) => doctorTitle(d.name)}
+      view="drawer"
+      viewOpenLabel={actionLabel}
       onRowClick={openLocations}
       minTableWidth={680}
       enableDesktopCardView

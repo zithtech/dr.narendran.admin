@@ -124,10 +124,11 @@ export function UploadPatientDocumentModal({
     <Modal
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 650 }}>
-          <FileUp size={18} style={{ color: '#2563eb' }} />
+          <FileUp size={18} style={{ color: 'var(--color-blue-600)' }} />
           <span>Upload Medical Document &amp; Report</span>
         </div>
       }
+      className="ui-theme-teal"
       open={isOpen}
       onCancel={onClose}
       footer={null}
@@ -268,7 +269,7 @@ export function UploadPatientDocumentModal({
           <Button onClick={onClose} disabled={uploading}>
             Cancel
           </Button>
-          <Button type="primary" htmlType="submit" loading={uploading} style={{ backgroundColor: '#2563eb' }}>
+          <Button type="primary" htmlType="submit" loading={uploading} style={{ backgroundColor: 'var(--color-blue-600)' }}>
             Upload Document
           </Button>
         </div>

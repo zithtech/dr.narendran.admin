@@ -6,12 +6,15 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  FileSpreadsheet,
+  FileText,
   Info,
-  Pencil,
+  Plus,
+  RefreshCw,
   Settings,
   Stethoscope,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import {
@@ -21,14 +24,17 @@ import {
   type DoctorAvailabilitySlot,
   type DoctorBlockedDate,
 } from '../api/doctorAvailabilityApi';
+import { CARD_SCROLL } from '../components/ui/cardScrollLayout';
+import { exportToCSV } from '../components/ui/CommonTable';
 import { DataView } from '../components/ui/DataView';
+import { WorkspaceHeader } from '../components/ui/DataViewWorkspace';
+import { FormDrawerSection, FormDrawerTitle } from '../components/ui/FormDrawerParts';
 import { Modal } from '../components/ui/Modal';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { QuickSelect } from '../components/ui/QuickSelect';
 import { SearchableSelect } from '../components/ui/SearchableSelect';
-import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { titleCase } from '../lib/format';
+import { timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
 import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
@@ -39,33 +45,23 @@ import {
   BlockCard,
   blockColumns,
   blockDateLabel,
-  branchOf,
   type BranchOption,
   COMMON_SLOT_LENGTHS,
-  DayHeading,
-  DoctorBar,
   type DoctorOption,
   reasonOf,
-  SLOT_COLUMN_GROUPS,
-  SLOT_FACETS,
-  SlotCard,
-  slotColumns,
-  slotNameOf,
+  SLOT_EXPORT_COLUMNS,
 } from './availability/AvailabilityListParts';
 import {
-  availabilityStats,
   BLOCK_STATUS_LABELS,
   type BlockStatus,
   blockStatusOf,
   type DayOfWeek,
   DAYS_OF_WEEK,
-  formatTime12,
-  SLOT_STATUS_LABELS,
-  type SlotStatus,
   uniqueBlocks,
   uniqueSlots,
   weekOrder,
 } from './availability/availabilityStats';
+import { WeeklySchedule } from './availability/WeeklySchedule';
 
 export type { BranchOption, DoctorOption };
 
@@ -80,6 +76,12 @@ const REASON_PRESETS = [
   'Personal Leave',
   'Sick Leave',
   'Clinic Maintenance',
+];
+
+const BLOCK_TIME_PRESETS = [
+  { label: 'Morning (09:00 – 13:00)', start: '09:00', end: '13:00' },
+  { label: 'Afternoon (14:00 – 17:00)', start: '14:00', end: '17:00' },
+  { label: 'Evening (17:00 – 20:00)', start: '17:00', end: '20:00' },
 ];
 
 export default function DoctorAvailabilityPage() {
@@ -104,6 +106,8 @@ export default function DoctorAvailabilityPage() {
   // Main Section Tab: Weekly Availability vs Blocked Dates
   const [activeMainSection, setActiveMainSection] = useState<AvailabilitySection>('schedule');
 
+  const [tabSwitched, setTabSwitched] = useState(false);
+
   // Availability slots for selected doctor
   const [slots, setSlots] = useState<DoctorAvailabilitySlot[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -114,18 +118,35 @@ export default function DoctorAvailabilityPage() {
 
   // Slot duration configuration on doctor profile
   const [selectedSlotDuration, setSelectedSlotDuration] = useState<number>(30);
-  const [customSlotDuration, setCustomSlotDuration] = useState<string>('');
   const [savingSlotDuration, setSavingSlotDuration] = useState(false);
 
-  // Status filters that the summary cards also set
-  const [slotStatus, setSlotStatus] = useState<SlotStatus | ''>('');
+  // Status filter of the blocked dates, also set from the summary card
   const [blockStatus, setBlockStatus] = useState<BlockStatus | ''>('');
   const [slotsSyncedAt, setSlotsSyncedAt] = useState<number | null>(null);
   const [blocksSyncedAt, setBlocksSyncedAt] = useState<number | null>(null);
 
-  // Drawer state for Create / Edit weekly slot
+  // Unsaved changes in the day editor, and the action waiting for the user to discard them
+  const [scheduleDirty, setScheduleDirty] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  const leave = (action: () => void) => {
+    if (scheduleDirty) setPendingLeave(() => action);
+    else action();
+  };
+
+  const [slotsFailed, setSlotsFailed] = useState(false);
+  /** The doctor on screen: a late answer for another one is ignored. */
+  const shownDoctor = useRef(selectedDoctorId);
+  shownDoctor.current = selectedDoctorId;
+
+  // Keeps "Last synced 2 minutes ago" honest without a refetch
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  // Drawer state for a new weekly slot
   const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const [editingSlot, setEditingSlot] = useState<DoctorAvailabilitySlot | null>(null);
 
   // Weekly slot form states
   const [formBranchId, setFormBranchId] = useState<string>('');
@@ -211,23 +232,22 @@ export default function DoctorAvailabilityPage() {
       setLoadingSlots(true);
       try {
         const data = await doctorAvailabilityApi.getByDoctor(docId);
+        if (docId !== shownDoctor.current) return;
         setSlots(data);
+        setSlotsFailed(false);
         setSlotsSyncedAt(Date.now());
+        setNow(Date.now());
 
         // Sync doctor's current slot duration from existing profile slots
         if (data.length > 0 && data[0]?.slot_length) {
-          const currentLen = data[0].slot_length;
-          setSelectedSlotDuration(currentLen);
-          if (!COMMON_SLOT_LENGTHS.includes(currentLen)) {
-            setCustomSlotDuration(String(currentLen));
-          } else {
-            setCustomSlotDuration('');
-          }
+          setSelectedSlotDuration(data[0].slot_length);
         }
       } catch (err: unknown) {
+        if (docId !== shownDoctor.current) return;
+        setSlotsFailed(true);
         message.error(getErrorMessage(err, "Failed to load doctor's availability"));
       } finally {
-        setLoadingSlots(false);
+        if (docId === shownDoctor.current) setLoadingSlots(false);
       }
     },
     [message],
@@ -243,12 +263,14 @@ export default function DoctorAvailabilityPage() {
       setLoadingBlocked(true);
       try {
         const data = await doctorAvailabilityApi.getBlockedDates(docId);
+        if (docId !== shownDoctor.current) return;
         setBlockedDates(data);
         setBlocksSyncedAt(Date.now());
       } catch (err: unknown) {
+        if (docId !== shownDoctor.current) return;
         message.error(getErrorMessage(err, 'Failed to load doctor blocked dates'));
       } finally {
-        setLoadingBlocked(false);
+        if (docId === shownDoctor.current) setLoadingBlocked(false);
       }
     },
     [message],
@@ -267,6 +289,14 @@ export default function DoctorAvailabilityPage() {
 
   // Handle Doctor Change
   const handleSelectDoctor = (docId: string) => {
+    if (docId === selectedDoctorId) return;
+    // The previous doctor's hours must not stay on screen, where they could be edited.
+    setSlots([]);
+    setBlockedDates([]);
+    setSlotsSyncedAt(null);
+    setBlocksSyncedAt(null);
+    setSlotsFailed(false);
+    setSelectedSlotDuration(30);
     setSelectedDoctorId(docId);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -287,47 +317,31 @@ export default function DoctorAvailabilityPage() {
     const matched = branches.filter((b) => b.hospital_id === currentDoctor.hospital_id);
     return matched.length > 0 ? matched : branches;
   }, [currentDoctor, branches]);
+  const defaultBranchId = currentDoctor?.branch_id || doctorBranches[0]?.id || '';
 
-  // Open Weekly Slot Editor Drawer
-  const handleOpenEditor = (slot?: DoctorAvailabilitySlot | null, defaultDay?: DayOfWeek) => {
-    if (slot ? !isUpdatable : !isCreatable) {
-      void message.warning('You do not have permission to configure consultation hours.');
-      return;
-    }
+  // Open the drawer for a new weekly slot
+  const handleOpenEditor = () => {
+    if (!isCreatable) return;
     const targetDocId = selectedDoctorId || doctors[0]?.id || '';
     if (!targetDocId) {
       void message.warning('Please select a doctor profile to configure consultation hours.');
       return;
     }
-    if (!selectedDoctorId && targetDocId) {
-      setSelectedDoctorId(targetDocId);
-    }
-    if (slot) {
-      setEditingSlot(slot);
-      setFormBranchId(slot.branch_id);
-      setFormDay(slot.day_of_week);
-      setFormStartTime(slot.start_time.slice(0, 5));
-      setFormEndTime(slot.end_time.slice(0, 5));
-      setFormSlotLength(slot.slot_length || selectedSlotDuration || 30);
-      setFormStatus(slot.status);
-      setFormCopyDays([]);
-    } else {
-      setEditingSlot(null);
-      setFormBranchId(currentDoctor?.branch_id || doctorBranches[0]?.id || branches[0]?.id || '');
-      setFormDay(defaultDay || 'MONDAY');
-      setFormStartTime('09:00');
-      setFormEndTime('17:00');
-      setFormSlotLength(selectedSlotDuration || 30);
-      setFormStatus('ACTIVE');
-      setFormCopyDays([]);
-    }
+    if (!selectedDoctorId) setSelectedDoctorId(targetDocId);
+    setFormBranchId(defaultBranchId);
+    setFormDay('MONDAY');
+    setFormStartTime('09:00');
+    setFormEndTime('17:00');
+    setFormSlotLength(selectedSlotDuration || 30);
+    setFormStatus('ACTIVE');
+    setFormCopyDays([]);
     setIsEditorOpen(true);
   };
 
-  // Save Weekly Slot (Create or Update in Doctor Profile)
+  // Save a new weekly slot in the doctor profile
   const handleSaveSlot = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingSlot ? !isUpdatable : !isCreatable) return;
+    if (!isCreatable) return;
     if (!selectedDoctorId) {
       message.error('Please select a doctor');
       return;
@@ -342,9 +356,7 @@ export default function DoctorAvailabilityPage() {
     }
 
     // The server checks this again; here it stops the save before any day is written.
-    const targetDays = editingSlot
-      ? [formDay]
-      : [formDay, ...formCopyDays.filter((d) => d !== formDay)];
+    const targetDays = [formDay, ...formCopyDays.filter((d) => d !== formDay)];
     for (const day of targetDays) {
       const conflict = findAvailabilityConflict(
         slots,
@@ -355,7 +367,6 @@ export default function DoctorAvailabilityPage() {
           end_time: formEndTime,
           status: formStatus,
         },
-        editingSlot?.id
       );
       if (conflict) {
         message.error(conflict);
@@ -376,20 +387,15 @@ export default function DoctorAvailabilityPage() {
         status: formStatus,
       };
 
-      if (editingSlot) {
-        await doctorAvailabilityApi.update(editingSlot.id, payload);
-        message.success('Availability updated successfully in Doctor Profile!');
-      } else {
-        for (const day of targetDays) {
-          await doctorAvailabilityApi.create({ ...payload, day_of_week: day });
-          savedDays.push(day);
-        }
-        message.success(
-          targetDays.length > 1
-            ? `Availability configured across ${targetDays.length} days in Doctor Profile!`
-            : 'Availability added to Doctor Profile!'
-        );
+      for (const day of targetDays) {
+        await doctorAvailabilityApi.create({ ...payload, day_of_week: day });
+        savedDays.push(day);
       }
+      message.success(
+        targetDays.length > 1
+          ? `Availability configured across ${targetDays.length} days in Doctor Profile!`
+          : 'Availability added to Doctor Profile!',
+      );
 
       setIsEditorOpen(false);
       void fetchDoctorAvailability(selectedDoctorId);
@@ -411,13 +417,8 @@ export default function DoctorAvailabilityPage() {
   };
 
   // Update Slot Duration across Doctor Profile
-  const handleSaveDoctorSlotDuration = async () => {
+  const handleSaveDoctorSlotDuration = async (duration: number) => {
     if (!isUpdatable || !selectedDoctorId) return;
-    const duration = customSlotDuration ? parseInt(customSlotDuration, 10) : selectedSlotDuration;
-    if (isNaN(duration) || duration < 5 || duration > 240) {
-      message.error('Slot duration must be between 5 and 240 minutes');
-      return;
-    }
 
     setSavingSlotDuration(true);
     try {
@@ -531,7 +532,8 @@ export default function DoctorAvailabilityPage() {
         const created = await doctorAvailabilityApi.createBlockedDate(selectedDoctorId, payload);
         message.success('Date and time blocked successfully! Appointment slots updated.');
         setBlockStatus('');
-        setActiveMainSection('blocked');
+        // Hours still being edited stay on screen.
+        if (!scheduleDirty) setActiveMainSection('blocked');
         if (created?.id) {
           setBlockedDates((prev) => {
             const exists = prev.some((item) => item.id === created.id);
@@ -556,11 +558,6 @@ export default function DoctorAvailabilityPage() {
       [...uniqueBlocks(blockedDates)].sort((a, b) => a.blocked_date.localeCompare(b.blocked_date)),
     [blockedDates],
   );
-  const daysOff = useMemo(
-    () => DAYS_OF_WEEK.filter((d) => !weekSlots.some((s) => s.day_of_week === d)),
-    [weekSlots],
-  );
-
   const refreshAll = useCallback(async () => {
     if (!selectedDoctorId) return;
     await Promise.all([
@@ -569,16 +566,6 @@ export default function DoctorAvailabilityPage() {
     ]);
   }, [selectedDoctorId, fetchDoctorAvailability, fetchBlockedDates]);
 
-  const slotResource = useMemo(
-    () => ({
-      items: weekSlots,
-      loading: loadingDoctors || loadingSlots,
-      error: '',
-      syncedAt: slotsSyncedAt,
-      refresh: refreshAll,
-    }),
-    [weekSlots, loadingDoctors, loadingSlots, slotsSyncedAt, refreshAll],
-  );
   const blockResource = useMemo(
     () => ({
       items: blocks,
@@ -591,27 +578,21 @@ export default function DoctorAvailabilityPage() {
   );
 
   const onSchedule = activeMainSection === 'schedule';
-  const loaded = (onSchedule ? slotsSyncedAt : blocksSyncedAt) !== null;
-  const stats = availabilityStats(weekSlots, blocks, selectedSlotDuration, {
-    slotStatus,
-    blockStatus,
-    onSlotStatus: (status) => {
-      setSlotStatus(status);
-      setActiveMainSection('schedule');
-    },
-    onBlockStatus: (status) => {
-      setBlockStatus(status);
-      setActiveMainSection('blocked');
-    },
-  });
+  const loadingSchedule = slotsSyncedAt === null && !slotsFailed && (loadingDoctors || loadingSlots);
+  const countBlocks = (status: BlockStatus) =>
+    blocks.filter((b) => blockStatusOf(b) === status).length;
 
-  const slotSelect = {
-    label: 'Session status',
-    allLabel: 'All statuses',
-    labels: SLOT_STATUS_LABELS,
-    value: slotStatus,
-    onChange: setSlotStatus,
+  const handleExportSlots = () => {
+    if (weekSlots.length === 0) {
+      void message.info('There are no consultation hours to export.');
+      return;
+    }
+    exportToCSV('sessions', weekSlots, SLOT_EXPORT_COLUMNS);
+    void message.success(
+      `Exported ${weekSlots.length} ${weekSlots.length === 1 ? 'session' : 'sessions'} to CSV`,
+    );
   };
+
   const blockSelect = {
     label: 'Blocked date status',
     allLabel: 'Past and upcoming',
@@ -620,121 +601,169 @@ export default function DoctorAvailabilityPage() {
     onChange: setBlockStatus,
   };
 
-  const summary = (
-    <>
-      <AvailabilityNav
-        active={activeMainSection}
-        onChange={setActiveMainSection}
-        counts={{ schedule: slots.length, blocked: blockedDates.length }}
-      />
-      <DoctorBar
-        doctors={doctors}
-        loading={loadingDoctors}
-        doctorId={selectedDoctorId}
-        onDoctorChange={handleSelectDoctor}
-        canUpdate={isUpdatable}
-        slotLength={{
-          value: selectedSlotDuration,
-          custom: customSlotDuration,
-          saving: savingSlotDuration,
-          onPreset: (minutes) => {
-            setSelectedSlotDuration(minutes);
-            setCustomSlotDuration('');
-          },
-          onCustom: (text) => {
-            setCustomSlotDuration(text);
-            const parsed = parseInt(text, 10);
-            if (!isNaN(parsed) && parsed > 0) setSelectedSlotDuration(parsed);
-          },
-          onApply: () => {
-            void handleSaveDoctorSlotDuration();
-          },
-        }}
-      />
-      <StatStrip label="Availability summary" items={stats} loading={!loaded} />
-      {onSchedule ? (
-        <QuickSelect placement="phone" {...slotSelect} />
-      ) : (
-        <QuickSelect placement="phone" {...blockSelect} />
-      )}
-    </>
+  const nav = (
+    <AvailabilityNav
+      active={activeMainSection}
+      onChange={(section) => {
+        if (section === activeMainSection) return;
+        leave(() => {
+          setTabSwitched(true);
+          setActiveMainSection(section);
+        });
+      }}
+      counts={{ schedule: weekSlots.length, blocked: blocks.length }}
+      doctors={doctors}
+      loading={loadingDoctors}
+      doctorId={selectedDoctorId}
+      onDoctorChange={(id) => leave(() => handleSelectDoctor(id))}
+      keepFocus={tabSwitched}
+    />
   );
-
-  const shared = {
-    moduleSlug: 'AVAILABILITY',
-    layout: 'workspace' as const,
-    accent: 'teal' as const,
-    title: TITLE,
-    subtitle: SUBTITLE,
-    icon: CalendarClock,
-    summary,
-    canCreate: isCreatable,
-    canUpdate: isUpdatable,
-    canDelete: isDeletable,
-    enableDesktopCardView: true,
-    desktopViewModePlacement: 'header' as const,
-  };
 
   return (
     <>
       {onSchedule ? (
-        <DataView<DoctorAvailabilitySlot>
+        <div
           key="schedule"
-          {...shared}
-          prefsKey="AVAILABILITY_SLOTS"
-          noun="session"
-          nounPlural="sessions"
-          resource={slotResource}
-          searchPlaceholder="Search day or branch…"
-          searchFields={(s) => [titleCase(s.day_of_week), branchOf(s), formatTime12(s.start_time)]}
-          facets={SLOT_FACETS}
-          activeTab={slotStatus}
-          onTabChange={() => setSlotStatus('')}
-          tabFilter={(s, tab) => s.status === tab}
-          scope={`${selectedDoctorId}|${slotStatus}`}
-          toolbarExtra={<QuickSelect placement="toolbar" {...slotSelect} />}
-          columnGroups={SLOT_COLUMN_GROUPS}
-          columns={slotColumns}
-          grouping={{
-            idOf: (s) => s.day_of_week,
-            emptyGroupIds: daysOff,
-            heading: (day) => (
-              <DayHeading
-                day={day as DayOfWeek}
-                slots={weekSlots.filter((s) => s.day_of_week === day)}
-                onAdd={isCreatable ? () => handleOpenEditor(null, day as DayOfWeek) : undefined}
-              />
-            ),
-          }}
-          nameOf={slotNameOf}
-          onEdit={(s) => handleOpenEditor(s)}
-          onDelete={(s) => doctorAvailabilityApi.delete(s.id)}
-          deleteWarning="Appointments outside the remaining hours may be affected."
-          createLabel="Add Availability Slot"
-          onCreate={() => handleOpenEditor(null)}
-          extraActions={
-            isCreatable ? (
+          className={`ui-page ui-page--workspace ui-theme-teal availability-page ${CARD_SCROLL.page}`}
+        >
+          <WorkspaceHeader
+            plainTitle
+            title={TITLE}
+            subtitle={SUBTITLE}
+            icon={CalendarClock}
+            count={slotsSyncedAt === null ? null : weekSlots.length}
+            syncedLabel={
+              slotsSyncedAt !== null
+                ? `Last synced ${timeAgo(new Date(slotsSyncedAt).toISOString(), now)}`
+                : loadingSchedule
+                  ? 'Syncing…'
+                  : ''
+            }
+            actions={
+              <>
+                <button
+                  type="button"
+                  className={headerButtonClass.icon}
+                  onClick={() => {
+                    void refreshAll();
+                  }}
+                  aria-label="Refresh"
+                  title="Refresh"
+                >
+                  <RefreshCw
+                    size={13}
+                    className={loadingSlots ? 'animate-spin' : ''}
+                    aria-hidden="true"
+                  />
+                </button>
+                {isCreatable && (
+                  <button
+                    type="button"
+                    className={headerButtonClass.secondary}
+                    onClick={() => handleOpenBlockModal(null)}
+                    disabled={!selectedDoctorId && doctors.length === 0}
+                    aria-label="Block Date / Time"
+                    title="Block a date or time range"
+                  >
+                    <CalendarX size={13} aria-hidden="true" />
+                    <span>Block Date</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={headerButtonClass.secondary}
+                  onClick={handleExportSlots}
+                >
+                  <FileSpreadsheet size={13} className="text-slate-500" aria-hidden="true" />
+                  <span>Export</span>
+                </button>
+              </>
+            }
+            primaryAction={
+              isCreatable ? (
+                <button
+                  type="button"
+                  className={headerButtonClass.primary}
+                  onClick={handleOpenEditor}
+                >
+                  <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
+                  <span>Add Availability Slot</span>
+                </button>
+              ) : undefined
+            }
+          />
+          {nav}
+          {slotsFailed && slotsSyncedAt === null ? (
+            <div className="availability-empty" role="alert">
+              <p>The consultation hours could not be loaded.</p>
               <button
                 type="button"
-                className={headerButtonClass.secondary}
-                onClick={() => handleOpenBlockModal(null)}
-                disabled={!selectedDoctorId && doctors.length === 0}
-                aria-label="Block Date / Time"
-                title="Block a date or time range"
+                className="availability-btn"
+                onClick={() => {
+                  void refreshAll();
+                }}
               >
-                <CalendarX size={13} aria-hidden="true" />
-                <span className="max-xl:sr-only">Block Date</span>
+                Try again
               </button>
-            ) : null
-          }
-          renderMobileCard={(s, helpers) => <SlotCard key={s.id} slot={s} {...helpers} />}
-          emptyTitle="No consultation hours yet"
-          emptyHint={`Weekly hours saved on ${currentDoctor?.name ?? 'the doctor'}'s profile appear here, grouped by day.`}
-        />
+            </div>
+          ) : !selectedDoctorId && !loadingDoctors ? (
+            <div className="availability-empty">
+              <p>
+                {doctors.length
+                  ? 'Select a doctor to see their consultation hours.'
+                  : 'No doctors yet. Add a doctor first to set consultation hours.'}
+              </p>
+            </div>
+          ) : (
+            <WeeklySchedule
+              key={selectedDoctorId}
+              doctorId={selectedDoctorId}
+              slots={weekSlots}
+              allSlots={slots}
+              branches={doctorBranches}
+              defaultBranchId={defaultBranchId}
+              defaultSlotLength={selectedSlotDuration}
+              blocked={{ today: countBlocks('TODAY'), upcoming: countBlocks('UPCOMING') }}
+              loading={loadingSchedule || slotsSyncedAt === null}
+              canCreate={isCreatable}
+              canUpdate={isUpdatable}
+              canDelete={isDeletable}
+              refresh={() => fetchDoctorAvailability(selectedDoctorId)}
+              leave={leave}
+              onDirtyChange={setScheduleDirty}
+              onShowBlocks={() => {
+                setBlockStatus('UPCOMING');
+                setActiveMainSection('blocked');
+              }}
+              onApplyLength={(minutes) => {
+                void handleSaveDoctorSlotDuration(minutes);
+              }}
+              applyingLength={savingSlotDuration}
+            />
+          )}
+        </div>
       ) : (
         <DataView<DoctorBlockedDate>
           key="blocked"
-          {...shared}
+          moduleSlug="AVAILABILITY"
+          layout="workspace"
+          accent="teal"
+          plainTitle
+          title={TITLE}
+          subtitle={SUBTITLE}
+          icon={CalendarClock}
+          summary={
+            <>
+              {nav}
+              <QuickSelect placement="phone" {...blockSelect} />
+            </>
+          }
+          canCreate={isCreatable}
+          canUpdate={isUpdatable}
+          canDelete={isDeletable}
+          enableDesktopCardView
+          desktopViewModePlacement="header"
           prefsKey="AVAILABILITY_BLOCKED"
           noun="blocked date"
           nounPlural="blocked dates"
@@ -762,7 +791,33 @@ export default function DoctorAvailabilityPage() {
         />
       )}
 
-      {/* Create / Edit Availability Slot Common Drawer (matching DoctorModal) */}
+      <Modal
+        open={pendingLeave !== null}
+        onClose={() => setPendingLeave(null)}
+        title="Discard unsaved changes?"
+        size="sm"
+      >
+        <div className="ui-modal-body" style={{ color: 'var(--ui-text-2)', fontSize: 13.5 }}>
+          The changes to these consultation hours have not been saved.
+        </div>
+        <div className="ui-modal-foot">
+          <button type="button" className="ui-btn" onClick={() => setPendingLeave(null)}>
+            Keep editing
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn-danger"
+            onClick={() => {
+              pendingLeave?.();
+              setPendingLeave(null);
+            }}
+          >
+            Discard
+          </button>
+        </div>
+      </Modal>
+
+      {/* New availability slot drawer (matching DoctorModal) */}
       <Modal
         open={isEditorOpen}
         onClose={() => setIsEditorOpen(false)}
@@ -786,7 +841,7 @@ export default function DoctorAvailabilityPage() {
                 boxShadow: '0 2px 6px rgba(15, 118, 110, 0.16)',
               }}
             >
-              {editingSlot ? <Pencil size={18} /> : <CalendarClock size={18} />}
+              <CalendarClock size={18} />
             </div>
             <div className="doctor-modal-title-wrap">
               <div
@@ -798,7 +853,7 @@ export default function DoctorAvailabilityPage() {
                   letterSpacing: '-0.01em',
                 }}
               >
-                {editingSlot ? 'Edit Availability Slot' : 'Add Availability Slot'}
+                Add Availability Slot
               </div>
               <div
                 className="doctor-modal-subtitle"
@@ -861,11 +916,6 @@ export default function DoctorAvailabilityPage() {
               display: flex;
               gap: 10px;
               flex-wrap: wrap;
-            }
-            .doctor-block-scope-grid {
-              display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 10px;
             }
             .doctor-modal-footer {
               display: flex;
@@ -1220,7 +1270,7 @@ export default function DoctorAvailabilityPage() {
                   <Settings size={13} />
                 </div>
                 <div className="doctor-section-tag">
-                  Schedule Status{!editingSlot ? ' & Replication' : ''}
+                  Schedule Status &amp; Replication
                 </div>
               </div>
 
@@ -1300,7 +1350,6 @@ export default function DoctorAvailabilityPage() {
                 </button>
               </div>
 
-              {!editingSlot && (
                 <div
                   style={{
                     background: '#f8fafc',
@@ -1354,7 +1403,6 @@ export default function DoctorAvailabilityPage() {
                     })}
                   </div>
                 </div>
-              )}
             </div>
           </div>
 
@@ -1374,11 +1422,6 @@ export default function DoctorAvailabilityPage() {
               <button type="submit" disabled={savingSlot} className="doctor-submit-btn">
                 {savingSlot ? (
                   'Saving…'
-                ) : editingSlot ? (
-                  <>
-                    <Pencil size={14} />
-                    <span>Update Availability</span>
-                  </>
                 ) : (
                   <>
                     <CalendarClock size={14} />
@@ -1391,360 +1434,172 @@ export default function DoctorAvailabilityPage() {
         </form>
       </Modal>
 
-      {/* Block Date & Time Slots Common Drawer */}
+      {/* Block Date & Time Slots */}
       <Modal
         open={isBlockModalOpen}
         onClose={() => setIsBlockModalOpen(false)}
         size="lg"
         variant="drawer"
-        className="doctor-create-drawer-modal ui-theme-teal"
+        className="ui-form-drawer is-danger"
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)',
-                color: '#dc2626',
-                border: '1px solid #fecaca',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <CalendarX size={18} />
-            </div>
-            <div className="doctor-modal-title-wrap">
-              <div
-                className="doctor-modal-title"
-                style={{
-                  fontSize: 16.5,
-                  fontWeight: 700,
-                  color: 'var(--ui-text, #0f172a)',
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                {editingBlock ? 'Edit Blocked Date / Time' : 'Block Date & Time Slots'}
-              </div>
-              <div
-                className="doctor-modal-subtitle"
-                style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}
-              >
-                Prevent appointments during doctor leave, surgeries, or unavailable hours
-              </div>
-            </div>
-          </div>
+          <FormDrawerTitle
+            icon={<CalendarX size={19} />}
+            title={editingBlock ? 'Edit Blocked Date / Time' : 'Block Date & Time Slots'}
+            subtitle="Prevent appointments during doctor leave, surgeries, or unavailable hours"
+          />
         }
-        description=""
       >
         <form onSubmit={handleSaveBlockedDate} className="ui-modal-form" noValidate>
-          <div
-            className="ui-modal-body"
-            style={{
-              padding: '20px 24px',
-              background: '#f8fafc',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
-          >
-            {/* Doctor Info Card */}
-            <div
-              style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 12,
-                padding: '14px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-              }}
-            >
-              <Stethoscope size={16} style={{ color: '#dc2626' }} />
+          <div className="ui-modal-body">
+            <FormDrawerSection icon={<Stethoscope size={13} />} title="Doctor">
               <div>
-                <div style={{ fontWeight: 650, color: '#0f172a', fontSize: 13 }}>
+                <div className="text-[13px] font-semibold text-slate-900">
                   {currentDoctor?.name || 'Selected Doctor'}
                 </div>
-                <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                <div className="text-xs text-slate-500">
                   {[currentDoctor?.specialization, currentDoctor?.hospital_name]
                     .filter(Boolean)
                     .join(' · ')}
                 </div>
               </div>
-            </div>
+            </FormDrawerSection>
 
-            <div
-              style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 12,
-                padding: '16px 18px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 14,
-              }}
-            >
-              {/* Date Picker */}
+            <FormDrawerSection icon={<CalendarX size={13} />} title="Date & Hours to Block">
               <div>
-                <label
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'block',
-                    marginBottom: 6,
-                  }}
-                >
-                  DATE TO BLOCK <span style={{ color: '#ef4444' }}>*</span>
+                <label className="ui-form-label" htmlFor="block-date">
+                  Date to Block
+                  <span className="ui-form-required">*</span>
                 </label>
                 <input
+                  id="block-date"
                   type="date"
                   value={blockFormDate}
                   onChange={(e) => setBlockFormDate(e.target.value)}
                   required
                   className="ui-input"
-                  style={{ width: '100%', height: 38, fontSize: 13 }}
                 />
               </div>
 
-              {/* Scope Selector: Full Day vs Specific Range */}
               <div>
-                <label
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'block',
-                    marginBottom: 6,
-                  }}
-                >
-                  BLOCK TYPE / SCOPE <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <div className="doctor-block-scope-grid">
-                  <div
+                <div className="ui-form-label" id="block-scope">
+                  Block Type / Scope
+                  <span className="ui-form-required">*</span>
+                </div>
+                <div className="ui-form-grid" role="radiogroup" aria-labelledby="block-scope">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={blockFormMode === 'all_day'}
+                    className="ui-form-choice"
                     onClick={() => setBlockFormMode('all_day')}
-                    style={{
-                      border:
-                        blockFormMode === 'all_day' ? '2px solid #dc2626' : '1px solid #e2e8f0',
-                      background: blockFormMode === 'all_day' ? '#fef2f2' : '#ffffff',
-                      borderRadius: 10,
-                      padding: '12px 14px',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontWeight: 700,
-                        fontSize: 13,
-                        color: '#991b1b',
-                      }}
-                    >
-                      <Ban size={15} />
-                      <span>Entire Day</span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                      Block all consultation hours for this full date
-                    </div>
-                  </div>
-
-                  <div
+                    <strong>
+                      <Ban size={15} aria-hidden="true" />
+                      Entire Day
+                    </strong>
+                    Block all consultation hours for this full date
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={blockFormMode === 'time_range'}
+                    className="ui-form-choice"
                     onClick={() => setBlockFormMode('time_range')}
-                    style={{
-                      border:
-                        blockFormMode === 'time_range' ? '2px solid #dc2626' : '1px solid #e2e8f0',
-                      background: blockFormMode === 'time_range' ? '#fef2f2' : '#ffffff',
-                      borderRadius: 10,
-                      padding: '12px 14px',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontWeight: 700,
-                        fontSize: 13,
-                        color: '#991b1b',
-                      }}
-                    >
-                      <Clock size={15} />
-                      <span>Time Range</span>
-                    </div>
-                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                      Block specific hours (e.g. 10:00 AM – 01:00 PM)
-                    </div>
-                  </div>
+                    <strong>
+                      <Clock size={15} aria-hidden="true" />
+                      Time Range
+                    </strong>
+                    Block specific hours (e.g. 10:00 AM – 01:00 PM)
+                  </button>
                 </div>
               </div>
 
-              {/* Time pickers when time_range is selected */}
               {blockFormMode === 'time_range' && (
-                <div
-                  style={{
-                    background: '#fef2f2',
-                    border: '1px solid #fee2e2',
-                    borderRadius: 10,
-                    padding: '12px 14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
-                  }}
-                >
-                  <div className="doctor-modal-time-grid">
+                <div className="ui-form-subpanel">
+                  <div className="ui-form-grid is-pair">
                     <div>
-                      <label
-                        style={{
-                          fontSize: 11.5,
-                          fontWeight: 650,
-                          color: '#7f1d1d',
-                          display: 'block',
-                          marginBottom: 4,
-                        }}
-                      >
-                        START TIME *
+                      <label className="ui-form-label" htmlFor="block-start">
+                        Start Time
+                        <span className="ui-form-required">*</span>
                       </label>
                       <input
+                        id="block-start"
                         type="time"
                         value={blockFormStartTime}
                         onChange={(e) => setBlockFormStartTime(e.target.value)}
                         required
                         className="ui-input"
-                        style={{ width: '100%', height: 36, fontSize: 12.5 }}
                       />
                     </div>
                     <div>
-                      <label
-                        style={{
-                          fontSize: 11.5,
-                          fontWeight: 650,
-                          color: '#7f1d1d',
-                          display: 'block',
-                          marginBottom: 4,
-                        }}
-                      >
-                        END TIME *
+                      <label className="ui-form-label" htmlFor="block-end">
+                        End Time
+                        <span className="ui-form-required">*</span>
                       </label>
                       <input
+                        id="block-end"
                         type="time"
                         value={blockFormEndTime}
                         onChange={(e) => setBlockFormEndTime(e.target.value)}
                         required
                         className="ui-input"
-                        style={{ width: '100%', height: 36, fontSize: 12.5 }}
                       />
                     </div>
                   </div>
-
-                  {/* Quick Presets */}
-                  <div>
-                    <span style={{ fontSize: 11, color: '#7f1d1d', fontWeight: 600 }}>
-                      Quick Presets:
-                    </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                      {[
-                        { label: 'Morning (09:00 – 13:00)', s: '09:00', e: '13:00' },
-                        { label: 'Afternoon (14:00 – 17:00)', s: '14:00', e: '17:00' },
-                        { label: 'Evening (17:00 – 20:00)', s: '17:00', e: '20:00' },
-                      ].map((preset) => (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => {
-                            setBlockFormStartTime(preset.s);
-                            setBlockFormEndTime(preset.e);
-                          }}
-                          style={{
-                            background: '#ffffff',
-                            border: '1px solid #fca5a5',
-                            color: '#991b1b',
-                            borderRadius: 5,
-                            padding: '2px 8px',
-                            fontSize: 10.5,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="ui-form-chips">
+                    {BLOCK_TIME_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        className={`ui-form-chip${
+                          blockFormStartTime === preset.start && blockFormEndTime === preset.end
+                            ? ' is-on'
+                            : ''
+                        }`}
+                        onClick={() => {
+                          setBlockFormStartTime(preset.start);
+                          setBlockFormEndTime(preset.end);
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
+            </FormDrawerSection>
 
-              {/* Reason / Notes */}
+            <FormDrawerSection icon={<FileText size={13} />} title="Reason">
               <div>
-                <label
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'block',
-                    marginBottom: 6,
-                  }}
-                >
-                  REASON FOR BLOCKING (OPTIONAL)
+                <label className="ui-form-label" htmlFor="block-reason">
+                  Reason for Blocking (Optional)
                 </label>
                 <input
+                  id="block-reason"
                   type="text"
                   value={blockFormReason}
                   onChange={(e) => setBlockFormReason(e.target.value)}
                   placeholder="e.g. Annual Leave, Surgery / Operation, Medical Conference"
                   className="ui-input"
-                  style={{ width: '100%', height: 38, fontSize: 13 }}
                 />
-
-                {/* Quick Reason Presets */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                <div className="ui-form-chips">
                   {REASON_PRESETS.map((reason) => (
                     <button
                       key={reason}
                       type="button"
+                      className={`ui-form-chip${blockFormReason === reason ? ' is-on' : ''}`}
                       onClick={() => setBlockFormReason(reason)}
-                      style={{
-                        background: blockFormReason === reason ? '#fee2e2' : '#f8fafc',
-                        border:
-                          blockFormReason === reason ? '1px solid #fca5a5' : '1px solid #e2e8f0',
-                        color: blockFormReason === reason ? '#991b1b' : '#64748b',
-                        borderRadius: 5,
-                        padding: '2px 8px',
-                        fontSize: 11,
-                        cursor: 'pointer',
-                        fontWeight: blockFormReason === reason ? 650 : 500,
-                      }}
                     >
                       {reason}
                     </button>
                   ))}
                 </div>
               </div>
-            </div>
+            </FormDrawerSection>
 
-            {/* Information Notice */}
-            <div
-              style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: '10px 14px',
-                fontSize: 11.5,
-                color: '#475569',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 8,
-              }}
-            >
-              <Info
-                size={15}
-                style={{ color: 'var(--color-blue-600)', flexShrink: 0, marginTop: 1 }}
-              />
+            <div className="ui-form-note">
+              <Info size={15} className="mt-px shrink-0 text-blue-600" aria-hidden="true" />
               <div>
                 <strong>Instant Appointment Integration:</strong> Any consultation appointment slots
                 falling into this blocked date or time window will be excluded immediately from the
@@ -1753,11 +1608,11 @@ export default function DoctorAvailabilityPage() {
             </div>
           </div>
 
-          <div className="ui-modal-foot doctor-modal-footer">
-            <div className="doctor-modal-footer-hint">
-              Fields marked with <span style={{ color: '#ef4444' }}>*</span> are required
+          <div className="ui-modal-foot">
+            <div className="ui-form-foot-note">
+              Fields marked with <span className="text-red-500">*</span> are required
             </div>
-            <div className="doctor-modal-footer-actions">
+            <div className="ui-form-foot-actions">
               <button
                 type="button"
                 className="ui-btn ui-btn-neutral"
@@ -1766,21 +1621,7 @@ export default function DoctorAvailabilityPage() {
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={savingBlock}
-                style={{
-                  background: '#dc2626',
-                  border: 'none',
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  height: 38,
-                  padding: '0 18px',
-                  borderRadius: 8,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                }}
-              >
+              <button type="submit" className="ui-btn ui-btn-primary" disabled={savingBlock}>
                 {savingBlock
                   ? 'Saving...'
                   : editingBlock

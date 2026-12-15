@@ -585,7 +585,7 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
         {/* Section 1: Brand & Theme Styling */}
         <div>
           <div className="flex items-center gap-1.5 mb-2 text-xs font-bold text-slate-800">
-            <Palette size={13} className="text-purple-600" />
+            <Palette size={13} className="text-blue-600" />
             <span>Theme Colors</span>
           </div>
 
@@ -721,11 +721,11 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
           <div className="pt-3 border-t border-slate-200">
             <div className="flex items-center justify-between mb-2 gap-1 flex-wrap">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 min-w-0">
-                <Sliders size={13} className="text-emerald-600 shrink-0" />
+                <Sliders size={13} className="text-blue-600 shrink-0" />
                 <span className="truncate">Section: {selectedSection.title}</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                {onDuplicateSection && (
+                {onDuplicateSection && selectedSection.type !== 'PAGE_BREAK' && (
                   <button
                     type="button"
                     onClick={() => onDuplicateSection(selectedSection.id)}
@@ -749,6 +749,24 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                 )}
               </div>
             </div>
+
+            {selectedSection.type === 'PAGE_BREAK' && (
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <label className="flex cursor-pointer items-center gap-2 font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={selectedSection.props?.showLetterhead !== false}
+                    onChange={(e) =>
+                      onChangeSectionProps(selectedSection.id, { showLetterhead: e.target.checked })
+                    }
+                  />
+                  Repeat letterhead and footer
+                </label>
+                <p className="m-0 text-[11px] text-slate-500">
+                  New elements are added to this page while it is selected.
+                </p>
+              </div>
+            )}
 
             {/* CUSTOM_IMAGE Block Configuration */}
             {selectedSection.type === 'CUSTOM_IMAGE' && (
@@ -1603,7 +1621,7 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                               <button
                                 type="button"
                                 onClick={handleDuplicateRow}
-                                className="px-1.5 py-0.5 text-[10px] font-medium bg-white hover:bg-indigo-50 text-indigo-600 rounded border border-slate-200 cursor-pointer flex items-center gap-0.5"
+                                className="px-1.5 py-0.5 text-[10px] font-medium bg-white hover:bg-blue-50 text-blue-600 rounded border border-slate-200 cursor-pointer flex items-center gap-0.5"
                                 title="Duplicate this row"
                               >
                                 <Copy size={9} />
@@ -2088,7 +2106,7 @@ export const SectionPropertyInspector: React.FC<SectionPropertyInspectorProps> =
                                 &#123;&#123;{field.key}&#125;&#125;
                               </span>
                               {field.isCustom && (
-                                <span className="text-[9px] font-semibold text-purple-600 bg-purple-50 px-1 rounded">
+                                <span className="text-[9px] font-semibold text-blue-700 bg-blue-50 px-1 rounded">
                                   Custom Field
                                 </span>
                               )}

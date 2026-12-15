@@ -296,15 +296,18 @@ describe('Top Navigation Restructuring', () => {
     expect(adminModNames).not.toContain('Roles & Permissions');
   });
 
-  it('leaves Doctor Attendance out of the menus but keeps its page recognised', () => {
+  it('leaves Doctor Attendance and Orders out of the menus but keeps their pages recognised', () => {
     const modules = (cats: typeof NAVIGATION_CATEGORIES) => cats.flatMap((c) => c.modules.map((m) => m.name));
     const menu = modules(removeHiddenModules(NAVIGATION_CATEGORIES));
-    expect(menu).toEqual(modules(NAVIGATION_CATEGORIES).filter((name) => name !== 'Doctor Attendance'));
+    expect(menu).toEqual(
+      modules(NAVIGATION_CATEGORIES).filter((name) => !['Doctor Attendance', 'Orders'].includes(name)),
+    );
     expect(menu).toContain('Attendance & Shifts');
 
     const active = findActiveNavigation('/doctor/attendance', NAVIGATION_CATEGORIES);
     expect(active.activeCategory?.name).toBe('Clinical');
     expect(active.activeModule?.slug).toBe('DOCTOR_ATTENDANCE');
+    expect(findActiveNavigation('/orders', NAVIGATION_CATEGORIES).activeModule?.slug).toBe('ORDERS');
   });
 
   it('drops a category whose only module is hidden', () => {

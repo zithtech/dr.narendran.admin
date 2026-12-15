@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   FileCode,
+  FilePlus2,
   FileSignature,
   FileSpreadsheet,
   FileText,
@@ -24,9 +25,10 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
-import React from 'react';
+import React, { Fragment } from 'react';
 
 import type { TemplateSectionBlock, TemplateSectionType } from '../../types/template';
+import { FIRST_PAGE_ID, splitIntoPages } from '../../utils/templatePages';
 
 interface SectionPaletteDrawerProps {
   sections: TemplateSectionBlock[];
@@ -38,6 +40,7 @@ interface SectionPaletteDrawerProps {
   onDeleteSection?: ((id: string) => void) | undefined;
   onDuplicateSection?: ((id: string) => void) | undefined;
   onOpenInsertTab?: (() => void) | undefined;
+  onAddPage?: (() => void) | undefined;
 }
 
 function getSectionIcon(type: TemplateSectionType): React.ReactNode {
@@ -91,8 +94,14 @@ export const SectionPaletteDrawer: React.FC<SectionPaletteDrawerProps> = ({
   onDeleteSection,
   onDuplicateSection,
   onOpenInsertTab,
+  onAddPage,
 }) => {
-  const sortedSections = [...sections].sort((a, b) => a.order - b.order);
+  const pages = splitIntoPages(sections);
+  const multiPage = pages.length > 1;
+  const sortedSections = pages.flatMap((p) => p.sections);
+  // Every movable step, page starts included: an element may move past one.
+  const firstId = multiPage && pages[0]!.sections.length === 0 ? undefined : sortedSections[0]?.id;
+  const lastId = pages[pages.length - 1]!.sections.at(-1)?.id;
 
   return (
     <div className="flex flex-col h-full w-full min-w-0 bg-white overflow-hidden box-border">
@@ -139,9 +148,22 @@ export const SectionPaletteDrawer: React.FC<SectionPaletteDrawerProps> = ({
         </div>
       )}
 
+      {onAddPage && (
+        <div className="p-2 border-b border-slate-100 bg-white shrink-0">
+          <button
+            type="button"
+            onClick={onAddPage}
+            className="w-full py-1.5 px-3 rounded-lg border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <FilePlus2 size={13} />
+            <span>Add Page</span>
+          </button>
+        </div>
+      )}
+
       {/* Sections List */}
       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
-        {sortedSections.length === 0 ? (
+        {sortedSections.length === 0 && !multiPage ? (
           <div className="py-10 px-4 text-center">
             <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2">
               <Layers size={18} />
@@ -162,10 +184,47 @@ export const SectionPaletteDrawer: React.FC<SectionPaletteDrawerProps> = ({
             )}
           </div>
         ) : (
-          sortedSections.map((sec, index) => {
+          pages.map((page, pageIndex) => (
+            <Fragment key={page.id}>
+              {multiPage && (
+                <div
+                  className={`flex items-center rounded-lg border ${pageIndex > 0 ? 'mt-3!' : ''} ${
+                    selectedSectionId === page.id
+                      ? 'border-blue-400 bg-blue-50 text-blue-700'
+                      : 'border-transparent bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection(page.id)}
+                    aria-pressed={selectedSectionId === page.id}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-2 py-1.5 text-left text-xs font-bold"
+                  >
+                    <FileText size={12} className="shrink-0" />
+                    <span>Page {pageIndex + 1}</span>{' '}
+                    <span className="text-[10px] font-medium text-slate-500">
+                      {page.sections.length === 0
+                        ? 'Empty'
+                        : `${page.sections.length} element${page.sections.length === 1 ? '' : 's'}`}
+                    </span>
+                  </button>
+                  {page.id !== FIRST_PAGE_ID && onDeleteSection && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSection(page.id)}
+                      className="mr-1.5 p-1 rounded text-rose-500 hover:bg-rose-50 cursor-pointer transition-colors"
+                      title={`Delete page ${pageIndex + 1}`}
+                      aria-label={`Delete page ${pageIndex + 1}`}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  )}
+                </div>
+              )}
+          {page.sections.map((sec) => {
             const isSelected = selectedSectionId === sec.id;
-            const isFirst = index === 0;
-            const isLast = index === sortedSections.length - 1;
+            const isFirst = sec.id === firstId;
+            const isLast = sec.id === lastId;
 
             return (
               <div
@@ -251,7 +310,9 @@ export const SectionPaletteDrawer: React.FC<SectionPaletteDrawerProps> = ({
                 </div>
               </div>
             );
-          })
+          })}
+            </Fragment>
+          ))
         )}
       </div>
 

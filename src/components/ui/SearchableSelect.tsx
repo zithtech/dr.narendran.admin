@@ -46,6 +46,8 @@ export interface SearchableSelectProps {
   searchable?: boolean | undefined;
   clearable?: boolean | undefined;
   onClear?: (() => void) | undefined;
+  /** Called with what is typed, e.g. to load more options from the server. */
+  onSearchChange?: ((text: string) => void) | undefined;
   emptyText?: string | undefined;
   width?: string | number | undefined;
   menuWidth?: 'trigger' | 'auto' | string | number | undefined;
@@ -76,6 +78,7 @@ export function SearchableSelect({
   searchable,
   clearable = false,
   onClear,
+  onSearchChange,
   emptyText = 'No options found',
   width,
   menuWidth,
@@ -630,6 +633,7 @@ export function SearchableSelect({
               </span>
               {selectedOption.sublabel && (
                 <span
+                  className="ui-searchable-selected-sublabel"
                   style={{
                     fontSize: 11,
                     color: '#64748b',
@@ -645,6 +649,7 @@ export function SearchableSelect({
               )}
               {selectedOption.badge && (
                 <span
+                  className="ui-searchable-selected-badge"
                   style={{
                     fontSize: 10,
                     fontWeight: 600,
@@ -746,6 +751,7 @@ export function SearchableSelect({
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
+                    onSearchChange?.(e.target.value);
                     setHighlightedIndex(0);
                   }}
                   onClick={(e) => e.stopPropagation()}

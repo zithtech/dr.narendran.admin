@@ -1,7 +1,4 @@
-import { CalendarClock, CalendarOff, CalendarX, Clock, Coffee, Users } from 'lucide-react';
-
 import type { DoctorAvailabilitySlot, DoctorBlockedDate } from '../../api/doctorAvailabilityApi';
-import type { StatItem } from '../../components/ui/StatStrip';
 
 /** Figures and helpers of the Availability & Slots page. */
 
@@ -105,84 +102,31 @@ export const blockStatusOf = (b: DoctorBlockedDate): BlockStatus => b.status ?? 
 export const isAllDay = (b: DoctorBlockedDate) =>
   Boolean(b.is_all_day) || (minutesOf(b.start_time) === 0 && minutesOf(b.end_time) >= 23 * 60 + 59);
 
-export interface StatFilters {
-  slotStatus: SlotStatus | '';
-  blockStatus: BlockStatus | '';
-  onSlotStatus: (status: SlotStatus | '') => void;
-  onBlockStatus: (status: BlockStatus | '') => void;
+/** Working time and bookable appointments of the active sessions in `slots`. */
+export function totalsOf(slots: DoctorAvailabilitySlot[]) {
+  const active = slots.filter((s) => s.status === 'ACTIVE');
+  return {
+    sessions: active.length,
+    minutes: active.reduce((sum, s) => sum + sessionMinutesOf(s), 0),
+    bookable: active.reduce((sum, s) => sum + bookableOf(s), 0),
+  };
 }
 
-/** Six cards: the doctor's working week, then their blocked dates. */
-export function availabilityStats(
-  slots: DoctorAvailabilitySlot[],
-  blocks: DoctorBlockedDate[],
-  slotLength: number,
-  { slotStatus, blockStatus, onSlotStatus, onBlockStatus }: StatFilters,
-): StatItem[] {
-  const active = slots.filter((s) => s.status === 'ACTIVE');
-  const workingDays = DAYS_OF_WEEK.filter((d) => active.some((s) => s.day_of_week === d));
-  const daysOff = DAYS_OF_WEEK.filter((d) => !workingDays.includes(d));
-  const weeklyMinutes = active.reduce((sum, s) => sum + sessionMinutesOf(s), 0);
-  const bookable = active.reduce((sum, s) => sum + bookableOf(s), 0);
-  const count = (status: BlockStatus) => blocks.filter((b) => blockStatusOf(b) === status).length;
-  const blockedToday = count('TODAY');
-  const toggleSlot = (status: SlotStatus) => () =>
-    onSlotStatus(slotStatus === status ? '' : status);
-  const toggleBlock = (status: BlockStatus) => () =>
-    onBlockStatus(blockStatus === status ? '' : status);
-
+/** One line about a weekday: its hours and how many appointments fit. */
+export function daySummary(daySlots: DoctorAvailabilitySlot[]): string {
+  const active = weekOrder(daySlots.filter((s) => s.status === 'ACTIVE'));
+  const [first] = active;
+  if (!first) return daySlots.length ? 'Inactive hours only' : 'Day off';
+  const end = active.reduce(
+    (last, s) => (minutesOf(s.end_time) > minutesOf(last) ? s.end_time : last),
+    first.end_time,
+  );
+  const { bookable } = totalsOf(active);
   return [
-    {
-      id: 'hours',
-      label: 'Weekly hours',
-      value: Math.round(weeklyMinutes / 6) / 10,
-      format: (v) => `${v}h`,
-      note: `${workingDays.length} working ${workingDays.length === 1 ? 'day' : 'days'}`,
-      icon: Clock,
-    },
-    {
-      id: 'active',
-      label: 'Active sessions',
-      value: active.length,
-      note: `${slots.length - active.length} inactive`,
-      icon: CalendarClock,
-      onSelect: toggleSlot('ACTIVE'),
-      selected: slotStatus === 'ACTIVE',
-    },
-    {
-      id: 'bookable',
-      label: 'Appointments a week',
-      value: bookable,
-      note: `${slotLength}-minute slots`,
-      icon: Users,
-    },
-    {
-      id: 'off',
-      label: 'Days off',
-      value: daysOff.length,
-      note: daysOff.length
-        ? daysOff.map((d) => d.slice(0, 1) + d.slice(1, 3).toLowerCase()).join(', ')
-        : 'Works every day',
-      icon: Coffee,
-    },
-    {
-      id: 'today',
-      label: 'Blocked today',
-      value: blockedToday,
-      note: blockedToday ? 'Bookings paused' : 'Open as scheduled',
-      icon: CalendarOff,
-      ...(blockedToday ? { tone: 'attention' as const } : {}),
-      onSelect: toggleBlock('TODAY'),
-      selected: blockStatus === 'TODAY',
-    },
-    {
-      id: 'upcoming',
-      label: 'Upcoming blocks',
-      value: count('UPCOMING'),
-      note: `${count('PAST')} past`,
-      icon: CalendarX,
-      onSelect: toggleBlock('UPCOMING'),
-      selected: blockStatus === 'UPCOMING',
-    },
-  ];
+    `${formatTime12(first.start_time)} – ${formatTime12(end)}`,
+    active.length > 1 ? `${active.length} sessions` : '',
+    `${bookable} ${bookable === 1 ? 'appt' : 'appts'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

@@ -95,6 +95,12 @@ export interface DoctorScheduleAppointmentItem {
   rescheduleReason?: string;
   cancellationReason?: string;
   createdAt: string;
+  /** Id of the patient record; `patientId` may be the patient's login account instead. */
+  patientRecordId?: string;
+  checkedInAt?: string;
+  consultationStartedAt?: string;
+  /** The staff's own note; patients never see it. */
+  staffNote?: string;
 }
 
 export interface DoctorScheduleSummary {

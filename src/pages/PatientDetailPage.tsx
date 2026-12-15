@@ -1,4 +1,4 @@
-import { Button, Spin } from 'antd';
+import { Button, ConfigProvider, Spin } from 'antd';
 import type { Dayjs } from 'dayjs';
 import {
   AlertCircle,
@@ -44,6 +44,11 @@ import { PatientProfileCard } from './PatientProfileCard';
 import { PatientTabs } from './PatientTabs';
 
 import './PatientDetailPage.css';
+
+/** Same teal as `.ui-theme-teal`, for the antd buttons, fields and pop-ups of this page. */
+const TEAL_THEME = {
+  token: { colorPrimary: '#0f766e', colorInfo: '#0f766e', colorLink: '#0f766e' },
+};
 
 interface EmergencyContact {
   name?: string;
@@ -352,7 +357,7 @@ export default function PatientDetailPage() {
 
   if (loading && !patient) {
     return (
-      <div className="patient-page-container w-full min-h-full block relative">
+      <div className="patient-page-container ui-theme-teal w-full min-h-full block relative">
         <div className="w-full px-4 sm:px-6 pt-6 pb-10">
           <div className="p-12 text-center bg-white rounded-xl border border-gray-200 space-y-4 shadow-2xs">
             <Spin size="large" />
@@ -367,7 +372,7 @@ export default function PatientDetailPage() {
 
   if (error || !patient) {
     return (
-      <div className="patient-page-container">
+      <div className="patient-page-container ui-theme-teal">
         <div className="patient-error-box">
           <AlertCircle size={32} style={{ color: '#ef4444' }} />
           <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '8px 0 4px' }}>
@@ -427,7 +432,8 @@ export default function PatientDetailPage() {
   ];
 
   return (
-    <div ref={recordRef} className="patient-page-container patient-record">
+    <ConfigProvider theme={TEAL_THEME}>
+    <div ref={recordRef} className="patient-page-container patient-record ui-theme-teal">
       {/* ── Sticky header: stays put while the body below scrolls ── */}
       <header className="patient-record-header">
         <button
@@ -449,7 +455,7 @@ export default function PatientDetailPage() {
         <div className="patient-record-actions">
           <button
             type="button"
-            className={cx(headerButtonClass.secondary, 'patient-export-btn')}
+            className={headerButtonClass.secondary}
             onClick={() => setIsSummaryPdfModalOpen(true)}
             title="Export full patient clinical record & management plan to PDF with prescription letterhead"
           >
@@ -926,5 +932,6 @@ export default function PatientDetailPage() {
         />
       )}
     </div>
+    </ConfigProvider>
   );
 }

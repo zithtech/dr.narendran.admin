@@ -118,17 +118,60 @@ describe('MedicalRecordsPage', () => {
     });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Demo Patient' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Close patient records dossier' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to Medical Records' }));
     expect(screen.getByPlaceholderText('Search record, file, patient…')).toHaveValue('blood');
   });
 
   it('opens the dossier straight from a patient link, without loading the list', async () => {
     renderPage('/medical-records/p1');
     expect(
-      await screen.findByRole('button', { name: 'Close patient records dossier' }),
+      await screen.findByRole('button', { name: 'Back to Medical Records' }),
     ).toBeInTheDocument();
     expect(medicalRecordsApi.getPatientDossier).toHaveBeenCalledWith('p1');
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('filters the patient’s records and lists their prescribed tests', async () => {
+    const dossier = await medicalRecordsApi.getPatientDossier('p1');
+    vi.mocked(medicalRecordsApi.getPatientDossier).mockResolvedValue({
+      ...dossier,
+      records: [record, { ...record, id: 'r2', testName: 'Chest X-ray', isExternal: false }],
+      pendingPrescribedTests: [
+        {
+          id: 't1',
+          prescriptionId: 'rx1',
+          patientId: 'p1',
+          labTestId: null,
+          testName: 'Liver function',
+          instructions: null,
+          prescriptionDate: '2026-12-02',
+          doctorName: 'Dr. Demo',
+          doctorSpecialization: null,
+          status: 'Pending',
+          reportsCount: 0,
+          createdAt: '2026-12-02T00:00:00Z',
+        },
+      ],
+    });
+    renderPage('/medical-records?patientId=p1');
+    const summary = await screen.findByRole('list', { name: 'Patient records summary' });
+    await waitFor(() => {
+      expect(summary).toHaveTextContent('Total records2');
+    });
+    expect(summary).toHaveTextContent('Awaiting a report1');
+
+    fireEvent.change(screen.getByPlaceholderText('Search record or file…'), {
+      target: { value: 'chest' },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Blood count')).not.toBeInTheDocument();
+    });
+    expect(screen.getAllByText('Chest X-ray').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Prescribed Tests/ }));
+    expect(
+      screen.getByRole('button', { name: 'Upload report for Liver function' }),
+    ).toBeInTheDocument();
   });
 
   it('deletes a record only after confirming, then reloads the list', async () => {

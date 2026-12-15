@@ -8,13 +8,39 @@
 }
 
 .shift-form .ui-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-blue-600);
+  box-shadow: 0 0 0 3px var(--color-blue-100);
 }
 
-.shift-form input[type='color'].ui-input {
-  padding: 4px;
+/* The colour swatch sits inside the hex field, where other fields have their icon. */
+.shift-colour {
+  position: relative;
+}
+
+.shift-colour input[type='color'] {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
   cursor: pointer;
+}
+
+.shift-colour input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.shift-colour input[type='color']::-webkit-color-swatch {
+  border: 1px solid rgb(15 23 42 / 0.12);
+  border-radius: 6px;
+}
+
+.shift-form .shift-colour .ui-input {
+  padding-left: 40px;
 }
 
 .shift-form .ui-textarea {
@@ -23,18 +49,38 @@
   font-size: 13px;
 }
 
-/* antd multi-selects (roles, people) at the same height and radius. */
-.shift-form .ant-select-multiple .ant-select-selector {
-  min-height: 38px;
-  border-radius: 8px !important;
-  border-color: #e2e8f0 !important;
-  padding-top: 2px;
-  padding-bottom: 2px;
+/* A shift's own colour, in the shift dropdowns. */
+.shift-dot {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
 }
 
-.shift-form .ant-select-multiple.ant-select-focused .ant-select-selector {
-  border-color: #2563eb !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+.shift-form .shift-list-hint {
+  margin-top: -8px;
+}
+
+.shift-form .shift-check-btn {
+  height: 36px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* antd multi-selects (roles, people) at the same height and radius. */
+.shift-form .ant-select-multiple.ant-select {
+  align-items: center;
+  column-gap: 6px;
+  min-height: 38px;
+  border-color: #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.shift-form .ant-select-multiple.ant-select-focused {
+  border-color: var(--color-blue-600);
+  box-shadow: 0 0 0 3px var(--color-blue-100);
 }
 
 /* Calendar grid. */

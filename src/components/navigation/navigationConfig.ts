@@ -48,6 +48,8 @@ export interface NavModule {
   children?: NavChildModule[];
   /** Left out of the navigation menus only. The page, its route and its permissions keep working. */
   hiddenFromMenu?: boolean;
+  /** Left out of the role editor only. Roles keep the permission they already have. */
+  hiddenFromRoles?: boolean;
 }
 
 export interface NavCategory {
@@ -292,6 +294,9 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         icon: ShoppingBag,
         slug: 'ORDERS',
         description: 'Pharmacy orders, fulfilment pipeline & deliveries',
+        // Hidden for now: remove both lines to bring Orders back.
+        hiddenFromMenu: true,
+        hiddenFromRoles: true,
       },
       {
         name: 'Lab Services',

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type ExistingPatientListingItem, existingPatientsApi } from '../api/existingPatientsApi';
 import ExistingPatientsPage from '../pages/ExistingPatientsPage';
+import { existingPatientStats } from '../pages/patientStats';
 
 vi.mock('../context/PermissionContext', () => ({
   usePermission: () => ({
@@ -84,6 +85,15 @@ describe('ExistingPatientsPage', () => {
     expect(document.body).toHaveTextContent('of 120 existing patients');
   });
 
+  it('shows the figures of the whole list', async () => {
+    await screen.findByRole('button', { name: 'Person 0' });
+    const summary = screen.getByRole('list', { name: 'Existing patient summary' });
+    expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(summary).getByText('Total existing patients').parentElement).toHaveTextContent(
+      '120',
+    );
+  });
+
   it('finds patients by the doctor of a past visit', async () => {
     await screen.findByRole('button', { name: 'Person 0' });
     fireEvent.change(screen.getByPlaceholderText('Search name, phone, doctor…'), {
@@ -101,5 +111,39 @@ describe('ExistingPatientsPage', () => {
     if (!tableRow) throw new Error('row not found');
     fireEvent.click(within(tableRow).getByRole('button', { name: /^Edit/ }));
     await waitFor(() => expect(screen.getByTestId('record')).toHaveTextContent('id-4:edit'));
+  });
+});
+
+describe('existingPatientStats', () => {
+  const NOW = new Date(2026, 11, 15, 12);
+  const figures = (rows: ExistingPatientListingItem[]) =>
+    Object.fromEntries(existingPatientStats(rows, NOW).map((s) => [s.id, [s.value, s.note]]));
+
+  it('counts patients, visits and missing details', () => {
+    const result = figures([
+      row(1, {
+        created_at: '2026-12-10T10:00:00Z',
+        last_visit_date: '2026-12-01',
+        total_previous_visits: 4,
+        phone: '9876543210',
+        email: 'a@example.com',
+        date_of_birth: '1990-01-01',
+        blood_group: 'O+',
+      }),
+      row(2, { created_at: '2026-11-10T10:00:00Z', last_visit_date: '2025-12-05' }),
+      row(3, { status: 'INACTIVE', total_previous_visits: 0, last_visit_date: null }),
+    ]);
+    expect(result).toMatchObject({
+      total: [3, '1 without a visit'],
+      active: [2, '1 inactive'],
+      new: [1, '1 last month'],
+      visits: [5, '1.7 per patient'],
+      visited: [1, 'Patients last seen this month'],
+    });
+    expect(result.incomplete?.[0]).toBe(2);
+  });
+
+  it('copes with an empty list', () => {
+    expect(figures([]).visits).toEqual([0, '0 per patient']);
   });
 });

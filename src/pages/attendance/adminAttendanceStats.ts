@@ -1,11 +1,17 @@
 import { CalendarX, Percent, Plane, Stethoscope, TriangleAlert, Users } from 'lucide-react';
 
 import type { StatItem } from '../../components/ui/StatStrip';
+import { type AttendanceRange, elapsedDays, isOneDay } from './attendanceRange';
 import type { AttendanceStatusFilter } from './attendanceStats';
 
-/** `GET attendance/admin/dashboard?date=`: the hospital's attendance on one day. */
+/**
+ * `GET attendance/admin/dashboard`: the hospital's attendance over the chosen days. The
+ * on-duty figures count members (once each); late, absent and leave count records.
+ */
 export interface DashboardStats {
   date: string;
+  /** Doctor and staff records with attendance, over all the days. */
+  attended_days?: number;
   total_doctors: number;
   active_doctors_on_duty: number;
   total_staff: number;
@@ -59,12 +65,17 @@ export function splitScope(tab: string | undefined): AttendanceScope {
   };
 }
 
+/** Doctor and staff records with attendance; over one day, the members on duty. */
+export const attendedDaysOf = (s: DashboardStats) =>
+  s.attended_days ?? (s.active_doctors_on_duty || 0) + (s.active_staff_on_duty || 0);
+
 /**
- * The cards of the Attendance & Shifts page for one day. Clicking a card narrows the
- * records to it; `stats` is null while the day's summary loads.
+ * The cards of the Attendance & Shifts page for the chosen days. Clicking a card narrows the
+ * records to it; `stats` is null while the summary loads.
  */
 export function adminAttendanceStats(
   stats: DashboardStats | null,
+  range: AttendanceRange,
   scope: AttendanceScope,
   onScopeChange: (scope: AttendanceScope) => void,
 ): StatItem[] {
@@ -75,16 +86,19 @@ export function adminAttendanceStats(
     return { selected, onSelect: () => onScopeChange(selected ? NO_SCOPE : next) };
   };
   const members = stats ? (stats.total_doctors || 0) + (stats.total_staff || 0) : 0;
-  const onDuty = stats
-    ? (stats.active_doctors_on_duty || 0) + (stats.active_staff_on_duty || 0)
-    : 0;
+  const oneDay = isOneDay(range);
+  const attended = stats ? attendedDaysOf(stats) : 0;
+  // Over several days the rate is the daily average, leaving out days still to come.
+  const expected = members * (oneDay ? 1 : elapsedDays(range));
+  const membersNote = (total: number, noun: string) =>
+    oneDay ? `of ${total} ${noun}` : `of ${total} ${noun}, at least once`;
 
   return [
     {
       id: 'doctors',
       label: 'Doctors on duty',
       value: value((s) => s.active_doctors_on_duty),
-      note: known ? `of ${stats.total_doctors || 0} doctors` : 'Loading',
+      note: known ? membersNote(stats.total_doctors || 0, 'doctors') : 'Loading',
       icon: Stethoscope,
       ...pick({ status: '', role: 'DOCTOR' }),
     },
@@ -92,7 +106,7 @@ export function adminAttendanceStats(
       id: 'staff',
       label: 'Staff on duty',
       value: value((s) => s.active_staff_on_duty),
-      note: known ? `of ${stats.total_staff || 0} staff` : 'Loading',
+      note: known ? membersNote(stats.total_staff || 0, 'staff') : 'Loading',
       icon: Users,
       ...pick({ status: '', role: 'STAFF' }),
     },
@@ -125,9 +139,9 @@ export function adminAttendanceStats(
     {
       id: 'rate',
       label: 'Attendance rate',
-      value: known && members ? Math.round((onDuty / members) * 100) : null,
+      value: known && expected ? Math.round((attended / expected) * 100) : null,
       format: (v) => `${v}%`,
-      note: known ? `${onDuty} of ${members} on duty` : 'Loading',
+      note: !known ? 'Loading' : oneDay ? `${attended} of ${members} on duty` : 'Daily average',
       icon: Percent,
     },
   ];

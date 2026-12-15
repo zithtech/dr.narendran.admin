@@ -1,4 +1,4 @@
-import { LifeBuoy, MessageSquare, Stethoscope } from 'lucide-react';
+import { Eye, LifeBuoy, Stethoscope } from 'lucide-react';
 
 import { PatientContactCell, PatientNameCell } from '../../../components/PatientListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../../../components/RecordCard';
@@ -44,12 +44,12 @@ export const requesterOf = (t: SupportTicket): string => {
 /** Without the leading "#" some tickets carry, so that the copied number can be searched. */
 export const ticketNumberOf = (t: SupportTicket) => (t.ticket_number || '').replace(/^#/, '');
 
-const phoneOf = (t: SupportTicket) =>
+export const phoneOf = (t: SupportTicket) =>
   filled(isDoctorTicket(t) ? t.doctor_phone : t.patient_phone) ?? t.user_phone;
-const emailOf = (t: SupportTicket) =>
+export const emailOf = (t: SupportTicket) =>
   filled(isDoctorTicket(t) ? t.doctor_email : t.patient_email) ?? t.user_email;
 
-const categoryOf = (t: SupportTicket) => labelOf(TICKET_CATEGORY_LABELS, t.category);
+export const categoryOf = (t: SupportTicket) => labelOf(TICKET_CATEGORY_LABELS, t.category);
 const statusOf = (t: SupportTicket) => labelOf(STATUS_LABELS, t.status);
 const priorityOf = (t: SupportTicket) => labelOf(PRIORITY_LABELS, t.priority);
 
@@ -66,11 +66,11 @@ const agentOf = (t: SupportTicket, agents: AdminAgent[]) =>
       'Assigned')
     : undefined;
 
-const PriorityBadge = ({ ticket: t }: { ticket: SupportTicket }) => (
+export const PriorityBadge = ({ ticket: t }: { ticket: SupportTicket }) => (
   <Badge tone={PRIORITY_TONES[t.priority] ?? 'neutral'}>{priorityOf(t)}</Badge>
 );
 
-const TicketStatusPill = ({ ticket: t }: { ticket: SupportTicket }) => (
+export const TicketStatusPill = ({ ticket: t }: { ticket: SupportTicket }) => (
   <StatusPill label={statusOf(t)} tone={STATUS_TONES[t.status] ?? 'gray'} />
 );
 
@@ -125,8 +125,8 @@ export function OpenTicketButton({
 }) {
   return (
     <RecordAction
-      icon={MessageSquare}
-      text="Open"
+      icon={Eye}
+      text="View"
       label={`Open ticket ${ticketNumberOf(t)}`}
       onClick={() => onOpen(t)}
     />

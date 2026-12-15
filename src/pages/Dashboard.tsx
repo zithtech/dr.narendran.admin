@@ -169,7 +169,7 @@ export default function Dashboard() {
       header: 'Address',
       group: 'details',
       exportValue: (h) => addressLines(h).full,
-      cell: (h) => <AddressCell place={h} />,
+      cell: (h) => <AddressCell place={h} mapLink={h.map_link} />,
     },
     {
       id: 'tenure',
@@ -258,6 +258,7 @@ export default function Dashboard() {
             ]}
             phone={h.phone}
             email={h.email}
+            mapLink={h.map_link}
             helpers={helpers}
             onOpen={isUpdatable ? () => openEditor(h) : undefined}
           />

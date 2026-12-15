@@ -385,38 +385,22 @@ describe('Appointments Feature', () => {
     });
   });
 
-  it('renders Doctors Today Appointments tab displaying registered doctors and their daily schedules', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.includes('doctor-schedules')) {
-        return Promise.resolve({ data: { status: 'success', data: mockDoctorSchedules } });
-      }
-      return Promise.resolve({ data: [] });
-    });
+  it("renders Today's Schedule with the day's appointments and the details of one", async () => {
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.includes('doctor-schedules')
+          ? { status: 'success', data: mockDoctorSchedules }
+          : [],
+      }),
+    );
 
     renderWithProviders(<DoctorTodayAppointments />);
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: "Today's Schedule" })).toBeInTheDocument();
-      expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    });
-
-    // Check doctor-wise stats
-    expect(screen.getByText('2 total')).toBeInTheDocument();
-    expect(screen.getByText('1 scheduled')).toBeInTheDocument();
-    expect(screen.getByText('1 done')).toBeInTheDocument();
-
-    // Check appointment details for scheduled day
-    expect(screen.getByText('Jane Smith')).toBeInTheDocument();
-    expect(screen.getByText('09:30 AM')).toBeInTheDocument();
-    expect(screen.getByText('Token #01')).toBeInTheDocument();
+    expect(await screen.findByText('Showing 2 of 2 appointments')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Jane Smith/ }));
+    expect(screen.getByRole('heading', { name: 'Jane Smith' })).toBeInTheDocument();
+    expect(screen.getByText('09:30 AM · Token #01')).toBeInTheDocument();
     expect(screen.getByText('Cardiology Checkup')).toBeInTheDocument();
-
-    // Doctors without appointments are left out until they are asked for.
-    expect(screen.queryByText('Dr. Sarah Johnson')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /doctors without appointments/i }));
-
-    expect(screen.getByText('Dr. Sarah Johnson')).toBeInTheDocument();
-    expect(screen.getByText('No appointments on this day')).toBeInTheDocument();
   });
 
   it('renders All Appointments single view without redundant inner tabs', async () => {

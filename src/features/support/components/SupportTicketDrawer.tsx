@@ -1,23 +1,9 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Drawer,
-  Empty,
-  Input,
-  message,
-  Modal,
-  Select,
-  Space,
-  Spin,
-  Tabs,
-  Tag,
-  Typography,
-} from "antd";
+import { message } from 'antd';
 import {
   Bot,
   CheckCircle2,
-  Clock,
+  CircleUser,
+  Loader2,
   Lock,
   Mail,
   MessageSquare,
@@ -27,16 +13,30 @@ import {
   Sparkles,
   Stethoscope,
   User,
-} from "lucide-react";
-import React, { useCallback, useEffect, useState } from "react";
+  XCircle,
+} from 'lucide-react';
+import React, { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
-import { getErrorMessage } from "../../../utils/errors";
-import { usePermission } from "../../../context/PermissionContext";
-import { adminSupportApi, type TicketDetailsResponse } from "../api/adminSupportApi";
-import type { AdminAgent, TicketPriority, TicketStatus } from "../types/support";
-
-const { Text, Title, Paragraph } = Typography;
-const { TextArea } = Input;
+import { Drawer } from '../../../components/ui/Drawer';
+import { FormDrawerSection } from '../../../components/ui/FormDrawerParts';
+import { Modal } from '../../../components/ui/Modal';
+import { Badge, cx } from '../../../components/ui/primitives';
+import { SearchableSelect } from '../../../components/ui/SearchableSelect';
+import { usePermission } from '../../../context/PermissionContext';
+import { getErrorMessage } from '../../../utils/errors';
+import { adminSupportApi, type TicketDetailsResponse } from '../api/adminSupportApi';
+import { STATUS_LABELS } from '../lib/supportLabels';
+import type { AdminAgent, SupportTicketMessage, TicketStatus } from '../types/support';
+import {
+  categoryOf,
+  emailOf,
+  isDoctorTicket,
+  phoneOf,
+  PriorityBadge,
+  requesterOf,
+  ticketNumberOf,
+  TicketStatusPill,
+} from './SupportListParts';
 
 interface FormattedAiSummary {
   problemSummary?: string;
@@ -53,996 +53,616 @@ interface SupportTicketDrawerProps {
   agents?: AdminAgent[];
 }
 
+const dateTime = (value: string) =>
+  new Date(value).toLocaleString([], {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+const shortDateTime = (value: string) =>
+  new Date(value).toLocaleString([], {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+/** One labelled value; a missing one shows a dash. */
+function Detail({ label, children }: { label: string; children?: ReactNode }) {
+  const empty = children == null || children === '' || children === false;
+  return (
+    <div className="ticket-detail">
+      <dt>{label}</dt>
+      <dd>{empty ? <span className="ui-muted">—</span> : children}</dd>
+    </div>
+  );
+}
+
+function TimelineMessage({
+  message: m,
+  requester,
+  isDoctor,
+}: {
+  message: SupportTicketMessage;
+  requester: string;
+  isDoctor: boolean;
+}) {
+  const time = <time dateTime={m.created_at}>{shortDateTime(m.created_at)}</time>;
+  if (m.message_type === 'INTERNAL_NOTE') {
+    return (
+      <li className="ticket-note">
+        <div className="ticket-message-head">
+          <span>
+            <Lock size={12} aria-hidden="true" />
+            Internal note · {m.sender_name ?? 'Admin Staff'}
+          </span>
+          {time}
+        </div>
+        <p>{m.message}</p>
+        <small>Hidden from the {isDoctor ? 'doctor' : 'patient'}</small>
+      </li>
+    );
+  }
+  if (m.sender_type === 'SYSTEM') {
+    return (
+      <li className="ticket-event">
+        {m.message} · {time}
+      </li>
+    );
+  }
+  const fromRequester = m.sender_type === 'PATIENT' || m.sender_type === 'DOCTOR';
+  return (
+    <li className={cx('ticket-message', !fromRequester && 'is-staff')}>
+      <div className="ticket-message-head">
+        <span>{m.sender_name ?? (fromRequester ? requester : 'Support Staff')}</span>
+        {time}
+      </div>
+      <p>{m.message}</p>
+    </li>
+  );
+}
+
+/** Mounted afresh for each ticket, so nothing typed or loaded for one shows under another. */
 export const SupportTicketDrawer: React.FC<SupportTicketDrawerProps> = ({
   ticketId,
   visible,
+  ...rest
+}) => (visible && ticketId ? <TicketDrawer key={ticketId} ticketId={ticketId} {...rest} /> : null);
+
+function TicketDrawer({
+  ticketId,
   onClose,
   onTicketUpdated,
   agents = [],
-}) => {
+}: Omit<SupportTicketDrawerProps, 'ticketId' | 'visible'> & { ticketId: string }) {
   const { canUpdate } = usePermission();
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [details, setDetails] = useState<TicketDetailsResponse | null>(null);
-  const [replyText, setReplyText] = useState("");
-  const [noteText, setNoteText] = useState("");
+  const [composer, setComposer] = useState<'reply' | 'note'>('reply');
+  const [replyText, setReplyText] = useState('');
+  const [noteText, setNoteText] = useState('');
   const [submittingReply, setSubmittingReply] = useState(false);
   const [submittingNote, setSubmittingNote] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(false);
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [aiSummary, setAiSummary] = useState<FormattedAiSummary | null>(null);
   const [replyStatusChange, setReplyStatusChange] = useState<TicketStatus | undefined>(undefined);
   const [resolutionModalVisible, setResolutionModalVisible] = useState(false);
-  const [resolutionNotes, setResolutionNotes] = useState("");
+  const [resolutionNotes, setResolutionNotes] = useState('');
+  const timeline = useRef<HTMLUListElement>(null);
+  /** Set after sending, so the new message is scrolled to once it is on screen. */
+  const showLatest = useRef(false);
 
   const fetchDetails = useCallback(async () => {
-    if (!ticketId) return;
     try {
-      setLoading(true);
       const data = await adminSupportApi.getTicketDetails(ticketId);
       setDetails(data);
-      if (data.ticket.resolution_notes) {
-        setResolutionNotes(data.ticket.resolution_notes);
-      }
+      setResolutionNotes(data.ticket.resolution_notes ?? '');
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to load ticket details"));
-    } finally {
-      setLoading(false);
+      const text = getErrorMessage(err, 'Failed to load ticket details');
+      setLoadError(text);
+      message.error(text);
     }
   }, [ticketId]);
 
   useEffect(() => {
-    if (visible && ticketId) {
-       
+    const timer = window.setTimeout(() => {
       void fetchDetails();
-      setAiSummary(null);
-      setReplyText("");
-      setNoteText("");
-      setReplyStatusChange(undefined);
-    }
-  }, [visible, ticketId, fetchDetails]);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchDetails]);
 
-  if (!ticketId) return null;
+  useEffect(() => {
+    if (!showLatest.current) return;
+    showLatest.current = false;
+    timeline.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
+  }, [details]);
 
   const ticket = details?.ticket;
+  const isDoctor = ticket ? isDoctorTicket(ticket) : false;
+  const canModify = isDoctor
+    ? canUpdate('DOCTOR_SUPPORT', ['SUPPORT'])
+    : canUpdate('PATIENT_SUPPORT', ['SUPPORT']);
+  const audience = isDoctor ? 'doctor' : 'patient';
+  const isDone = ticket?.status === 'RESOLVED' || ticket?.status === 'CLOSED';
 
   const handleAssignChange = async (agentId: string | null) => {
-    if (!ticketId) return;
     try {
       const updated = await adminSupportApi.assignTicket(ticketId, agentId);
-      message.success(
-        agentId ? "Ticket assigned to support agent" : "Ticket unassigned"
-      );
+      message.success(agentId ? 'Ticket assigned to support agent' : 'Ticket unassigned');
       if (details) {
-        setDetails({ ...details, ticket: updated });
+        setDetails({ ...details, ticket: { ...details.ticket, ...updated } });
       }
       onTicketUpdated();
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to assign ticket"));
+      message.error(getErrorMessage(err, 'Failed to assign ticket'));
     }
   };
 
   const handleSendReply = async () => {
-    if (!ticketId || !replyText.trim()) {
-      message.warning("Please enter a reply message");
+    if (!replyText.trim()) {
+      message.warning('Please enter a reply message');
       return;
     }
-    const isDoc = details?.ticket?.user_type?.toUpperCase() === "DOCTOR";
     try {
       setSubmittingReply(true);
       await adminSupportApi.replyToTicket(ticketId, replyText.trim(), replyStatusChange);
       message.success(
-        isDoc
-          ? "Reply dispatched to doctor with in-app notification"
-          : "Reply dispatched to patient with notification"
+        isDoctor
+          ? 'Reply dispatched to doctor with in-app notification'
+          : 'Reply dispatched to patient with notification',
       );
-      setReplyText("");
+      setReplyText('');
       setReplyStatusChange(undefined);
+      showLatest.current = true;
       await fetchDetails();
       onTicketUpdated();
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to send reply"));
+      message.error(getErrorMessage(err, 'Failed to send reply'));
     } finally {
       setSubmittingReply(false);
     }
   };
 
   const handleAddInternalNote = async () => {
-    if (!ticketId || !noteText.trim()) {
-      message.warning("Please enter note content");
+    if (!noteText.trim()) {
+      message.warning('Please enter note content');
       return;
     }
     try {
       setSubmittingNote(true);
       await adminSupportApi.addInternalNote(ticketId, noteText.trim());
-      message.success("Private staff note saved");
-      setNoteText("");
+      message.success('Private staff note saved');
+      setNoteText('');
+      showLatest.current = true;
       await fetchDetails();
       onTicketUpdated();
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to save internal note"));
+      message.error(getErrorMessage(err, 'Failed to save internal note'));
     } finally {
       setSubmittingNote(false);
     }
   };
 
   const handleGenerateSummary = async () => {
-    if (!ticketId) return;
     try {
       setGeneratingSummary(true);
       const res = await adminSupportApi.generateAiSummary(ticketId);
       setAiSummary(res);
-      message.success("AI incident summary generated");
+      message.success('AI incident summary generated');
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to generate AI summary"));
+      message.error(getErrorMessage(err, 'Failed to generate AI summary'));
     } finally {
       setGeneratingSummary(false);
     }
   };
 
   const handleMarkResolved = async () => {
-    if (!ticketId) return;
     try {
+      setChangingStatus(true);
       await adminSupportApi.updateTicket(ticketId, {
-        status: "RESOLVED",
-        resolutionNotes: resolutionNotes.trim() ? resolutionNotes.trim() : "Resolved by support agent",
+        status: 'RESOLVED',
+        resolutionNotes: resolutionNotes.trim()
+          ? resolutionNotes.trim()
+          : 'Resolved by support agent',
       });
-      message.success("Ticket marked as Resolved");
+      message.success('Ticket marked as Resolved');
       setResolutionModalVisible(false);
       await fetchDetails();
       onTicketUpdated();
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to resolve ticket"));
+      message.error(getErrorMessage(err, 'Failed to resolve ticket'));
+    } finally {
+      setChangingStatus(false);
     }
   };
 
   const handleCloseTicket = async () => {
-    if (!ticketId) return;
     try {
-      await adminSupportApi.updateTicket(ticketId, { status: "CLOSED" });
-      message.success("Ticket closed");
+      setChangingStatus(true);
+      await adminSupportApi.updateTicket(ticketId, { status: 'CLOSED' });
+      message.success('Ticket closed');
       await fetchDetails();
       onTicketUpdated();
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to close ticket"));
+      message.error(getErrorMessage(err, 'Failed to close ticket'));
+    } finally {
+      setChangingStatus(false);
     }
   };
 
   const handleReopenTicket = async () => {
-    if (!ticketId) return;
     try {
-      await adminSupportApi.updateTicket(ticketId, { status: "OPEN" });
-      message.success("Ticket reopened");
+      setChangingStatus(true);
+      await adminSupportApi.updateTicket(ticketId, { status: 'OPEN' });
+      message.success('Ticket reopened');
       await fetchDetails();
       onTicketUpdated();
     } catch (err: unknown) {
-      message.error(getErrorMessage(err, "Failed to reopen ticket"));
+      message.error(getErrorMessage(err, 'Failed to reopen ticket'));
+    } finally {
+      setChangingStatus(false);
     }
   };
 
-  const getPriorityBadgeColor = (p: TicketPriority) => {
-    switch (p) {
-      case "URGENT":
-        return "red";
-      case "HIGH":
-        return "orange";
-      case "MEDIUM":
-        return "blue";
-      case "LOW":
-      default:
-        return "default";
-    }
-  };
+  const messages = details?.messages ?? [];
+  const aiMessages = details?.aiConversation?.messages ?? [];
+  const phone = ticket && phoneOf(ticket);
+  const email = ticket && emailOf(ticket);
+  const agentOptions = [
+    { value: '', label: 'Unassigned' },
+    // An agent who is no longer active keeps their tickets but is not in the list.
+    ...(ticket?.assigned_to && !agents.some((a) => a.id === ticket.assigned_to)
+      ? [{ value: ticket.assigned_to, label: ticket.assigned_agent_name ?? 'Assigned' }]
+      : []),
+    ...agents.map((a) => ({ value: a.id, label: a.name })),
+  ];
+  const nextStatuses: TicketStatus[] = [
+    isDoctor ? 'WAITING_FOR_DOCTOR' : 'WAITING_FOR_PATIENT',
+    'IN_PROGRESS',
+    'RESOLVED',
+  ];
+  const summaryParts = aiSummary
+    ? [
+        ['Problem', aiSummary.problemSummary ?? aiSummary.summary],
+        ['Already tried', aiSummary.troubleshootingAttempted],
+        ['Suggested next steps', aiSummary.suggestedNextSteps],
+      ].filter(([, text]) => text)
+    : [];
 
-  const isDoctor = ticket?.user_type?.toUpperCase() === "DOCTOR";
-  const canModify = isDoctor
-    ? canUpdate('DOCTOR_SUPPORT', ['SUPPORT'])
-    : canUpdate('PATIENT_SUPPORT', ['SUPPORT']);
+  const headerActions = ticket && canModify && (
+    <>
+      {ticket.status === 'RESOLVED' && (
+        <button
+          type="button"
+          className="ui-btn ui-btn-neutral"
+          disabled={changingStatus}
+          onClick={() => {
+            void handleCloseTicket();
+          }}
+        >
+          <XCircle size={14} aria-hidden="true" /> Close ticket
+        </button>
+      )}
+      {isDone ? (
+        <button
+          type="button"
+          className="ui-btn ui-btn-soft"
+          disabled={changingStatus}
+          onClick={() => {
+            void handleReopenTicket();
+          }}
+        >
+          <RefreshCw size={14} aria-hidden="true" /> Reopen ticket
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="ui-btn ui-btn-primary"
+          disabled={changingStatus}
+          onClick={() => setResolutionModalVisible(true)}
+        >
+          <CheckCircle2 size={14} aria-hidden="true" /> Mark resolved
+        </button>
+      )}
+    </>
+  );
 
-  const rawDocName = ticket?.doctor_name || ticket?.user_name || "Doctor";
-  const formattedDocName = rawDocName.startsWith("Dr.") ? rawDocName : `Dr. ${rawDocName.replace(/^Dr\.?\s*/i, "")}`;
-
-  const getStatusTag = (s: TicketStatus) => {
-    switch (s) {
-      case "OPEN":
-        return <Tag color="blue">OPEN</Tag>;
-      case "IN_PROGRESS":
-        return <Tag color="gold">IN PROGRESS</Tag>;
-      case "WAITING_FOR_DOCTOR":
-        return <Tag color="purple">WAITING FOR DOCTOR</Tag>;
-      case "WAITING_FOR_PATIENT":
-        return <Tag color="purple">WAITING FOR PATIENT</Tag>;
-      case "RESOLVED":
-        return <Tag color="green">RESOLVED</Tag>;
-      case "CLOSED":
-        return <Tag color="default">CLOSED</Tag>;
-      default:
-        return <Tag>{s}</Tag>;
-    }
-  };
+  const isReply = composer === 'reply';
+  const sending = isReply ? submittingReply : submittingNote;
+  const composerForm = ticket && canModify && (
+    <form
+      className={cx('ticket-composer', !isReply && 'is-note')}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void (isReply ? handleSendReply() : handleAddInternalNote());
+      }}
+    >
+      <div className="ticket-composer-head">
+        <div className="ui-segment" role="radiogroup" aria-label="Message type">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isReply}
+            className={isReply ? 'is-on' : ''}
+            onClick={() => setComposer('reply')}
+          >
+            <MessageSquare size={13} aria-hidden="true" /> Reply to {audience}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!isReply}
+            className={isReply ? '' : 'is-on'}
+            onClick={() => setComposer('note')}
+          >
+            <Lock size={13} aria-hidden="true" /> Internal note
+          </button>
+        </div>
+        <span className="ui-form-foot-note">
+          {isReply
+            ? `The ${audience} gets an in-app notification.`
+            : `Staff only. The ${audience} never sees it.`}
+        </span>
+      </div>
+      <textarea
+        className="ui-textarea"
+        rows={2}
+        aria-label={isReply ? `Reply to ${audience}` : 'Internal note'}
+        placeholder={
+          isReply
+            ? `Write a clear, professional reply to the ${audience}…`
+            : 'Record staff observations, instructions, follow-up actions…'
+        }
+        value={isReply ? replyText : noteText}
+        onChange={(e) => (isReply ? setReplyText : setNoteText)(e.target.value)}
+      />
+      <div className="ticket-composer-foot">
+        {isReply && (
+          <div className="ticket-next-status">
+            <span aria-hidden="true">Then set status</span>
+            <SearchableSelect
+              aria-label="Status after the reply"
+              size="sm"
+              searchable={false}
+              value={replyStatusChange ?? ''}
+              onChange={(v) => setReplyStatusChange((v || undefined) as TicketStatus | undefined)}
+              options={[
+                { value: '', label: 'Leave unchanged' },
+                ...nextStatuses.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
+              ]}
+              isSet={false}
+            />
+          </div>
+        )}
+        <div className="ui-form-foot-actions">
+          <button type="submit" className="ui-btn ui-btn-primary" disabled={sending}>
+            {sending ? (
+              <Loader2 size={14} className="is-spinning" aria-hidden="true" />
+            ) : isReply ? (
+              <Send size={14} aria-hidden="true" />
+            ) : (
+              <Lock size={14} aria-hidden="true" />
+            )}
+            {isReply ? 'Send reply' : 'Save note'}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
 
   return (
-    <Drawer
-      title={
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 18, fontWeight: 700, color: "#1677ff", letterSpacing: "-0.2px" }}>
-            {ticket?.ticket_number ?? "Ticket"}
-          </span>
-          {ticket && (
-            <Tag color={isDoctor ? "blue" : "cyan"} style={{ fontWeight: 600, margin: 0 }}>
-              {isDoctor ? "DOCTOR TICKET" : "PATIENT TICKET"}
-            </Tag>
-          )}
-          {ticket && getStatusTag(ticket.status)}
-          {ticket && <Tag color={getPriorityBadgeColor(ticket.priority)} style={{ margin: 0 }}>{ticket.priority}</Tag>}
-          {ticket && <Tag style={{ margin: 0 }}>{ticket.category.replace(/_/g, " ")}</Tag>}
-        </div>
-      }
-      extra={
-        canModify ? (
-          <Space size="small" wrap>
-            {ticket?.status !== "RESOLVED" && ticket?.status !== "CLOSED" && (
-              <Button
-                type="primary"
-                style={{ backgroundColor: "#52c41a" }}
-                icon={<CheckCircle2 size={15} />}
-                onClick={() => setResolutionModalVisible(true)}
-              >
-                Mark Resolved
-              </Button>
-            )}
-            {ticket?.status === "RESOLVED" && (
-              <Button onClick={() => { void handleCloseTicket(); }}>Close Ticket</Button>
-            )}
-            {(ticket?.status === "RESOLVED" || ticket?.status === "CLOSED") && (
-              <Button onClick={() => { void handleReopenTicket(); }} icon={<RefreshCw size={15} />}>
-                Reopen Ticket
-              </Button>
-            )}
-          </Space>
-        ) : null
-      }
-      placement="right"
-      width={880}
-      open={visible}
-      onClose={onClose}
-      destroyOnClose
-    >
-      {loading ? (
-        <div style={{ display: "flex", justifyContent: "center", padding: 60 }}>
-          <Spin size="large" />
-        </div>
-      ) : !ticket ? (
-        <Empty description="Ticket not found" />
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          {/* Ticket Header & Subject Profile Card */}
-          <Card
-            size="small"
-            style={{
-              borderRadius: 10,
-              backgroundColor: isDoctor ? "#f6faff" : "#fafafa",
-              borderColor: isDoctor ? "#b5d8ff" : "#f0f0f0",
-              boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
-            }}
-            styles={{ body: { padding: "16px 20px" } }}
-          >
-            {/* Subject Title Row */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    width: 34,
-                    height: 34,
-                    borderRadius: "50%",
-                    backgroundColor: isDoctor ? "#e6f4ff" : "#f0f5ff",
-                    color: "#1677ff",
-                    flexShrink: 0,
-                  }}
-                >
-                  {isDoctor ? <Stethoscope size={18} /> : <User size={18} />}
-                </span>
-                <div>
-                  <Title level={4} style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#1f1f1f" }}>
-                    {ticket.subject}
-                  </Title>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    {isDoctor ? "Doctor Clinical / Operational Query" : "Patient Support Request"}
-                  </Text>
+    <>
+      <Drawer
+        open
+        onClose={onClose}
+        size="lg"
+        className="ui-form-drawer ticket-drawer has-soft-hero"
+        label={ticket ? (isDoctor ? 'Doctor ticket' : 'Patient ticket') : 'Support ticket'}
+        headerActions={headerActions}
+        loading={!details && !loadError}
+        loadingText="Loading ticket…"
+        error={details ? null : loadError}
+        onRetry={() => {
+          setLoadError(null);
+          void fetchDetails();
+        }}
+        footer={composerForm}
+        hero={
+          ticket && (
+            <>
+              <span className="ui-form-drawer-icon" aria-hidden="true">
+                {isDoctor ? <Stethoscope size={19} /> : <User size={19} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2>{ticket.subject}</h2>
+                <div className="ui-drawer-hero-sub">
+                  Raised by {requesterOf(ticket)} · {dateTime(ticket.created_at)}
+                </div>
+                <div className="ui-drawer-tags">
+                  <Badge mono>{ticketNumberOf(ticket)}</Badge>
+                  <TicketStatusPill ticket={ticket} />
+                  <PriorityBadge ticket={ticket} />
+                  <Badge>{categoryOf(ticket)}</Badge>
                 </div>
               </div>
-              <Tag color={isDoctor ? "purple" : "geekblue"} style={{ margin: 0, fontWeight: 500 }}>
-                {ticket.category.replace(/_/g, " ")}
-              </Tag>
-            </div>
-
-            {/* Structured Details Grid */}
-            {isDoctor ? (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-                  gap: "16px 20px",
-                  marginTop: 16,
-                  paddingTop: 16,
-                  borderTop: "1px solid rgba(0, 0, 0, 0.06)",
-                }}
-              >
-                {/* 1. Doctor Name */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Doctor Name
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", fontSize: 13, fontWeight: 700, color: "#1677ff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {formattedDocName}
-                  </div>
-                </div>
-
-                {/* 2. Specialization */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Specialization
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", fontSize: 13, fontWeight: 600, color: "#262626", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {ticket.doctor_specialization || "General Medicine"}
-                  </div>
-                </div>
-
-                {/* 3. Qualification */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Qualification
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", fontSize: 13, color: "#595959", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {ticket.doctor_qualification || "MBBS"}
-                  </div>
-                </div>
-
-                {/* 4. Hospital & Branch */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Hospital / Branch
-                  </div>
-                  <div
-                    style={{ minHeight: 28, display: "flex", alignItems: "center", fontSize: 13, color: "#262626", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                    title={[ticket.doctor_hospital_name, ticket.doctor_branch_name].filter(Boolean).join(" • ") || "Main Clinic"}
-                  >
-                    {[ticket.doctor_hospital_name, ticket.doctor_branch_name].filter(Boolean).join(" • ") || "Main Clinic"}
-                  </div>
-                </div>
-
-                {/* 5. Phone */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Phone Number
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center" }}>
-                    {ticket.doctor_phone || ticket.user_phone ? (
-                      <a
-                        href={`tel:${ticket.doctor_phone || ticket.user_phone}`}
-                        style={{ fontSize: 13, fontWeight: 500, color: "#1677ff", display: "inline-flex", alignItems: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                      >
-                        <Phone size={13} style={{ flexShrink: 0 }} />
-                        <span>{ticket.doctor_phone || ticket.user_phone}</span>
-                      </a>
-                    ) : (
-                      <span style={{ fontSize: 13, color: "#bfbfbf" }}>—</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 6. Email */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Email Address
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center" }}>
-                    {ticket.doctor_email || ticket.user_email ? (
-                      <a
-                        href={`mailto:${ticket.doctor_email || ticket.user_email}`}
-                        style={{
-                          fontSize: 13,
-                          color: "#1677ff",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          maxWidth: "100%",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                        title={ticket.doctor_email || ticket.user_email || ""}
-                      >
-                        <Mail size={13} style={{ flexShrink: 0 }} />
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {ticket.doctor_email || ticket.user_email}
-                        </span>
-                      </a>
-                    ) : (
-                      <span style={{ fontSize: 13, color: "#bfbfbf" }}>—</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 7. Created Date */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Ticket Raised On
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", fontSize: 12, color: "#595959", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    <Clock size={13} style={{ color: "#8c8c8c", flexShrink: 0 }} />
-                    <span>
-                      {new Date(ticket.created_at).toLocaleString([], {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 8. Assigned Agent */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Assigned Agent
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center" }}>
-                    <Select
-                      size="small"
-                      style={{ width: "100%" }}
-                      placeholder="Unassigned"
-                      allowClear
-                      disabled={!canModify}
-                      value={ticket.assigned_to ?? undefined}
-                      onChange={(val) => {
-                        void handleAssignChange(val ?? null);
-                      }}
-                      options={(agents || []).map((a) => ({
-                        value: a.id,
-                        label: a.name,
-                      }))}
-                    />
-                  </div>
-                </div>
-
-                {/* 9. Resolved Date / Status */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    {ticket.resolved_at ? "Resolved On" : "Current Status"}
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {ticket.resolved_at ? (
-                      <span style={{ fontSize: 12, color: "#52c41a", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <CheckCircle2 size={13} style={{ color: "#52c41a", flexShrink: 0 }} />
-                        <span>
-                          {new Date(ticket.resolved_at).toLocaleString([], {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                      </span>
-                    ) : (
-                      getStatusTag(ticket.status)
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-                  gap: "16px 20px",
-                  marginTop: 16,
-                  paddingTop: 16,
-                  borderTop: "1px solid rgba(0, 0, 0, 0.06)",
-                }}
-              >
-                {/* 1. Patient Name */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Patient Name
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", fontSize: 13, fontWeight: 700, color: "#262626", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {ticket.patient_name || ticket.user_name || "Patient"}
-                  </div>
-                </div>
-
-                {/* 2. Phone */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Phone Number
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center" }}>
-                    {ticket.patient_phone || ticket.user_phone ? (
-                      <a
-                        href={`tel:${ticket.patient_phone || ticket.user_phone}`}
-                        style={{ fontSize: 13, fontWeight: 500, color: "#1677ff", display: "inline-flex", alignItems: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                      >
-                        <Phone size={13} style={{ flexShrink: 0 }} />
-                        <span>{ticket.patient_phone || ticket.user_phone}</span>
-                      </a>
-                    ) : (
-                      <span style={{ fontSize: 13, color: "#bfbfbf" }}>—</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. Email */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Email Address
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center" }}>
-                    {ticket.patient_email || ticket.user_email ? (
-                      <a
-                        href={`mailto:${ticket.patient_email || ticket.user_email}`}
-                        style={{
-                          fontSize: 13,
-                          color: "#1677ff",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          maxWidth: "100%",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                        title={ticket.patient_email || ticket.user_email || ""}
-                      >
-                        <Mail size={13} style={{ flexShrink: 0 }} />
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {ticket.patient_email || ticket.user_email}
-                        </span>
-                      </a>
-                    ) : (
-                      <span style={{ fontSize: 13, color: "#bfbfbf" }}>—</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 4. Created Date */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Ticket Raised On
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", fontSize: 12, color: "#595959", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    <Clock size={13} style={{ color: "#8c8c8c", flexShrink: 0 }} />
-                    <span>
-                      {new Date(ticket.created_at).toLocaleString([], {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 5. Assigned Agent */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Assigned Agent
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center" }}>
-                    <Select
-                      size="small"
-                      style={{ width: "100%" }}
-                      placeholder="Unassigned"
-                      allowClear
-                      disabled={!canModify}
-                      value={ticket.assigned_to ?? undefined}
-                      onChange={(val) => {
-                        void handleAssignChange(val ?? null);
-                      }}
-                      options={(agents || []).map((a) => ({
-                        value: a.id,
-                        label: a.name,
-                      }))}
-                    />
-                  </div>
-                </div>
-
-                {/* 6. Resolved Date / Status */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "#8c8c8c", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    {ticket.resolved_at ? "Resolved On" : "Current Status"}
-                  </div>
-                  <div style={{ minHeight: 28, display: "flex", alignItems: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {ticket.resolved_at ? (
-                      <span style={{ fontSize: 12, color: "#52c41a", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <CheckCircle2 size={13} style={{ color: "#52c41a", flexShrink: 0 }} />
-                        <span>
-                          {new Date(ticket.resolved_at).toLocaleString([], {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                      </span>
-                    ) : (
-                      getStatusTag(ticket.status)
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </Card>
-
-          {/* AI Incident Summary Card */}
-          <Card
-            size="small"
-            style={{
-              borderRadius: 8,
-              border: "1px solid #d3adf7",
-              background: "linear-gradient(135deg, #f9f0ff 0%, #ffffff 100%)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <Space>
-                <Sparkles size={16} color="#722ed1" />
-                <Text strong style={{ color: "#722ed1" }}>
-                  AI Incident Summary & Context
-                </Text>
-              </Space>
-              <Button
-                size="small"
-                type="dashed"
-                icon={<Bot size={14} />}
-                loading={generatingSummary}
-                onClick={() => { void handleGenerateSummary(); }}
-              >
-                {aiSummary ? "Regenerate Summary" : "Generate Summary"}
-              </Button>
-            </div>
-            {aiSummary ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, margin: 0 }}>
-                {aiSummary.problemSummary && (
-                  <div>
-                    <Text strong style={{ color: "#531dab", fontSize: 12 }}>Problem Summary:</Text>
-                    <Paragraph style={{ margin: "2px 0 0", color: "#391085", fontSize: 13, lineHeight: "1.5" }}>
-                      {aiSummary.problemSummary}
-                    </Paragraph>
-                  </div>
-                )}
-                {aiSummary.troubleshootingAttempted && (
-                  <div>
-                    <Text strong style={{ color: "#531dab", fontSize: 12 }}>Troubleshooting Attempted:</Text>
-                    <Paragraph style={{ margin: "2px 0 0", color: "#391085", fontSize: 13, lineHeight: "1.5" }}>
-                      {aiSummary.troubleshootingAttempted}
-                    </Paragraph>
-                  </div>
-                )}
-                {aiSummary.suggestedNextSteps && (
-                  <div>
-                    <Text strong style={{ color: "#531dab", fontSize: 12 }}>Suggested Next Steps:</Text>
-                    <Paragraph style={{ margin: "2px 0 0", color: "#391085", fontSize: 13, lineHeight: "1.5" }}>
-                      {aiSummary.suggestedNextSteps}
-                    </Paragraph>
-                  </div>
-                )}
-                {aiSummary.summary && !aiSummary.problemSummary && (
-                  <Paragraph style={{ margin: 0, color: "#391085", fontSize: 13, lineHeight: "1.6" }}>
-                    {aiSummary.summary}
-                  </Paragraph>
-                )}
-              </div>
-            ) : (
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                Click &ldquo;Generate Summary&rdquo; to produce a grounded incident briefing with Gemini based on {isDoctor ? "doctor" : "patient"} context and messages.
-              </Text>
-            )}
-          </Card>
-
-          {/* Initial AI Patient-Bot Conversation (if escalated from AI) */}
-          {details?.aiConversation && Array.isArray(details.aiConversation.messages) && details.aiConversation.messages.length > 0 && (
-            <Card
-              size="small"
-              title={
-                <Space>
-                  <Bot size={15} color="#1677ff" />
-                  <span>Prior AI Chat Session (Before Escalation)</span>
-                </Space>
-              }
-              style={{ borderRadius: 8, borderColor: "#bae0ff" }}
+            </>
+          )
+        }
+      >
+        {ticket && (
+          <>
+            <FormDrawerSection
+              icon={<CircleUser size={13} />}
+              title={isDoctor ? 'Doctor and assignment' : 'Patient and assignment'}
             >
-              <div style={{ maxHeight: 200, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, paddingRight: 8 }}>
-                {details.aiConversation.messages.map((m) => (
-                  <div
-                    key={m.id}
-                    style={{
-                      alignSelf: m.sender_type === "PATIENT" ? "flex-start" : "flex-end",
-                      maxWidth: "85%",
-                      padding: "8px 12px",
-                      borderRadius: 8,
-                      backgroundColor: m.sender_type === "PATIENT" ? "#f5f5f5" : "#e6f4ff",
-                      fontSize: 12,
+              <dl className="ticket-details">
+                <Detail label={isDoctor ? 'Doctor' : 'Patient'}>{requesterOf(ticket)}</Detail>
+                <Detail label="Phone">
+                  {phone && (
+                    <a href={`tel:${phone}`}>
+                      <Phone size={12} aria-hidden="true" />
+                      <span>{phone}</span>
+                    </a>
+                  )}
+                </Detail>
+                <Detail label="Email">
+                  {email && (
+                    <a href={`mailto:${email}`} title={email}>
+                      <Mail size={12} aria-hidden="true" />
+                      <span>{email}</span>
+                    </a>
+                  )}
+                </Detail>
+                {isDoctor && (
+                  <>
+                    <Detail label="Specialization">{ticket.doctor_specialization}</Detail>
+                    <Detail label="Qualification">{ticket.doctor_qualification}</Detail>
+                    <Detail label="Hospital / branch">
+                      {[ticket.doctor_hospital_name, ticket.doctor_branch_name]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Detail>
+                  </>
+                )}
+                <Detail label="Assigned agent">
+                  <SearchableSelect
+                    aria-label="Assigned agent"
+                    size="sm"
+                    disabled={!canModify}
+                    value={ticket.assigned_to ?? ''}
+                    onChange={(v) => {
+                      void handleAssignChange(v || null);
+                    }}
+                    options={agentOptions}
+                    isSet={false}
+                  />
+                </Detail>
+                <Detail label="Last updated">{dateTime(ticket.updated_at)}</Detail>
+                <Detail label="Resolved on">
+                  {ticket.resolved_at && dateTime(ticket.resolved_at)}
+                </Detail>
+              </dl>
+            </FormDrawerSection>
+
+            <section className="ui-form-card ticket-ai">
+              <div className="ui-form-card-head">
+                <span className="ui-form-card-badge" aria-hidden="true">
+                  <Sparkles size={13} />
+                </span>
+                <h3>AI summary</h3>
+                <div className="ui-form-card-extra">
+                  <button
+                    type="button"
+                    className="ui-btn"
+                    disabled={generatingSummary}
+                    onClick={() => {
+                      void handleGenerateSummary();
                     }}
                   >
-                    <div style={{ fontWeight: 600, fontSize: 11, marginBottom: 2, color: m.sender_type === "PATIENT" ? "#595959" : "#1677ff" }}>
-                      {m.sender_type === "PATIENT" ? "Patient" : "AI Assistant"}
-                    </div>
-                    <div>{m.message}</div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-
-          {/* Unified Ticket Timeline */}
-          <div>
-            <Title level={5} style={{ marginBottom: 12 }}>
-              Conversation & Audit Timeline
-            </Title>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 14,
-                maxHeight: 380,
-                minHeight: 100,
-                overflowY: "auto",
-                padding: "14px 16px",
-                border: "1px solid #f0f0f0",
-                borderRadius: 8,
-                backgroundColor: "#fafafa",
-              }}
-            >
-              {(details?.messages || []).length === 0 ? (
-                <div style={{ padding: "32px 16px", textAlign: "center" }}>
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No conversation messages yet" />
+                    {generatingSummary ? (
+                      <Loader2 size={13} className="is-spinning" aria-hidden="true" />
+                    ) : (
+                      <Bot size={13} aria-hidden="true" />
+                    )}
+                    {aiSummary ? 'Regenerate' : 'Generate summary'}
+                  </button>
                 </div>
+              </div>
+              {summaryParts.length > 0 ? (
+                summaryParts.map(([title, text]) => (
+                  <div key={title}>
+                    <strong>{title}</strong>
+                    <p>{text}</p>
+                  </div>
+                ))
               ) : (
-                (details?.messages || []).map((m) => {
-                  const isInternalNote = m.message_type === "INTERNAL_NOTE";
-                  const isRequester = m.sender_type === "PATIENT" || m.sender_type === "DOCTOR";
-                  const isSystem = m.sender_type === "SYSTEM";
-
-                  if (isInternalNote) {
-                    return (
-                      <div
-                        key={m.id}
-                        style={{
-                          padding: "10px 14px",
-                          backgroundColor: "#fffbe6",
-                          border: "1px solid #ffe58f",
-                          borderRadius: 8,
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, flexWrap: "wrap", gap: 6 }}>
-                          <Space size="small">
-                            <Lock size={13} color="#d46b08" />
-                            <Text strong style={{ color: "#d46b08", fontSize: 12 }}>
-                              Internal Staff Note ({m.sender_name ?? "Admin Staff"})
-                            </Text>
-                            <Tag color="warning" style={{ fontSize: 10, margin: 0 }}>
-                              Hidden from {isDoctor ? "Doctor" : "Patient"}
-                            </Tag>
-                          </Space>
-                          <Text type="secondary" style={{ fontSize: 11 }}>
-                            {new Date(m.created_at).toLocaleString([], {
-                              month: "short",
-                              day: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </Text>
-                        </div>
-                        <div style={{ fontSize: 13, color: "#595959", lineHeight: 1.5 }}>{m.message}</div>
-                      </div>
-                    );
-                  }
-
-                  if (isSystem) {
-                    return (
-                      <div
-                        key={m.id}
-                        style={{
-                          textAlign: "center",
-                          padding: "4px 8px",
-                        }}
-                      >
-                        <Tag color="default" style={{ fontSize: 11 }}>
-                          {m.message} · {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        </Tag>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div
-                      key={m.id}
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: isRequester ? "flex-start" : "flex-end",
-                      }}
-                    >
-                      <div
-                        style={{
-                          maxWidth: "80%",
-                          padding: "10px 14px",
-                          borderRadius: 10,
-                          backgroundColor: isRequester ? "#ffffff" : "#1677ff",
-                          color: isRequester ? "#262626" : "#ffffff",
-                          boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
-                          border: isRequester ? "1px solid #e8e8e8" : "none",
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 600,
-                            marginBottom: 4,
-                            color: isRequester ? "#8c8c8c" : "rgba(255,255,255,0.85)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 12,
-                          }}
-                        >
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                            {isRequester ? (
-                              isDoctor ? (
-                                <>
-                                  <Stethoscope size={12} color="#1677ff" />
-                                  <span>{m.sender_name ?? formattedDocName}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <User size={12} />
-                                  <span>{m.sender_name ?? ticket.patient_name ?? ticket.user_name ?? "Patient"}</span>
-                                </>
-                              )
-                            ) : (
-                              <span>{m.sender_name ?? "Support Staff"}</span>
-                            )}
-                          </span>
-                          <span style={{ fontSize: 10, opacity: 0.85 }}>
-                            {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 13, lineHeight: 1.5, wordBreak: "break-word" }}>{m.message}</div>
-                      </div>
-                    </div>
-                  );
-                })
+                <p>
+                  A short briefing written by Gemini from the {audience}’s details and messages.
+                </p>
               )}
-            </div>
-          </div>
+            </section>
 
-          {/* Action / Reply Composer */}
-          {canModify && (
-            <Card size="small" style={{ borderRadius: 8 }}>
-            <Tabs
-              defaultActiveKey="reply"
-              items={[
-                {
-                  key: "reply",
-                  label: (
-                    <Space>
-                      {isDoctor ? <Stethoscope size={14} color="#1677ff" /> : <MessageSquare size={14} />}
-                      <span>{isDoctor ? "Reply to Doctor" : "Reply to Patient"}</span>
-                    </Space>
-                  ),
-                  children: (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                      <TextArea
-                        rows={3}
-                        placeholder={
-                          isDoctor
-                            ? "Write a clear, professional reply to the doctor (dispatches in-app notification to Doctor App)..."
-                            : "Write a clear, professional reply to the patient (dispatches in-app notification)..."
-                        }
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                      />
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <Space>
-                          <Text style={{ fontSize: 12 }}>Next Status:</Text>
-                          <Select
-                            size="small"
-                            style={{ width: 170 }}
-                            placeholder="Leave Unchanged"
-                            allowClear
-                            value={replyStatusChange}
-                            onChange={(val) => setReplyStatusChange(val)}
-                            options={
-                              isDoctor
-                                ? [
-                                    { value: "WAITING_FOR_DOCTOR", label: "Waiting for Doctor" },
-                                    { value: "IN_PROGRESS", label: "In Progress" },
-                                    { value: "RESOLVED", label: "Resolved" },
-                                  ]
-                                : [
-                                    { value: "WAITING_FOR_PATIENT", label: "Waiting for Patient" },
-                                    { value: "IN_PROGRESS", label: "In Progress" },
-                                    { value: "RESOLVED", label: "Resolved" },
-                                  ]
-                            }
-                          />
-                        </Space>
-                        <Button
-                          type="primary"
-                          icon={<Send size={14} />}
-                          loading={submittingReply}
-                          onClick={() => { void handleSendReply(); }}
-                        >
-                          Send Reply
-                        </Button>
+            {aiMessages.length > 0 && (
+              <FormDrawerSection icon={<Bot size={13} />} title="AI chat before this ticket">
+                <ul className="ticket-timeline is-short">
+                  {aiMessages.map((m) => (
+                    <li
+                      key={m.id}
+                      className={cx('ticket-message', m.sender_type !== 'PATIENT' && 'is-ai')}
+                    >
+                      <div className="ticket-message-head">
+                        <span>{m.sender_type === 'PATIENT' ? 'Patient' : 'AI Assistant'}</span>
                       </div>
-                    </div>
-                  ),
-                },
-                {
-                  key: "internal_note",
-                  label: (
-                    <Space>
-                      <Lock size={14} color="#d46b08" />
-                      <span>Internal Staff Note</span>
-                    </Space>
-                  ),
-                  children: (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                      <Alert
-                        type="warning"
-                        showIcon
-                        message={`Internal notes are strictly confidential to clinic staff and are NEVER visible to the ${isDoctor ? "doctor" : "patient"}.`}
-                      />
-                      <TextArea
-                        rows={3}
-                        placeholder="Record staff observations, doctor instructions, follow-up actions..."
-                        value={noteText}
-                        onChange={(e) => setNoteText(e.target.value)}
-                      />
-                      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                        <Button
-                          style={{ backgroundColor: "#faad14", color: "#fff" }}
-                          icon={<Lock size={14} />}
-                          loading={submittingNote}
-                          onClick={() => { void handleAddInternalNote(); }}
-                        >
-                          Save Internal Note
-                        </Button>
-                      </div>
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          </Card>
-          )}
-        </div>
-      )}
+                      <p>{m.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              </FormDrawerSection>
+            )}
 
-      {/* Resolution Notes Modal */}
+            <FormDrawerSection icon={<MessageSquare size={13} />} title="Conversation and history">
+              {messages.length === 0 ? (
+                <p className="ticket-empty">No messages yet.</p>
+              ) : (
+                <ul className="ticket-timeline" ref={timeline}>
+                  {messages.map((m) => (
+                    <TimelineMessage
+                      key={m.id}
+                      message={m}
+                      requester={requesterOf(ticket)}
+                      isDoctor={isDoctor}
+                    />
+                  ))}
+                </ul>
+              )}
+            </FormDrawerSection>
+          </>
+        )}
+      </Drawer>
+
       <Modal
-        title={`Resolve Support Ticket (${ticket?.ticket_number ?? ""})`}
         open={resolutionModalVisible}
-        onOk={() => { void handleMarkResolved(); }}
-        onCancel={() => setResolutionModalVisible(false)}
-        okText="Resolve Ticket"
-        okButtonProps={{ style: { backgroundColor: "#52c41a" } }}
+        onClose={() => setResolutionModalVisible(false)}
+        className="ui-theme-teal ticket-resolve"
+        title={`Resolve ${ticket ? ticketNumberOf(ticket) : 'ticket'}`}
+        description={`The ${audience} is notified in the app that the ticket is resolved.`}
       >
-        <p style={{ fontSize: 13, color: "#595959" }}>
-          Please summarize the final resolution or actions taken for this {isDoctor ? "doctor" : "patient"}. This will update the ticket to RESOLVED and dispatch an in-app resolution notification to the {isDoctor ? "Doctor App" : "Patient"}.
-        </p>
-        <TextArea
-          rows={3}
-          placeholder="Resolution summary (e.g. Schedule updated; leave approved; consultation notes synced)..."
-          value={resolutionNotes}
-          onChange={(e) => setResolutionNotes(e.target.value)}
-        />
+        <form
+          className="ui-modal-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleMarkResolved();
+          }}
+        >
+          <div className="ui-modal-body">
+            <label className="ui-field">
+              <span className="ui-field-label">Resolution notes</span>
+              <textarea
+                className="ui-textarea"
+                rows={3}
+                placeholder="e.g. Appointment moved to Friday; patient informed"
+                value={resolutionNotes}
+                onChange={(e) => setResolutionNotes(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="ui-modal-foot">
+            <button
+              type="button"
+              className="ui-btn ui-btn-subtle"
+              onClick={() => setResolutionModalVisible(false)}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="ui-btn ui-btn-primary" disabled={changingStatus}>
+              {changingStatus ? 'Resolving…' : 'Resolve ticket'}
+            </button>
+          </div>
+        </form>
       </Modal>
-    </Drawer>
+    </>
   );
-};
+}

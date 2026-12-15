@@ -35,6 +35,7 @@ export function WorkspaceHeader({
   syncedLabel,
   actions,
   primaryAction,
+  plainTitle = false,
 }: {
   title: string;
   subtitle?: string | undefined;
@@ -48,6 +49,8 @@ export function WorkspaceHeader({
   syncedLabel: string;
   actions: ReactNode;
   primaryAction?: ReactNode;
+  /** No icon, an accent count pill, and the sync time beside the title. */
+  plainTitle?: boolean | undefined;
 }) {
   return (
     <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-100 px-2.5 py-1.5">
@@ -63,15 +66,17 @@ export function WorkspaceHeader({
             <span className="hidden sm:inline">{back.label}</span>
           </button>
         )}
-        <span
-          className={cx(
-            'h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-600',
-            // Beside a back button the title needs the room on phones.
-            back ? 'hidden sm:inline-flex' : 'inline-flex',
-          )}
-        >
-          <Icon size={15} strokeWidth={2.2} aria-hidden="true" />
-        </span>
+        {!plainTitle && (
+          <span
+            className={cx(
+              'h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-600',
+              // Beside a back button the title needs the room on phones.
+              back ? 'hidden sm:inline-flex' : 'inline-flex',
+            )}
+          >
+            <Icon size={15} strokeWidth={2.2} aria-hidden="true" />
+          </span>
+        )}
         <h1 className="truncate text-[15px] leading-tight font-bold tracking-tight text-slate-900">
           {title}
         </h1>
@@ -82,10 +87,18 @@ export function WorkspaceHeader({
         )}
         {count !== null && (
           <span
-            className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] leading-none font-semibold text-slate-600 tabular-nums"
+            className={cx(
+              'shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-none font-semibold tabular-nums',
+              plainTitle ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600',
+            )}
             data-testid="workspace-count"
           >
             {count.toLocaleString()}
+          </span>
+        )}
+        {plainTitle && (
+          <span className="hidden truncate text-[11.5px] text-slate-500 sm:inline">
+            {syncedLabel}
           </span>
         )}
       </div>
@@ -98,9 +111,11 @@ export function WorkspaceHeader({
         aria-label={`${title} actions`}
       >
         {/* Right before the Refresh button, which comes first in `actions`. */}
-        <span className="mr-0.5 hidden text-[11px] whitespace-nowrap text-slate-500 min-[1360px]:inline">
-          {syncedLabel}
-        </span>
+        {!plainTitle && (
+          <span className="mr-0.5 hidden text-[11px] whitespace-nowrap text-slate-500 min-[1360px]:inline">
+            {syncedLabel}
+          </span>
+        )}
         {actions}
       </div>
     </header>

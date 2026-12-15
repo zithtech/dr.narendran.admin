@@ -201,6 +201,17 @@ const DEFAULT_CATEGORIES: Record<string, string> = {
 
 export const INITIAL_MODULES: ModuleDef[] = TOP_NAV_DATA.list;
 
+/** Modules left out of this drawer for now; a role keeps the permission it has on them. */
+const HIDDEN_SLUGS = new Set(
+  NAVIGATION_CATEGORIES.flatMap((c) => c.modules)
+    .filter((m) => m.hiddenFromRoles)
+    .map((m) => m.slug.toUpperCase()),
+);
+const isHiddenModule = (slug: string | null | undefined) =>
+  HIDDEN_SLUGS.has((slug ?? '').toUpperCase());
+const hiddenPermissionsOf = (permissions: Record<string, NormalizedPermission>) =>
+  Object.fromEntries(Object.entries(permissions).filter(([slug]) => isHiddenModule(slug)));
+
 export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -331,7 +342,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     const allowedSlugs = new Set(INITIAL_MODULES.map((m) => m.slug.toUpperCase()));
     const navNameMap = new Map(INITIAL_MODULES.map((m) => [m.slug.toUpperCase(), m]));
     return modules
-      .filter((m) => allowedSlugs.has((m.slug || '').toUpperCase()))
+      .filter((m) => allowedSlugs.has((m.slug || '').toUpperCase()) && !isHiddenModule(m.slug))
       .map((m) => {
         const upperSlug = (m.slug || '').toUpperCase();
         const navMod = navNameMap.get(upperSlug);
@@ -481,8 +492,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
 
   // Quick batch actions for permissions
   const handleGrantFullAccess = () => {
-    const next: Record<string, NormalizedPermission> = {};
+    const next: Record<string, NormalizedPermission> = hiddenPermissionsOf(permissions);
     modules.forEach((m) => {
+      if (isHiddenModule(m.slug)) return;
       next[m.slug] = {
         module_slug: m.slug,
         can_create: true,
@@ -497,7 +509,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   };
 
   const handleClearAll = () => {
-    setPermissions({});
+    setPermissions(hiddenPermissionsOf);
   };
 
   // Category-specific batch actions
@@ -536,6 +548,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const activePermissionsCount = useMemo(() => {
     let count = 0;
     Object.values(permissions).forEach((raw) => {
+      if (isHiddenModule(raw.module_slug)) return;
       const p = normalizeModulePermission(raw, raw.module_slug);
       if (p.can_create) count++;
       if (p.can_read) count++;
@@ -1229,6 +1242,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 <div className="space-y-2">
                   <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white">
                     {modules
+                      .filter((mod) => !isHiddenModule(mod.slug))
                       .filter((mod) =>
                         portalTab === 'COMMON' && (portalConfigurable.COMMON ?? []).length === 0
                           ? true

@@ -1,4 +1,5 @@
-import { App, Button, Space } from 'antd';
+import { App, Badge, Button, Space } from 'antd';
+import { MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
@@ -15,6 +16,7 @@ import {
   removeHiddenModules,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
+import { useChatUnreadCount } from '../features/chat/hooks/useChatUnreadCount';
 import { chatSocket } from '../features/chat/services/chatSocket';
 import { TopNavbar } from './navigation/TopNavbar';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
@@ -239,6 +241,13 @@ export default function SidebarLayout() {
     [visibleCategories],
   );
 
+  // The chat shortcut beside the bell: only for people whose menu has the Chat page.
+  const chatModule = useMemo(
+    () => menuCategories.flatMap((c) => c.modules).find((m) => m.slug === 'CHAT'),
+    [menuCategories],
+  );
+  const chatUnread = useChatUnreadCount(Boolean(chatModule));
+
   // Determine active category and active module based on current URL path
   const { activeCategory: matchedCategory, activeModule } = useMemo(
     () => findActiveNavigation(location.pathname, visibleCategories),
@@ -439,7 +448,25 @@ export default function SidebarLayout() {
             onToggle: toggleSidebar,
             controls: SIDEBAR_ID,
           }}
-          trailingActions={<NotificationBell />}
+          trailingActions={
+            <>
+              {chatModule && (
+                <button
+                  type="button"
+                  className="ui-notification-bell"
+                  onClick={() => handleSelectModule(chatModule)}
+                  aria-label={chatUnread > 0 ? `Open chat, ${chatUnread} unread` : 'Open chat'}
+                  aria-current={activeModule?.slug === 'CHAT' ? 'page' : undefined}
+                  title="Chat"
+                >
+                  <Badge count={chatUnread} size="small" overflowCount={99}>
+                    <MessageSquare size={18} aria-hidden="true" />
+                  </Badge>
+                </button>
+              )}
+              <NotificationBell />
+            </>
+          }
         />
 
         <main className={`ui-main ${isSeamlessMain ? 'ui-main-seamless' : ''}`}>

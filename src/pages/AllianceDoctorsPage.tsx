@@ -270,6 +270,7 @@ export default function AllianceDoctorsPage() {
         onEdit={openEditor}
         onDelete={performDelete}
         nameOf={(d) => d.name}
+        view="own"
         onRowClick={openDetails}
         activeId={viewingId}
         minTableWidth={980}

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import dayjs from 'dayjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AdminAttendancePage from '../pages/attendance/AdminAttendancePage';
@@ -13,7 +14,9 @@ vi.mock('../utils/api', () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
 
-const today = new Date().toISOString().slice(0, 10);
+const today = dayjs().format('YYYY-MM-DD');
+const localDay = (back: number) => dayjs().subtract(back, 'day').format('YYYY-MM-DD');
+const oneDay = { from: today, to: today };
 const at = (h: number, m = 0) => {
   const d = new Date();
   d.setHours(h, m, 0, 0);
@@ -111,12 +114,48 @@ describe('Attendance & Shifts', () => {
       initialEntries: ['/attendance?tab=manage'],
     });
     expect(await screen.findByText('Lakshmi N')).toBeInTheDocument();
-    expect(recordCalls()[0]?.params).toMatchObject({ date: expect.any(String) });
+    expect(recordCalls()[0]?.params).toMatchObject({
+      startDate: localDay(0),
+      endDate: localDay(0),
+    });
     await waitFor(() => expect(stat('Late arrivals')).toHaveTextContent('1'));
     fireEvent.click(within(stat('Late arrivals')).getByRole('button'));
     await waitFor(() => expect(recordCalls().at(-1)?.params).toMatchObject({ status: 'LATE' }));
     await waitFor(() => expect(screen.queryByText('Lakshmi N')).not.toBeInTheDocument());
     expect(screen.getByText('Dr. Asha Menon')).toBeInTheDocument();
+  });
+
+  it('shows and exports the chosen date range', async () => {
+    vi.spyOn(window.URL, 'createObjectURL').mockReturnValue('blob:csv');
+    vi.spyOn(window.URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    let fileName = '';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      fileName = this.download;
+    });
+    renderWithProviders(<AdminAttendancePage />, {
+      initialEntries: ['/attendance?tab=manage'],
+    });
+    await screen.findByText('Lakshmi N');
+    fireEvent.mouseDown(screen.getAllByPlaceholderText('From')[0]!);
+    fireEvent.click(screen.getAllByPlaceholderText('From')[0]!);
+    fireEvent.click(await screen.findByText('Last 7 days'));
+
+    const range = { startDate: localDay(6), endDate: localDay(0) };
+    await waitFor(() => expect(recordCalls().at(-1)?.params).toMatchObject(range));
+    expect(
+      get.mock.calls.filter(([url]) => url === 'attendance/admin/dashboard').at(-1)?.[1],
+    ).toMatchObject({ params: range });
+    await waitFor(() => expect(stat('Attendance rate')).toHaveTextContent('Daily average'));
+
+    fireEvent.click(screen.getAllByRole('button', { name: /export csv/i })[0]!);
+    await waitFor(() =>
+      expect(fileName).toBe(`attendance_report_${range.startDate}_to_${range.endDate}.csv`),
+    );
+    expect(get.mock.calls.find(([url]) => url === 'attendance/admin/export')?.[1]).toMatchObject({
+      params: range,
+    });
   });
 
   it('opens a member’s sessions in a drawer', async () => {
@@ -134,7 +173,7 @@ describe('Attendance & Shifts', () => {
 describe('attendance & shifts figures', () => {
   it('selects a card and clears it on a second click', () => {
     const onChange = vi.fn();
-    const items = adminAttendanceStats(stats, { status: 'LATE', role: '' }, onChange);
+    const items = adminAttendanceStats(stats, oneDay, { status: 'LATE', role: '' }, onChange);
     const late = items.find((i) => i.id === 'late')!;
     expect(late.selected).toBe(true);
     late.onSelect?.();
@@ -143,9 +182,24 @@ describe('attendance & shifts figures', () => {
     expect(onChange).toHaveBeenLastCalledWith({ status: '', role: 'DOCTOR' });
   });
 
+  it('averages the rate over the days of a range that have started', () => {
+    const rate = (from: string, to: string) =>
+      adminAttendanceStats(
+        { ...stats, attended_days: 10 },
+        { from, to },
+        { status: '', role: '' },
+        vi.fn(),
+      ).find((i) => i.id === 'rate')!.value;
+    // 10 members over 2 started days; the 5 days still to come don't count.
+    expect(rate(localDay(1), localDay(-5))).toBe(50);
+    expect(rate(localDay(-1), localDay(-5))).toBeNull();
+  });
+
   it('leaves the figures unknown until the day is loaded', () => {
     expect(
-      adminAttendanceStats(null, { status: '', role: '' }, vi.fn()).every((i) => i.value === null),
+      adminAttendanceStats(null, oneDay, { status: '', role: '' }, vi.fn()).every(
+        (i) => i.value === null,
+      ),
     ).toBe(true);
   });
 });

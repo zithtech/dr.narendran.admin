@@ -140,7 +140,7 @@ export function PatientMedicalHistoryTab({
 
       <div className="patient-kpi-card">
         <div className="patient-kpi-label">BMI Score</div>
-        <div className="patient-kpi-val" style={{ color: bmiScore?.color || '#1d4ed8' }}>
+        <div className="patient-kpi-val" style={{ color: bmiScore?.color || 'var(--color-blue-700)' }}>
           {bmiScore?.val || '—'}
         </div>
         <div className="patient-kpi-sub">{bmiScore?.band || 'No data'}</div>
@@ -219,7 +219,7 @@ export function PatientMedicalHistoryTab({
                   setIsEditMode(false);
                   setIsRecordModalOpen(true);
                 }}
-                style={{ backgroundColor: '#2563eb' }}
+                style={{ backgroundColor: 'var(--color-blue-600)' }}
                 aria-label="Record New History"
               >
                 <span className="sr-only">Record New History</span>
@@ -444,7 +444,7 @@ export function PatientMedicalHistoryTab({
                   {currentRecord.previous_medical_history.current_medications.map((m, i) => (
                     <div key={i} className="patient-inset">
                       <div style={{ fontWeight: 650, fontSize: 13, color: '#0f172a' }}>{m.medicine_name}</div>
-                      <div style={{ fontSize: 12, color: '#2563eb' }}>
+                      <div style={{ fontSize: 12, color: 'var(--color-blue-600)' }}>
                         {m.dosage} {m.frequency ? `· ${m.frequency}` : ''}
                       </div>
                       {m.reason && <div style={{ fontSize: 11.5, color: '#64748b' }}>Reason: {m.reason}</div>}
@@ -493,7 +493,7 @@ export function PatientMedicalHistoryTab({
                     {currentRecord.family_medical_history.members.map((m, i) => (
                       <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '4px 8px', fontWeight: 600, color: '#0f172a' }}>{m.relationship}</td>
-                        <td style={{ padding: '4px 8px', fontWeight: 600, color: '#2563eb' }}>{m.disease_name}</td>
+                        <td style={{ padding: '4px 8px', fontWeight: 600, color: 'var(--color-blue-600)' }}>{m.disease_name}</td>
                         <td style={{ padding: '4px 8px' }}>{m.age_at_diagnosis ? `${m.age_at_diagnosis} yrs` : '—'}</td>
                         <td style={{ padding: '4px 8px' }}>
                           <Tag color={m.current_health_status === 'Deceased' ? 'default' : 'green'}>
@@ -669,7 +669,7 @@ export function PatientMedicalHistoryTab({
                 type="primary"
                 icon={<Upload size={13} />}
                 onClick={() => setIsUploadDocOpen(true)}
-                style={{ backgroundColor: '#2563eb', fontSize: 12, fontWeight: 600 }}
+                style={{ backgroundColor: 'var(--color-blue-600)', fontSize: 12, fontWeight: 600 }}
               >
                 Upload Report
               </Button>
@@ -689,9 +689,9 @@ export function PatientMedicalHistoryTab({
                   fontSize: 11.5,
                   fontWeight: 600,
                   cursor: 'pointer',
-                  border: docFilter === 'ALL' ? '1px solid #2563eb' : '1px solid #cbd5e1',
-                  backgroundColor: docFilter === 'ALL' ? '#eff6ff' : '#ffffff',
-                  color: docFilter === 'ALL' ? '#1d4ed8' : '#64748b',
+                  border: docFilter === 'ALL' ? '1px solid var(--color-blue-600)' : '1px solid #cbd5e1',
+                  backgroundColor: docFilter === 'ALL' ? 'var(--color-blue-50)' : '#ffffff',
+                  color: docFilter === 'ALL' ? 'var(--color-blue-700)' : '#64748b',
                 }}
               >
                 All Documents ({documents.length})
@@ -712,9 +712,9 @@ export function PatientMedicalHistoryTab({
                       fontSize: 11.5,
                       fontWeight: 600,
                       cursor: 'pointer',
-                      border: docFilter === type ? '1px solid #2563eb' : '1px solid #cbd5e1',
-                      backgroundColor: docFilter === type ? '#eff6ff' : '#ffffff',
-                      color: docFilter === type ? '#1d4ed8' : '#64748b',
+                      border: docFilter === type ? '1px solid var(--color-blue-600)' : '1px solid #cbd5e1',
+                      backgroundColor: docFilter === type ? 'var(--color-blue-50)' : '#ffffff',
+                      color: docFilter === type ? 'var(--color-blue-700)' : '#64748b',
                     }}
                   >
                     {type} {count > 0 ? `(${count})` : ''}
@@ -777,10 +777,10 @@ export function PatientMedicalHistoryTab({
                             gap: 4,
                             fontSize: 11.5,
                             fontWeight: 600,
-                            color: '#2563eb',
+                            color: 'var(--color-blue-600)',
                             textDecoration: 'none',
                             padding: '3px 8px',
-                            backgroundColor: '#eff6ff',
+                            backgroundColor: 'var(--color-blue-50)',
                             borderRadius: 4,
                           }}
                         >

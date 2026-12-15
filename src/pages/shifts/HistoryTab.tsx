@@ -6,19 +6,34 @@ import { type Column, DataView, type Facet } from '../../components/ui/DataView'
 import { Field, Modal } from '../../components/ui/Modal';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { ActivityCell, Badge } from '../../components/ui/primitives';
+import { StatStrip } from '../../components/ui/StatStrip';
 import { useResource } from '../../hooks/useResource';
 import { timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import type { AssignPreset } from './AssignShiftDrawer';
+import { historyStats } from './shiftStats';
 import { type AssignmentRecord, describeAssignment, SHORT_TYPE_LABEL } from './shiftTypes';
 
 const FACETS: Facet<AssignmentRecord>[] = [
-  { id: 'type', label: 'Type', allLabel: 'All types', value: (a) => SHORT_TYPE_LABEL[a.assignment_type] ?? a.assignment_type },
+  {
+    quick: true,
+    id: 'type',
+    label: 'Type',
+    allLabel: 'All types',
+    value: (a) => SHORT_TYPE_LABEL[a.assignment_type] ?? a.assignment_type,
+  },
   { id: 'role', label: 'Role', allLabel: 'All roles', value: (a) => a.user_role ?? 'No role' },
-  { id: 'shift', label: 'Shift', allLabel: 'All shifts', value: (a) => (a.is_week_off ? 'Weekly off' : (a.shift_name ?? 'Rotation')) },
+  {
+    quick: true,
+    id: 'shift',
+    label: 'Shift',
+    allLabel: 'All shifts',
+    value: (a) => (a.is_week_off ? 'Weekly off' : (a.shift_name ?? 'Rotation')),
+  },
   {
     id: 'status',
+    quick: true,
     label: 'Status',
     allLabel: 'All statuses',
     value: (a) => a.status,
@@ -27,7 +42,13 @@ const FACETS: Facet<AssignmentRecord>[] = [
   },
 ];
 
-const period = (a: AssignmentRecord) => a.specific_date ?? `${a.effective_from} → ${a.effective_to ?? 'ongoing'}`;
+const COLUMN_GROUPS = [
+  { id: 'assignment', label: 'Assignment', description: 'Who works which shift, and when.' },
+  { id: 'record', label: 'Record', description: 'Its state and who last changed it.' },
+];
+
+const period = (a: AssignmentRecord) =>
+  a.specific_date ?? `${a.effective_from} → ${a.effective_to ?? 'ongoing'}`;
 
 const iconBtn =
   'ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 transition-colors cursor-pointer';
@@ -50,7 +71,10 @@ export default function HistoryTab({
   reloadKey: number;
 }) {
   const { message } = App.useApp();
-  const resource = useResource<AssignmentRecord>(`shifts/assignments?limit=2000&_=${reloadKey}`, 'shift assignments');
+  const resource = useResource<AssignmentRecord>(
+    `shifts/assignments?limit=2000&_=${reloadKey}`,
+    'shift assignments',
+  );
   const [cancelling, setCancelling] = useState<AssignmentRecord | null>(null);
   const [reason, setReason] = useState('');
   const [ending, setEnding] = useState<AssignmentRecord | null>(null);
@@ -76,36 +100,48 @@ export default function HistoryTab({
     () => [
       {
         id: 'user_name',
+        group: 'assignment',
+        hideable: false,
         header: 'Person',
         sort: (a) => a.user_name.toLowerCase(),
         cell: (a) => (
-          <div className="flex flex-col min-w-0">
-            <span className="font-medium text-slate-800 truncate">{a.user_name}</span>
-            <span className="text-[11.5px] text-slate-500 truncate">{[a.user_role, a.branch_name].filter(Boolean).join(' · ') || '—'}</span>
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate font-medium text-slate-800">{a.user_name}</span>
+            <span className="truncate text-[11.5px] text-slate-500">
+              {[a.user_role, a.branch_name].filter(Boolean).join(' · ') || '—'}
+            </span>
           </div>
         ),
       },
       {
         id: 'shift',
+        group: 'assignment',
         header: 'Assignment',
         exportValue: (a) => describeAssignment(a),
         cell: (a) => (
-          <div className="flex items-center gap-1.5 min-w-0">
-            {a.color_code && !a.is_week_off && <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ background: a.color_code }} />}
+          <div className="flex min-w-0 items-center gap-1.5">
+            {a.color_code && !a.is_week_off && (
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                style={{ background: a.color_code }}
+              />
+            )}
             <span className="text-slate-800">{describeAssignment(a)}</span>
           </div>
         ),
       },
       {
         id: 'assignment_type',
+        group: 'assignment',
         header: 'Type',
         hideBelow: 'md',
         sort: (a) => a.assignment_type,
         exportValue: (a) => SHORT_TYPE_LABEL[a.assignment_type],
-        cell: (a) => <Badge tone="blue">{SHORT_TYPE_LABEL[a.assignment_type] ?? a.assignment_type}</Badge>,
+        cell: (a) => <Badge>{SHORT_TYPE_LABEL[a.assignment_type] ?? a.assignment_type}</Badge>,
       },
       {
         id: 'period',
+        group: 'assignment',
         header: 'Period',
         sort: (a) => a.effective_from,
         exportValue: period,
@@ -113,6 +149,7 @@ export default function HistoryTab({
       },
       {
         id: 'status',
+        group: 'record',
         header: 'Status',
         sort: (a) => a.status,
         cell: (a) =>
@@ -121,25 +158,34 @@ export default function HistoryTab({
           ) : (
             <span className="flex flex-col items-start gap-0.5">
               <Badge tone="red">Cancelled</Badge>
-              {a.cancel_reason && <span className="text-[11px] text-slate-500">{a.cancel_reason}</span>}
+              {a.cancel_reason && (
+                <span className="text-[11px] text-slate-500">{a.cancel_reason}</span>
+              )}
             </span>
           ),
       },
       {
         id: 'activity',
+        group: 'record',
         header: 'Activity',
         hideBelow: 'lg',
         sort: (a) => new Date(a.cancelled_at ?? a.created_at).getTime(),
         exportValue: (a) => `Assigned by ${a.assigned_by_name ?? 'unknown'} ${a.created_at}`,
         cell: (a) =>
           a.cancelled_at ? (
-            <ActivityCell label={`Cancelled by ${a.cancelled_by_name ?? 'unknown'}`} when={timeAgo(a.cancelled_at)} />
+            <ActivityCell
+              label={`Cancelled by ${a.cancelled_by_name ?? 'unknown'}`}
+              when={timeAgo(a.cancelled_at)}
+            />
           ) : (
-            <ActivityCell label={`Assigned by ${a.assigned_by_name ?? 'unknown'}`} when={timeAgo(a.created_at)} />
+            <ActivityCell
+              label={`Assigned by ${a.assigned_by_name ?? 'unknown'}`}
+              when={timeAgo(a.created_at)}
+            />
           ),
       },
     ],
-    []
+    [],
   );
 
   return (
@@ -149,7 +195,20 @@ export default function HistoryTab({
         canCreate={false}
         canUpdate={false}
         canDelete={false}
-        overline="Workforce"
+        layout="workspace"
+        accent="teal"
+        // Not the Assignments tab's: both belong to one module.
+        prefsKey="SHIFT_ASSIGNMENT_HISTORY"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip
+              label="Assignment history summary"
+              items={historyStats(resource.items, new Date(resource.syncedAt ?? 0))}
+              loading={!resource.syncedAt}
+            />
+          )
+        }
         title="Shift Management"
         subtitle="Assignment history: every assignment, including cancelled and replaced ones."
         icon={History}
@@ -157,7 +216,14 @@ export default function HistoryTab({
         nounPlural="assignments"
         resource={resource}
         searchPlaceholder="Search person, shift, notes…"
-        searchFields={(a) => [a.user_name, a.user_role, a.shift_name, a.shift_code, a.notes, a.assigned_by_name]}
+        searchFields={(a) => [
+          a.user_name,
+          a.user_role,
+          a.shift_name,
+          a.shift_code,
+          a.notes,
+          a.assigned_by_name,
+        ]}
         facets={FACETS}
         dateOf={(a) => a.created_at}
         columns={columns}
@@ -165,7 +231,11 @@ export default function HistoryTab({
         panelTop={tabs}
         extraActions={
           canAssign ? (
-            <button type="button" className={headerButtonClass.secondary} onClick={() => onAssign(null)}>
+            <button
+              type="button"
+              className={headerButtonClass.secondary}
+              onClick={() => onAssign(null)}
+            >
               <CalendarPlus size={13} className="text-slate-500" aria-hidden="true" />
               <span>Assign shift</span>
             </button>
@@ -174,24 +244,27 @@ export default function HistoryTab({
         rowActions={(a) =>
           (canEdit || canCancel) && a.status === 'ACTIVE' ? (
             <div className="inline-flex items-center gap-1">
-              {canEdit && !a.specific_date && a.assignment_type !== 'DAILY' && a.assignment_type !== 'EXCEPTION' && (
-                <button
-                  type="button"
-                  className={`${iconBtn} hover:text-blue-600 hover:bg-blue-50`}
-                  title="Set end date"
-                  aria-label={`Set end date for ${a.user_name}`}
-                  onClick={() => {
-                    setEnding(a);
-                    setEndDate(a.effective_to ?? '');
-                  }}
-                >
-                  <CalendarClock size={14} />
-                </button>
-              )}
+              {canEdit &&
+                !a.specific_date &&
+                a.assignment_type !== 'DAILY' &&
+                a.assignment_type !== 'EXCEPTION' && (
+                  <button
+                    type="button"
+                    className={`${iconBtn} hover:bg-blue-50 hover:text-blue-600`}
+                    title="Set end date"
+                    aria-label={`Set end date for ${a.user_name}`}
+                    onClick={() => {
+                      setEnding(a);
+                      setEndDate(a.effective_to ?? '');
+                    }}
+                  >
+                    <CalendarClock size={14} />
+                  </button>
+                )}
               {canCancel && (
                 <button
                   type="button"
-                  className={`${iconBtn} hover:text-rose-600 hover:bg-rose-50`}
+                  className={`${iconBtn} hover:bg-rose-50 hover:text-rose-600`}
                   title="Cancel assignment"
                   aria-label={`Cancel assignment for ${a.user_name}`}
                   onClick={() => {
@@ -211,17 +284,33 @@ export default function HistoryTab({
         open={!!cancelling}
         onClose={() => !busy && setCancelling(null)}
         size="sm"
+        className="ui-theme-teal"
         title="Cancel assignment"
-        description={cancelling ? `${cancelling.user_name}: ${describeAssignment(cancelling)}` : undefined}
+        description={
+          cancelling ? `${cancelling.user_name}: ${describeAssignment(cancelling)}` : undefined
+        }
       >
         <div className="ui-modal-body flex flex-col gap-3">
-          <p className="text-xs text-slate-600">The assignment stays in the history, marked as cancelled.</p>
+          <p className="text-xs text-slate-600">
+            The assignment stays in the history, marked as cancelled.
+          </p>
           <Field label="Reason" hint="Optional">
-            <textarea className="ui-textarea" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <textarea
+              className="ui-textarea"
+              rows={3}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
           </Field>
         </div>
         <div className="ui-modal-foot">
-          <button type="button" className="ui-btn ui-btn-subtle" disabled={busy} onClick={() => setCancelling(null)}>
+          <button
+            type="button"
+            className="ui-btn ui-btn-subtle"
+            disabled={busy}
+            onClick={() => setCancelling(null)}
+          >
             Keep
           </button>
           <button
@@ -230,7 +319,13 @@ export default function HistoryTab({
             disabled={busy}
             onClick={() => {
               if (!cancelling) return;
-              void run(() => api.delete(`shifts/assignments/${cancelling.id}`, { data: { reason: reason.trim() || null } }), 'Assignment cancelled');
+              void run(
+                () =>
+                  api.delete(`shifts/assignments/${cancelling.id}`, {
+                    data: { reason: reason.trim() || null },
+                  }),
+                'Assignment cancelled',
+              );
             }}
           >
             {busy ? 'Cancelling…' : 'Cancel assignment'}
@@ -242,16 +337,28 @@ export default function HistoryTab({
         open={!!ending}
         onClose={() => !busy && setEnding(null)}
         size="sm"
+        className="ui-theme-teal"
         title="Set end date"
         description={ending ? `${ending.user_name}: ${describeAssignment(ending)}` : undefined}
       >
         <div className="ui-modal-body flex flex-col gap-3">
           <Field label="Ends on" hint="Leave empty to keep the assignment ongoing.">
-            <input type="date" className="ui-input" min={ending?.effective_from} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <input
+              type="date"
+              className="ui-input"
+              min={ending?.effective_from}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+            />
           </Field>
         </div>
         <div className="ui-modal-foot">
-          <button type="button" className="ui-btn ui-btn-subtle" disabled={busy} onClick={() => setEnding(null)}>
+          <button
+            type="button"
+            className="ui-btn ui-btn-subtle"
+            disabled={busy}
+            onClick={() => setEnding(null)}
+          >
             Cancel
           </button>
           <button
@@ -260,7 +367,11 @@ export default function HistoryTab({
             disabled={busy}
             onClick={() => {
               if (!ending) return;
-              void run(() => api.patch(`shifts/assignments/${ending.id}`, { effectiveTo: endDate || null }), 'End date saved');
+              void run(
+                () =>
+                  api.patch(`shifts/assignments/${ending.id}`, { effectiveTo: endDate || null }),
+                'End date saved',
+              );
             }}
           >
             {busy ? 'Saving…' : 'Save'}

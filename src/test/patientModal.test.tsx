@@ -235,13 +235,13 @@ describe('Patient Create/Edit Modal - Residential Address fields', () => {
     // Check Referrals card exists
     expect(screen.getAllByText('Referrals').length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByText('Specify patient referral channel and referring doctor or partner.'),
+      screen.getByText('Referral channel and referring doctor or partner.'),
     ).toBeInTheDocument();
 
     // Check dropdowns
-    expect(screen.getByLabelText('Referred by')).toBeInTheDocument();
+    expect(screen.getByLabelText('Channel')).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Choose 'Referred by' first/).length,
+      screen.getAllByText(/Select a channel first/).length,
     ).toBeGreaterThanOrEqual(1);
   });
 

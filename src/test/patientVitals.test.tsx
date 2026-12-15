@@ -88,19 +88,19 @@ describe('PatientModal & Past Medical History - Physical Vitals & Dynamic Metric
     expect(screen.queryByText('Physical Vitals & Metrics')).not.toBeInTheDocument();
   });
 
-  it('renders BP, Blood Sugar, and Body Temperature fields in Physical Vitals & Biometrics in the Past Medical History tab', async () => {
+  it('renders BP, Blood Sugar, and Body Temperature fields in Physical vitals & biometrics in the Past Medical History tab', async () => {
     renderWithProviders(
       <PatientModal isOpen={true} onClose={() => {}} patient={null} initialStep="history" onSave={() => {}} />,
     );
 
-    expect(screen.getByText('Physical Vitals & Biometrics')).toBeInTheDocument();
+    expect(screen.getByText('Physical vitals & biometrics')).toBeInTheDocument();
     expect(screen.getByLabelText(/Blood Pressure \(BP\)/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Blood Sugar/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Body Temperature/i)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Add Custom Field/i }).length).toBeGreaterThanOrEqual(1);
   }, 15000);
 
-  it('allows dynamically adding and removing custom vital fields in Physical Vitals & Biometrics', async () => {
+  it('allows dynamically adding and removing custom vital fields in Physical vitals & biometrics', async () => {
     renderWithProviders(
       <PatientModal isOpen={true} onClose={() => {}} patient={null} initialStep="history" onSave={() => {}} />,
     );

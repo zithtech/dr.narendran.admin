@@ -200,6 +200,8 @@ export default function PatientTimelinesPage() {
       dateLabel="Registered"
       columns={columns}
       nameOf={(p) => formatPatientDisplayName(p.name, codeOf(p))}
+      view="drawer"
+      viewOpenLabel="Open timeline"
       onRowClick={openTimeline}
       minTableWidth={720}
       enableDesktopCardView

@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Columns3,
+  Eye,
   FileSpreadsheet,
   ListFilter,
   type LucideIcon,
@@ -35,7 +36,13 @@ import { useIsBelow } from '../../shared/layout/breakpoints';
 import { getErrorMessage } from '../../utils/errors';
 import { CARD_SCROLL } from './cardScrollLayout';
 import { type ColumnGroup, ColumnsPanel } from './ColumnsPanel';
-import { CommonPagination, type CsvValue, exportToCSV, PrimaryAvatarCell } from './CommonTable';
+import {
+  CommonPagination,
+  type CsvValue,
+  exportToCSV,
+  formatCsvValue,
+  PrimaryAvatarCell,
+} from './CommonTable';
 import {
   AppliedFilters,
   type BackLink,
@@ -48,6 +55,7 @@ import { type FilterSection, FiltersPanel } from './FiltersPanel';
 import { ConfirmDialog } from './Modal';
 import { headerButtonClass, PageHeader } from './PageHeader';
 import { Alert, cx } from './primitives';
+import { RowViewDrawer } from './RowViewDrawer';
 import { SearchableSelect } from './SearchableSelect';
 import { ViewModeSwitcher } from './ViewModeSwitcher';
 
@@ -107,7 +115,7 @@ function defaultExportValue(item: unknown, id: string): string {
   const text = (v: unknown): string =>
     v === null || v === undefined || typeof v === 'object'
       ? '' // objects have no meaningful flat text; never write "[object Object]"
-      : String(v as string | number | boolean);
+      : String(v);
   if (Array.isArray(val)) {
     return val
       .map((v: unknown) => (v !== null && typeof v === 'object' && 'name' in v ? text(v.name) : text(v)))
@@ -211,6 +219,16 @@ export interface DataViewProps<T extends { id: string }> {
   keepDefaultActions?: boolean;
   /** Makes the whole row clickable (e.g. to open a details drawer). */
   onRowClick?: (item: T) => void;
+  /**
+   * What the View button of each row opens. 'auto' (default): the same as clicking the row,
+   * else a read-only drawer built from the columns. 'drawer': always that drawer, for lists
+   * whose rows lead to a page or a form. 'own': no button, `rowActions` already has one.
+   */
+  view?: 'auto' | 'drawer' | 'own';
+  /** Adds a button to the read-only drawer that does what clicking the row does. */
+  viewOpenLabel?: string;
+  /** More about the row in the read-only drawer, e.g. a long text. */
+  viewExtra?: (item: T) => ReactNode;
   /** Highlights the row whose details are currently open. */
   activeId?: string | null;
   /** Optional extra action buttons (e.g. Import Excel, Export Template) */
@@ -253,6 +271,8 @@ export interface DataViewProps<T extends { id: string }> {
   back?: BackLink;
   /** Workspace layout: a small tag after the title, e.g. the specialization of a doctor. */
   titleTag?: string | undefined;
+  /** Workspace layout: no icon, an accent count pill, and the sync time beside the title. */
+  plainTitle?: boolean;
   /** Workspace layout: a row between the title and the filters, e.g. a StatStrip. */
   summary?: ReactNode;
   /** Keeps the list mounted but out of sight, so its filters and page survive a detail view. */
@@ -266,6 +286,8 @@ export interface DataViewProps<T extends { id: string }> {
   grouping?: RowGrouping<T>;
   /** Workspace layout: an extra control after the filters. */
   toolbarExtra?: ReactNode;
+  /** Extra buttons for the ticked rows; also shows the checkboxes when rows cannot be deleted. */
+  bulkActions?: ((items: T[], clear: () => void) => ReactNode) | undefined;
   /** What the rows belong to, e.g. a date. A new value starts again on page 1. */
   scope?: string;
   /** Heading and hint of the empty state when there are no rows at all. */
@@ -349,7 +371,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     rowActions,
     keepDefaultActions,
     onRowClick,
-    activeId,
+    view = 'auto',
+    viewOpenLabel,
+    viewExtra,
+    activeId: pageActiveId,
     extraActions,
     panelTop,
     moduleSlug,
@@ -371,8 +396,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     concealed = false,
     back,
     titleTag,
+    plainTitle,
     grouping,
     toolbarExtra,
+    bulkActions,
     scope,
     emptyTitle = `No ${nounPlural} yet`,
     emptyHint,
@@ -692,6 +719,23 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     });
   };
 
+  /* ── View a row ────────────────────────────────────────── */
+
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  // Gone from the list (deleted, or another page): the drawer closes with it.
+  const viewing = items.find((i) => i.id === viewingId) ?? null;
+  const activeId = viewing?.id ?? pageActiveId;
+  /** The row in words: `nameOf`, else what its first column exports. */
+  const rowName = (item: T): string => {
+    const first = columns[0];
+    const value = first?.exportAs?.[0]?.value(item) ?? first?.exportValue?.(item);
+    return nameOf?.(item) ?? (formatCsvValue(value) || capitalize(noun));
+  };
+  const openView = (item: T) => {
+    if (onRowClick && view === 'auto') onRowClick(item);
+    else setViewingId(item.id);
+  };
+
   /* ── Selection & delete ────────────────────────────────── */
 
   const selectedItems = items.filter((i) => selected.has(i.id));
@@ -826,8 +870,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     : 'Syncing…';
   // Whether any row exists at all (vs. none matching the search and filters).
   const hasData = server ? server.overall > 0 || items.length > 0 : items.length > 0;
-  const showCheckCol = isDeleteAllowed && Boolean(onDelete);
+  const showCheckCol = (isDeleteAllowed && Boolean(onDelete)) || Boolean(bulkActions);
   const showActionsCol =
+    view !== 'own' ||
     Boolean(rowActions) ||
     (Boolean(onEdit) && isUpdateAllowed) ||
     (Boolean(onDelete) && isDeleteAllowed);
@@ -1444,6 +1489,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             icon={Icon}
             back={back}
             tag={titleTag}
+            plainTitle={plainTitle}
             count={syncedAt ? overallCount : null}
             syncedLabel={syncedLabel}
             actions={headerActions}
@@ -1995,6 +2041,20 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                                 )}
                               >
                                 <div className="ui-row-actions flex items-center justify-end gap-1">
+                                  {view !== 'own' && (
+                                    <button
+                                      type="button"
+                                      className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openView(item);
+                                      }}
+                                      aria-label={`View ${rowName(item)}`}
+                                      title="View"
+                                    >
+                                      <Eye size={14} aria-hidden="true" />
+                                    </button>
+                                  )}
                                   {rowActions?.(item)}
                                   {(!rowActions || keepDefaultActions) && onEdit && isUpdateAllowed && (
                                     <button
@@ -2062,6 +2122,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               >
                 Clear selection
               </button>
+              {bulkActions?.(selectedItems, () => setSelected(new Set()))}
               {onDelete && isDeleteAllowed && (
                 <button
                   type="button"
@@ -2109,6 +2170,38 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         >
           {renderFilterControls(true)}
         </FilterSheet>
+      )}
+
+      {viewing && (
+        <RowViewDrawer
+          item={viewing}
+          name={rowName(viewing)}
+          noun={noun}
+          icon={Icon}
+          columns={columns}
+          groups={columnGroups}
+          extra={viewExtra?.(viewing)}
+          onClose={() => setViewingId(null)}
+          onEdit={
+            onEdit && isUpdateAllowed
+              ? () => {
+                  setViewingId(null);
+                  onEdit(viewing);
+                }
+              : undefined
+          }
+          open={
+            viewOpenLabel && onRowClick
+              ? {
+                  label: viewOpenLabel,
+                  onClick: () => {
+                    setViewingId(null);
+                    onRowClick(viewing);
+                  },
+                }
+              : undefined
+          }
+        />
       )}
 
       {onDelete && (

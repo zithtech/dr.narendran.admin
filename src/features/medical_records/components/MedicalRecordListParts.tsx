@@ -108,7 +108,10 @@ export function MedicalRecordCard({
   record: r,
   onOpenDossier,
   ...actions
-}: RecordActions & { record: MedicalRecord; onOpenDossier: () => void }) {
+}: RecordActions & {
+  record: MedicalRecord; /** Left out on the patient's own page. */
+  onOpenDossier?: () => void;
+}) {
   return (
     // The buttons inside are the keyboard route; the card is a bigger click target.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
@@ -173,19 +176,23 @@ export function MedicalRecordCard({
       </div>
 
       <div className="flex min-w-0 items-center justify-between gap-2 border-t border-slate-100 pt-2">
-        <button
-          type="button"
-          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-teal-200/60 bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenDossier();
-          }}
-          title="Open patient dossier"
-          aria-label={`Open dossier of ${r.patientName}`}
-        >
-          <FolderOpen size={12} aria-hidden="true" />
-          <span>Dossier</span>
-        </button>
+        {onOpenDossier ? (
+          <button
+            type="button"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-teal-200/60 bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDossier();
+            }}
+            title="Open patient dossier"
+            aria-label={`Open dossier of ${r.patientName}`}
+          >
+            <FolderOpen size={12} aria-hidden="true" />
+            <span>Dossier</span>
+          </button>
+        ) : (
+          <span />
+        )}
         <RecordActionButtons record={r} {...actions} />
       </div>
     </div>

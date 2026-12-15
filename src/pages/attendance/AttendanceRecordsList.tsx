@@ -15,7 +15,15 @@ import {
   ROLE_LABELS,
   splitScope,
 } from './adminAttendanceStats';
-import { AttendanceStatusPill, clock, isToday, statusOf } from './AttendanceListParts';
+import {
+  AttendanceStatusPill,
+  clock,
+  dateLabel,
+  isToday,
+  statusOf,
+  weekdayLabel,
+} from './AttendanceListParts';
+import { type AttendanceRange, isOneDay } from './attendanceRange';
 import {
   type AttendancePunchItem,
   computeBreakSecondsFromPunches,
@@ -54,9 +62,9 @@ export interface AdminAttendanceRecord {
 
 type Row = AdminAttendanceRecord;
 
-/** One page of a day's records; the status and role come in the scope tab. */
+/** One page of the records of the chosen days, newest day first; the status and role come in the scope tab. */
 export async function fetchAttendancePage(
-  date: string,
+  range: AttendanceRange,
   q: ServerListQuery,
 ): Promise<ServerPage<Row>> {
   const { status, role } = splitScope(q.tab);
@@ -64,7 +72,8 @@ export async function fetchAttendancePage(
     'attendance/admin/records',
     {
       params: {
-        date,
+        startDate: range.from,
+        endDate: range.to,
         page: q.page,
         limit: q.perPage,
         ...(role ? { userType: role } : {}),
@@ -108,7 +117,7 @@ const sessionsLabel = (r: Row) => {
 
 const COLUMN_GROUPS = [
   { id: 'member', label: 'Member', description: 'Who, their role and shift.' },
-  { id: 'time', label: 'Time', description: 'Check in, check out, breaks and work.' },
+  { id: 'time', label: 'Time', description: 'Day, check in, check out, breaks and work.' },
 ];
 
 function columns(openSessions: (r: Row) => void): Column<Row>[] {
@@ -122,7 +131,6 @@ function columns(openSessions: (r: Row) => void): Column<Row>[] {
       exportAs: [
         { header: 'Member', value: memberOf },
         { header: 'Role', value: roleLineOf },
-        { header: 'Date', value: (r) => r.date.slice(0, 10) },
       ],
       cell: (r) => <PrimaryCell name={memberOf(r)} sub={roleLineOf(r)} />,
     },
@@ -145,6 +153,15 @@ function columns(openSessions: (r: Row) => void): Column<Row>[] {
       sort: statusOf,
       exportValue: statusOf,
       cell: (r) => <AttendanceStatusPill record={r} />,
+    },
+    {
+      id: 'date',
+      header: 'Date',
+      group: 'time',
+      exportValue: (r) => r.date.slice(0, 10),
+      cell: (r) => (
+        <TwoLineCell main={dateLabel(r)} sub={weekdayLabel(r)} className="whitespace-nowrap" />
+      ),
     },
     {
       id: 'check_in',
@@ -257,18 +274,19 @@ function RecordCardView({
         { label: 'Break', value: breakLabel(breakSecondsOf(r)) },
         { label: 'Work hours', value: formatMinutes(r.total_working_minutes) },
       ]}
-      footer={[shiftOf(r), sessionsLabel(r)].filter(Boolean).join(' · ')}
+      footer={[dateLabel(r), shiftOf(r), sessionsLabel(r)].filter(Boolean).join(' · ')}
       actions={actions}
       onOpen={onOpen}
     />
   );
 }
 
-/** The Manage Attendance tab: every member's record on the chosen day, paged by the server. */
+/** The Manage Attendance tab: every member's record on the chosen days, paged by the server. */
 export function AttendanceRecordsList({
   resource,
   title,
   summary,
+  range,
   scope,
   onScopeChange,
   extraActions,
@@ -284,6 +302,8 @@ export function AttendanceRecordsList({
   title: string;
   /** Tabs and cards, under the title. */
   summary: ReactNode;
+  /** The chosen days. */
+  range: AttendanceRange;
   scope: AttendanceScope;
   onScopeChange: (scope: AttendanceScope) => void;
   extraActions: ReactNode;
@@ -330,7 +350,7 @@ export function AttendanceRecordsList({
         layout="workspace"
         accent="teal"
         title={title}
-        subtitle="Every member's attendance on the chosen day: check in and out, breaks, sessions and status."
+        subtitle="Every member's attendance on the chosen days: check in and out, breaks, sessions and status."
         icon={UserCheck}
         noun="record"
         nounPlural="records"
@@ -347,7 +367,7 @@ export function AttendanceRecordsList({
         facets={[]}
         activeTab={joinScope(scope)}
         onTabChange={() => onScopeChange(NO_SCOPE)}
-        scope={joinScope(scope)}
+        scope={`${range.from}|${range.to}|${joinScope(scope)}`}
         toolbarExtra={
           <>
             <QuickSelect placement="toolbar" {...statusSelect} />
@@ -358,11 +378,9 @@ export function AttendanceRecordsList({
         columns={cols}
         onRowClick={(r) => setOpenId(r.id)}
         activeId={openId}
-        rowActions={sessionsButton}
-        keepDefaultActions
         onEdit={onEdit}
         onDelete={onDelete}
-        nameOf={(r) => `the record of ${memberOf(r)}`}
+        nameOf={(r) => `the record of ${memberOf(r)} on ${dateLabel(r)}`}
         deleteWarning="The record and its sessions are deleted for good."
         canCreate={canCreate}
         canUpdate={canUpdate}
@@ -405,14 +423,14 @@ export function AttendanceRecordsList({
             }
           />
         )}
-        emptyTitle="No attendance on this day"
+        emptyTitle={isOneDay(range) ? 'No attendance on this day' : 'No attendance on these days'}
         emptyHint="Records appear as members clock in, or add one with Add Record."
       />
       <SessionsDrawer
         open={open !== null}
         onClose={() => setOpenId(null)}
         title={open ? memberOf(open) : ''}
-        subtitle={open ? `${roleLineOf(open)} · ${sessionsLabel(open)}` : ''}
+        subtitle={open ? `${dateLabel(open)} · ${roleLineOf(open)} · ${sessionsLabel(open)}` : ''}
         tags={open ? <AttendanceStatusPill record={open} /> : null}
         stats={
           open

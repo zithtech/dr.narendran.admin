@@ -29,6 +29,10 @@ export interface ImageUploadFieldProps {
   uploadEndpoint?: string | undefined;
   /** Called after a successful upload with the stored URL and its storage key. */
   onUploaded?: ((result: { url: string; key: string }) => void) | undefined;
+  /** `profile` stacks a large photo, a caption and a full-width button for a side card. */
+  variant?: 'row' | 'profile' | undefined;
+  /** Shown under the photo in the `profile` variant. */
+  caption?: React.ReactNode;
 }
 
 export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
@@ -44,6 +48,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   helperText = 'Supports JPG, PNG, WEBP, GIF up to 10MB',
   uploadEndpoint,
   onUploaded,
+  variant = 'row',
+  caption,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -158,6 +164,79 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
       fileInputRef.current.value = '';
     }
   };
+
+  if (variant === 'profile') {
+    const blocked = disabled || isUploading;
+    return (
+      <div className="ui-photo-card">
+        <input
+          ref={fileInputRef}
+          id={id}
+          type="file"
+          aria-label="Profile photo"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          style={{ display: 'none' }}
+          onChange={handleFileChange}
+          disabled={blocked}
+        />
+        <div
+          className={`ui-photo-card-drop ${isDragging ? 'is-dragging' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!blocked) setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+        >
+          <Avatar key={displayImage} name={name} src={displayImage ? resolveImageUrl(displayImage) || displayImage : null} size={88} />
+          {isUploading && (
+            <div className="ui-photo-card-busy">
+              <Loader2 size={20} className="animate-spin" />
+            </div>
+          )}
+        </div>
+        {caption}
+        <button
+          type="button"
+          className="patient-footer-btn patient-footer-btn-secondary"
+          disabled={blocked}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          {isUploading ? 'Uploading…' : displayImage ? 'Change photo' : 'Upload photo'}
+        </button>
+        <div className="ui-photo-card-links">
+          <span>or</span>
+          <button type="button" onClick={() => setShowUrlInput(!showUrlInput)}>
+            {showUrlInput ? 'hide image URL' : 'paste an image URL'}
+          </button>
+          {displayImage && !isUploading && (
+            <button type="button" className="is-danger" disabled={disabled} onClick={handleRemove}>
+              Remove
+            </button>
+          )}
+        </div>
+        {showUrlInput && (
+          <input
+            type="text"
+            className="ui-input"
+            aria-label="Image URL"
+            value={value}
+            disabled={blocked}
+            onChange={(e) => {
+              onChange(e.target.value);
+              setPreviewBlobUrl(null);
+            }}
+            placeholder="https://…"
+          />
+        )}
+        {(uploadError || error) && (
+          <div className="ui-photo-card-error" role="alert">
+            {uploadError || error}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

@@ -469,6 +469,7 @@ export default function MedicineInventory() {
         createLabel="Add Strength Variant"
         onCreate={() => openForm('variant')}
         canCreate={isInvCreatable}
+        view="own"
         onRowClick={setViewing}
         activeId={viewing?.id ?? null}
         enableDesktopCardView

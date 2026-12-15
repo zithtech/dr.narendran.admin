@@ -11,9 +11,11 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
 
+import { validateMapLink } from '../lib/mapLink';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
+import { MapLinkPreview } from './ui/MapLinkPreview';
 import { Modal } from './ui/Modal';
 import { Alert, Badge } from './ui/primitives';
 
@@ -27,6 +29,7 @@ export interface Hospital {
   city?: string | null;
   state?: string | null;
   pincode?: string | null;
+  map_link?: string | null;
   phone: string | null;
   email: string | null;
   status: 'ACTIVE' | 'INACTIVE';
@@ -144,6 +147,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [pincode, setPincode] = useState('');
+  const [mapLink, setMapLink] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
@@ -180,6 +184,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
         setCity(hospital.city || '');
         setState(hospital.state || '');
         setPincode(hospital.pincode || '');
+        setMapLink(hospital.map_link || '');
         setPhone(hospital.phone || '');
         setEmail(hospital.email || '');
         setStatus(hospital.status || 'ACTIVE');
@@ -190,6 +195,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
         setCity('');
         setState('');
         setPincode('');
+        setMapLink('');
         setPhone('');
         setEmail('');
         setStatus('ACTIVE');
@@ -264,6 +270,14 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
     }
   };
 
+  const handleMapLinkChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setMapLink(val);
+    if (touched.mapLink) {
+      setErrors((prev) => ({ ...prev, mapLink: validateMapLink(val) }));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading || submittingRef.current) return;
@@ -276,6 +290,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
     const cityErr = validateHospitalCity(city);
     const stateErr = validateHospitalState(state);
     const pincodeErr = validateHospitalPincode(pincode);
+    const mapLinkErr = validateMapLink(mapLink);
 
     const newErrors: Record<string, string | undefined> = {
       name: nameErr,
@@ -286,6 +301,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
       city: cityErr,
       state: stateErr,
       pincode: pincodeErr,
+      mapLink: mapLinkErr,
     };
 
     setTouched({
@@ -297,10 +313,11 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
       city: true,
       state: true,
       pincode: true,
+      mapLink: true,
     });
     setErrors(newErrors);
 
-    if (nameErr || emailErr || phoneErr || addr1Err || addr2Err || cityErr || stateErr || pincodeErr) {
+    if (Object.values(newErrors).some(Boolean)) {
       setError('Please correct the highlighted fields before saving.');
       bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
@@ -324,6 +341,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
           city: city.trim() || null,
           state: state.trim() || null,
           pincode: pincode.trim() || null,
+          map_link: mapLink.trim() || null,
           address:
             [addressLine1.trim(), addressLine2.trim(), city.trim(), state.trim(), pincode.trim()]
               .filter(Boolean)
@@ -1112,6 +1130,62 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                         <span>{errors.pincode}</span>
                       </div>
                     )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="hospital-map-link"
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: '#334155',
+                      display: 'block',
+                      marginBottom: 5,
+                    }}
+                  >
+                    Map link
+                  </label>
+                  <input
+                    id="hospital-map-link"
+                    className="ui-input"
+                    type="url"
+                    maxLength={2048}
+                    value={mapLink}
+                    onChange={handleMapLinkChange}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, mapLink: true }));
+                      setErrors((prev) => ({ ...prev, mapLink: validateMapLink(mapLink) }));
+                    }}
+                    placeholder="Paste the Google Maps link, e.g. https://maps.app.goo.gl/..."
+                    aria-invalid={!!errors.mapLink}
+                    aria-describedby={errors.mapLink ? 'hospital-map-link-error' : undefined}
+                    style={{
+                      borderColor: errors.mapLink ? '#ef4444' : undefined,
+                      boxShadow: errors.mapLink ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                    }}
+                  />
+                  {errors.mapLink && (
+                    <div
+                      id="hospital-map-link-error"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        marginTop: 4,
+                        color: '#dc2626',
+                        fontSize: 11,
+                      }}
+                    >
+                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                      <span>{errors.mapLink}</span>
+                    </div>
+                  )}
+                  <div style={{ marginTop: 10 }}>
+                    <MapLinkPreview
+                      link={mapLink}
+                      title={`Map of ${name.trim() || 'the hospital location'}`}
+                    />
                   </div>
                 </div>
               </div>

@@ -6,18 +6,39 @@ import { type Column, DataView, type Facet, PrimaryCell } from '../../components
 import { statusFacet } from '../../components/ui/facets';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Badge, StatusDot } from '../../components/ui/primitives';
+import { StatStrip } from '../../components/ui/StatStrip';
 import { usePermission } from '../../context/PermissionContext';
 import type { Resource } from '../../hooks/useResource';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
+import { plural } from '../networkStats';
 import type { AssignPreset } from './AssignShiftDrawer';
 import ShiftFormDrawer from './ShiftFormDrawer';
+import { shiftStats } from './shiftStats';
 import { minutesLabel, type Shift, type ShiftMeta, shiftWindow, titleCase } from './shiftTypes';
 
 const FACETS: Facet<Shift>[] = [
-  { id: 'category', label: 'Category', allLabel: 'All categories', value: (s) => s.shift_type, optionLabel: titleCase },
-  { id: 'branch', label: 'Branch', allLabel: 'All branches', value: (s) => s.branch_name ?? 'All branches' },
-  statusFacet<Shift>(),
+  {
+    quick: true,
+    id: 'category',
+    label: 'Category',
+    allLabel: 'All categories',
+    value: (s) => s.shift_type,
+    optionLabel: titleCase,
+  },
+  {
+    quick: true,
+    id: 'branch',
+    label: 'Branch',
+    allLabel: 'All branches',
+    value: (s) => s.branch_name ?? 'All branches',
+  },
+  { ...statusFacet<Shift>(), quick: true },
+];
+
+const COLUMN_GROUPS = [
+  { id: 'shift', label: 'Shift details', description: 'What the shift is and when it runs.' },
+  { id: 'use', label: 'Who & usage', description: 'Who can work it and whether it is in use.' },
 ];
 
 export default function ShiftsTab({
@@ -64,19 +85,36 @@ export default function ShiftsTab({
     () => [
       {
         id: 'name',
+        group: 'shift',
+        hideable: false,
         header: 'Shift',
         sort: (s) => s.name.toLowerCase(),
         exportValue: (s) => s.name,
         cell: (s) => (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: s.color_code }} />
-            <PrimaryCell name={s.name} sub={s.description ?? titleCase(s.shift_type)} {...(isUpdatable ? { onOpen: () => openEditor(s) } : {})} />
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ background: s.color_code }}
+            />
+            <PrimaryCell
+              name={s.name}
+              sub={s.description ?? titleCase(s.shift_type)}
+              {...(isUpdatable ? { onOpen: () => openEditor(s) } : {})}
+            />
           </div>
         ),
       },
-      { id: 'code', header: 'Code', sort: (s) => s.code, exportValue: (s) => s.code, cell: (s) => <Badge tone="blue" mono>{s.code}</Badge> },
+      {
+        id: 'code',
+        group: 'shift',
+        header: 'Code',
+        sort: (s) => s.code,
+        exportValue: (s) => s.code,
+        cell: (s) => <Badge mono>{s.code}</Badge>,
+      },
       {
         id: 'timing',
+        group: 'shift',
         header: 'Timing',
         sort: (s) => s.start_time,
         exportValue: (s) => shiftWindow(s),
@@ -84,28 +122,38 @@ export default function ShiftsTab({
           <div className="flex flex-col">
             <span className="font-medium text-slate-800">{shiftWindow(s)}</span>
             <span className="text-[11.5px] text-slate-500">
-              {minutesLabel(s.working_minutes)} working{s.break_minutes ? ` · ${s.break_minutes}m break` : ''} · {s.grace_period_minutes}m grace
+              {minutesLabel(s.working_minutes)} working
+              {s.break_minutes ? ` · ${s.break_minutes}m break` : ''} · {s.grace_period_minutes}m
+              grace
             </span>
           </div>
         ),
       },
       {
         id: 'roles',
+        group: 'use',
         header: 'Roles',
         hideBelow: 'lg',
-        exportValue: (s) => (s.applicable_roles?.length ? s.applicable_roles.join(', ') : 'All roles'),
+        exportValue: (s) =>
+          s.applicable_roles?.length ? s.applicable_roles.join(', ') : 'All roles',
         cell: (s) =>
           s.applicable_roles?.length ? (
-            <div className="flex flex-wrap gap-1">{s.applicable_roles.map((r) => <Badge key={r}>{r}</Badge>)}</div>
+            <div className="flex flex-wrap gap-1">
+              {s.applicable_roles.map((r) => (
+                <Badge key={r}>{r}</Badge>
+              ))}
+            </div>
           ) : (
             <span className="ui-muted">All roles</span>
           ),
       },
       {
         id: 'scope',
+        group: 'use',
         header: 'Branch / dept.',
         hideBelow: 'xl',
-        exportValue: (s) => [s.branch_name ?? 'All branches', s.department].filter(Boolean).join(' · '),
+        exportValue: (s) =>
+          [s.branch_name ?? 'All branches', s.department].filter(Boolean).join(' · '),
         cell: (s) => (
           <div className="flex flex-col text-[12.5px]">
             <span>{s.branch_name ?? 'All branches'}</span>
@@ -115,14 +163,16 @@ export default function ShiftsTab({
       },
       {
         id: 'assignments',
+        group: 'use',
         header: 'In use',
         hideBelow: 'lg',
         sort: (s) => s.active_assignments ?? 0,
         exportValue: (s) => String(s.active_assignments ?? 0),
-        cell: (s) => `${s.active_assignments ?? 0} assignment(s)`,
+        cell: (s) => plural(s.active_assignments ?? 0, 'assignment'),
       },
       {
         id: 'status',
+        group: 'use',
         header: 'Status',
         sort: (s) => s.status,
         exportValue: (s) => (s.is_active ? 'Active' : 'Inactive'),
@@ -148,7 +198,7 @@ export default function ShiftsTab({
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isUpdatable, toggling]
+    [isUpdatable, toggling],
   );
 
   return (
@@ -157,13 +207,29 @@ export default function ShiftsTab({
         moduleSlug="SHIFT_MANAGEMENT"
         fallbackSlugs={['SHIFT_ASSIGNMENTS']}
         canDelete={canDelete('SHIFT_MANAGEMENT')}
-        overline="Workforce"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip
+              label="Shift summary"
+              items={shiftStats(resource.items)}
+              loading={!resource.syncedAt}
+            />
+          )
+        }
         title="Shift Management"
         subtitle="Define working shifts, then assign them to people from the Assignments or Calendar tab."
         panelTop={tabs}
         extraActions={
           canAssign ? (
-            <button type="button" className={headerButtonClass.secondary} onClick={() => onAssign(null)}>
+            <button
+              type="button"
+              className={headerButtonClass.secondary}
+              onClick={() => onAssign(null)}
+            >
               <CalendarPlus size={13} className="text-slate-500" aria-hidden="true" />
               <span>Assign shift</span>
             </button>
@@ -174,7 +240,14 @@ export default function ShiftsTab({
         nounPlural="shifts"
         resource={resource}
         searchPlaceholder="Search shift, code, role…"
-        searchFields={(s) => [s.name, s.code, s.description, s.department, s.branch_name, ...(s.applicable_roles ?? [])]}
+        searchFields={(s) => [
+          s.name,
+          s.code,
+          s.description,
+          s.department,
+          s.branch_name,
+          ...(s.applicable_roles ?? []),
+        ]}
         facets={FACETS}
         dateOf={(s) => s.created_at}
         columns={columns}

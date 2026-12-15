@@ -130,7 +130,7 @@ export function PatientCurrentPlanTab({
                   setIsEditMode(false);
                   setIsRecordModalOpen(true);
                 }}
-                style={{ backgroundColor: '#2563eb' }}
+                style={{ backgroundColor: 'var(--color-blue-600)' }}
                 aria-label="Record New Assessment"
               >
                 <span className="sr-only">Record New Assessment</span>
@@ -230,7 +230,7 @@ export function PatientCurrentPlanTab({
             {/* 1. Doctor's Clinical Diagnosis */}
             <div style={{ marginBottom: 4 }}>
               <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Stethoscope size={14} color="#2563eb" />
+                <Stethoscope size={14} color="var(--color-blue-600)" />
                 <span>1. Doctor&apos;s Clinical Diagnosis</span>
               </div>
               <div className="patient-grid-split">
@@ -315,7 +315,7 @@ export function PatientCurrentPlanTab({
                           color: '#0f172a',
                         }}
                       >
-                        <Check size={13} color="#2563eb" />
+                        <Check size={13} color="var(--color-blue-600)" />
                         <span>{testName}</span>
                         {matched && (
                           <span style={{ fontSize: 10.5, color: '#64748b', fontWeight: 500, backgroundColor: '#e2e8f0', padding: '1px 6px', borderRadius: 4 }}>

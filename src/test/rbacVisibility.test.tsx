@@ -276,11 +276,13 @@ describe('RBAC UI Action Visibility', () => {
 
     expect(screen.queryByRole('button', { name: /Add Availability Slot/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Block Date \/ Time/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add to Monday/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Edit Monday/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add another session/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save changes/i })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Starts')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: /Open for bookings/i })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^Delete Monday/i })).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /Apply Slot Duration to All Schedules/i }),
+      screen.queryByRole('button', { name: /for every day/i }),
     ).not.toBeInTheDocument();
   });
 
@@ -355,8 +357,9 @@ describe('RBAC UI Action Visibility', () => {
     );
 
     expect(screen.getByRole('button', { name: /Add Availability Slot/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Add to Monday/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Edit Monday/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add another session/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save changes/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Starts')).toBeEnabled();
     expect(screen.queryByRole('button', { name: /^Delete Monday/i })).not.toBeInTheDocument();
   });
 

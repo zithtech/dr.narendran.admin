@@ -104,11 +104,6 @@ export default function AllianceDoctorDrawer({
             type="button"
             className="ui-btn ui-btn-primary text-xs h-9 px-4.5 inline-flex items-center gap-1.5 font-semibold shadow-sm cursor-pointer"
             onClick={() => onEdit(doctor)}
-            style={{
-              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-              borderColor: '#1d4ed8',
-              color: '#ffffff',
-            }}
           >
             <Pencil size={14} />
             <span>Edit Doctor</span>
@@ -171,94 +166,86 @@ export default function AllianceDoctorDrawer({
       label="Alliances – Doctor Profile"
       footer={footer}
       stats={stats}
-      width="min(660px, 100vw)"
+      className="ui-theme-teal has-soft-hero"
+      width="min(740px, 100vw)"
       hero={
-        <div className="p-5 bg-gradient-to-br from-blue-50/80 via-slate-50 to-blue-50/40 border-b border-blue-100/70">
-          <div className="flex items-start gap-4">
-            {/* Doctor Avatar with gradient & initials */}
-            <div
-              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl text-white flex items-center justify-center font-extrabold text-xl sm:text-2xl shadow-md shrink-0 border border-blue-400/40 select-none"
-              style={{
-                background: 'linear-gradient(135deg, #1e40af 0%, #2563eb 50%, #0284c7 100%)',
-                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.28)',
-              }}
-            >
-              {initials}
+        <div className="flex w-full items-start gap-4">
+          <div className="flex h-14 w-14 shrink-0 select-none items-center justify-center rounded-2xl bg-blue-600 text-xl font-bold text-white shadow-sm">
+            {initials}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug">
+                {displayName}
+              </h2>
+              <Badge tone={doctor.status === 'ACTIVE' ? 'green' : 'neutral'}>
+                <span className="flex items-center gap-1.5 font-semibold">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      doctor.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'
+                    }`}
+                  />
+                  {doctor.status === 'ACTIVE' ? 'Active Doctor' : 'Inactive'}
+                </span>
+              </Badge>
             </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug">
-                  {displayName}
-                </h2>
-                <Badge tone={doctor.status === 'ACTIVE' ? 'green' : 'neutral'}>
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        doctor.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400'
-                      }`}
-                    />
-                    {doctor.status === 'ACTIVE' ? 'Active Doctor' : 'Inactive'}
+            {/* Badges strip */}
+            <div className="flex items-center gap-1.5 mt-2 flex-wrap text-xs">
+              {doctor.qualification && (
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-800 bg-white px-2.5 py-0.5 rounded-md border border-slate-200/90 shadow-2xs">
+                  <GraduationCap size={12} className="text-blue-600" />
+                  <span>{doctor.qualification}</span>
+                </span>
+              )}
+              {doctor.category && (
+                <span className="inline-flex items-center gap-1 text-slate-700 bg-slate-100/90 px-2.5 py-0.5 rounded-md border border-slate-200/60 font-medium">
+                  <FolderTree size={12} className="text-slate-500" />
+                  <span>{doctor.category}</span>
+                </span>
+              )}
+              {doctor.specialization && (
+                <Badge tone="blue">
+                  <span className="inline-flex items-center gap-1">
+                    <Stethoscope size={11} className="text-blue-600" />
+                    <span>{doctor.specialization}</span>
                   </span>
                 </Badge>
-              </div>
-
-              {/* Badges strip */}
-              <div className="flex items-center gap-1.5 mt-2 flex-wrap text-xs">
-                {doctor.qualification && (
-                  <span className="inline-flex items-center gap-1 font-semibold text-slate-800 bg-white px-2.5 py-0.5 rounded-md border border-slate-200/90 shadow-2xs">
-                    <GraduationCap size={12} className="text-blue-600" />
-                    <span>{doctor.qualification}</span>
-                  </span>
-                )}
-                {doctor.category && (
-                  <span className="inline-flex items-center gap-1 text-slate-700 bg-slate-100/90 px-2.5 py-0.5 rounded-md border border-slate-200/60 font-medium">
-                    <FolderTree size={12} className="text-slate-500" />
-                    <span>{doctor.category}</span>
-                  </span>
-                )}
-                {doctor.specialization && (
-                  <Badge tone="blue">
-                    <span className="inline-flex items-center gap-1">
-                      <Stethoscope size={11} className="text-blue-600" />
-                      <span>{doctor.specialization}</span>
-                    </span>
-                  </Badge>
-                )}
-              </div>
-
-              {/* Hospital affiliation */}
-              {doctor.hospital_clinic_name && (
-                <div className="flex items-center gap-1.5 mt-2.5 text-xs font-semibold text-slate-700">
-                  <div className="w-5 h-5 rounded-md bg-blue-100/70 text-blue-700 flex items-center justify-center shrink-0">
-                    <Building2 size={12} />
-                  </div>
-                  <span>{doctor.hospital_clinic_name}</span>
-                </div>
               )}
             </div>
+
+            {/* Hospital affiliation */}
+            {doctor.hospital_clinic_name && (
+              <div className="flex items-center gap-1.5 mt-2.5 text-xs font-semibold text-slate-700">
+                <div className="w-5 h-5 rounded-md bg-blue-100/70 text-blue-700 flex items-center justify-center shrink-0">
+                  <Building2 size={12} />
+                </div>
+                <span>{doctor.hospital_clinic_name}</span>
+              </div>
+            )}
           </div>
         </div>
       }
     >
-      <div className="p-4 sm:p-5 space-y-4">
+      <div className="space-y-4">
         {/* Card 1: Doctor Information */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-4.5 shadow-2xs">
+        <div className="rounded-xl border border-slate-200 bg-white px-4.5 py-4 shadow-2xs">
           <div className="flex items-center gap-2.5 pb-3 mb-3.5 border-b border-slate-100">
-            <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
               <User size={15} />
             </div>
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <h3 className="text-[13.5px] font-bold leading-tight text-slate-900">
                 Doctor Information
               </h3>
-              <p className="text-[11px] text-slate-400">Personal &amp; clinical credentials</p>
+              <p className="mt-0.5 text-[11.5px] text-slate-500">Personal &amp; clinical credentials</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Doctor Full Name</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Doctor Full Name</span>
               <span className="text-slate-900 font-bold flex items-center gap-1.5">
                 <Stethoscope size={13} className="text-blue-500 shrink-0" />
                 <span>{doctor.name}</span>
@@ -266,22 +253,22 @@ export default function AllianceDoctorDrawer({
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Category</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Category</span>
               <span className="text-slate-800 font-semibold">{doctor.category || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Specialization</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Specialization</span>
               <span className="text-blue-700 font-bold">{doctor.specialization || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Qualification</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Qualification</span>
               <span className="text-slate-800 font-semibold">{doctor.qualification || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Experience</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Experience</span>
               <span className="text-slate-800 font-semibold flex items-center gap-1.5">
                 <Clock size={13} className="text-amber-500 shrink-0" />
                 <span>
@@ -293,7 +280,7 @@ export default function AllianceDoctorDrawer({
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Gender</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Gender</span>
               <span className="text-slate-800 font-semibold capitalize">
                 {doctor.gender ? doctor.gender.toLowerCase() : '—'}
               </span>
@@ -302,7 +289,7 @@ export default function AllianceDoctorDrawer({
             {doctor.registration_number && (
               <div className="sm:col-span-2 p-2.5 rounded-lg bg-slate-50/80 border border-slate-100 flex items-center justify-between">
                 <div>
-                  <span className="text-slate-400 block text-[11px] font-medium mb-0.5">
+                  <span className="text-slate-500 block text-[11px] font-medium mb-0.5">
                     Medical Registration Number
                   </span>
                   <span className="font-mono font-bold text-slate-800 text-xs">
@@ -320,16 +307,16 @@ export default function AllianceDoctorDrawer({
         </div>
 
         {/* Card 2: Contact Information */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-4.5 shadow-2xs">
+        <div className="rounded-xl border border-slate-200 bg-white px-4.5 py-4 shadow-2xs">
           <div className="flex items-center gap-2.5 pb-3 mb-3.5 border-b border-slate-100">
-            <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
               <Phone size={15} />
             </div>
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <h3 className="text-[13.5px] font-bold leading-tight text-slate-900">
                 Contact Information
               </h3>
-              <p className="text-[11px] text-slate-400">Direct mobile lines and official email address</p>
+              <p className="mt-0.5 text-[11.5px] text-slate-500">Direct mobile lines and official email address</p>
             </div>
           </div>
 
@@ -341,7 +328,7 @@ export default function AllianceDoctorDrawer({
                   <Phone size={15} />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] text-slate-400 font-medium block">
+                  <span className="text-[11px] text-slate-500 font-medium block">
                     Mobile Number (Primary)
                   </span>
                   {doctor.mobile_number ? (
@@ -381,7 +368,7 @@ export default function AllianceDoctorDrawer({
                     <Phone size={15} />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-[11px] text-slate-400 font-medium block">
+                    <span className="text-[11px] text-slate-500 font-medium block">
                       Alternate Mobile Number
                     </span>
                     <a
@@ -415,7 +402,7 @@ export default function AllianceDoctorDrawer({
                   <Mail size={15} />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] text-slate-400 font-medium block">Email Address</span>
+                  <span className="text-[11px] text-slate-500 font-medium block">Email Address</span>
                   {doctor.email ? (
                     <a
                       href={`mailto:${doctor.email}`}
@@ -448,16 +435,16 @@ export default function AllianceDoctorDrawer({
         </div>
 
         {/* Card 3: Address Information */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-4.5 shadow-2xs">
+        <div className="rounded-xl border border-slate-200 bg-white px-4.5 py-4 shadow-2xs">
           <div className="flex items-center gap-2.5 pb-3 mb-3.5 border-b border-slate-100">
-            <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
               <MapPin size={15} />
             </div>
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <h3 className="text-[13.5px] font-bold leading-tight text-slate-900">
                 Address Information
               </h3>
-              <p className="text-[11px] text-slate-400">Clinic and postal address particulars</p>
+              <p className="mt-0.5 text-[11.5px] text-slate-500">Clinic and postal address particulars</p>
             </div>
           </div>
 
@@ -471,53 +458,53 @@ export default function AllianceDoctorDrawer({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Address Line 1</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Address Line 1</span>
               <span className="text-slate-800 font-semibold">{doctor.address_line_1 || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Address Line 2</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Address Line 2</span>
               <span className="text-slate-800 font-semibold">{doctor.address_line_2 || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">City</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">City</span>
               <span className="text-slate-800 font-semibold">{doctor.city || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">District</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">District</span>
               <span className="text-slate-800 font-semibold">{doctor.district || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">State</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">State</span>
               <span className="text-slate-800 font-semibold">{doctor.state || '—'}</span>
             </div>
 
             <div className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Pincode</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Pincode</span>
               <span className="text-slate-800 font-semibold font-mono">{doctor.pincode || '—'}</span>
             </div>
 
             <div className="sm:col-span-2 p-2.5 rounded-lg bg-slate-50/80 border border-slate-100">
-              <span className="text-slate-400 block text-[11px] font-medium mb-0.5">Country</span>
+              <span className="text-slate-500 block text-[11px] font-medium mb-0.5">Country</span>
               <span className="text-slate-800 font-semibold">{doctor.country || 'India'}</span>
             </div>
           </div>
         </div>
 
         {/* Card 4: Hospital / Clinic & Notes */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-4.5 shadow-2xs">
+        <div className="rounded-xl border border-slate-200 bg-white px-4.5 py-4 shadow-2xs">
           <div className="flex items-center gap-2.5 pb-3 mb-3.5 border-b border-slate-100">
-            <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
               <Building2 size={15} />
             </div>
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <h3 className="text-[13.5px] font-bold leading-tight text-slate-900">
                 Hospital Affiliation &amp; Notes
               </h3>
-              <p className="text-[11px] text-slate-400">Institutional practice details and descriptive notes</p>
+              <p className="mt-0.5 text-[11.5px] text-slate-500">Institutional practice details and descriptive notes</p>
             </div>
           </div>
 
@@ -527,7 +514,7 @@ export default function AllianceDoctorDrawer({
                 <Building2 size={16} />
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 font-medium block">
+                <span className="text-[11px] text-slate-500 font-medium block">
                   Hospital / Clinic Name
                 </span>
                 <span className="text-xs sm:text-sm font-bold text-slate-900">
@@ -538,7 +525,7 @@ export default function AllianceDoctorDrawer({
 
             {doctor.description && (
               <div className="p-3 rounded-lg bg-slate-50/80 border border-slate-100">
-                <span className="text-[11px] text-slate-400 font-medium block mb-1">
+                <span className="text-[11px] text-slate-500 font-medium block mb-1">
                   Description / Referral Notes
                 </span>
                 <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line font-normal">

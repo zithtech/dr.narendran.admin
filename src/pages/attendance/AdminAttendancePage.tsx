@@ -1,6 +1,6 @@
 import './doctorAttendance.css';
 
-import { DatePicker, message,Modal, Select } from 'antd';
+import { message, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import {
   Activity,
@@ -29,7 +29,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { CARD_SCROLL } from '../../components/ui/cardScrollLayout';
@@ -44,11 +44,20 @@ import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import {
   adminAttendanceStats,
+  attendedDaysOf,
   type AttendanceScope,
   type DashboardStats,
   NO_SCOPE,
 } from './adminAttendanceStats';
 import { AttendanceTabs } from './AttendanceListParts';
+import {
+  type AttendanceRange,
+  exportFileName,
+  includesToday,
+  isOneDay,
+  todayRange,
+} from './attendanceRange';
+import { AttendanceRangePicker } from './AttendanceRangePicker';
 import {
   type AdminAttendanceRecord as AttendanceRecordItem,
   AttendanceRecordsList,
@@ -361,15 +370,16 @@ export default function AdminAttendancePage({
 
   // 6. Admin Management & Dashboard State
   const [adminStats, setAdminStats] = useState<DashboardStats | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string>(dayjs().format('YYYY-MM-DD'));
+  const [range, setRange] = useState<AttendanceRange>(todayRange);
+  const oneDay = isOneDay(range);
   // False until the day's summary has been asked for once (it may then still be null).
   const [adminStatsReady, setAdminStatsReady] = useState(false);
 
-  // Attendance & Shifts (admin): the records list of the chosen day, paged by the server.
+  // Attendance & Shifts (admin): the records list of the chosen days, paged by the server.
   const [scope, setScope] = useState<AttendanceScope>(NO_SCOPE);
   const fetchRecordsPage = useCallback(
-    (q: ServerListQuery) => fetchAttendancePage(selectedDate, q),
-    [selectedDate],
+    (q: ServerListQuery) => fetchAttendancePage(range, q),
+    [range],
   );
   const recordsResource = useServerResource(fetchRecordsPage, 'attendance records');
 
@@ -465,11 +475,16 @@ export default function AdminAttendancePage({
   };
 
   // Admin Data Fetchers
+  const latestSummary = useRef(0);
   const fetchAdminDashboard = async () => {
     if (userRole !== 'ADMIN') return;
+    // A slow answer for earlier dates must not replace the one asked for last.
+    const id = ++latestSummary.current;
     try {
-      const res = await api.get(`attendance/admin/dashboard?date=${selectedDate}`);
-      if (res.data?.data) {
+      const res = await api.get('attendance/admin/dashboard', {
+        params: { startDate: range.from, endDate: range.to },
+      });
+      if (id === latestSummary.current && res.data?.data) {
         setAdminStats(res.data.data);
       }
     } catch {
@@ -569,7 +584,7 @@ export default function AdminAttendancePage({
       void fetchAdminDashboard();
       void fetchUsersList();
     }
-  }, [userRole, selectedDate]);
+  }, [userRole, range]);
 
   // Punch Action
   const handlePunch = async (punchType: 'IN' | 'OUT' | 'BREAK_START' | 'BREAK_END') => {
@@ -706,18 +721,15 @@ export default function AdminAttendancePage({
   const handleExportCsv = async () => {
     try {
       const res = await api.get('attendance/admin/export', {
-        params: { startDate: selectedDate, endDate: selectedDate },
+        params: { startDate: range.from, endDate: range.to },
         responseType: 'blob',
       });
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
-      const disposition = res.headers?.['content-disposition'] as string | undefined;
-      const matchedName = disposition?.match(/filename="?([^";\n]+)"?/i)?.[1];
-      const fileName = matchedName || `attendance_report_${selectedDate}.csv`;
 
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.download = fileName;
+      link.download = exportFileName(range);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -783,11 +795,10 @@ export default function AdminAttendancePage({
     }
   };
 
-  // The punctuality bar of the dashboard: everyone's day, from the day's summary.
+  // The punctuality bar of the dashboard: every record of the chosen days, from their summary.
   const overviewCounts = useMemo(() => {
     const late = adminStats?.late_arrivals_today ?? 0;
-    const onDuty =
-      (adminStats?.active_doctors_on_duty ?? 0) + (adminStats?.active_staff_on_duty ?? 0);
+    const onDuty = adminStats ? attendedDaysOf(adminStats) : 0;
     const present = Math.max(0, onDuty - late);
     const absent = (adminStats?.absent_today ?? 0) + (adminStats?.on_leave_today ?? 0);
     return { present, late, absent, total: present + late + absent };
@@ -811,7 +822,7 @@ export default function AdminAttendancePage({
                           </div>
                           <div>
                             <h3 className="text-sm font-bold text-slate-900 m-0">Departmental Presence Breakdown</h3>
-                            <p className="text-[11.5px] text-slate-500 m-0">Active duty clinician coverage across clinical units</p>
+                            <p className="text-[11.5px] text-slate-500 m-0">{oneDay ? 'Active duty clinician coverage across clinical units' : 'Members present on at least one of the chosen days'}</p>
                           </div>
                         </div>
                         <button
@@ -854,7 +865,7 @@ export default function AdminAttendancePage({
                           })
                         ) : (
                           <div className="py-8 text-center text-xs text-slate-400">
-                            No department breakdown data for this date.
+                            No department breakdown data for {oneDay ? 'this date' : 'these dates'}.
                           </div>
                         )}
                       </div>
@@ -869,7 +880,7 @@ export default function AdminAttendancePage({
                           </div>
                           <div>
                             <h3 className="text-sm font-bold text-slate-900 m-0">Punctuality &amp; Adherence Distribution</h3>
-                            <p className="text-[11.5px] text-slate-500 m-0">Arrival time compliance for today's scheduled rosters</p>
+                            <p className="text-[11.5px] text-slate-500 m-0">Arrival time compliance for the chosen {oneDay ? 'day' : 'days'}</p>
                           </div>
                         </div>
                         <span className="text-xs font-semibold text-slate-600">
@@ -948,10 +959,12 @@ export default function AdminAttendancePage({
                             <p className="text-[11.5px] text-slate-500 m-0">Real-time biometric &amp; portal check-in activity</p>
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Live Stream
-                        </span>
+                        {includesToday(range) && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            Live Stream
+                          </span>
+                        )}
                       </div>
 
                       <div className="space-y-2 mt-3 max-h-[340px] overflow-y-auto no-scrollbar">
@@ -1004,6 +1017,7 @@ export default function AdminAttendancePage({
                                     {p.punch_type}
                                   </span>
                                   <span className="text-[10px] text-slate-400 block mt-0.5 font-medium">
+                                    {!oneDay && `${dayjs(p.punched_at).format('D MMM')}, `}
                                     {new Date(p.punched_at).toLocaleTimeString([], {
                                       hour: '2-digit',
                                       minute: '2-digit',
@@ -1015,7 +1029,7 @@ export default function AdminAttendancePage({
                           })
                         ) : (
                           <div className="py-8 text-center text-xs text-slate-400">
-                            No punches recorded today yet.
+                            No punches recorded {oneDay ? 'on this day' : 'on these days'} yet.
                           </div>
                         )}
                       </div>
@@ -1605,14 +1619,8 @@ export default function AdminAttendancePage({
   // Attendance & Shifts for admins: the list layout of the other admin pages.
   if (!forcedRole && userRole === 'ADMIN') {
     const title = 'Attendance & Shifts';
-    const datePicker = (
-      <DatePicker
-        value={dayjs(selectedDate)}
-        onChange={(d) => setSelectedDate(d ? d.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'))}
-        allowClear={false}
-        aria-label="Attendance day"
-        className="h-8 w-32 shrink-0 rounded-lg border-slate-200 text-xs"
-      />
+    const rangePicker = (
+      <AttendanceRangePicker value={range} onChange={setRange} />
     );
     const tabsNode = (
       <AttendanceTabs active={activeTab} onChange={handleTabChange} tabs={permittedTabs} />
@@ -1620,7 +1628,7 @@ export default function AdminAttendancePage({
     const statStrip = (
       <StatStrip
         label="Attendance summary"
-        items={adminAttendanceStats(adminStats, scope, (next) => {
+        items={adminAttendanceStats(adminStats, range, scope, (next) => {
           setScope(next);
           if (activeTab !== 'manage') handleTabChange('manage');
         })}
@@ -1660,7 +1668,8 @@ export default function AdminAttendancePage({
             }
             scope={scope}
             onScopeChange={setScope}
-            extraActions={datePicker}
+            range={range}
+            extraActions={rangePicker}
             onExport={() => void handleExportCsv()}
             onCreate={handleOpenAddRecord}
             onEdit={handleOpenEditRecord}
@@ -1685,7 +1694,7 @@ export default function AdminAttendancePage({
           <div className={`flex min-w-0 flex-col overflow-hidden ${CARD_SCROLL.panel}`}>
             <WorkspaceHeader
               title={title}
-              subtitle="The hospital's attendance on the chosen day: who is on duty, departments and live punches."
+              subtitle="The hospital's attendance on the chosen days: who is on duty, departments and live punches."
               icon={CalendarCheck}
               count={null}
               syncedLabel=""
@@ -1703,7 +1712,7 @@ export default function AdminAttendancePage({
                   >
                     <RefreshCw size={14} className={adminStatsReady ? '' : 'animate-spin'} />
                   </button>
-                  {datePicker}
+                  {rangePicker}
                   <button
                     type="button"
                     className={headerButtonClass.secondary}
@@ -1787,12 +1796,7 @@ export default function AdminAttendancePage({
           }}
           extraActions={
             userRole === 'ADMIN' ? (
-              <DatePicker
-                value={dayjs(selectedDate)}
-                onChange={(d) => setSelectedDate(d ? d.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'))}
-                allowClear={false}
-                className="w-32 sm:w-36 h-7.5 text-xs rounded-lg border-slate-200"
-              />
+              <AttendanceRangePicker value={range} onChange={setRange} />
             ) : null
           }
           {...(userRole === 'ADMIN'

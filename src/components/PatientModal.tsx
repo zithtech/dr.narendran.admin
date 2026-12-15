@@ -1,8 +1,7 @@
 import { App, message as staticMessage } from 'antd';
 import {
-  Activity,
   AlertCircle,
-  Building2,
+  ArrowLeft,
   Calendar,
   CalendarClock,
   CalendarPlus,
@@ -11,24 +10,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  FileText,
   HeartPulse,
   History,
-  Mail,
   MapPin,
   Pencil,
-  Phone,
-  PhoneCall,
   Pill,
   Plus,
   RefreshCw,
   Save,
-  ShieldCheck,
   Stethoscope,
   User,
   UserCheck,
   UserPlus,
-  Users,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -436,12 +429,49 @@ export function calculateBmi(heightStr: string, weightStr: string) {
   return { value: bmi.toFixed(1), band, color };
 }
 
-const GENDER_OPTIONS: SearchableSelectOption[] = [
+const GENDER_OPTIONS = [
+  { value: 'MALE', label: 'Male' },
+  { value: 'FEMALE', label: 'Female' },
+  { value: 'OTHER', label: 'Other' },
   { value: '', label: 'Not specified' },
-  { value: 'MALE', label: 'Male', badge: 'Male', badgeTone: 'blue' },
-  { value: 'FEMALE', label: 'Female', badge: 'Female', badgeTone: 'violet' },
-  { value: 'OTHER', label: 'Other', badge: 'Other', badgeTone: 'neutral' },
 ];
+
+const STATUS_OPTIONS = [
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+];
+
+/** A short, fixed set of choices shown side by side, so picking one takes a single click. */
+function SegmentedChoice({
+  id,
+  labelledBy,
+  value,
+  onChange,
+  options,
+}: {
+  id: string;
+  labelledBy: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    // tabIndex -1 lets links such as /edit#patient-gender move focus here.
+    <div id={id} role="group" aria-labelledby={labelledBy} tabIndex={-1} className="patient-segmented">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          className={value === option.value ? 'is-active' : ''}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const MARITAL_STATUS_OPTIONS: SearchableSelectOption[] = [
   { value: '', label: 'Not specified' },
@@ -1532,6 +1562,13 @@ export default function PatientModal({
       setLoading(false);
     }
   };
+  const patientCode =
+    activePatient?.patient_code || activePatient?.patient_id || patient?.patient_code || patient?.patient_id || '';
+  const handleProfileImageChange = (url: string) => {
+    setProfileImageUrl(url);
+    setErrors((prev) => ({ ...prev, profileImageUrl: validatePatientImageUrl(url) }));
+  };
+
   const pmh = latestMedicalHistory?.previous_medical_history;
   const fmh = latestMedicalHistory?.family_medical_history;
   const rmh = latestMedicalHistory?.reproductive_history;
@@ -1556,31 +1593,19 @@ export default function PatientModal({
     {
       id: 'tab-basic',
       step: 'personal' as const,
-      num: '01',
       title: 'Basic Information',
-      subtitle: 'Patient personal details, hospital assignment, and emergency contacts.',
-      required: true,
-      icon: <User size={16} />,
       isComplete: isBasicComplete,
     },
     {
       id: 'tab-history',
       step: 'history' as const,
-      num: '02',
       title: 'Past Medical History',
-      subtitle: 'Previous diseases, surgeries, family history, and lifestyle habits.',
-      required: false,
-      icon: <History size={16} />,
       isComplete: isHistoryComplete,
     },
     {
       id: 'tab-examination',
       step: 'current' as const,
-      num: '03',
       title: 'Current Examination',
-      subtitle: 'Presenting complaints, symptoms, and systemic clinical observations.',
-      required: false,
-      icon: <HeartPulse size={16} />,
       isComplete: Boolean(
         cmh?.chief_complaint ||
         cmh?.blood_pressure ||
@@ -1591,31 +1616,19 @@ export default function PatientModal({
     {
       id: 'tab-plan',
       step: 'plan' as const,
-      num: '04',
       title: 'Plan of Management',
-      subtitle: 'Provisional diagnosis, clinical assessment, and therapeutic strategy.',
-      required: false,
-      icon: <Stethoscope size={16} />,
       isComplete: isPlanComplete,
     },
     {
       id: 'tab-prescription',
       step: 'prescription' as const,
-      num: '05',
       title: 'Prescription',
-      subtitle: 'Medication orders, dosages, and pharmacy instructions.',
-      required: false,
-      icon: <Pill size={16} />,
       isComplete: isPrescriptionComplete,
     },
     {
       id: 'tab-appointment',
       step: 'appointment' as const,
-      num: '06',
       title: 'Appointments',
-      subtitle: 'Clinical consultations, scheduling, and upcoming visits.',
-      required: false,
-      icon: <Calendar size={16} />,
       isComplete: isAppointmentComplete,
     },
   ];
@@ -1632,10 +1645,7 @@ export default function PatientModal({
     {
       id: 'subtab-previous',
       step: 'previous' as const,
-      num: '2.1',
       title: 'Previous Medical History',
-      shortTitle: 'Previous Diseases & Vitals',
-      icon: <History size={16} />,
       isComplete: Boolean(
         (pmh?.previous_diseases && pmh.previous_diseases.length > 0) ||
         (pmh?.surgeries && pmh.surgeries.length > 0) ||
@@ -1646,375 +1656,105 @@ export default function PatientModal({
     {
       id: 'subtab-family',
       step: 'family' as const,
-      num: '2.2',
       title: 'Family Medical History',
-      shortTitle: 'Family History',
-      icon: <Users size={16} />,
       isComplete: Boolean(fmh?.members && fmh.members.length > 0),
     },
     {
       id: 'subtab-reproductive',
       step: 'reproductive' as const,
-      num: '2.3',
       title: 'Reproductive History',
-      shortTitle: 'Reproductive & Obstetric',
-      icon: <User size={16} />,
       isComplete: Boolean(rmh?.menstrual_status || rmh?.marital_status || rmh?.number_of_children),
     },
     {
       id: 'subtab-lifestyle',
       step: 'lifestyle' as const,
-      num: '2.4',
       title: 'Lifestyle History',
-      shortTitle: 'Lifestyle & Habits',
-      icon: <Activity size={16} />,
       isComplete: Boolean(lmh?.diet_type || lmh?.smoking_status || lmh?.alcohol_consumption),
     },
     {
       id: 'subtab-documents',
       step: 'documents' as const,
-      num: '2.5',
       title: 'Medical Documents',
-      shortTitle: 'Documents & Reports',
-      icon: <FileText size={16} />,
       isComplete: Boolean(latestMedicalHistory?.notes || Boolean((latestMedicalHistory as unknown as Record<string, unknown>)?.documents)),
     },
   ];
 
   const completedSectionsCount = SIDEBAR_SECTIONS.filter((s) => s.isComplete).length;
-  const historyCompletedCount = HISTORY_SUB_SECTIONS.filter((s) => s.isComplete).length;
 
-  const currentReadinessCount = isHistoryActive ? historyCompletedCount : completedSectionsCount;
-  const currentTotalCount = isHistoryActive ? HISTORY_SUB_SECTIONS.length : SIDEBAR_SECTIONS.length;
-  const currentReadinessPercent = Math.round((currentReadinessCount / currentTotalCount) * 100);
-  const currentReadinessTitle = isHistoryActive ? 'History Readiness' : 'Patient Readiness';
-
-  const gaugeSize = 40;
-  const gaugeStroke = 3.5;
-  const gaugeRadius = (gaugeSize - gaugeStroke) / 2;
-  const gaugeCircumference = 2 * Math.PI * gaugeRadius;
-  const gaugeDashoffset = gaugeCircumference - (currentReadinessPercent / 100) * gaugeCircumference;
-
-  const readinessSidebar = (
-    <div
-      className="patient-readiness-sidebar"
-      style={{
-        background: '#ffffff',
-        border: '1px solid #e2e8f0',
-        borderRadius: 12,
-        padding: '14px 12px',
-        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)',
-        position: 'sticky',
-        top: 84,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-        width: 300,
-        boxSizing: 'border-box',
-      }}
-    >
-      {/* Patient Readiness / History Readiness Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 2px' }}>
-        <div style={{ position: 'relative', width: gaugeSize, height: gaugeSize, flexShrink: 0 }}>
-          <svg width={gaugeSize} height={gaugeSize} style={{ transform: 'rotate(-90deg)' }}>
-            <circle
-              cx={gaugeSize / 2}
-              cy={gaugeSize / 2}
-              r={gaugeRadius}
-              stroke="#f1f5f9"
-              strokeWidth={gaugeStroke}
-              fill="transparent"
-            />
-            <circle
-              cx={gaugeSize / 2}
-              cy={gaugeSize / 2}
-              r={gaugeRadius}
-              stroke="var(--color-blue-600)"
-              strokeWidth={gaugeStroke}
-              strokeDasharray={gaugeCircumference}
-              strokeDashoffset={gaugeDashoffset}
-              strokeLinecap="round"
-              fill="transparent"
-              style={{ transition: 'stroke-dashoffset 0.4s ease' }}
-            />
-          </svg>
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 11.5,
-              fontWeight: 750,
-              color: '#0f172a',
-            }}
-          >
-            {currentReadinessPercent}%
-          </div>
-        </div>
-
+  /** Photo, name, code and progress: the fixed card on the left of the page. */
+  const profileCard = (
+    <aside className="patient-profile-card">
+      <ImageUploadField
+        id="patient-image-upload"
+        variant="profile"
+        value={profileImageUrl}
+        onChange={handleProfileImageChange}
+        name={name.trim() || 'New Patient'}
+        caption={
+          <>
+            <div className="patient-profile-name">{name.trim() || 'New patient'}</div>
+            <div className="patient-profile-code">
+              {patientCode ? `${patientCode} · Unique identifier` : 'Code is created on save'}
+            </div>
+          </>
+        }
+        folder="patient-profiles"
+        uploadEndpoint="/patients/upload-image"
+        onUploaded={({ key }) => uploadedImageKeysRef.current.add(key)}
+        error={errors.profileImageUrl}
+      />
+      <div className="patient-profile-progress">
         <div>
-          <div style={{ fontSize: 13, fontWeight: 750, color: '#0f172a', lineHeight: 1.2 }}>
-            {currentReadinessTitle}
-          </div>
-          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-            {currentReadinessCount}/{currentTotalCount} complete
-          </div>
+          <span>Patient readiness</span>
+          <strong>
+            {completedSectionsCount} / {SIDEBAR_SECTIONS.length}
+          </strong>
+        </div>
+        <div className="patient-profile-track">
+          <span style={{ width: `${(completedSectionsCount / SIDEBAR_SECTIONS.length) * 100}%` }} />
         </div>
       </div>
+    </aside>
+  );
 
-      <div style={{ height: 1, backgroundColor: '#f1f5f9', margin: '0' }} />
-
-      {/* When on Step 2 (Medical History), only show sub modules */}
-      {isHistoryActive ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {/* Header & Return to Main Steps */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '2px 4px 6px 4px',
-              borderBottom: '1px solid #f1f5f9',
-            }}
-          >
+  const pageTabs = (
+    <nav className="patient-page-tabs" aria-label="Patient record steps">
+      <div className="patient-page-tab-row">
+        {SIDEBAR_SECTIONS.map((sec, index) => {
+          const isCurrent = sec.step === 'history' ? isHistoryActive : activeStep === sec.step;
+          return (
             <button
-              type="button"
-              onClick={() => setActiveStep('personal')}
-              className="patient-footer-btn patient-footer-btn-secondary"
-              style={{
-                padding: '3px 8px',
-                fontSize: 11,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                color: '#475569',
-                borderRadius: 6,
-              }}
-            >
-              <ChevronLeft size={13} />
-              <span>All Steps</span>
-            </button>
-            <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-blue-600)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Step 2 of 5
-            </span>
-          </div>
-
-          <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', padding: '0 4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Sub Modules
-          </div>
-
-          {/* Sub Module Tabs */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {HISTORY_SUB_SECTIONS.map((sub) => {
-              const isActive = activeSubStep === sub.step;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  data-testid={`drawer-step-${sub.step}`}
-                  onClick={() => setActiveStep(sub.step as PatientModalStep)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    border: isActive ? '1px solid var(--color-blue-200)' : '1px solid transparent',
-                    background: isActive ? 'var(--color-blue-50)' : 'transparent',
-                    color: isActive ? 'var(--color-blue-600)' : '#475569',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'all 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isActive) {
-                      e.currentTarget.style.background = '#f8fafc';
-                      e.currentTarget.style.color = '#0f172a';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = '#475569';
-                    }
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                    <span style={{ color: isActive ? 'var(--color-blue-600)' : '#64748b', flexShrink: 0 }}>
-                      {sub.icon}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: isActive ? 650 : 500,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {sub.title}
-                    </span>
-                  </div>
-
-                  <div style={{ flexShrink: 0, marginLeft: 6 }}>
-                    {sub.isComplete ? (
-                      <span
-                        style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: '50%',
-                          background: 'var(--color-blue-600)',
-                          color: '#ffffff',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Check size={9} strokeWidth={3} />
-                      </span>
-                    ) : (
-                      <span
-                        style={{
-                          width: 13,
-                          height: 13,
-                          borderRadius: '50%',
-                          border: '1.5px solid #cbd5e1',
-                          display: 'inline-block',
-                        }}
-                      />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Hidden alias buttons for main steps test compatibility */}
-          {SIDEBAR_SECTIONS.map((sec) => (
-            <button
-              key={`alias-main-${sec.step}`}
+              key={sec.id}
               type="button"
               data-testid={`drawer-step-${sec.step}`}
-              onClick={() => handleStepClick(sec.step)}
-              style={{ display: 'none' }}
-              aria-hidden="true"
-            />
-          ))}
-        </div>
-      ) : (
-        /* 5 Vertical Navigation Tabs for Main Steps (Steps 1, 3, 4, 5) */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {SIDEBAR_SECTIONS.map((sec) => {
-            const isCurrentActive =
-              (sec.step === 'personal' && activeStep === 'personal') ||
-              (sec.step === 'history' && isHistoryActive) ||
-              (sec.step === 'current' && activeStep === 'current') ||
-              (sec.step === 'plan' && activeStep === 'plan') ||
-              (sec.step === 'prescription' && activeStep === 'prescription') ||
-              (sec.step === 'appointment' && activeStep === 'appointment');
-
-            return (
-              <button
-                key={sec.id}
-                type="button"
-                data-testid={`drawer-step-${sec.step}`}
-                onClick={() => handleStepClick(sec.step)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  border: isCurrentActive ? '1px solid var(--color-blue-200)' : '1px solid transparent',
-                  background: isCurrentActive ? 'var(--color-blue-50)' : 'transparent',
-                  color: isCurrentActive ? 'var(--color-blue-600)' : '#475569',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isCurrentActive) {
-                    e.currentTarget.style.background = '#f8fafc';
-                    e.currentTarget.style.color = '#0f172a';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isCurrentActive) {
-                    e.currentTarget.style.background = 'transparent';
-                    e.currentTarget.style.color = '#475569';
-                  }
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                  <span style={{ color: isCurrentActive ? 'var(--color-blue-600)' : '#64748b', flexShrink: 0 }}>
-                    {sec.icon}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 13,
-                      fontWeight: isCurrentActive ? 650 : 500,
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {sec.title}
-                  </span>
-                  {sec.required && (
-                    <span style={{ color: '#ef4444', fontWeight: 700, marginLeft: -4 }}>*</span>
-                  )}
-                </div>
-
-                <div style={{ flexShrink: 0, marginLeft: 6 }}>
-                  {sec.isComplete ? (
-                    <span
-                      style={{
-                        width: 14,
-                        height: 14,
-                        borderRadius: '50%',
-                        background: 'var(--color-blue-600)',
-                        color: '#ffffff',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Check size={9} strokeWidth={3} />
-                    </span>
-                  ) : (
-                    <span
-                      style={{
-                        width: 13,
-                        height: 13,
-                        borderRadius: '50%',
-                        border: '1.5px solid #cbd5e1',
-                        display: 'inline-block',
-                      }}
-                    />
-                  )}
-                </div>
-              </button>
-            );
-          })}
-
-          {/* Hidden alias buttons for legacy test compatibility */}
+              aria-current={isCurrent ? 'step' : undefined}
+              className={`patient-page-tab ${isCurrent ? 'is-active' : ''}`}
+              onClick={() => void handleStepClick(sec.step)}
+            >
+              {index + 1}. {sec.title}
+              {sec.isComplete && <Check size={13} strokeWidth={3} aria-label="Complete" />}
+            </button>
+          );
+        })}
+      </div>
+      {isHistoryActive && (
+        <div className="patient-page-tab-row is-sub">
           {HISTORY_SUB_SECTIONS.map((sub) => (
             <button
-              key={`sidebar-alias-${sub.step}`}
+              key={sub.id}
               type="button"
               data-testid={`drawer-step-${sub.step}`}
-              onClick={() => handleStepClick(sub.step as PatientModalStep)}
-              style={{ display: 'none' }}
-              aria-hidden="true"
-            />
+              aria-current={activeSubStep === sub.step ? 'step' : undefined}
+              className={`patient-page-tab ${activeSubStep === sub.step ? 'is-active' : ''}`}
+              onClick={() => setActiveStep(sub.step)}
+            >
+              {sub.title}
+              {sub.isComplete && <Check size={12} strokeWidth={3} aria-label="Complete" />}
+            </button>
           ))}
         </div>
       )}
-    </div>
+    </nav>
   );
 
   const bodyContent = (
@@ -2099,67 +1839,6 @@ export default function PatientModal({
       )}
 
       <style>{`
-          .patient-page-layout {
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            min-width: 768px;
-            box-sizing: border-box !important;
-          }
-          .patient-page-layout.patient-create-drawer-modal {
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            box-shadow: none !important;
-            border-radius: 0 !important;
-            border: none !important;
-            height: auto !important;
-            background: #f8fafc !important;
-          }
-          .patient-page-grid {
-            display: grid !important;
-            grid-template-columns: 300px minmax(0, 1fr) !important;
-            gap: 20px !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 16px 20px 40px 20px !important;
-            box-sizing: border-box !important;
-          }
-          .patient-readiness-sidebar {
-            position: sticky !important;
-            top: 84px !important;
-            width: 300px !important;
-            box-sizing: border-box !important;
-          }
-          .patient-page-header {
-            width: 100% !important;
-            max-width: 100% !important;
-            padding: 14px 20px !important;
-            box-sizing: border-box !important;
-          }
-          .patient-page-fixed-footer {
-            width: 100% !important;
-            max-width: 100% !important;
-            box-sizing: border-box !important;
-          }
-          .patient-page-fixed-footer > div {
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 12px 20px !important;
-            box-sizing: border-box !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: space-between !important;
-          }
-          .patient-page-layout .ui-modal-body {
-            max-width: 100% !important;
-            width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: transparent !important;
-          }
           .patient-drawer-footer,
           .patient-step-footer {
             position: sticky !important;
@@ -2168,19 +1847,6 @@ export default function PatientModal({
             background: #ffffff !important;
             border-top: 1px solid #e2e8f0 !important;
             box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06) !important;
-          }
-          .patient-page-layout .patient-drawer-footer,
-          .patient-page-layout .patient-step-footer {
-            position: sticky !important;
-            bottom: 0 !important;
-            z-index: 35 !important;
-            background: #ffffff !important;
-            border: 1px solid #e2e8f0 !important;
-            border-radius: 12px !important;
-            box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08) !important;
-            padding: 12px 20px !important;
-            margin-top: 16px !important;
-            margin-bottom: 8px !important;
           }
           .patient-create-drawer-modal {
             --ui-primary: #0f766e;
@@ -2204,50 +1870,6 @@ export default function PatientModal({
             flex-direction: column;
             gap: 16px;
           }
-          .patient-section-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 16px;
-            padding: 24px 28px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-            margin-bottom: 20px;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
-          }
-          .patient-section-card:hover {
-            border-color: #cbd5e1;
-          }
-          .patient-section-header {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding-bottom: 16px;
-            border-bottom: 1px solid #f1f5f9;
-          }
-          .patient-section-badge {
-            width: 38px;
-            height: 38px;
-            border-radius: 9px;
-            background: var(--color-blue-50);
-            color: var(--color-blue-600);
-            border: 1px solid var(--color-blue-100);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-          }
-          .patient-section-badge svg {
-            display: block;
-            margin: auto;
-          }
-          .patient-section-tag {
-            font-size: 16px;
-            font-weight: 750;
-            color: #0f172a;
-            letter-spacing: -0.01em;
-          }
           .patient-create-drawer-modal .ui-input,
           .patient-create-drawer-modal .ui-select,
           .patient-create-drawer-modal .ui-textarea,
@@ -2262,7 +1884,7 @@ export default function PatientModal({
           input.patient-form-input {
             width: 100% !important;
             border-radius: 8px !important;
-            border: 1.5px solid #e2e8f0 !important;
+            border: 1px solid #cbd5e1 !important;
             font-size: 13.5px !important;
             background: #ffffff !important;
             color: #0f172a !important;
@@ -2286,30 +1908,6 @@ export default function PatientModal({
             border-radius: 8px !important;
             box-sizing: border-box !important;
           }
-          .patient-input-icon-left {
-            position: absolute !important;
-            left: 13px !important;
-            top: 50% !important;
-            transform: translateY(-50%) !important;
-            pointer-events: none !important;
-            z-index: 2 !important;
-          }
-          .patient-create-drawer-modal .patient-input-with-icon,
-          .patient-create-drawer-modal input.patient-input-with-icon,
-          .patient-create-drawer-modal input[type="text"].patient-input-with-icon,
-          .patient-create-drawer-modal input[type="tel"].patient-input-with-icon,
-          .patient-create-drawer-modal input[type="email"].patient-input-with-icon,
-          .patient-create-drawer-modal input[type="date"].patient-input-with-icon,
-          input.patient-input-with-icon {
-            height: 38px !important;
-            padding-left: 42px !important;
-            padding-right: 14px !important;
-            box-sizing: border-box !important;
-          }
-          .patient-create-drawer-modal input[type="date"].patient-input-with-icon::-webkit-datetime-edit,
-          input[type="date"].patient-input-with-icon::-webkit-datetime-edit {
-            padding-left: 0 !important;
-          }
           .patient-create-drawer-modal .ui-textarea,
           .patient-create-drawer-modal textarea.patient-form-input,
           .patient-create-drawer-modal textarea {
@@ -2327,31 +1925,6 @@ export default function PatientModal({
             border-color: var(--color-blue-600) !important;
             box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12) !important;
             outline: none !important;
-          }
-          .patient-status-btn {
-            flex: 1;
-            padding: 12px 14px;
-            border-radius: 9px;
-            cursor: pointer;
-            text-align: left;
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            transition: all 0.15s ease;
-            position: relative;
-          }
-          .patient-status-btn.is-active {
-            border: 1.5px solid var(--color-blue-600) !important;
-            background: var(--color-blue-50) !important;
-            box-shadow: 0 2px 6px rgba(15, 118, 110, 0.12);
-          }
-          .patient-status-btn:not(.is-active) {
-            border: 1px solid #e2e8f0;
-            background: #ffffff;
-          }
-          .patient-status-btn:not(.is-active):hover {
-            background: #fafafa;
-            border-color: #cbd5e1;
           }
           .patient-submit-btn {
             background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
@@ -2388,204 +1961,116 @@ export default function PatientModal({
           <div className="ui-modal-body">
             {error && <Alert>{error}</Alert>}
 
-            {/* Section 1: Basic Information */}
-            <div id="sec-basic" className="patient-section-card">
-              <div className="patient-section-header">
-                <div className="patient-section-badge">
-                  <User size={18} />
+            <div className="patient-form-grid is-cards">
+              <div id="sec-basic" className="patient-section-card">
+                <div className="patient-card-head">
+                  <h3>Identity</h3>
+                  <p>Name and birth details.</p>
                 </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: '#64748b', fontWeight: 700, fontSize: 15 }}>01</span>
-                    <span className="patient-section-tag">Basic Information</span>
-                  </div>
-                  <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 2, fontWeight: 400, textTransform: 'none' }}>
-                    Enter demographic records, contact details, and identifiers.
-                  </div>
-                </div>
-              </div>
 
-              {(patient?.patient_code || patient?.patient_id) && (
-                <div>
-                  <label
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      marginBottom: 5,
-                    }}
-                  >
-                    <span>Patient Code</span>
-                    <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-blue-700)', background: 'var(--color-blue-50)', padding: '1px 6px', borderRadius: 4 }}>
-                      Unique Identifier
-                    </span>
-                  </label>
-                  <input
-                    type="text"
-                    value={patient.patient_code || patient.patient_id || ''}
-                    readOnly
-                    disabled
-                    className="ui-input"
-                    style={{ background: '#f8fafc', color: '#0f172a', fontWeight: 600, cursor: 'not-allowed', width: '100%' }}
-                  />
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="patient-name"
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    marginBottom: 5,
-                  }}
-                >
-                  <span>Full Name</span>
-                  <span style={{ color: '#ef4444' }}>*</span>
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <User
-                    size={15}
-                    className="patient-input-icon-left"
-                    style={{
-                      color: errors.name ? '#ef4444' : '#94a3b8',
-                    }}
-                  />
-                  <input
-                    id="patient-name"
-                    className="ui-input patient-input-with-icon"
-                    style={{
-                      paddingLeft: 42,
-                      borderColor: errors.name ? '#ef4444' : undefined,
-                      boxShadow: errors.name ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                    }}
-                    type="text"
-                    value={name}
-                    onChange={(e) => {
-                      const sanitized = e.target.value.replace(/[^a-zA-Z\s._-]/g, '').slice(0, 100);
-                      setName(sanitized);
-                      setErrors((prev) => ({ ...prev, name: validatePatientName(sanitized) }));
-                    }}
-                    required
-                    placeholder="e.g. John Doe"
-                  />
-                </div>
-                {errors.name && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                    <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                    <span>{errors.name}</span>
+                {patientCode && (
+                  <div>
+                    <label htmlFor="patient-code" className="patient-label">
+                      Patient code
+                    </label>
+                    <input id="patient-code" type="text" value={patientCode} readOnly disabled className="ui-input" />
                   </div>
                 )}
-              </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
                 <div>
-                  <label
-                    htmlFor="patient-dob"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Date of Birth
+                  <label htmlFor="patient-name" className="patient-label">
+                    <span>Full name</span>
+                    <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <div style={{ position: 'relative' }}>
-                    <Calendar
-                      size={15}
-                      className="patient-input-icon-left"
-                      style={{
-                        color: '#94a3b8',
-                      }}
-                    />
                     <input
-                      id="patient-dob"
-                      className="ui-input patient-input-with-icon"
-                      style={{ paddingLeft: 42 }}
-                      type="date"
-                      value={dateOfBirth}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDateOfBirth(val);
-                        if (val) {
-                          const calculated = formatPatientAge(val);
-                          setAgeInput(calculated !== 'DOB not set' ? calculated : '');
-                        } else {
-                          setAgeInput('');
-                        }
+                      id="patient-name"
+                      className="ui-input"
+                      style={{
+                        borderColor: errors.name ? '#ef4444' : undefined,
+                        boxShadow: errors.name ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
                       }}
+                      type="text"
+                      value={name}
+                      onChange={(e) => {
+                        const sanitized = e.target.value.replace(/[^a-zA-Z\s._-]/g, '').slice(0, 100);
+                        setName(sanitized);
+                        setErrors((prev) => ({ ...prev, name: validatePatientName(sanitized) }));
+                      }}
+                      required
+                      placeholder="e.g. John Doe"
+                    />
+                  </div>
+                  {errors.name && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                      <span>{errors.name}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="patient-form-grid">
+                  <div>
+                    <label htmlFor="patient-dob" className="patient-label">
+                      Date of Birth
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        id="patient-dob"
+                        className="ui-input"
+                        type="date"
+                        value={dateOfBirth}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDateOfBirth(val);
+                          if (val) {
+                            const calculated = formatPatientAge(val);
+                            setAgeInput(calculated !== 'DOB not set' ? calculated : '');
+                          } else {
+                            setAgeInput('');
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="patient-age" className="patient-label">
+                      Age
+                    </label>
+                    <input
+                      id="patient-age"
+                      className="ui-input"
+                      type="text"
+                      value={ageInput}
+                      onChange={(e) => handleAgeChange(e.target.value)}
+                      placeholder="e.g. 35 yrs"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="patient-age"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Age
-                  </label>
-                  <input
-                    id="patient-age"
-                    className="ui-input"
-                    type="text"
-                    value={ageInput}
-                    onChange={(e) => handleAgeChange(e.target.value)}
-                    placeholder="e.g. 35 yrs"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="patient-gender"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
+                  <span id="patient-gender-label" className="patient-label">
                     Gender
-                  </label>
-                  <SearchableSelect
+                  </span>
+                  <SegmentedChoice
                     id="patient-gender"
-                    value={gender}
-                    onChange={(val) => setGender(val)}
+                    labelledBy="patient-gender-label"
+                    value={gender.toUpperCase()}
+                    onChange={setGender}
                     options={GENDER_OPTIONS}
-                    placeholder="Select gender..."
-                    searchable={false}
                   />
                 </div>
+            </div>
+
+            <div id="sec-personal" className="patient-section-card">
+              <div className="patient-card-head">
+                <h3>Personal details</h3>
+                <p>Health and occupation context.</p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr)', gap: 12 }}>
                 <div>
-                  <label
-                    htmlFor="patient-marital"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
+                  <label htmlFor="patient-marital" className="patient-label">
                     Marital Status
                   </label>
                   <SearchableSelect
@@ -2593,22 +2078,13 @@ export default function PatientModal({
                     value={maritalStatus}
                     onChange={(val) => setMaritalStatus(val)}
                     options={MARITAL_STATUS_OPTIONS}
-                    placeholder="Select marital status..."
+                    placeholder="Not specified"
                     searchable={false}
                   />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="patient-blood"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
+                  <label htmlFor="patient-blood" className="patient-label">
                     Blood Group
                   </label>
                   <SearchableSelect
@@ -2616,23 +2092,14 @@ export default function PatientModal({
                     value={bloodGroup}
                     onChange={(val) => setBloodGroup(val)}
                     options={BLOOD_GROUP_OPTIONS}
-                    placeholder="Select blood group..."
+                    placeholder="Not specified"
                     searchPlaceholder="Search blood group..."
                     searchable={true}
                   />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="patient-occupation"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
+                  <label htmlFor="patient-occupation" className="patient-label">
                     Occupation
                   </label>
                   <input
@@ -2658,1151 +2125,844 @@ export default function PatientModal({
                     </p>
                   )}
                 </div>
-              </div>
 
-              <ImageUploadField
-                id="patient-image-upload"
-                label="Profile Photo"
-                value={profileImageUrl}
-                onChange={(url) => {
-                  setProfileImageUrl(url);
-                  setErrors((prev) => ({
-                    ...prev,
-                    profileImageUrl: validatePatientImageUrl(url),
-                  }));
-                }}
-                name={name || 'Patient'}
-                folder="patient-profiles"
-                uploadEndpoint="/patients/upload-image"
-                onUploaded={({ key }) => uploadedImageKeysRef.current.add(key)}
-                error={errors.profileImageUrl}
-                helperText="Upload patient photo (JPG, PNG, WEBP up to 10MB)"
-              />
+              {!isPage && (
+                <ImageUploadField
+                  id="patient-image-upload"
+                  label="Profile Photo"
+                  value={profileImageUrl}
+                  onChange={handleProfileImageChange}
+                  name={name || 'Patient'}
+                  folder="patient-profiles"
+                  uploadEndpoint="/patients/upload-image"
+                  onUploaded={({ key }) => uploadedImageKeysRef.current.add(key)}
+                  error={errors.profileImageUrl}
+                  helperText="Upload patient photo (JPG, PNG, WEBP up to 10MB)"
+                />
+              )}
+            </div>
             </div>
 
             {/* Section 2: Referrals */}
-            <div id="sec-referrals" className="patient-section-card">
-              <div className="patient-section-header">
-                <div className="patient-section-badge">
-                  <UserCheck size={18} />
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: '#64748b', fontWeight: 700, fontSize: 15 }}>02</span>
-                    <span className="patient-section-tag">Referrals</span>
-                  </div>
-                  <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 2, fontWeight: 400, textTransform: 'none' }}>
-                    Specify patient referral channel and referring doctor or partner.
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-                {/* Dropdown 1: Referred By */}
-                <div>
-                  <label
-                    htmlFor="patient-referred-by"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      marginBottom: 5,
-                    }}
-                  >
-                    <span>Referred by</span>
-                  </label>
-                  <SearchableSelect
-                    id="patient-referred-by"
-                    value={referredByType}
-                    onChange={(val) => {
-                      const nextType = val as 'ALLIANCE' | 'REFERRAL' | 'DOCTOR' | '';
-                      setReferredByType(nextType);
-                      if (nextType !== 'REFERRAL') setReferralId('');
-                      if (nextType !== 'DOCTOR') setReferralDoctorId('');
-                      if (nextType !== 'ALLIANCE') setReferralAllianceDoctorId('');
-                    }}
-                    options={[
-                      {
-                        value: 'ALLIANCE',
-                        label: 'Alliances',
-                        sublabel: 'Alliance doctors & specialist network',
-                        icon: <UserCheck size={14} />,
-                      },
-                      {
-                        value: 'REFERRAL',
-                        label: 'Referrals',
-                        sublabel: 'Partner clinic, external provider, or medical referral',
-                        icon: <UserCheck size={14} />,
-                      },
-                      {
-                        value: 'DOCTOR',
-                        label: 'Doctor',
-                        sublabel: 'Registered consulting doctor or physician',
-                        icon: <Stethoscope size={14} />,
-                      },
-                    ]}
-                    placeholder="Select referral source..."
-                    searchable={false}
-                    clearable
-                  />
+            <div className="patient-form-grid is-cards">
+              <div id="sec-referrals" className="patient-section-card">
+                <div className="patient-card-head">
+                  <h3>Referrals</h3>
+                  <p>Referral channel and referring doctor or partner.</p>
                 </div>
 
-                {/* Dropdown 2: Referrals / Doctor details */}
-                <div>
-                  <label
-                    htmlFor="patient-referral-target"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      marginBottom: 5,
-                    }}
-                  >
-                    <span>
-                      {referredByType === 'ALLIANCE'
-                        ? 'Alliances'
-                        : referredByType === 'DOCTOR'
-                          ? 'Doctor'
-                          : 'Referrals'}
-                    </span>
-                  </label>
-                  {referredByType === 'ALLIANCE' ? (
+                <div className="patient-form-grid">
+                  {/* Dropdown 1: Referred By */}
+                  <div>
+                    <label htmlFor="patient-referred-by" className="patient-label">
+                      <span>Channel</span>
+                    </label>
                     <SearchableSelect
-                      id="patient-referral-target"
-                      value={referralAllianceDoctorId}
-                      onChange={(val) => setReferralAllianceDoctorId(val)}
-                      options={allianceDoctorList.map((doc) => {
-                        const docName = doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`;
-                        const subParts = [
-                          doc.specialization,
-                          doc.hospital_clinic_name,
-                          doc.category,
-                          doc.city,
-                        ].filter(Boolean);
-                        return {
-                          value: doc.id,
-                          label: docName,
-                          sublabel: subParts.join(' · '),
-                          badge: doc.status === 'ACTIVE' ? 'Active' : 'Inactive',
-                          badgeTone: doc.status === 'ACTIVE' ? 'green' : 'neutral',
+                      id="patient-referred-by"
+                      value={referredByType}
+                      onChange={(val) => {
+                        const nextType = val as 'ALLIANCE' | 'REFERRAL' | 'DOCTOR' | '';
+                        setReferredByType(nextType);
+                        if (nextType !== 'REFERRAL') setReferralId('');
+                        if (nextType !== 'DOCTOR') setReferralDoctorId('');
+                        if (nextType !== 'ALLIANCE') setReferralAllianceDoctorId('');
+                      }}
+                      options={[
+                        {
+                          value: 'ALLIANCE',
+                          label: 'Alliances',
+                          sublabel: 'Alliance doctors & specialist network',
                           icon: <UserCheck size={14} />,
-                        };
-                      })}
-                      placeholder="Select alliance doctor…"
-                      searchPlaceholder="Search alliance doctors by name, specialization, clinic, city..."
-                      searchable
-                      clearable
-                    />
-                  ) : referredByType === 'REFERRAL' ? (
-                    <SearchableSelect
-                      id="patient-referral-target"
-                      value={referralId}
-                      onChange={(val) => setReferralId(val)}
-                      options={referralList.map((ref) => ({
-                        value: ref.id,
-                        label: ref.name,
-                        sublabel: [ref.occupation, ref.phone, ref.city].filter(Boolean).join(' · '),
-                        badge: ref.status === 'ACTIVE' ? 'Active' : 'Inactive',
-                        badgeTone: ref.status === 'ACTIVE' ? 'green' : 'neutral',
-                        icon: <UserCheck size={14} />,
-                      }))}
-                      placeholder="Select referral partner…"
-                      searchPlaceholder="Search referrals by name, occupation, phone, city..."
-                      searchable
-                      clearable
-                    />
-                  ) : referredByType === 'DOCTOR' ? (
-                    <SearchableSelect
-                      id="patient-referral-target"
-                      value={referralDoctorId}
-                      onChange={(val) => setReferralDoctorId(val)}
-                      options={referralDoctorOptions.map((doc) => ({
-                        value: doc.id,
-                        label: doc.name,
-                        sublabel: [doc.specialization, doc.hospital_name, doc.branch_name].filter(Boolean).join(' · '),
-                        // The historical referrer is the only inactive entry; label it as such.
-                        badge: doc === historicalReferralDoctor ? 'Inactive' : 'Active',
-                        badgeTone: doc === historicalReferralDoctor ? 'neutral' : 'green',
-                        icon: <Stethoscope size={14} />,
-                      }))}
-                      placeholder="Select doctor…"
-                      searchPlaceholder="Search doctors by name, specialization, hospital..."
-                      searchable
-                      clearable
-                    />
-                  ) : (
-                    <SearchableSelect
-                      id="patient-referral-target"
-                      value=""
-                      onChange={() => { }}
-                      disabled
-                      placeholder="Choose 'Referred by' first (Alliances, Referrals, or Doctor)"
+                        },
+                        {
+                          value: 'REFERRAL',
+                          label: 'Referrals',
+                          sublabel: 'Partner clinic, external provider, or medical referral',
+                          icon: <UserCheck size={14} />,
+                        },
+                        {
+                          value: 'DOCTOR',
+                          label: 'Doctor',
+                          sublabel: 'Registered consulting doctor or physician',
+                          icon: <Stethoscope size={14} />,
+                        },
+                      ]}
+                      placeholder="Select channel"
                       searchable={false}
-                      options={[]}
+                      clearable
                     />
-                  )}
-                </div>
-              </div>
-
-              {/* Selected alliance doctor preview details */}
-              {selectedAllianceDoctor && (
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 8,
-                    padding: '12px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    marginTop: 2,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: '50%',
-                        background: 'var(--color-blue-50)',
-                        color: 'var(--color-blue-700)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontWeight: 700,
-                        fontSize: 13,
-                        flexShrink: 0,
-                        border: '1px solid var(--color-blue-200)',
-                      }}
-                    >
-                      <UserCheck size={16} />
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>
-                        {selectedAllianceDoctor.name.startsWith('Dr.')
-                          ? selectedAllianceDoctor.name
-                          : `Dr. ${selectedAllianceDoctor.name}`}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
-                        {[
-                          selectedAllianceDoctor.specialization,
-                          selectedAllianceDoctor.hospital_clinic_name,
-                          selectedAllianceDoctor.category,
-                          selectedAllianceDoctor.city,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {selectedAllianceDoctor.mobile_number && (
-                      <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                        {selectedAllianceDoctor.mobile_number}
-                      </span>
+
+                  {/* Dropdown 2: Referrals / Doctor details */}
+                  <div>
+                    <label htmlFor="patient-referral-target" className="patient-label">
+                      <span>Referring doctor / partner</span>
+                    </label>
+                    {referredByType === 'ALLIANCE' ? (
+                      <SearchableSelect
+                        id="patient-referral-target"
+                        value={referralAllianceDoctorId}
+                        onChange={(val) => setReferralAllianceDoctorId(val)}
+                        options={allianceDoctorList.map((doc) => {
+                          const docName = doc.name.startsWith('Dr.') ? doc.name : `Dr. ${doc.name}`;
+                          const subParts = [
+                            doc.specialization,
+                            doc.hospital_clinic_name,
+                            doc.category,
+                            doc.city,
+                          ].filter(Boolean);
+                          return {
+                            value: doc.id,
+                            label: docName,
+                            sublabel: subParts.join(' · '),
+                            badge: doc.status === 'ACTIVE' ? 'Active' : 'Inactive',
+                            badgeTone: doc.status === 'ACTIVE' ? 'green' : 'neutral',
+                            icon: <UserCheck size={14} />,
+                          };
+                        })}
+                        placeholder="Select alliance doctor…"
+                        searchPlaceholder="Search alliance doctors by name, specialization, clinic, city..."
+                        searchable
+                        clearable
+                      />
+                    ) : referredByType === 'REFERRAL' ? (
+                      <SearchableSelect
+                        id="patient-referral-target"
+                        value={referralId}
+                        onChange={(val) => setReferralId(val)}
+                        options={referralList.map((ref) => ({
+                          value: ref.id,
+                          label: ref.name,
+                          sublabel: [ref.occupation, ref.phone, ref.city].filter(Boolean).join(' · '),
+                          badge: ref.status === 'ACTIVE' ? 'Active' : 'Inactive',
+                          badgeTone: ref.status === 'ACTIVE' ? 'green' : 'neutral',
+                          icon: <UserCheck size={14} />,
+                        }))}
+                        placeholder="Select referral partner…"
+                        searchPlaceholder="Search referrals by name, occupation, phone, city..."
+                        searchable
+                        clearable
+                      />
+                    ) : referredByType === 'DOCTOR' ? (
+                      <SearchableSelect
+                        id="patient-referral-target"
+                        value={referralDoctorId}
+                        onChange={(val) => setReferralDoctorId(val)}
+                        options={referralDoctorOptions.map((doc) => ({
+                          value: doc.id,
+                          label: doc.name,
+                          sublabel: [doc.specialization, doc.hospital_name, doc.branch_name].filter(Boolean).join(' · '),
+                          // The historical referrer is the only inactive entry; label it as such.
+                          badge: doc === historicalReferralDoctor ? 'Inactive' : 'Active',
+                          badgeTone: doc === historicalReferralDoctor ? 'neutral' : 'green',
+                          icon: <Stethoscope size={14} />,
+                        }))}
+                        placeholder="Select doctor…"
+                        searchPlaceholder="Search doctors by name, specialization, hospital..."
+                        searchable
+                        clearable
+                      />
+                    ) : (
+                      <SearchableSelect
+                        id="patient-referral-target"
+                        value=""
+                        onChange={() => { }}
+                        disabled
+                        placeholder="Select a channel first"
+                        searchable={false}
+                        options={[]}
+                      />
                     )}
-                    {selectedAllianceDoctor.email && (
-                      <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                        {selectedAllianceDoctor.email}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: selectedAllianceDoctor.status === 'ACTIVE' ? '#16a34a' : '#64748b',
-                        background: selectedAllianceDoctor.status === 'ACTIVE' ? '#f0fdf4' : '#f1f5f9',
-                        padding: '3px 8px',
-                        borderRadius: 6,
-                        border: `1px solid ${selectedAllianceDoctor.status === 'ACTIVE' ? '#bbf7d0' : '#e2e8f0'}`,
-                      }}
-                    >
-                      {selectedAllianceDoctor.status === 'ACTIVE' ? 'Active Alliance Doctor' : 'Inactive'}
-                    </span>
                   </div>
                 </div>
-              )}
 
-              {/* Selected referral partner preview details */}
-              {selectedReferral && (
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 8,
-                    padding: '12px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    marginTop: 2,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: '50%',
-                        background: 'var(--color-blue-50)',
-                        color: 'var(--color-blue-600)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontWeight: 700,
-                        fontSize: 13,
-                        flexShrink: 0,
-                        border: '1px solid var(--color-blue-200)',
-                      }}
-                    >
-                      {selectedReferral.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>
-                        {selectedReferral.name}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
-                        {[selectedReferral.occupation, selectedReferral.city, selectedReferral.phone]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {selectedReferral.email && (
-                      <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                        {selectedReferral.email}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: selectedReferral.status === 'ACTIVE' ? '#16a34a' : '#64748b',
-                        background: selectedReferral.status === 'ACTIVE' ? '#f0fdf4' : '#f1f5f9',
-                        padding: '3px 8px',
-                        borderRadius: 6,
-                        border: `1px solid ${selectedReferral.status === 'ACTIVE' ? '#bbf7d0' : '#e2e8f0'}`,
-                      }}
-                    >
-                      {selectedReferral.status === 'ACTIVE' ? 'Active Referral' : 'Inactive'}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Selected doctor preview details */}
-              {selectedDoctor && (
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 8,
-                    padding: '12px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    marginTop: 2,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: '50%',
-                        background: '#f5f3ff',
-                        color: '#7c3aed',
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontWeight: 700,
-                        fontSize: 13,
-                        flexShrink: 0,
-                        border: '1px solid #ddd6fe',
-                      }}
-                    >
-                      <Stethoscope size={16} />
-                    </div>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>
-                        {selectedDoctor.name}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
-                        {[selectedDoctor.specialization, selectedDoctor.hospital_name, selectedDoctor.branch_name]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {selectedDoctor.phone && (
-                      <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                        {selectedDoctor.phone}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: selectedDoctor.status === 'ACTIVE' ? '#16a34a' : '#64748b',
-                        background: selectedDoctor.status === 'ACTIVE' ? '#f0fdf4' : '#f1f5f9',
-                        padding: '3px 8px',
-                        borderRadius: 6,
-                        border: `1px solid ${selectedDoctor.status === 'ACTIVE' ? '#bbf7d0' : '#e2e8f0'}`,
-                      }}
-                    >
-                      {selectedDoctor.status === 'ACTIVE' ? 'Active Doctor' : 'Inactive'}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Section 3: Hospital & Branch Assignment */}
-            <div id="sec-hospital" className="patient-section-card">
-              <div className="patient-section-header">
-                <div className="patient-section-badge">
-                  <Building2 size={18} />
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: '#64748b', fontWeight: 700, fontSize: 15 }}>03</span>
-                    <span className="patient-section-tag">Hospital &amp; Branch Assignment</span>
-                  </div>
-                  <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 2, fontWeight: 400, textTransform: 'none' }}>
-                    Assign patient to clinical organization and primary care facility.
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-                <div>
-                  <label
-                    htmlFor="patient-hospital"
+                {/* Selected alliance doctor preview details */}
+                {selectedAllianceDoctor && (
+                  <div
                     style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                      padding: '12px 14px',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 4,
-                      marginBottom: 5,
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      marginTop: 2,
                     }}
                   >
-                    <span>Assigned Hospital</span>
-                    <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <SearchableSelect
-                    id="patient-hospital"
-                    value={hospitalId}
-                    onChange={(val) => {
-                      setHospitalId(val);
-                      setBranchId('');
-                      setErrors((prev) => ({ ...prev, hospitalId: validatePatientHospital(val) }));
-                    }}
-                    options={hospitalOptions}
-                    placeholder="Select hospital…"
-                    searchPlaceholder="Search hospital by name or code..."
-                    required
-                    searchable={true}
-                    className={errors.hospitalId ? 'has-error' : ''}
-                  />
-                  {errors.hospitalId && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                      <span>{errors.hospitalId}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: '50%',
+                          background: 'var(--color-blue-50)',
+                          color: 'var(--color-blue-700)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontWeight: 700,
+                          fontSize: 13,
+                          flexShrink: 0,
+                          border: '1px solid var(--color-blue-200)',
+                        }}
+                      >
+                        <UserCheck size={16} />
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>
+                          {selectedAllianceDoctor.name.startsWith('Dr.')
+                            ? selectedAllianceDoctor.name
+                            : `Dr. ${selectedAllianceDoctor.name}`}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
+                          {[
+                            selectedAllianceDoctor.specialization,
+                            selectedAllianceDoctor.hospital_clinic_name,
+                            selectedAllianceDoctor.category,
+                            selectedAllianceDoctor.city,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      </div>
                     </div>
-                  )}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      {selectedAllianceDoctor.mobile_number && (
+                        <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                          {selectedAllianceDoctor.mobile_number}
+                        </span>
+                      )}
+                      {selectedAllianceDoctor.email && (
+                        <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                          {selectedAllianceDoctor.email}
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: selectedAllianceDoctor.status === 'ACTIVE' ? '#16a34a' : '#64748b',
+                          background: selectedAllianceDoctor.status === 'ACTIVE' ? '#f0fdf4' : '#f1f5f9',
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          border: `1px solid ${selectedAllianceDoctor.status === 'ACTIVE' ? '#bbf7d0' : '#e2e8f0'}`,
+                        }}
+                      >
+                        {selectedAllianceDoctor.status === 'ACTIVE' ? 'Active Alliance Doctor' : 'Inactive'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Selected referral partner preview details */}
+                {selectedReferral && (
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      marginTop: 2,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: '50%',
+                          background: 'var(--color-blue-50)',
+                          color: 'var(--color-blue-600)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontWeight: 700,
+                          fontSize: 13,
+                          flexShrink: 0,
+                          border: '1px solid var(--color-blue-200)',
+                        }}
+                      >
+                        {selectedReferral.name.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>
+                          {selectedReferral.name}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
+                          {[selectedReferral.occupation, selectedReferral.city, selectedReferral.phone]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      {selectedReferral.email && (
+                        <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                          {selectedReferral.email}
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: selectedReferral.status === 'ACTIVE' ? '#16a34a' : '#64748b',
+                          background: selectedReferral.status === 'ACTIVE' ? '#f0fdf4' : '#f1f5f9',
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          border: `1px solid ${selectedReferral.status === 'ACTIVE' ? '#bbf7d0' : '#e2e8f0'}`,
+                        }}
+                      >
+                        {selectedReferral.status === 'ACTIVE' ? 'Active Referral' : 'Inactive'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Selected doctor preview details */}
+                {selectedDoctor && (
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      marginTop: 2,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: '50%',
+                          background: '#f5f3ff',
+                          color: '#7c3aed',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontWeight: 700,
+                          fontSize: 13,
+                          flexShrink: 0,
+                          border: '1px solid #ddd6fe',
+                        }}
+                      >
+                        <Stethoscope size={16} />
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>
+                          {selectedDoctor.name}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
+                          {[selectedDoctor.specialization, selectedDoctor.hospital_name, selectedDoctor.branch_name]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      {selectedDoctor.phone && (
+                        <span style={{ fontSize: 11, color: '#475569', background: '#ffffff', padding: '3px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                          {selectedDoctor.phone}
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: selectedDoctor.status === 'ACTIVE' ? '#16a34a' : '#64748b',
+                          background: selectedDoctor.status === 'ACTIVE' ? '#f0fdf4' : '#f1f5f9',
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          border: `1px solid ${selectedDoctor.status === 'ACTIVE' ? '#bbf7d0' : '#e2e8f0'}`,
+                        }}
+                      >
+                        {selectedDoctor.status === 'ACTIVE' ? 'Active Doctor' : 'Inactive'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Section 3: Hospital & Branch Assignment */}
+              <div id="sec-hospital" className="patient-section-card">
+                <div className="patient-card-head">
+                  <h3>Hospital &amp; branch</h3>
+                  <p>Where this patient is registered.</p>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="patient-branch"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Branch Location
-                  </label>
-                  <SearchableSelect
-                    id="patient-branch"
-                    value={branchId}
-                    onChange={(val) => setBranchId(val)}
-                    disabled={hospitalId === ''}
-                    options={branchOptions}
-                    placeholder={hospitalId === '' ? 'Select hospital first…' : 'Select branch location…'}
-                    searchPlaceholder="Search branch..."
-                    searchable={true}
-                  />
+                <div className="patient-form-grid">
+                  <div>
+                    <label htmlFor="patient-hospital" className="patient-label">
+                      <span>Assigned Hospital</span>
+                      <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <SearchableSelect
+                      id="patient-hospital"
+                      value={hospitalId}
+                      onChange={(val) => {
+                        setHospitalId(val);
+                        setBranchId('');
+                        setErrors((prev) => ({ ...prev, hospitalId: validatePatientHospital(val) }));
+                      }}
+                      options={hospitalOptions}
+                      placeholder="Select hospital…"
+                      searchPlaceholder="Search hospital by name or code..."
+                      required
+                      searchable={true}
+                      className={errors.hospitalId ? 'has-error' : ''}
+                    />
+                    {errors.hospitalId && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                        <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                        <span>{errors.hospitalId}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="patient-branch" className="patient-label">
+                      Branch Location
+                    </label>
+                    <SearchableSelect
+                      id="patient-branch"
+                      value={branchId}
+                      onChange={(val) => setBranchId(val)}
+                      disabled={hospitalId === ''}
+                      options={branchOptions}
+                      placeholder={hospitalId === '' ? 'Select hospital first…' : 'Select branch location…'}
+                      searchPlaceholder="Search branch..."
+                      searchable={true}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Section 4: Contact & Address */}
-            <div id="sec-contact" className="patient-section-card">
-              <div className="patient-section-header">
-                <div className="patient-section-badge">
-                  <MapPin size={18} />
+            <div className="patient-form-grid is-cards">
+              <div id="sec-contact" className="patient-section-card">
+                <div className="patient-card-head">
+                  <h3>Contact &amp; address</h3>
+                  <p>Phone, email and residential address.</p>
                 </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: '#64748b', fontWeight: 700, fontSize: 15 }}>04</span>
-                    <span className="patient-section-tag">Contact &amp; Address</span>
+
+                <div className="patient-form-grid">
+                  <div>
+                    <label htmlFor="patient-phone" className="patient-label">
+                      Phone Number
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        id="patient-phone"
+                        className="ui-input"
+                        style={{
+                            borderColor: errors.phone ? '#ef4444' : undefined,
+                          boxShadow: errors.phone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                        }}
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => {
+                          const sanitized = toMobileInput(e.target.value);
+                          setPhone(sanitized);
+                          const formatErr = validatePhone(sanitized);
+                          setErrors((prev) => {
+                            const next: Record<string, string | undefined> = { ...prev, phone: formatErr };
+                            if (prev.emergencyPhone === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
+                              next.emergencyPhone = validatePatientAndEmergencyPhones(sanitized, emergencyPhone);
+                            } else if (emergencyPhone && !prev.emergencyPhone) {
+                              const sameErr = validatePatientAndEmergencyPhones(sanitized, emergencyPhone);
+                              if (sameErr) next.emergencyPhone = sameErr;
+                            }
+                            return next;
+                          });
+                          if (!formatErr && sanitized.trim()) {
+                            if (phoneCheckTimeoutRef.current) {
+                              clearTimeout(phoneCheckTimeoutRef.current);
+                            }
+                            phoneCheckTimeoutRef.current = setTimeout(() => {
+                              void checkDuplicatePhone(sanitized);
+                            }, 500);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (phone.trim() && !validatePhone(phone)) {
+                            void checkDuplicatePhone(phone);
+                          }
+                        }}
+                        placeholder={MOBILE_PLACEHOLDER}
+                        inputMode="numeric"
+                      />
+                    </div>
+                    {errors.phone && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                        <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                        <span>{errors.phone}</span>
+                      </div>
+                    )}
                   </div>
-                  <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 2, fontWeight: 400, textTransform: 'none' }}>
-                    Primary contact phone, email, and verified residential address details.
+
+                  <div>
+                    <label htmlFor="patient-email" className="patient-label">
+                      Email Address
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        id="patient-email"
+                        className="ui-input"
+                        style={{
+                            borderColor: errors.email ? '#ef4444' : undefined,
+                          boxShadow: errors.email ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                        }}
+                        type="email"
+                        value={email}
+                        onKeyDown={preventEmailSpaceKeyDown}
+                        onPaste={(e) =>
+                          handleEmailPaste(e, (cleaned) => {
+                            const val = cleaned.slice(0, 150);
+                            setEmail(val);
+                            setErrors((prev) => ({ ...prev, email: validatePatientEmail(val) }));
+                          })
+                        }
+                        onChange={(e) => {
+                          const val = stripEmailSpaces(e.target.value).slice(0, 150);
+                          setEmail(val);
+                          setErrors((prev) => ({ ...prev, email: validatePatientEmail(val) }));
+                        }}
+                        placeholder="e.g. patient@example.com"
+                      />
+                    </div>
+                    {errors.email && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                        <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                        <span>{errors.email}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="patient-label">
+                    <MapPin size={13} style={{ color: '#64748b' }} />
+                    <span>Residential Address</span>
+                  </label>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div className="patient-form-grid">
+                      <div>
+                        <label htmlFor="patient-address-line-1" className="patient-label">
+                          Address Line 1
+                        </label>
+                        <input
+                          id="patient-address-line-1"
+                          className="ui-input"
+                          style={{
+                            borderColor: errors.addressLine1 ? '#ef4444' : undefined,
+                            boxShadow: errors.addressLine1 ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                          }}
+                          type="text"
+                          value={addressLine1}
+                          onChange={(e) => {
+                            const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s,./#&-]/g, '').slice(0, 255);
+                            setAddressLine1(sanitized);
+                            setErrors((prev) => ({
+                              ...prev,
+                              addressLine1: validatePatientAddressLine(sanitized, 'Address line 1'),
+                            }));
+                          }}
+                          placeholder="e.g. Flat 4B, Green Meadows"
+                        />
+                        {errors.addressLine1 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                            <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                            <span>{errors.addressLine1}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="patient-address-line-2" className="patient-label">
+                          Address Line 2 (Optional)
+                        </label>
+                        <input
+                          id="patient-address-line-2"
+                          className="ui-input"
+                          style={{
+                            borderColor: errors.addressLine2 ? '#ef4444' : undefined,
+                            boxShadow: errors.addressLine2 ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                          }}
+                          type="text"
+                          value={addressLine2}
+                          onChange={(e) => {
+                            const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s,./#&-]/g, '').slice(0, 255);
+                            setAddressLine2(sanitized);
+                            setErrors((prev) => ({
+                              ...prev,
+                              addressLine2: validatePatientAddressLine(sanitized, 'Address line 2'),
+                            }));
+                          }}
+                          placeholder="e.g. 1st Cross Street"
+                        />
+                        {errors.addressLine2 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                            <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                            <span>{errors.addressLine2}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="patient-form-grid is-3">
+                      <div>
+                        <label htmlFor="patient-city" className="patient-label">
+                          City / Town
+                        </label>
+                        <input
+                          id="patient-city"
+                          className="ui-input"
+                          style={{
+                            borderColor: errors.city ? '#ef4444' : undefined,
+                            boxShadow: errors.city ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                          }}
+                          type="text"
+                          value={city}
+                          onChange={(e) => {
+                            const sanitized = e.target.value.replace(/[^a-zA-Z\s-]/g, '').slice(0, 100);
+                            setCity(sanitized);
+                            setErrors((prev) => ({ ...prev, city: validatePatientCity(sanitized) }));
+                          }}
+                          placeholder="e.g. Chennai"
+                        />
+                        {errors.city && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                            <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                            <span>{errors.city}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="patient-state" className="patient-label">
+                          State / Province
+                        </label>
+                        <input
+                          id="patient-state"
+                          className="ui-input"
+                          style={{
+                            borderColor: errors.state ? '#ef4444' : undefined,
+                            boxShadow: errors.state ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                          }}
+                          type="text"
+                          value={state}
+                          onChange={(e) => {
+                            const sanitized = e.target.value.replace(/[^a-zA-Z\s-]/g, '').slice(0, 100);
+                            setState(sanitized);
+                            setErrors((prev) => ({ ...prev, state: validatePatientState(sanitized) }));
+                          }}
+                          placeholder="e.g. Tamil Nadu"
+                        />
+                        {errors.state && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                            <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                            <span>{errors.state}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="patient-pincode" className="patient-label">
+                          Pincode / Postal Code
+                        </label>
+                        <input
+                          id="patient-pincode"
+                          className="ui-input"
+                          style={{
+                            borderColor: errors.pincode ? '#ef4444' : undefined,
+                            boxShadow: errors.pincode ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                          }}
+                          type="text"
+                          value={pincode}
+                          onChange={(e) => {
+                            const sanitized = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
+                            setPincode(sanitized);
+                            setErrors((prev) => ({ ...prev, pincode: validatePatientPincode(sanitized) }));
+                          }}
+                          placeholder="e.g. 600020"
+                        />
+                        {errors.pincode && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                            <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                            <span>{errors.pincode}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-                <div>
-                  <label
-                    htmlFor="patient-phone"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Phone Number
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <Phone
-                      size={15}
-                      className="patient-input-icon-left"
-                      style={{
-                        color: errors.phone ? '#ef4444' : '#94a3b8',
-                      }}
-                    />
+              {/* Section 4: Emergency Contacts */}
+              <div id="sec-emergency" className="patient-section-card">
+                <div className="patient-card-head">
+                  <h3>Emergency contact</h3>
+                  <p>Person to call in an emergency.</p>
+                </div>
+
+                <div className="patient-form-grid is-1">
+                  <div>
+                    <label htmlFor="emergency-name" className="patient-label">
+                      Contact Person Name
+                    </label>
                     <input
-                      id="patient-phone"
-                      className="ui-input patient-input-with-icon"
+                      id="emergency-name"
+                      className="ui-input"
                       style={{
-                        paddingLeft: 42,
-                        borderColor: errors.phone ? '#ef4444' : undefined,
-                        boxShadow: errors.phone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                        borderColor: errors.emergencyName ? '#ef4444' : undefined,
+                        boxShadow: errors.emergencyName ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                      }}
+                      type="text"
+                      value={emergencyName}
+                      onChange={(e) => {
+                        const sanitized = e.target.value.replace(/[^a-zA-Z\s.-]/g, '').slice(0, 100);
+                        handlePrimaryEmergencyChange(sanitized, emergencyPhone, emergencyRelation);
+                        setErrors((prev) => ({
+                          ...prev,
+                          emergencyName: validatePatientEmergencyName(sanitized),
+                        }));
+                      }}
+                      placeholder="e.g. Jane Doe"
+                    />
+                    {errors.emergencyName && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                        <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                        <span>{errors.emergencyName}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="emergency-phone" className="patient-label">
+                      Contact Phone
+                    </label>
+                    <input
+                      id="emergency-phone"
+                      className="ui-input"
+                      style={{
+                        borderColor: errors.emergencyPhone ? '#ef4444' : undefined,
+                        boxShadow: errors.emergencyPhone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
                       }}
                       type="tel"
-                      value={phone}
+                      value={emergencyPhone}
                       onChange={(e) => {
                         const sanitized = toMobileInput(e.target.value);
-                        setPhone(sanitized);
-                        const formatErr = validatePhone(sanitized);
-                        setErrors((prev) => {
-                          const next: Record<string, string | undefined> = { ...prev, phone: formatErr };
-                          if (prev.emergencyPhone === EMERGENCY_PHONE_SAME_AS_PATIENT_MESSAGE) {
-                            next.emergencyPhone = validatePatientAndEmergencyPhones(sanitized, emergencyPhone);
-                          } else if (emergencyPhone && !prev.emergencyPhone) {
-                            const sameErr = validatePatientAndEmergencyPhones(sanitized, emergencyPhone);
-                            if (sameErr) next.emergencyPhone = sameErr;
-                          }
-                          return next;
-                        });
-                        if (!formatErr && sanitized.trim()) {
-                          if (phoneCheckTimeoutRef.current) {
-                            clearTimeout(phoneCheckTimeoutRef.current);
-                          }
-                          phoneCheckTimeoutRef.current = setTimeout(() => {
-                            void checkDuplicatePhone(sanitized);
-                          }, 500);
-                        }
-                      }}
-                      onBlur={() => {
-                        if (phone.trim() && !validatePhone(phone)) {
-                          void checkDuplicatePhone(phone);
-                        }
+                        handlePrimaryEmergencyChange(emergencyName, sanitized, emergencyRelation);
+                        const baseErr = validatePatientEmergencyPhone(sanitized);
+                        const sameErr = !baseErr ? validatePatientAndEmergencyPhones(phone, sanitized) : undefined;
+                        setErrors((prev) => ({
+                          ...prev,
+                          emergencyPhone: baseErr || sameErr,
+                        }));
                       }}
                       placeholder={MOBILE_PLACEHOLDER}
                       inputMode="numeric"
                     />
-                  </div>
-                  {errors.phone && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                      <span>{errors.phone}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="patient-email"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Email Address
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <Mail
-                      size={15}
-                      className="patient-input-icon-left"
-                      style={{
-                        color: errors.email ? '#ef4444' : '#94a3b8',
-                      }}
-                    />
-                    <input
-                      id="patient-email"
-                      className="ui-input patient-input-with-icon"
-                      style={{
-                        paddingLeft: 42,
-                        borderColor: errors.email ? '#ef4444' : undefined,
-                        boxShadow: errors.email ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                      }}
-                      type="email"
-                      value={email}
-                      onKeyDown={preventEmailSpaceKeyDown}
-                      onPaste={(e) =>
-                        handleEmailPaste(e, (cleaned) => {
-                          const val = cleaned.slice(0, 150);
-                          setEmail(val);
-                          setErrors((prev) => ({ ...prev, email: validatePatientEmail(val) }));
-                        })
-                      }
-                      onChange={(e) => {
-                        const val = stripEmailSpaces(e.target.value).slice(0, 150);
-                        setEmail(val);
-                        setErrors((prev) => ({ ...prev, email: validatePatientEmail(val) }));
-                      }}
-                      placeholder="e.g. patient@example.com"
-                    />
-                  </div>
-                  {errors.email && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                      <span>{errors.email}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    marginBottom: 8,
-                  }}
-                >
-                  <MapPin size={13} style={{ color: '#64748b' }} />
-                  <span>Residential Address</span>
-                </label>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                      gap: 12,
-                    }}
-                  >
-                    <div>
-                      <label
-                        htmlFor="patient-address-line-1"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#334155',
-                          display: 'block',
-                          marginBottom: 5,
-                        }}
-                      >
-                        Address Line 1
-                      </label>
-                      <input
-                        id="patient-address-line-1"
-                        className="ui-input"
-                        style={{
-                          borderColor: errors.addressLine1 ? '#ef4444' : undefined,
-                          boxShadow: errors.addressLine1 ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                        }}
-                        type="text"
-                        value={addressLine1}
-                        onChange={(e) => {
-                          const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s,./#&-]/g, '').slice(0, 255);
-                          setAddressLine1(sanitized);
-                          setErrors((prev) => ({
-                            ...prev,
-                            addressLine1: validatePatientAddressLine(sanitized, 'Address line 1'),
-                          }));
-                        }}
-                        placeholder="e.g. Flat 4B, Green Meadows Apartment"
-                      />
-                      {errors.addressLine1 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                          <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                          <span>{errors.addressLine1}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="patient-address-line-2"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#334155',
-                          display: 'block',
-                          marginBottom: 5,
-                        }}
-                      >
-                        Address Line 2 (Optional)
-                      </label>
-                      <input
-                        id="patient-address-line-2"
-                        className="ui-input"
-                        style={{
-                          borderColor: errors.addressLine2 ? '#ef4444' : undefined,
-                          boxShadow: errors.addressLine2 ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                        }}
-                        type="text"
-                        value={addressLine2}
-                        onChange={(e) => {
-                          const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s,./#&-]/g, '').slice(0, 255);
-                          setAddressLine2(sanitized);
-                          setErrors((prev) => ({
-                            ...prev,
-                            addressLine2: validatePatientAddressLine(sanitized, 'Address line 2'),
-                          }));
-                        }}
-                        placeholder="e.g. 1st Cross Street, Gandhi Nagar"
-                      />
-                      {errors.addressLine2 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                          <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                          <span>{errors.addressLine2}</span>
-                        </div>
-                      )}
-                    </div>
+                    {errors.emergencyPhone && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                        <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                        <span>{errors.emergencyPhone}</span>
+                      </div>
+                    )}
                   </div>
 
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                      gap: 12,
-                    }}
-                  >
-                    <div>
-                      <label
-                        htmlFor="patient-city"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#334155',
-                          display: 'block',
-                          marginBottom: 5,
-                        }}
-                      >
-                        City / Town
-                      </label>
-                      <input
-                        id="patient-city"
-                        className="ui-input"
-                        style={{
-                          borderColor: errors.city ? '#ef4444' : undefined,
-                          boxShadow: errors.city ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                        }}
-                        type="text"
-                        value={city}
-                        onChange={(e) => {
-                          const sanitized = e.target.value.replace(/[^a-zA-Z\s-]/g, '').slice(0, 100);
-                          setCity(sanitized);
-                          setErrors((prev) => ({ ...prev, city: validatePatientCity(sanitized) }));
-                        }}
-                        placeholder="e.g. Chennai"
-                      />
-                      {errors.city && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                          <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                          <span>{errors.city}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="patient-state"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#334155',
-                          display: 'block',
-                          marginBottom: 5,
-                        }}
-                      >
-                        State / Province
-                      </label>
-                      <input
-                        id="patient-state"
-                        className="ui-input"
-                        style={{
-                          borderColor: errors.state ? '#ef4444' : undefined,
-                          boxShadow: errors.state ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                        }}
-                        type="text"
-                        value={state}
-                        onChange={(e) => {
-                          const sanitized = e.target.value.replace(/[^a-zA-Z\s-]/g, '').slice(0, 100);
-                          setState(sanitized);
-                          setErrors((prev) => ({ ...prev, state: validatePatientState(sanitized) }));
-                        }}
-                        placeholder="e.g. Tamil Nadu"
-                      />
-                      {errors.state && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                          <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                          <span>{errors.state}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="patient-pincode"
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#334155',
-                          display: 'block',
-                          marginBottom: 5,
-                        }}
-                      >
-                        Pincode / Postal Code
-                      </label>
-                      <input
-                        id="patient-pincode"
-                        className="ui-input"
-                        style={{
-                          borderColor: errors.pincode ? '#ef4444' : undefined,
-                          boxShadow: errors.pincode ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                        }}
-                        type="text"
-                        value={pincode}
-                        onChange={(e) => {
-                          const sanitized = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
-                          setPincode(sanitized);
-                          setErrors((prev) => ({ ...prev, pincode: validatePatientPincode(sanitized) }));
-                        }}
-                        placeholder="e.g. 600020"
-                      />
-                      {errors.pincode && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                          <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                          <span>{errors.pincode}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Section 4: Emergency Contacts */}
-            <div id="sec-emergency" className="patient-section-card">
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingBottom: 16,
-                  marginBottom: 18,
-                  borderBottom: '1px solid #f1f5f9',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div className="patient-section-badge">
-                    <PhoneCall size={18} />
-                  </div>
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span style={{ color: '#64748b', fontWeight: 700, fontSize: 15 }}>05</span>
-                      <span className="patient-section-tag">Emergency Contact</span>
-                    </div>
-                    <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 2, fontWeight: 400, textTransform: 'none' }}>
-                      Designate next-of-kin or emergency contact for urgent clinical outreach.
-                    </div>
+                    <label htmlFor="emergency-relation" className="patient-label">
+                      Relationship
+                    </label>
+                    <input
+                      id="emergency-relation"
+                      className="ui-input"
+                      style={{
+                        borderColor: errors.emergencyRelation ? '#ef4444' : undefined,
+                        boxShadow: errors.emergencyRelation ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                      }}
+                      type="text"
+                      value={emergencyRelation}
+                      onChange={(e) => {
+                        const sanitized = e.target.value.replace(/[^a-zA-Z\s/-]/g, '').slice(0, 50);
+                        handlePrimaryEmergencyChange(emergencyName, emergencyPhone, sanitized);
+                        setErrors((prev) => ({
+                          ...prev,
+                          emergencyRelation: validatePatientEmergencyRelation(sanitized),
+                        }));
+                      }}
+                      placeholder="e.g. Spouse / Parent / Sibling"
+                    />
+                    {errors.emergencyRelation && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                        <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                        <span>{errors.emergencyRelation}</span>
+                      </div>
+                    )}
                   </div>
-                </div>
-
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-                <div>
-                  <label
-                    htmlFor="emergency-name"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Contact Person Name
-                  </label>
-                  <input
-                    id="emergency-name"
-                    className="ui-input"
-                    style={{
-                      borderColor: errors.emergencyName ? '#ef4444' : undefined,
-                      boxShadow: errors.emergencyName ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                    }}
-                    type="text"
-                    value={emergencyName}
-                    onChange={(e) => {
-                      const sanitized = e.target.value.replace(/[^a-zA-Z\s.-]/g, '').slice(0, 100);
-                      handlePrimaryEmergencyChange(sanitized, emergencyPhone, emergencyRelation);
-                      setErrors((prev) => ({
-                        ...prev,
-                        emergencyName: validatePatientEmergencyName(sanitized),
-                      }));
-                    }}
-                    placeholder="e.g. Jane Doe"
-                  />
-                  {errors.emergencyName && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                      <span>{errors.emergencyName}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="emergency-phone"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Contact Phone
-                  </label>
-                  <input
-                    id="emergency-phone"
-                    className="ui-input"
-                    style={{
-                      borderColor: errors.emergencyPhone ? '#ef4444' : undefined,
-                      boxShadow: errors.emergencyPhone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                    }}
-                    type="tel"
-                    value={emergencyPhone}
-                    onChange={(e) => {
-                      const sanitized = toMobileInput(e.target.value);
-                      handlePrimaryEmergencyChange(emergencyName, sanitized, emergencyRelation);
-                      const baseErr = validatePatientEmergencyPhone(sanitized);
-                      const sameErr = !baseErr ? validatePatientAndEmergencyPhones(phone, sanitized) : undefined;
-                      setErrors((prev) => ({
-                        ...prev,
-                        emergencyPhone: baseErr || sameErr,
-                      }));
-                    }}
-                    placeholder={MOBILE_PLACEHOLDER}
-                    inputMode="numeric"
-                  />
-                  {errors.emergencyPhone && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                      <span>{errors.emergencyPhone}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="emergency-relation"
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#334155',
-                      display: 'block',
-                      marginBottom: 5,
-                    }}
-                  >
-                    Relationship
-                  </label>
-                  <input
-                    id="emergency-relation"
-                    className="ui-input"
-                    style={{
-                      borderColor: errors.emergencyRelation ? '#ef4444' : undefined,
-                      boxShadow: errors.emergencyRelation ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                    }}
-                    type="text"
-                    value={emergencyRelation}
-                    onChange={(e) => {
-                      const sanitized = e.target.value.replace(/[^a-zA-Z\s/-]/g, '').slice(0, 50);
-                      handlePrimaryEmergencyChange(emergencyName, emergencyPhone, sanitized);
-                      setErrors((prev) => ({
-                        ...prev,
-                        emergencyRelation: validatePatientEmergencyRelation(sanitized),
-                      }));
-                    }}
-                    placeholder="e.g. Spouse / Parent / Sibling"
-                  />
-                  {errors.emergencyRelation && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
-                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                      <span>{errors.emergencyRelation}</span>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
 
             {/* Section 5: Access & Profile Status */}
             <div id="sec-access" className="patient-section-card">
-              <div className="patient-section-header">
-                <div className="patient-section-badge">
-                  <ShieldCheck size={18} />
-                </div>
+              <div className="patient-card-head">
+                <h3>Access &amp; status</h3>
+                <p>Portal account and patient status.</p>
+              </div>
+
+              <div className="patient-form-grid">
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: '#64748b', fontWeight: 700, fontSize: 15 }}>06</span>
-                    <span className="patient-section-tag">Access &amp; System Status</span>
+                  <label htmlFor="patient-user-account" className="patient-label">
+                    Linked User Account
+                  </label>
+                  <SearchableSelect
+                    id="patient-user-account"
+                    value={userAccountId}
+                    onChange={(val) => setUserAccountId(val)}
+                    options={userAccountOptions}
+                    placeholder="No account linked (Walk-in / Offline)"
+                    searchPlaceholder="Search username..."
+                    searchable={true}
+                  />
+                  <div className="patient-hint">
+                    Only active patient user credentials are listed.
                   </div>
-                  <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 2, fontWeight: 400, textTransform: 'none' }}>
-                    Manage user credentials link and patient activation status.
-                  </div>
-                </div>
               </div>
 
               <div>
-                <label
-                  htmlFor="patient-user-account"
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'block',
-                    marginBottom: 5,
-                  }}
-                >
-                  Linked User Account
-                </label>
-                <SearchableSelect
-                  id="patient-user-account"
-                  value={userAccountId}
-                  onChange={(val) => setUserAccountId(val)}
-                  options={userAccountOptions}
-                  placeholder="No account linked (Walk-in / Offline)"
-                  searchPlaceholder="Search username..."
-                  searchable={true}
-                />
-                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                  Only active patient user credentials are listed.
-                </div>
-              </div>
-
-              <div>
-                <label
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: '#334155',
-                    display: 'block',
-                    marginBottom: 6,
-                  }}
-                >
+                <span id="patient-status-label" className="patient-label">
                   Patient Profile Status
-                </label>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button
-                    type="button"
-                    className={`patient-status-btn ${status === 'ACTIVE' ? 'is-active' : ''}`}
-                    onClick={() => setStatus('ACTIVE')}
-                  >
-                    <span
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        background: '#22c55e',
-                        marginTop: 4,
-                        flexShrink: 0,
-                      }}
-                    />
-                    <div style={{ flex: 1 }}>
-                      <div
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 650,
-                          color: status === 'ACTIVE' ? 'var(--color-blue-700)' : '#334155',
-                        }}
-                      >
-                        Active
-                      </div>
-                      <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                        Patient is active and can receive appointments & care.
-                      </div>
-                    </div>
-                    {status === 'ACTIVE' && (
-                      <CheckCircle2 size={16} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`patient-status-btn ${status === 'INACTIVE' ? 'is-active' : ''}`}
-                    onClick={() => setStatus('INACTIVE')}
-                  >
-                    <span
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        background: '#94a3b8',
-                        marginTop: 4,
-                        flexShrink: 0,
-                      }}
-                    />
-                    <div style={{ flex: 1 }}>
-                      <div
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 650,
-                          color: status === 'INACTIVE' ? 'var(--color-blue-700)' : '#334155',
-                        }}
-                      >
-                        Inactive
-                      </div>
-                      <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                        Suspended from booking new appointments.
-                      </div>
-                    </div>
-                    {status === 'INACTIVE' && (
-                      <CheckCircle2 size={16} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
-                    )}
-                  </button>
+                </span>
+                <SegmentedChoice
+                  id="patient-status"
+                  labelledBy="patient-status-label"
+                  value={status}
+                  onChange={(val) => setStatus(val === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE')}
+                  options={STATUS_OPTIONS}
+                />
+                <div className="patient-hint">
+                  {status === 'ACTIVE'
+                    ? 'Can receive appointments and care.'
+                    : 'Suspended from booking new appointments.'}
                 </div>
               </div>
+              </div>
 
-              <div style={{ paddingTop: 4 }}>
+              <div>
                 <SwitchRow
                   checked={isActive}
                   onChange={setIsActive}
@@ -3924,7 +3084,7 @@ export default function PatientModal({
           />
         </div>
       ) : activeStep === 'prescription' ? (
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: '#f8fafc', padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: isPage ? 'transparent' : '#f8fafc', padding: isPage ? 0 : '24px 28px', display: 'flex', flexDirection: 'column', gap: isPage ? 12 : 20 }}>
           {/* Header Card */}
           <div
             style={{
@@ -3956,7 +3116,7 @@ export default function PatientModal({
               </div>
               <div>
                 <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0f172a' }}>
-                  4. Prescriptions &amp; Medication Orders
+                  Prescriptions &amp; Medication Orders
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
                   Official Prescriptions Module Drawer for <strong style={{ color: '#1e293b' }}>{activePatient?.name || patient?.name || name || 'New Patient'}</strong>
@@ -4156,7 +3316,7 @@ export default function PatientModal({
           )}
         </div>
       ) : activeStep === 'appointment' ? (
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: '#f8fafc', padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: isPage ? 'transparent' : '#f8fafc', padding: isPage ? 0 : '24px 28px', display: 'flex', flexDirection: 'column', gap: isPage ? 12 : 20 }}>
           {/* Header Card */}
           <div
             style={{
@@ -4188,7 +3348,7 @@ export default function PatientModal({
               </div>
               <div>
                 <div style={{ fontSize: 14.5, fontWeight: 700, color: '#0f172a' }}>
-                  5. Patient Appointments &amp; Scheduled Consultations
+                  Patient Appointments &amp; Scheduled Consultations
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
                   Official Appointments Module Drawer for <strong style={{ color: '#1e293b' }}>{activePatient?.name || patient?.name || name || 'New Patient'}</strong>
@@ -4414,38 +3574,11 @@ export default function PatientModal({
 
   if (isPage) {
     const pageFixedFooter = (
-      <footer
-        className="patient-page-fixed-footer"
-        style={{
-          position: 'sticky',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          width: '100%',
-          zIndex: 50,
-          backgroundColor: '#ffffff',
-          borderTop: '1px solid #e2e8f0',
-          boxShadow: '0 -4px 20px rgba(15, 23, 42, 0.08)',
-          boxSizing: 'border-box',
-          marginTop: 'auto',
-        }}
-      >
-        <div
-          style={{
-            width: '100%',
-            maxWidth: '100%',
-            margin: 0,
-            padding: '12px 20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 16,
-            boxSizing: 'border-box',
-          }}
-        >
-          {/* Left Side (under left sidebar): Stage / Step indicator */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#64748b' }}>
-            <span style={{ fontWeight: 700, color: '#0f172a' }}>
+      <footer className="patient-page-fixed-footer">
+        <div>
+          {/* Left side: which step this is */}
+          <div className="patient-page-step">
+            <strong>
               {activeStep === 'personal'
                 ? 'Step 1 of 6'
                 : activeStep === 'history' || ['previous', 'family', 'reproductive', 'lifestyle', 'documents'].includes(activeStep)
@@ -4457,9 +3590,9 @@ export default function PatientModal({
                       : activeStep === 'prescription'
                         ? 'Step 5 of 6'
                         : 'Step 6 of 6'}
-            </span>
-            <span style={{ color: '#cbd5e1' }}>•</span>
-            <span style={{ fontWeight: 600, color: '#334155' }}>
+            </strong>
+            <span>·</span>
+            <span>
               {activeStep === 'personal'
                 ? 'Basic Information'
                 : activeStep === 'history' || ['previous', 'family', 'reproductive', 'lifestyle', 'documents'].includes(activeStep)
@@ -4483,9 +3616,9 @@ export default function PatientModal({
             </span>
             {activeStep === 'personal' && (
               <>
-                <span style={{ color: '#cbd5e1' }}>•</span>
+                <span>·</span>
                 <span>
-                  Fields marked with <span style={{ color: '#ef4444' }}>*</span> are required
+                  fields marked * are required
                 </span>
               </>
             )}
@@ -4503,7 +3636,6 @@ export default function PatientModal({
                   }}
                   disabled={loading}
                   className="patient-footer-btn patient-footer-btn-secondary"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   {loading ? (
                     'Saving…'
@@ -4524,7 +3656,6 @@ export default function PatientModal({
                   onClick={() => setActiveStep('history')}
                   data-testid="next-from-personal"
                   className="patient-footer-btn patient-footer-btn-neutral"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>Next</span>
                   <ChevronRight size={15} />
@@ -4535,7 +3666,6 @@ export default function PatientModal({
                   disabled={loading}
                   data-testid="save-and-next-from-personal"
                   className="patient-footer-btn patient-footer-btn-primary"
-                  style={{ padding: '7px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>{loading ? 'Saving…' : 'Save & Next'}</span>
                   <ChevronRight size={15} />
@@ -4554,7 +3684,6 @@ export default function PatientModal({
                         type="button"
                         onClick={() => setActiveStep(subKeys[currentSubIdx - 1] as PatientModalStep)}
                         className="patient-footer-btn patient-footer-btn-secondary"
-                        style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >
                         <ChevronLeft size={15} />
                         <span>Previous</span>
@@ -4565,7 +3694,6 @@ export default function PatientModal({
                         onClick={() => setActiveStep('personal')}
                         data-testid="prev-step-btn"
                         className="patient-footer-btn patient-footer-btn-secondary"
-                        style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >
                         <ChevronLeft size={15} />
                         <span>Previous: Basic Details</span>
@@ -4578,7 +3706,6 @@ export default function PatientModal({
                       onClick={handleSaveMedicalHistoryProgress}
                       disabled={savingHistory}
                       className="patient-footer-btn patient-footer-btn-secondary"
-                      style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
                       <Save size={14} />
                       <span>{savingHistory ? 'Saving…' : 'Save Progress'}</span>
@@ -4592,7 +3719,6 @@ export default function PatientModal({
                           disabled={savingHistory}
                           data-testid="next-step-btn"
                           className="patient-footer-btn patient-footer-btn-neutral"
-                          style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         >
                           <span>Next</span>
                           <ChevronRight size={15} />
@@ -4604,7 +3730,6 @@ export default function PatientModal({
                           disabled={savingHistory}
                           data-testid="save-and-next-btn"
                           className="patient-footer-btn patient-footer-btn-primary"
-                          style={{ padding: '7px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         >
                           <span>{savingHistory ? 'Saving…' : 'Save & Next'}</span>
                           <ChevronRight size={15} />
@@ -4618,7 +3743,6 @@ export default function PatientModal({
                           disabled={savingHistory}
                           data-testid="next-step-btn"
                           className="patient-footer-btn patient-footer-btn-neutral"
-                          style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         >
                           <span>Next: Current Examination</span>
                           <ChevronRight size={15} />
@@ -4630,7 +3754,6 @@ export default function PatientModal({
                           disabled={savingHistory}
                           data-testid="save-and-next-btn"
                           className="patient-footer-btn patient-footer-btn-primary"
-                          style={{ padding: '7px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         >
                           <span>{savingHistory ? 'Saving…' : 'Save & Next'}</span>
                           <ChevronRight size={15} />
@@ -4648,7 +3771,6 @@ export default function PatientModal({
                   onClick={() => setActiveStep('history')}
                   data-testid="prev-step-btn"
                   className="patient-footer-btn patient-footer-btn-secondary"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <ChevronLeft size={15} />
                   <span>Previous: Past Medical History</span>
@@ -4659,7 +3781,6 @@ export default function PatientModal({
                   onClick={handleSaveMedicalHistoryProgress}
                   disabled={savingHistory}
                   className="patient-footer-btn patient-footer-btn-secondary"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <Save size={14} />
                   <span>{savingHistory ? 'Saving…' : 'Save Progress'}</span>
@@ -4670,7 +3791,6 @@ export default function PatientModal({
                   onClick={() => setActiveStep('plan')}
                   data-testid="next-step-btn"
                   className="patient-footer-btn patient-footer-btn-neutral"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>Next: Plan of Management</span>
                   <ChevronRight size={15} />
@@ -4682,7 +3802,6 @@ export default function PatientModal({
                   disabled={savingHistory}
                   data-testid="save-and-next-btn"
                   className="patient-footer-btn patient-footer-btn-primary"
-                  style={{ padding: '7px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>{savingHistory ? 'Saving…' : 'Save & Next'}</span>
                   <ChevronRight size={15} />
@@ -4696,7 +3815,6 @@ export default function PatientModal({
                   type="button"
                   onClick={() => setActiveStep('current')}
                   className="patient-footer-btn patient-footer-btn-secondary"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <ChevronLeft size={15} />
                   <span>Previous: Current Examination</span>
@@ -4705,7 +3823,6 @@ export default function PatientModal({
                   type="button"
                   onClick={() => setActiveStep('prescription')}
                   className="patient-footer-btn patient-footer-btn-neutral"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>Next</span>
                   <ChevronRight size={15} />
@@ -4721,7 +3838,6 @@ export default function PatientModal({
                   }}
                   disabled={savingPlan}
                   className="patient-footer-btn patient-footer-btn-primary"
-                  style={{ padding: '7px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>{savingPlan ? 'Saving…' : 'Save & Next'}</span>
                   <ChevronRight size={15} />
@@ -4735,7 +3851,6 @@ export default function PatientModal({
                   type="button"
                   onClick={() => setActiveStep('plan')}
                   className="patient-footer-btn patient-footer-btn-secondary"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <ChevronLeft size={15} />
                   <span>Previous: Plan of Management</span>
@@ -4747,7 +3862,6 @@ export default function PatientModal({
                     void handleOpenApptDrawer();
                   }}
                   className="patient-footer-btn patient-footer-btn-neutral"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>Next</span>
                   <ChevronRight size={15} />
@@ -4759,7 +3873,6 @@ export default function PatientModal({
                     void handleOpenApptDrawer();
                   }}
                   className="patient-footer-btn patient-footer-btn-primary"
-                  style={{ padding: '7px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <span>Save &amp; Next</span>
                   <ChevronRight size={15} />
@@ -4773,7 +3886,6 @@ export default function PatientModal({
                   type="button"
                   onClick={() => setActiveStep('prescription')}
                   className="patient-footer-btn patient-footer-btn-secondary"
-                  style={{ padding: '7px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
                   <ChevronLeft size={15} />
                   <span>Previous: Prescription</span>
@@ -4786,7 +3898,6 @@ export default function PatientModal({
                     onClose();
                   }}
                   className="patient-footer-btn patient-footer-btn-primary"
-                  style={{ padding: '7px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 7 }}
                 >
                   <CheckCircle2 size={15} />
                   <span>Complete &amp; Return to Patients</span>
@@ -4799,115 +3910,31 @@ export default function PatientModal({
     );
 
     return (
-      <div
-        className="patient-page-layout patient-create-drawer-modal ui-theme-teal"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          minHeight: '100%',
-          background: '#ffffff',
-          position: 'relative',
-        }}
-      >
-        <div
-          className="patient-page-header"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '14px 20px',
-            background: '#ffffff',
-            borderBottom: '1px solid #e2e8f0',
-            position: 'sticky',
-            top: 0,
-            zIndex: 40,
-            width: '100%',
-            boxSizing: 'border-box',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <button
-              type="button"
-              onClick={onClose}
-              className="patient-footer-btn patient-footer-btn-secondary"
-              style={{
-                padding: '6px 14px',
-                fontSize: 13,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <ChevronLeft size={16} />
-              <span>Back to Patients</span>
-            </button>
-            <div style={{ height: 26, width: 1, backgroundColor: '#e2e8f0' }} />
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
-                color: 'var(--color-blue-600)',
-                border: '1px solid var(--color-blue-200)',
-                display: 'grid',
-                placeItems: 'center',
-                flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(15, 118, 110, 0.16)',
-              }}
-            >
-              {patient ? <Pencil size={18} /> : <UserPlus size={18} />}
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 17,
-                  fontWeight: 750,
-                  color: 'var(--ui-text, #0f172a)',
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                {patient ? `Edit Patient · ${formatPatientDisplayName(patient.name, patient.patient_id)}` : 'Register New Patient'}
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
-                {patient
-                  ? 'Update patient demographic records, health metrics, and hospital branch assignments.'
-                  : 'Enter personal details, hospital assignment, health vitals, and emergency contact info.'}
-              </div>
-            </div>
+      <div className="patient-page-layout patient-create-drawer-modal ui-theme-teal">
+        <div className="patient-page-header">
+          <button type="button" onClick={onClose} className="patient-footer-btn patient-footer-btn-secondary">
+            <ArrowLeft size={14} />
+            <span>Back to Patients</span>
+          </button>
+          <div className="patient-page-heading">
+            <h1>
+              {patient ? `Edit Patient · ${formatPatientDisplayName(patient.name, patient.patient_id)}` : 'Register New Patient'}
+            </h1>
+            <p>
+              {patient
+                ? 'Update demographics, health metrics and branch assignments.'
+                : 'Enter personal details, hospital assignment and emergency contact.'}
+            </p>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="patient-footer-btn patient-footer-btn-secondary"
-            style={{ padding: '6px 14px', fontSize: 12.5 }}
-          >
+          <button type="button" onClick={onClose} className="patient-footer-btn patient-footer-btn-secondary">
             Cancel
           </button>
         </div>
 
-        {/* 2-Column Consistent Layout Matching UI Reference Across All Screen Sizes */}
-        <div
-          className="patient-page-grid"
-          style={{
-            width: '100%',
-            maxWidth: '100%',
-            margin: 0,
-            padding: '16px 20px 40px 20px',
-            display: 'grid',
-            gridTemplateColumns: '300px minmax(0, 1fr)',
-            gap: 20,
-            alignItems: 'start',
-            boxSizing: 'border-box',
-            flex: 1,
-          }}
-        >
-          {/* Left Column: Scope / Patient readiness card */}
-          {readinessSidebar}
-
-          {/* Right Column: Main Body Content */}
-          <div style={{ minWidth: 0, width: '100%' }}>
+        <div className="patient-page-grid">
+          {profileCard}
+          <div className="patient-page-main">
+            {pageTabs}
             {bodyContent}
           </div>
         </div>

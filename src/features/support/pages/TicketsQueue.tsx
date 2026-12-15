@@ -243,6 +243,7 @@ export function TicketsQueue({
         toolbarExtra={<QuickSelect placement="toolbar" {...quickSelect} />}
         columnGroups={TICKET_COLUMN_GROUPS}
         columns={ticketColumns(audience, actions)}
+        view="own"
         onRowClick={openTicket}
         activeId={activeId}
         rowActions={(t) => <OpenTicketButton ticket={t} onOpen={openTicket} />}

@@ -1,36 +1,56 @@
 import type { AppointmentStatus, DoctorScheduleAppointmentItem } from '../types/appointment';
 
-/** Statuses as Today's Schedule groups them: everything still to be seen counts as scheduled. */
-export type ScheduleStatus = 'scheduled' | 'completed' | 'cancelled' | 'no_show';
+/** Where a visit stands on the day: its status, or how far it has come while still open. */
+export type VisitStage = AppointmentStatus | 'checked_in' | 'in_consultation';
 
-export function scheduleStatus(status: AppointmentStatus): ScheduleStatus {
-  return status === 'confirmed' || status === 'rescheduled' ? 'scheduled' : status;
-}
+/** The order of the filter chips. */
+export const VISIT_STAGES: VisitStage[] = [
+  'scheduled',
+  'confirmed',
+  'rescheduled',
+  'checked_in',
+  'in_consultation',
+  'completed',
+  'cancelled',
+  'no_show',
+];
 
-export function countByStatus(
-  appointments: { status: AppointmentStatus }[],
-): Record<ScheduleStatus, number> {
-  const counts = { scheduled: 0, completed: 0, cancelled: 0, no_show: 0 };
-  for (const a of appointments) counts[scheduleStatus(a.status)] += 1;
-  return counts;
+export const VISIT_STAGE_LABELS: Record<VisitStage, string> = {
+  scheduled: 'Scheduled',
+  confirmed: 'Confirmed',
+  rescheduled: 'Rescheduled',
+  checked_in: 'Checked in',
+  in_consultation: 'In consultation',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  no_show: 'No-show',
+};
+
+/** Still to be seen. */
+export const isOpenVisit = (status: AppointmentStatus) =>
+  status === 'scheduled' || status === 'confirmed' || status === 'rescheduled';
+
+export function visitStage(
+  a: Pick<DoctorScheduleAppointmentItem, 'status' | 'checkedInAt' | 'consultationStartedAt'>,
+): VisitStage {
+  if (!isOpenVisit(a.status)) return a.status;
+  if (a.consultationStartedAt) return 'in_consultation';
+  return a.checkedInAt ? 'checked_in' : a.status;
 }
 
 export type VisitRemarks = Pick<
   DoctorScheduleAppointmentItem,
-  'purpose' | 'patientNote' | 'cancellationReason' | 'rescheduleReason'
+  'patientNote' | 'cancellationReason' | 'rescheduleReason'
 >;
 
 /** Why the visit was cancelled or moved, and what the patient wrote. */
-export function remarksOf(a: VisitRemarks): { text: string; className: string }[] {
+export function remarksOf(a: VisitRemarks): { label: string; text: string }[] {
   return [
-    a.cancellationReason && {
-      text: `Cancelled: ${a.cancellationReason}`,
-      className: 'text-red-700!',
-    },
-    a.rescheduleReason && {
-      text: `Rescheduled: ${a.rescheduleReason}`,
-      className: 'text-amber-700!',
-    },
-    a.patientNote && { text: a.patientNote, className: '' },
-  ].filter((line) => typeof line === 'object');
+    { label: 'Cancellation reason', text: a.cancellationReason ?? '' },
+    { label: 'Reschedule reason', text: a.rescheduleReason ?? '' },
+    { label: 'Note from the patient', text: a.patientNote ?? '' },
+  ].filter((r) => r.text);
 }
+
+/** "Dr. John Doe" from "Dr. Dr John Doe": some names are stored with the title already. */
+export const doctorDisplayName = (name: string) => name.replace(/^(?:dr\b\.?\s*)+/i, 'Dr. ');

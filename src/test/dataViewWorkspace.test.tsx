@@ -34,6 +34,7 @@ const renderView = (props: Partial<DataViewProps<Item>> = {}) =>
     <App>
       <DataView
         layout="workspace"
+        view="own"
         title="All Items"
         subtitle="Manage items"
         icon={Users}

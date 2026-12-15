@@ -242,6 +242,8 @@ export default function Patients() {
         onEdit={(p) => openEditor(p)}
         onDelete={(p) => api.delete(`patients/${p.id}`)}
         nameOf={(p) => formatPatientDisplayName(p.name, p.patient_id)}
+        view="drawer"
+        viewOpenLabel="Open full profile"
         onRowClick={openDetails}
         minTableWidth={720}
         enableDesktopCardView

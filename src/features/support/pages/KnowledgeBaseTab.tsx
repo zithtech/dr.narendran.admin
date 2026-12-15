@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 
 import { DataView, type Facet } from '../../../components/ui/DataView';
 import { Drawer, DrawerSection } from '../../../components/ui/Drawer';
+import { FormDrawerSection } from '../../../components/ui/FormDrawerParts';
 import { ConfirmDialog } from '../../../components/ui/Modal';
 import { Badge } from '../../../components/ui/primitives';
 import { QuickSelect } from '../../../components/ui/QuickSelect';
@@ -351,6 +352,14 @@ export function KnowledgeBaseTab({
         canCreate={isCreatable}
         canUpdate={isUpdatable}
         canDelete={isDeletable}
+        view="drawer"
+        viewExtra={(a) => (
+          <FormDrawerSection icon={<BookOpen size={13} />} title="Article text">
+            <p className="m-0 text-xs leading-relaxed whitespace-pre-wrap text-slate-700">
+              {a.content}
+            </p>
+          </FormDrawerSection>
+        )}
         onRowClick={handleOpenEditDrawer}
         activeId={activeId}
         rowActions={(a) => <ArticleActions article={a} actions={actions} />}

@@ -310,8 +310,8 @@ export function ChatPage() {
   }, [effectiveRole, canViewPatientsTab, loadMyPatients]);
 
   // Fetch active conversations list
-  const loadConversations = useCallback(async () => {
-    setLoadingConversations(true);
+  const loadConversations = useCallback(async (quiet = false) => {
+    if (!quiet) setLoadingConversations(true);
     try {
       const convs = await chatApi.getConversations();
       // Sort with most recently messaged/updated at top
@@ -412,6 +412,25 @@ export function ChatPage() {
       chatSocket.off('chat:message', handleIncomingMessage);
     };
   }, [activeConversationId, loadConversations, effectiveRole, loadMyPatients, currentUserId]);
+
+  // A deleted message may be the one previewed in the list. The server announces
+  // a deletion more than once, so wait a moment and reload once.
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refreshPreviews = useCallback(() => {
+    clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = setTimeout(() => {
+      void loadConversations(true);
+      void loadMyPatients();
+    }, 300);
+  }, [loadConversations, loadMyPatients]);
+
+  useEffect(() => {
+    chatSocket.on('chat:message:deleted', refreshPreviews);
+    return () => {
+      clearTimeout(previewTimerRef.current);
+      chatSocket.off('chat:message:deleted', refreshPreviews);
+    };
+  }, [refreshPreviews]);
 
   // Filter directory users
   const displayedDirectoryUsers = useMemo(() => {
@@ -1034,6 +1053,7 @@ export function ChatPage() {
               setActiveConversationId(null);
             }}
             onMessageSent={handleMessageSent}
+            onMessageDeleted={refreshPreviews}
           />
         ) : (
           <ChatEmptyState

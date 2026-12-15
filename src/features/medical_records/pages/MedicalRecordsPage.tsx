@@ -1,15 +1,11 @@
 import { App, ConfigProvider } from 'antd';
-import { FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { TwoLineCell } from '../../../components/AppointmentListParts';
-import { CARD_SCROLL } from '../../../components/ui/cardScrollLayout';
-import { exportToCSV } from '../../../components/ui/CommonTable';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../../components/ui/DataView';
-import { WorkspaceHeader } from '../../../components/ui/DataViewWorkspace';
 import { ConfirmDialog } from '../../../components/ui/Modal';
-import { headerButtonClass } from '../../../components/ui/PageHeader';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
@@ -321,19 +317,26 @@ export default function MedicalRecordsPage() {
     },
   ];
 
-  const exportDossier = () => {
-    const records = dossier?.data.records ?? [];
-    if (records.length === 0) {
-      void message.info('This patient has no records to export.');
-      return;
-    }
-    exportToCSV(
-      'medical records',
-      records,
-      columns.flatMap((c) => c.exportAs ?? []).map(({ header, value }) => ({ header, key: value })),
+  // On one patient's page the Patient column says nothing new, but the export still names them.
+  const dossierColumns = columns
+    .filter((c) => c.id !== 'patient')
+    .map((c) =>
+      c.id === 'document'
+        ? {
+            ...c,
+            exportAs: [
+              ...(columns.find((p) => p.id === 'patient')?.exportAs ?? []),
+              ...(c.exportAs ?? []),
+            ],
+          }
+        : c,
     );
-    void message.success(`Exported ${records.length} medical records to CSV`);
-  };
+
+  // Until the patients arrive (or if one is missing there), the open patient still shows by name.
+  const openPatientOption =
+    patientId === null || patientOptions.some((o) => o.value === patientId)
+      ? []
+      : [{ value: patientId, label: dossierPatient?.name ?? 'Loading…' }];
 
   const patientPicker = (
     <div className="w-52 shrink-0">
@@ -348,7 +351,7 @@ export default function MedicalRecordsPage() {
           if (id) openDossier(id);
           else closeDossier();
         }}
-        options={[{ value: '', label: 'All patients' }, ...patientOptions]}
+        options={[{ value: '', label: 'All patients' }, ...openPatientOption, ...patientOptions]}
       />
     </div>
   );
@@ -356,71 +359,22 @@ export default function MedicalRecordsPage() {
   return (
     <>
       {patientId !== null && (
-        <div className={`ui-page ui-page--workspace ui-theme-teal ${CARD_SCROLL.page}`}>
-          <WorkspaceHeader
-            title={TITLE}
-            icon={FileText}
-            count={dossier ? dossier.data.records.length : null}
-            syncedLabel={
-              dossier ? `Last synced ${timeAgo(new Date(dossier.at).toISOString())}` : 'Syncing…'
-            }
-            actions={
-              <>
-                <button
-                  type="button"
-                  className={headerButtonClass.icon}
-                  onClick={() => {
-                    void refreshDossier();
-                  }}
-                  aria-label="Refresh"
-                  title="Refresh"
-                >
-                  <RefreshCw
-                    size={13}
-                    className={isRefreshing || !dossier ? 'animate-spin' : ''}
-                    aria-hidden="true"
-                  />
-                </button>
-                {patientPicker}
-                <button
-                  type="button"
-                  className={headerButtonClass.secondary}
-                  onClick={exportDossier}
-                  disabled={!dossier}
-                  aria-label="Export"
-                  title="Export"
-                >
-                  <FileSpreadsheet size={13} className="text-slate-500" aria-hidden="true" />
-                  <span className="hidden xl:inline">Export</span>
-                </button>
-              </>
-            }
-          />
-          <div className={`p-2.5 ${CARD_SCROLL.list}`}>
-            {dossier ? (
-              <PatientDossierView
-                key={dossier.forId}
-                dossier={dossier.data}
-                onClose={closeDossier}
-                onUploadClick={(test) => openUpload(test ?? null)}
-                onPreviewClick={setPreviewRecord}
-                onEditClick={setEditingRecord}
-                onDeleteClick={setRecordToDelete}
-              />
-            ) : (
-              <div className="p-16 text-center">
-                <RefreshCw
-                  size={24}
-                  className="mx-auto mb-2 animate-spin text-blue-600"
-                  aria-hidden="true"
-                />
-                <p className="text-xs font-medium text-slate-600">
-                  Loading patient dossier records…
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+        <PatientDossierView
+          key={patientId}
+          dossier={dossier?.data ?? null}
+          loading={!dossier || isRefreshing}
+          syncedAt={dossier?.at ?? null}
+          onRefresh={refreshDossier}
+          onBack={closeDossier}
+          patientPicker={patientPicker}
+          recordColumns={dossierColumns}
+          recordColumnGroups={COLUMN_GROUPS}
+          recordFacets={FACETS}
+          recordActions={actionsOf}
+          activeRecordId={previewRecord?.id ?? null}
+          canUpload={isRecordCreatable}
+          onUpload={(test) => openUpload(test ?? null)}
+        />
       )}
 
       {listOpened && (
@@ -454,6 +408,7 @@ export default function MedicalRecordsPage() {
           onCreate={() => openUpload()}
           extraActions={patientPicker}
           nameOf={(r) => r.testName}
+          view="own"
           onRowClick={setPreviewRecord}
           activeId={previewRecord?.id ?? null}
           minTableWidth={760}

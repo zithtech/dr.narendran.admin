@@ -210,6 +210,7 @@ export function ReviewsManagementPage() {
           }
           columnGroups={REVIEW_COLUMN_GROUPS}
           columns={columns}
+          view="own"
           onRowClick={openReview}
           activeId={activeId}
           rowActions={(r) => (
@@ -252,6 +253,8 @@ export function ReviewsManagementPage() {
           facets={[]}
           columnGroups={DOCTOR_COLUMN_GROUPS}
           columns={doctorColumns}
+          view="drawer"
+          viewOpenLabel="Show reviews"
           onRowClick={showDoctorReviews}
           rowActions={(d) => <ShowReviewsButton doctor={d} onShow={showDoctorReviews} />}
           renderMobileCard={(d) => (

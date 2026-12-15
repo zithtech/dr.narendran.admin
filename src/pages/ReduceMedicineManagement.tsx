@@ -672,6 +672,7 @@ export default function ReduceMedicineManagement() {
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
         canDelete={false}
+        view="drawer"
         onRowClick={(item) => setSelectedReceipt(item)}
         activeId={selectedReceipt?.id ?? null}
         enableDesktopCardView

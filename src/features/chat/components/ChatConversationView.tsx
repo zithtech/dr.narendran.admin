@@ -1,11 +1,14 @@
 import {
   AlertCircle,
+  ArrowDown,
+  Ban,
   ArrowLeft,
   Bell,
   BellOff,
   Bold,
   Check,
   CheckCheck,
+  ChevronUp,
   Italic,
   Loader2,
   MessageSquare,
@@ -18,28 +21,42 @@ import {
   Send,
   Smile,
   Strikethrough,
+  Trash2,
   UploadCloud,
   Video,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { usePermission } from '../../../context/PermissionContext';
 import { chatApi } from '../api/chatApi';
 import { chatSocket } from '../services/chatSocket';
 // import { isMessageOutgoing } from '../utils/chatAuth';
-import type { ChatMessage, ChatRecipient, StagedAttachment } from '../types/chat';
+import type {
+  ChatMessage,
+  ChatMessagePage,
+  ChatRecipient,
+  DeleteMessageType,
+  StagedAttachment,
+} from '../types/chat';
 import {
   ACCEPT_FILE_TYPES,
   getFileCategory,
   validateAttachment,
 } from '../utils/attachmentUtils';
+import {
+  applyDeletion,
+  dropCleared,
+  mergeOlderMessages,
+  settleSentMessage,
+} from '../utils/messageHistory';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { ChatAttachmentPreview } from './ChatAttachmentPreview';
 import { ChatClearConfirmModal } from './ChatClearConfirmModal';
 import { ChatContactDetailsModal } from './ChatContactDetailsModal';
 import { ChatConversationMoreMenu } from './ChatConversationMoreMenu';
 import { ChatConversationSearch } from './ChatConversationSearch';
+import { ChatDeleteMessageModal } from './ChatDeleteMessageModal';
 import { ChatImageLightboxModal } from './ChatImageLightboxModal';
 import { ChatMessageAttachment } from './ChatMessageAttachment';
 import { ChatMessageContent } from './ChatMessageContent';
@@ -61,6 +78,8 @@ export interface ChatConversationViewProps {
   canSend?: boolean;
   onBack?: () => void;
   onMessageSent?: (msg: ChatMessage) => void;
+  /** A message was deleted here, so the chat list's preview may be out of date. */
+  onMessageDeleted?: () => void;
 }
 
 function formatMessageTime(dateString?: string): string {
@@ -106,6 +125,11 @@ function getInitials(name: string): string {
   return clean.slice(0, 2).toUpperCase() || 'U';
 }
 
+/** Within this many pixels of the end counts as reading the latest messages. */
+const NEAR_BOTTOM_PX = 100;
+
+const NO_OLDER = { cursor: undefined, hasMore: false };
+
 export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
   recipient,
   conversationId: initialConversationId,
@@ -115,6 +139,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
   canSend = true,
   onBack,
   onMessageSent,
+  onMessageDeleted,
 }) => {
   const authUser = useMemo(() => getAuthenticatedUser(), []);
   const resolvedCurrentUserId = currentUserId || authUser.id;
@@ -124,6 +149,19 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Older history: `cursor` is the oldest message loaded without a gap. It is not
+  // always messages[0], since a search result may be shown from further back.
+  const [older, setOlder] = useState<{ cursor: string | undefined; hasMore: boolean }>(NO_OLDER);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState(false);
+  const loadingOlderRef = useRef(false);
+  /** Raised on every (re)load, so an answer for a chat since left is ignored. */
+  const loadIdRef = useRef(0);
+  /** A conversation this view just created: its id arriving as a prop is not a new chat. */
+  const createdIdRef = useRef<string | null>(null);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  /** A message and where it was on screen, kept there while older ones are added above. */
+  const anchorRef = useRef<{ id: string; top: number } | null>(null);
   const [inputText, setInputText] = useState('');
   const [activeStyles, setActiveStyles] = useState<FormattingState>({
     bold: false,
@@ -163,15 +201,45 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     return false;
   }, [currentUserRole, permissionContext]);
 
+  // Same permission as clearing a chat; the server checks it as well.
+  const canDeleteMessages = canClearChat;
+  const [messageToDelete, setMessageToDelete] = useState<ChatMessage | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<ChatRichTextEditorRef | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Messages that arrived while the user was reading further up.
+  const [unseenIds, setUnseenIds] = useState<string[]>([]);
+  const unseenConvRef = useRef<string | null>(null);
+  /** Whether the view follows new messages; false once the user scrolls up. */
+  const followingRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+
+  /** The user is at the latest message, so those that were waiting are now read. */
+  const catchUp = useCallback(() => {
+    followingRef.current = true;
+    if (!unseenConvRef.current) return;
+    void chatApi.markAsRead(unseenConvRef.current);
+    unseenConvRef.current = null;
+    setUnseenIds([]);
+  }, []);
+
+  const handleHistoryScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    const movedUp = scrollTop < lastScrollTopRef.current;
+    lastScrollTopRef.current = scrollTop;
+    if (scrollHeight - clientHeight - scrollTop <= NEAR_BOTTOM_PX) catchUp();
+    // Not on the way down: a smooth scroll to the end passes through here too.
+    else if (movedUp) followingRef.current = false;
+  };
+
   const scrollToBottom = useCallback((smooth = true) => {
+    catchUp();
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
     }
-  }, []);
+  }, [catchUp]);
 
   // Audio recording hook
   const {
@@ -266,8 +334,19 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
   // Initialize or fetch conversation
   const initConversation = useCallback(async () => {
     if (!recipient) return;
+    setMessageToDelete(null);
+    loadIdRef.current += 1;
+    const loadId = loadIdRef.current;
+    const isCurrent = () => loadIdRef.current === loadId;
     setLoading(true);
     setError(null);
+    unseenConvRef.current = null;
+    setUnseenIds([]);
+    followingRef.current = true;
+    setOlder(NO_OLDER);
+    setOlderError(false);
+    setLoadingOlder(false);
+    loadingOlderRef.current = false;
 
     try {
       let convId = initialConversationId;
@@ -289,30 +368,25 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           recipient_id: recipientId,
         });
 
+        if (!isCurrent()) return;
         convId = conv.id;
         setConversationId(conv.id);
         if (conv.id) {
+          createdIdRef.current = conv.id;
           onConversationIdResolvedRef.current?.(conv.id);
         }
       }
 
       if (convId) {
-        // Fetch message history
-        const history = await chatApi.getMessages(convId);
-        let historyList: ChatMessage[] = Array.isArray(history) ? history : (history as any)?.messages || [];
-        try {
-          const clearedAtStr = localStorage.getItem(`chat_cleared_at_${convId}`);
-          if (clearedAtStr) {
-            const clearedAt = new Date(clearedAtStr).getTime();
-            historyList = historyList.filter((m) => {
-              const msgTime = new Date(m.created_at || m.sent_at || 0).getTime();
-              return msgTime > clearedAt;
-            });
-          }
-        } catch {
-          // ignore
-        }
-        setMessages(historyList);
+        // Only the latest messages; older ones load on request.
+        const page = await chatApi.getMessagePage(convId);
+        if (!isCurrent()) return;
+        const visible = dropCleared(convId, page.messages);
+        setMessages(visible);
+        setOlder({
+          cursor: page.messages[0]?.id,
+          hasMore: page.hasMore && visible.length === page.messages.length,
+        });
 
         // Connect socket & join room
         chatSocket.connect();
@@ -322,17 +396,27 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
         void chatApi.markAsRead(convId);
       }
     } catch (err: any) {
+      if (!isCurrent()) return;
       setError(err?.message || 'Failed to load conversation history.');
     } finally {
-      setLoading(false);
-      setTimeout(() => scrollToBottom(false), 50);
+      if (isCurrent()) {
+        setLoading(false);
+        setTimeout(() => scrollToBottom(false), 50);
+      }
     }
   }, [recipient, initialConversationId, scrollToBottom]);
 
   useEffect(() => {
     if (recipient) {
-      void initConversation();
+      const justCreated =
+        Boolean(initialConversationId) && createdIdRef.current === initialConversationId;
+      createdIdRef.current = null;
+      if (!justCreated) void initConversation();
     } else {
+      loadIdRef.current += 1;
+      unseenConvRef.current = null;
+      setUnseenIds([]);
+      setOlder(NO_OLDER);
       if (conversationId) {
         chatSocket.leaveConversation(conversationId);
       }
@@ -345,7 +429,51 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       setUploadError(null);
       setError(null);
     }
-  }, [recipient, initConversation]);
+  }, [recipient, initialConversationId, initConversation]);
+
+  const addOlderPage = useCallback((convId: string, page: ChatMessagePage) => {
+    const visible = dropCleared(convId, page.messages);
+    // Keep what the user is looking at in place once the page is added above it.
+    const first = scrollAreaRef.current?.querySelector('[id^="chat-msg-"]');
+    anchorRef.current = first
+      ? { id: first.id, top: first.getBoundingClientRect().top }
+      : null;
+    setMessages((prev) => mergeOlderMessages(prev, visible));
+    setOlder((prev) => ({
+      cursor: page.messages[0]?.id ?? prev.cursor,
+      // Everything before a cleared message was cleared too.
+      hasMore: page.hasMore && visible.length === page.messages.length,
+    }));
+  }, []);
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    anchorRef.current = null;
+    const el = anchor && document.getElementById(anchor.id);
+    if (el && scrollAreaRef.current) {
+      scrollAreaRef.current.scrollTop += el.getBoundingClientRect().top - anchor.top;
+    }
+  }, [messages]);
+
+  const handleLoadOlder = async () => {
+    // The ref stops a second click before the disabled button has rendered.
+    if (loadingOlderRef.current || !conversationId || !older.cursor) return;
+    loadingOlderRef.current = true;
+    const loadId = loadIdRef.current;
+    setLoadingOlder(true);
+    setOlderError(false);
+    try {
+      const page = await chatApi.getMessagePage(conversationId, { before: older.cursor });
+      if (loadIdRef.current === loadId) addOlderPage(conversationId, page);
+    } catch {
+      if (loadIdRef.current === loadId) setOlderError(true);
+    } finally {
+      if (loadIdRef.current === loadId) {
+        loadingOlderRef.current = false;
+        setLoadingOlder(false);
+      }
+    }
+  };
 
   // Real-time socket message listeners
   useEffect(() => {
@@ -368,7 +496,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                   m.attachment_name &&
                   m.attachment_name === msg.attachment_name) ||
                 (m.message === msg.message &&
-                  m.message_type === msg.message_type &&
+                  // A text message has no type until the server saves it.
+                  (m.message_type ?? 'TEXT') === (msg.message_type ?? 'TEXT') &&
                   Math.abs(
                     new Date(m.created_at || m.sent_at || '').getTime() -
                     new Date(msg.created_at || msg.sent_at || '').getTime(),
@@ -381,8 +510,17 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           }
           return [...prev, msg];
         });
-        setTimeout(() => scrollToBottom(true), 30);
-        void chatApi.markAsRead(conversationId);
+        if (followingRef.current) {
+          setTimeout(() => scrollToBottom(true), 30);
+          void chatApi.markAsRead(conversationId);
+        } else if (
+          !isMessageFromMe(msg, null, resolvedCurrentUserId) &&
+          !document.getElementById(`chat-msg-${msg.id}`)
+        ) {
+          // Leave the user where they are; it is marked as read once they get to it.
+          unseenConvRef.current = conversationId;
+          setUnseenIds((prev) => (prev.includes(msg.id) ? prev : [...prev, msg.id]));
+        }
       }
     };
 
@@ -419,7 +557,15 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       }
     };
 
+    const handleDeleted = (data: any) => {
+      if ((data.conversation_id || data.conversationId) !== conversationId) return;
+      const messageId = data.message_id || data.messageId;
+      const forMe = data.deleteType === 'FOR_ME' || data.deleteForEveryone === false;
+      setMessages((prev) => applyDeletion(prev, messageId, forMe ? 'FOR_ME' : 'FOR_EVERYONE'));
+    };
+
     chatSocket.on('chat:message', handleIncomingMessage);
+    chatSocket.on('chat:message:deleted', handleDeleted);
     chatSocket.on('chat:message:read', handleReadReceipt);
     chatSocket.on('chat:read', handleReadReceipt);
     chatSocket.on('chat:message:delivered', handleDeliveryReceipt);
@@ -427,12 +573,13 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
 
     return () => {
       chatSocket.off('chat:message', handleIncomingMessage);
+      chatSocket.off('chat:message:deleted', handleDeleted);
       chatSocket.off('chat:message:read', handleReadReceipt);
       chatSocket.off('chat:read', handleReadReceipt);
       chatSocket.off('chat:message:delivered', handleDeliveryReceipt);
       chatSocket.off('chat:delivery', handleDeliveryReceipt);
     };
-  }, [conversationId, scrollToBottom]);
+  }, [conversationId, scrollToBottom, resolvedCurrentUserId]);
 
   // Auto focus input when ready, unless the user is typing in another field
   // (e.g. the Directory Search): the two inputs must not take focus from each other.
@@ -599,7 +746,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
 
       if (serverMsg) {
         setMessages((prev) =>
-          prev.map((m) => (m.id === tempId ? { ...m, ...serverMsg, id: serverMsg.id } : m)),
+          settleSentMessage(prev, tempId, serverMsg),
         );
         if (onMessageSent) {
           onMessageSent(serverMsg);
@@ -709,7 +856,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
 
             if (savedMessage) {
               setMessages((prev) =>
-                prev.map((m) => (m.id === tempId ? { ...m, ...savedMessage, id: savedMessage.id } : m)),
+                settleSentMessage(prev, tempId, savedMessage),
               );
               if (onMessageSent) {
                 onMessageSent(savedMessage);
@@ -802,17 +949,11 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           const data = res?.data;
           if (res?.success && data) {
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === tempId
-                  ? {
-                    ...m,
-                    ...data,
-                    id: data.id,
-                    is_outgoing: true,
-                    isOutgoing: true,
-                  }
-                  : m,
-              ),
+              settleSentMessage(prev, tempId, {
+                ...data,
+                is_outgoing: true,
+                isOutgoing: true,
+              } as ChatMessage),
             );
           }
         },
@@ -823,6 +964,17 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       setSending(false);
       setTimeout(() => editorRef.current?.focus(), 10);
     }
+  };
+
+  const handleDeleteMessage = async (type: DeleteMessageType) => {
+    if (!conversationId || !messageToDelete) return;
+    const { id } = messageToDelete;
+    const loadId = loadIdRef.current;
+    await chatApi.deleteMessage(conversationId, id, type);
+    onMessageDeleted?.();
+    if (loadIdRef.current !== loadId) return;
+    setMessages((prev) => applyDeletion(prev, id, type));
+    setMessageToDelete(null);
   };
 
   const isMe = useCallback(
@@ -881,36 +1033,25 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
 
       const exists = messages.some((m) => m.id === targetId);
       if (!exists && conversationId) {
+        const loadId = loadIdRef.current;
         try {
-          const history = await chatApi.getMessages(conversationId, 100);
-          const historyList = Array.isArray(history) ? history : (history as any)?.messages || [];
-          if (historyList.some((m: ChatMessage) => m.id === targetId)) {
-            setMessages(historyList);
-          } else {
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === targetId)) return prev;
-              const combined = [...prev, searchedMsg];
-              return combined.sort((a, b) => {
-                const dateA = new Date(a.created_at || a.sent_at || 0).getTime();
-                const dateB = new Date(b.created_at || b.sent_at || 0).getTime();
-                return dateA - dateB;
-              });
+          if (older.hasMore && older.cursor) {
+            const page = await chatApi.getMessagePage(conversationId, {
+              limit: 100,
+              before: older.cursor,
             });
+            if (loadIdRef.current !== loadId) return;
+            addOlderPage(conversationId, page);
           }
-          setTimeout(doScroll, 100);
         } catch (err) {
           console.error('Failed to load message history for search item:', err);
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === targetId)) return prev;
-            const combined = [...prev, searchedMsg];
-            return combined.sort((a, b) => {
-              const dateA = new Date(a.created_at || a.sent_at || 0).getTime();
-              const dateB = new Date(b.created_at || b.sent_at || 0).getTime();
-              return dateA - dateB;
-            });
-          });
-          setTimeout(doScroll, 100);
         }
+        if (loadIdRef.current !== loadId) return;
+        // Further back than that: show the result itself, in its place in time.
+        setMessages((prev) =>
+          prev.some((m) => m.id === targetId) ? prev : mergeOlderMessages(prev, [searchedMsg]),
+        );
+        setTimeout(doScroll, 100);
       } else {
         setTimeout(doScroll, 50);
       }
@@ -919,7 +1060,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
         setHighlightedMessageId(null);
       }, 3500);
     },
-    [conversationId, messages],
+    [conversationId, messages, older, addOlderPage],
   );
 
   const showToast = useCallback((type: 'success' | 'error' | 'info', message: string) => {
@@ -963,6 +1104,13 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     setIsClearingChat(true);
     try {
       setMessages([]);
+      catchUp();
+      // Also drops a page of older messages still on its way.
+      loadIdRef.current += 1;
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+      setOlder(NO_OLDER);
+      setOlderError(false);
       if (conversationId) {
         try {
           localStorage.setItem(`chat_cleared_at_${conversationId}`, new Date().toISOString());
@@ -978,7 +1126,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     } finally {
       setIsClearingChat(false);
     }
-  }, [conversationId, showToast]);
+  }, [conversationId, showToast, catchUp]);
 
   const handleCloseConversation = useCallback(() => {
     setIsMoreMenuOpen(false);
@@ -1025,6 +1173,15 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       className={`relative flex-1 h-full flex flex-col bg-white overflow-hidden select-text transition-colors ${isDragOver ? 'ring-2 ring-blue-500/50 ring-inset bg-blue-50/20' : ''
         }`}
     >
+      {messageToDelete && (
+        <ChatDeleteMessageModal
+          canDeleteForEveryone={isMe(messageToDelete) && !messageToDelete.is_deleted}
+          recipientName={recipient?.name || 'the other person'}
+          onDelete={handleDeleteMessage}
+          onCancel={() => setMessageToDelete(null)}
+        />
+      )}
+
       {/* Hidden File Input for Paperclip */}
       <input
         ref={fileInputRef}
@@ -1243,7 +1400,12 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       )}
 
       {/* 2. Message History Area */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/50">
+      <div
+        ref={scrollAreaRef}
+        data-testid="chat-history"
+        onScroll={handleHistoryScroll}
+        className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/50"
+      >
         {loading ? (
           <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-500 py-16">
             <Loader2 size={32} className="animate-spin text-blue-600" />
@@ -1275,7 +1437,35 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
             </p>
           </div>
         ) : (
-          groupedMessages.map((group) => (
+          <>
+          {older.hasMore && (
+            <div className="flex flex-col items-center gap-1.5">
+              {olderError && (
+                <p role="alert" className="m-0 flex items-center gap-1.5 text-xs text-rose-600">
+                  <AlertCircle size={13} aria-hidden="true" />
+                  Couldn&apos;t load previous messages.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleLoadOlder()}
+                disabled={loadingOlder}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 text-xs font-semibold text-blue-700 shadow-2xs transition-colors hover:bg-blue-50 disabled:cursor-wait disabled:opacity-70"
+              >
+                {loadingOlder ? (
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <ChevronUp size={13} aria-hidden="true" />
+                )}
+                {loadingOlder
+                  ? 'Loading previous messages…'
+                  : olderError
+                    ? 'Try again'
+                    : 'Load Previous Messages'}
+              </button>
+            </div>
+          )}
+          {groupedMessages.map((group) => (
             <div key={group.dateLabel} className="space-y-3">
               {/* Date Header Pill */}
               <div className="flex items-center justify-center my-3">
@@ -1288,7 +1478,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                 const mine = isMe(m);
                 const text = m.message || m.content || '';
                 const time = formatMessageTime(m.sent_at || m.sentAt || m.created_at || m.createdAt);
-                const hasAttachment = Boolean(m.attachment_url || m.attachmentUrl || m.message_type === 'VOICE' || m.messageType === 'VOICE');
+                const isDeleted = Boolean(m.is_deleted);
+                const hasAttachment = !isDeleted && Boolean(m.attachment_url || m.attachmentUrl || m.message_type === 'VOICE' || m.messageType === 'VOICE');
                 const attachmentName = m.attachment_name || m.attachmentName;
                 const isVoice = m.message_type === 'VOICE' || m.messageType === 'VOICE';
                 const isOnlyAttachmentName = Boolean(
@@ -1299,7 +1490,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                   <div
                     key={m.id}
                     id={`chat-msg-${m.id}`}
-                    className={`flex flex-col ${mine ? 'items-end' : 'items-start'} transition-all duration-300 ${highlightedMessageId === m.id
+                    className={`group flex items-center gap-1.5 ${mine ? 'flex-row-reverse' : ''} transition-all duration-300 ${highlightedMessageId === m.id
                       ? 'p-1.5 -m-1.5 rounded-2xl bg-amber-100/70 ring-2 ring-amber-400 ring-offset-2'
                       : ''
                       }`}
@@ -1326,7 +1517,13 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                       )}
 
                       {/* Text content / caption */}
-                      {text && !isOnlyAttachmentName && (
+                      {isDeleted && (
+                        <span className={`flex items-center gap-1.5 italic ${mine ? 'text-blue-100' : 'text-slate-500'}`}>
+                          <Ban size={13} aria-hidden="true" />
+                          This message was deleted
+                        </span>
+                      )}
+                      {!isDeleted && text && !isOnlyAttachmentName && (
                         <div className={`whitespace-pre-wrap leading-relaxed ${hasAttachment ? 'mt-1' : ''}`}>
                           <ChatMessageContent content={text} />
                         </div>
@@ -1337,16 +1534,42 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                           }`}
                       >
                         <span>{time}</span>
-                        {mine && renderStatusIcon(m.status)}
+                        {mine && !isDeleted && renderStatusIcon(m.status)}
                       </div>
                     </div>
+                    {canDeleteMessages && !m.id.startsWith('temp-') && (
+                      <button
+                        type="button"
+                        aria-label={`Delete message sent at ${time}`}
+                        title="Delete message"
+                        onClick={() => setMessageToDelete(m)}
+                        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 );
               })}
             </div>
-          ))
+          ))}
+          </>
         )}
         <div ref={messagesEndRef} />
+      </div>
+
+      {/* New messages below, while reading further up */}
+      <div role="status" className="relative z-10 shrink-0">
+        {unseenIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => scrollToBottom(true)}
+            className="absolute bottom-3 left-1/2 inline-flex h-8 -translate-x-1/2 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border-0 bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-md transition-colors hover:bg-blue-700"
+          >
+            <ArrowDown size={13} aria-hidden="true" />
+            {unseenIds.length === 1 ? 'New message' : `${unseenIds.length} new messages`}
+          </button>
+        )}
       </div>
 
       {/* 3. Message Composer (Fixed Bottom) */}

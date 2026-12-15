@@ -1645,14 +1645,14 @@ export const ClinicalHistorySectionContent = forwardRef<
       >
         {/* TAB 1: CURRENT MEDICAL INFO & VITALS */}
         {activeTab === 'current' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="clinical-cards" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Chief Complaint & Symptoms */}
             <div className="patient-section-card">
               <div className="patient-section-header">
                 <div className="patient-section-badge">
                   <HeartPulse size={13} />
                 </div>
-                <div className="patient-section-tag">Presenting Complaints &amp; Symptoms</div>
+                <div className="patient-section-tag">Presenting complaints &amp; symptoms</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
                 <div>
@@ -1729,7 +1729,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                 <div className="patient-section-badge">
                   <Stethoscope size={13} />
                 </div>
-                <div className="patient-section-tag">Diagnosis &amp; Clinical Observations</div>
+                <div className="patient-section-tag">Diagnosis &amp; clinical observations</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
                 <div>
@@ -1763,7 +1763,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
         {/* TAB 2: PREVIOUS MEDICAL HISTORY */}
         {activeTab === 'previous' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="clinical-cards" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Physical Vitals Strip & Auto-Calculated BMI */}
             <div className="patient-section-card">
               <div
@@ -1774,7 +1774,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   <div className="patient-section-badge">
                     <Activity size={13} />
                   </div>
-                  <div className="patient-section-tag">Physical Vitals &amp; Biometrics</div>
+                  <div className="patient-section-tag">Physical vitals &amp; biometrics</div>
                 </div>
 
                 <button
@@ -1803,8 +1803,9 @@ export const ClinicalHistorySectionContent = forwardRef<
                   <span>Add Custom Field</span>
                 </button>
               </div>
+              {hideStepperHeader && <div className="clinical-card-note">Latest measurements. BMI is worked out from height and weight.</div>}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+              <div className="clinical-vitals" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
                 <div>
                   <label htmlFor="cmi-height" style={{ fontSize: 11, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 3 }}>
                     Height (cm)
@@ -2002,7 +2003,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(130px, 1.2fr) minmax(110px, 1fr) minmax(140px, 1.5fr) 28px',
+                        gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.5fr) 28px',
                         gap: 8,
                         padding: '0 10px',
                         fontSize: 11,
@@ -2021,7 +2022,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                         key={item.id}
                         style={{
                           display: 'grid',
-                          gridTemplateColumns: 'minmax(130px, 1.2fr) minmax(110px, 1fr) minmax(140px, 1.5fr) 28px',
+                          gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.5fr) 28px',
                           gap: 8,
                           alignItems: 'center',
                           background: '#f8fafc',
@@ -2111,7 +2112,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   <div className="patient-section-badge" style={{ background: 'var(--color-blue-50)', color: 'var(--color-blue-600)', borderColor: 'var(--color-blue-100)' }}>
                     <Activity size={14} />
                   </div>
-                  <div className="patient-section-tag">Common Chronic Diseases</div>
+                  <div className="patient-section-tag">Common chronic diseases</div>
                   {chronicDiseases.length > 0 && (
                     <Tag color="blue" style={{ borderRadius: 12, padding: '0 8px', fontSize: 11, fontWeight: 600 }}>
                       {chronicDiseases.length} selected
@@ -2141,7 +2142,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   </Button>
                 </div>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Select any pre-existing chronic conditions diagnosed in the patient.
               </div>
 
@@ -2300,14 +2301,15 @@ export const ClinicalHistorySectionContent = forwardRef<
                 <div className="patient-section-badge" style={{ background: '#f5f3ff', color: '#7c3aed', borderColor: '#ddd6fe' }}>
                   <HeartPulse size={14} />
                 </div>
-                <div className="patient-section-tag">Specific Organ &amp; System Histories</div>
+                <div className="patient-section-tag">Specific organ &amp; system histories</div>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Screen key vital organ systems for documented pathology, past interventions, and management status.
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              <div className="clinical-boxes" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
                 {/* Diabetes */}
                 <div
+                  className="clinical-field"
                   style={{
                     padding: 12,
                     backgroundColor: diabetesHas === 'Yes' ? '#f0fdf4' : '#f8fafc',
@@ -2347,6 +2349,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
                 {/* Blood Pressure */}
                 <div
+                  className="clinical-field"
                   style={{
                     padding: 12,
                     backgroundColor: bpHas === 'Yes' ? '#fef2f2' : '#f8fafc',
@@ -2386,6 +2389,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
                 {/* Heart Disease */}
                 <div
+                  className="clinical-field"
                   style={{
                     padding: 12,
                     backgroundColor: heartHas === 'Yes' ? '#fff1f2' : '#f8fafc',
@@ -2425,6 +2429,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
                 {/* Kidney Disease */}
                 <div
+                  className="clinical-field"
                   style={{
                     padding: 12,
                     backgroundColor: kidneyHas === 'Yes' ? '#f0fdfa' : '#f8fafc',
@@ -2464,6 +2469,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
                 {/* Liver Disease */}
                 <div
+                  className="clinical-field"
                   style={{
                     padding: 12,
                     backgroundColor: liverHas === 'Yes' ? '#fffbeb' : '#f8fafc',
@@ -2503,6 +2509,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
                 {/* Respiratory */}
                 <div
+                  className="clinical-field"
                   style={{
                     padding: 12,
                     backgroundColor: respHas === 'Yes' ? 'var(--color-blue-50)' : '#f8fafc',
@@ -2551,7 +2558,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   </div>
                   <div>
                     <div className="patient-section-tag">
-                      Previous Medical Conditions &amp; Illnesses ({previousDiseases.length})
+                      Previous medical conditions &amp; illnesses ({previousDiseases.length})
                     </div>
                   </div>
                 </div>
@@ -2565,12 +2572,13 @@ export const ClinicalHistorySectionContent = forwardRef<
                   Add Disease
                 </Button>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Add past medical conditions, timeline of diagnosis, treatment received, and recovery status.
               </div>
 
               {previousDiseases.length === 0 ? (
                 <div
+                  className="clinical-empty"
                   style={{
                     padding: '24px 16px',
                     textAlign: 'center',
@@ -2907,7 +2915,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
               {/* Previous / Discontinued Medications & Ongoing Clinical Therapies */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14, paddingTop: 14, borderTop: '1px solid #e2e8f0' }}>
-                <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                     <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', margin: 0 }}>
                       Previous / Discontinued Medications ({previousMeds.length})
@@ -2957,7 +2965,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   )}
                 </div>
 
-                <div style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, backgroundColor: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                     Ongoing Clinical Therapies / Special Treatments
                   </label>
@@ -2974,7 +2982,7 @@ export const ClinicalHistorySectionContent = forwardRef<
             </div>
 
             {/* Surgeries & Procedures */}
-            <div className="patient-section-card">
+            <div className="patient-section-card is-half">
               <div className="patient-section-header" style={{ justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <div className="patient-section-badge" style={{ background: '#fdf4ff', color: '#a855f7', borderColor: '#f0abfc' }}>
@@ -2982,7 +2990,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   </div>
                   <div>
                     <div className="patient-section-tag">
-                      Previous Surgeries &amp; Procedures ({surgeries.length})
+                      Previous surgeries &amp; procedures ({surgeries.length})
                     </div>
                   </div>
                 </div>
@@ -2996,12 +3004,13 @@ export const ClinicalHistorySectionContent = forwardRef<
                   Add Surgery
                 </Button>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Log past surgical interventions, operation dates, operating hospital, and primary surgeon.
               </div>
 
               {surgeries.length === 0 ? (
                 <div
+                  className="clinical-empty"
                   style={{
                     padding: '24px 16px',
                     textAlign: 'center',
@@ -3289,13 +3298,14 @@ export const ClinicalHistorySectionContent = forwardRef<
             */}
 
             {/* Injuries & Transfusion */}
-            <div className="patient-section-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="patient-section-card is-half" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="patient-section-header">
                 <div className="patient-section-badge" style={{ background: '#fef2f2', color: '#ef4444', borderColor: '#fecaca' }}>
                   <Droplet size={14} />
                 </div>
-                <div className="patient-section-tag">Injuries &amp; Blood Transfusions</div>
+                <div className="patient-section-tag">Injuries &amp; blood transfusions</div>
               </div>
+              {hideStepperHeader && <div className="clinical-card-note">Past trauma and any blood received.</div>}
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#0f172a' }}>
@@ -3323,6 +3333,7 @@ export const ClinicalHistorySectionContent = forwardRef<
               </div>
 
               <div
+                className="clinical-field"
                 style={{
                   backgroundColor: transfusionHas === 'Yes' ? '#fff1f2' : '#f8fafc',
                   padding: 12,
@@ -3387,17 +3398,17 @@ export const ClinicalHistorySectionContent = forwardRef<
                   <AlertCircle size={14} />
                 </div>
                 <div className="patient-section-tag" style={{ color: '#dc2626' }}>
-                  Known Allergies &amp; Adverse Drug Reactions
+                  Known allergies &amp; adverse drug reactions
                 </div>
                 <Tag color="red" style={{ marginLeft: 'auto', borderRadius: 10, fontSize: 11, fontWeight: 600 }}>
                   Safety Alert
                 </Tag>
               </div>
-              <div style={{ fontSize: 12, color: '#991b1b', opacity: 0.85, marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#991b1b', opacity: 0.85, marginTop: -4 }}>
                 Record any severe or mild adverse reactions to medications, food allergens, or environmental triggers.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-                <div style={{ padding: 10, background: '#ffffff', borderRadius: 8, border: '1px solid #fee2e2' }}>
+                <div className="clinical-field" style={{ padding: 10, background: '#ffffff', borderRadius: 8, border: '1px solid #fee2e2' }}>
                   <label style={{ fontSize: 11.5, fontWeight: 650, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                     <Pill size={12} style={{ color: '#dc2626' }} />
                     Medicine Allergies (e.g. Penicillin, Sulfa, NSAIDs)
@@ -3411,7 +3422,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     style={{ fontSize: 12 }}
                   />
                 </div>
-                <div style={{ padding: 10, background: '#ffffff', borderRadius: 8, border: '1px solid #fee2e2' }}>
+                <div className="clinical-field" style={{ padding: 10, background: '#ffffff', borderRadius: 8, border: '1px solid #fee2e2' }}>
                   <label style={{ fontSize: 11.5, fontWeight: 650, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                     <AlertCircle size={12} style={{ color: '#dc2626' }} />
                     Food Allergies (e.g. Peanuts, Shellfish, Gluten)
@@ -3425,7 +3436,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     style={{ fontSize: 12 }}
                   />
                 </div>
-                <div style={{ padding: 10, background: '#ffffff', borderRadius: 8, border: '1px solid #fee2e2' }}>
+                <div className="clinical-field" style={{ padding: 10, background: '#ffffff', borderRadius: 8, border: '1px solid #fee2e2' }}>
                   <label style={{ fontSize: 11.5, fontWeight: 650, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                     <ShieldAlert size={12} style={{ color: '#dc2626' }} />
                     Other Environmental / Chemical Allergies
@@ -3447,12 +3458,12 @@ export const ClinicalHistorySectionContent = forwardRef<
 
         {/* TAB 3: FAMILY MEDICAL HISTORY */}
         {activeTab === 'family' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14 }}>
+          <div className="clinical-cards" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="clinical-plain-card" style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
-                    Family History of Hereditary / Chronic Diseases
+                  <div className="clinical-plain-title" style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
+                    Family history of hereditary / chronic diseases
                   </div>
                   <div style={{ fontSize: 11, color: '#64748b' }}>
                     Record genetic conditions, early cardiac events, diabetes, or cancer in immediate relatives.
@@ -3486,6 +3497,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
               {familyMembers.length === 0 ? (
                 <div
+                  className="clinical-empty"
                   style={{
                     padding: '24px 16px',
                     textAlign: 'center',
@@ -3703,7 +3715,7 @@ export const ClinicalHistorySectionContent = forwardRef<
 
         {/* TAB 4: REPRODUCTIVE & OBSTETRIC HISTORY */}
         {activeTab === 'reproductive' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="clinical-cards" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Applicability Header Card */}
             <div className="patient-section-card">
               <div className="patient-section-header" style={{ justifyContent: 'space-between' }}>
@@ -3712,7 +3724,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     <Baby size={14} />
                   </div>
                   <div className="patient-section-tag">
-                    Reproductive &amp; Obstetric Clinical History
+                    Reproductive &amp; obstetric history
                   </div>
                   <Tag color={reproductiveApplicable ? 'magenta' : 'default'} style={{ borderRadius: 12, padding: '0 8px', fontSize: 11, fontWeight: 600 }}>
                     {reproductiveApplicable ? 'Clinically Applicable' : 'Not Applicable (Skipped)'}
@@ -3744,7 +3756,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   <span>Applicable to Patient</span>
                 </label>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Standard gynecological, menstrual, and obstetric assessment for female patients or clinical relevance.
               </div>
             </div>
@@ -3773,18 +3785,18 @@ export const ClinicalHistorySectionContent = forwardRef<
             ) : (
               <>
                 {/* Menstrual & Menopause Profile */}
-                <div className="patient-section-card">
+                <div className="patient-section-card is-half">
                   <div className="patient-section-header">
                     <div className="patient-section-badge" style={{ background: '#fdf2f8', color: '#db2777', borderColor: '#fbcfe8' }}>
                       <Calendar size={14} />
                     </div>
-                    <div className="patient-section-tag">Menstrual &amp; Menopause Profile</div>
+                    <div className="patient-section-tag">Menstrual &amp; menopause profile</div>
                   </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+                  <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                     Document menstrual regularity, cycle status, menarche onset, and menopausal transition.
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
-                    <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                       <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                         Menstrual Status
                       </label>
@@ -3797,7 +3809,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       />
                     </div>
 
-                    <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                       <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                         Age at First Menstruation (Menarche)
                       </label>
@@ -3815,6 +3827,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     </div>
 
                     <div
+                      className="clinical-field"
                       style={{
                         padding: 12,
                         background: menstrualStatus === 'Menopause' ? '#fff1f2' : '#f8fafc',
@@ -3842,19 +3855,19 @@ export const ClinicalHistorySectionContent = forwardRef<
                 </div>
 
                 {/* Obstetric History & Parity Counts */}
-                <div className="patient-section-card">
+                <div className="patient-section-card is-half">
                   <div className="patient-section-header">
                     <div className="patient-section-badge" style={{ background: '#f0fdf4', color: '#16a34a', borderColor: '#bbf7d0' }}>
                       <Baby size={14} />
                     </div>
-                    <div className="patient-section-tag">Obstetric Profile &amp; Parity Counts (G · P · L · A · M)</div>
+                    <div className="patient-section-tag">Obstetric profile &amp; parity counts</div>
                   </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+                  <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                     Standard clinical obstetric formula recording gravidity, parity, living children, miscarriages, and abortions.
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
                     {/* Gravida */}
-                    <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                    <div className="clinical-field" style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
                       <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--color-blue-600)', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
                         Gravida (G)
                       </span>
@@ -3869,7 +3882,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       />
                     </div>
                     {/* Para */}
-                    <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                    <div className="clinical-field" style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
                       <span style={{ fontSize: 10.5, fontWeight: 700, color: '#16a34a', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
                         Para (P)
                       </span>
@@ -3884,7 +3897,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       />
                     </div>
                     {/* Living */}
-                    <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                    <div className="clinical-field" style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
                       <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0d9488', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
                         Living (L)
                       </span>
@@ -3899,7 +3912,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       />
                     </div>
                     {/* Total Children */}
-                    <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                    <div className="clinical-field" style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
                       <span style={{ fontSize: 10.5, fontWeight: 700, color: '#475569', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
                         Children
                       </span>
@@ -3914,7 +3927,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       />
                     </div>
                     {/* Miscarriages */}
-                    <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                    <div className="clinical-field" style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
                       <span style={{ fontSize: 10.5, fontWeight: 700, color: '#d97706', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
                         Miscarriages (M)
                       </span>
@@ -3929,7 +3942,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                       />
                     </div>
                     {/* Abortions */}
-                    <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                    <div className="clinical-field" style={{ padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
                       <span style={{ fontSize: 10.5, fontWeight: 700, color: '#dc2626', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>
                         Abortions (A)
                       </span>
@@ -3946,7 +3959,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginTop: 4 }}>
-                    <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                       <label style={{ fontSize: 11.5, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 4 }}>
                         Age at First Childbirth
                       </label>
@@ -3962,7 +3975,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                         <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>years</span>
                       </div>
                     </div>
-                    <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                       <label style={{ fontSize: 11.5, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 4 }}>
                         Date of Last Childbirth
                       </label>
@@ -3984,15 +3997,16 @@ export const ClinicalHistorySectionContent = forwardRef<
                       <Pill size={14} />
                     </div>
                     <div className="patient-section-tag">
-                      Lactation, Contraceptive &amp; Hormone Therapies
+                      Lactation, contraceptive &amp; hormone therapies
                     </div>
                   </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+                  <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                     Screen for hormonal exposure, contraceptive usage, breastfeeding history, and fertility interventions.
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     {/* 1. Breastfeeding History */}
                     <div
+                      className="clinical-field"
                       style={{
                         padding: 14,
                         backgroundColor: breastfeedingHas === 'Yes' ? '#f0fdf4' : '#f8fafc',
@@ -4037,7 +4051,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     </div>
 
                     {/* 2. Contraceptive Usage */}
-                    <div style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <div className="clinical-field" style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                       <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                         Contraceptive Usage
                       </label>
@@ -4052,7 +4066,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     </div>
 
                     {/* 3. Hormone Replacement Therapy (HRT) */}
-                    <div style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <div className="clinical-field" style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                       <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                         Hormone Replacement Therapy (HRT)
                       </label>
@@ -4067,7 +4081,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                     </div>
 
                     {/* 4. Infertility Treatment History */}
-                    <div style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    <div className="clinical-field" style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                       <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                         Infertility Treatment History
                       </label>
@@ -4089,20 +4103,20 @@ export const ClinicalHistorySectionContent = forwardRef<
 
         {/* TAB 5: LIFESTYLE HISTORY */}
         {activeTab === 'lifestyle' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="clinical-cards" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Smoking & Tobacco */}
-            <div className="patient-section-card">
+            <div className="patient-section-card is-half">
               <div className="patient-section-header">
                 <div className="patient-section-badge" style={{ background: '#fff7ed', color: '#ea580c', borderColor: '#fed7aa' }}>
                   <Cigarette size={14} />
                 </div>
-                <div className="patient-section-tag">Smoking &amp; Tobacco Usage</div>
+                <div className="patient-section-tag">Smoking &amp; tobacco usage</div>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Screen for active or former tobacco, cigarette, and chewing nicotine habits.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                     Smoking Status
                   </label>
@@ -4116,6 +4130,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                 </div>
 
                 <div
+                  className="clinical-field"
                   style={{
                     padding: 12,
                     background: smokingStatus === 'Never' ? '#f1f5f9' : '#f8fafc',
@@ -4137,7 +4152,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   />
                 </div>
 
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                     Tobacco Usage / Cigars / Bidi
                   </label>
@@ -4151,7 +4166,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   />
                 </div>
 
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                     Chewing Tobacco / Gutkha / Pan Masala
                   </label>
@@ -4168,18 +4183,18 @@ export const ClinicalHistorySectionContent = forwardRef<
             </div>
 
             {/* Alcohol, Diet & Activity */}
-            <div className="patient-section-card">
+            <div className="patient-section-card is-half">
               <div className="patient-section-header">
                 <div className="patient-section-badge" style={{ background: '#ecfdf5', color: '#059669', borderColor: '#a7f3d0' }}>
                   <Utensils size={14} />
                 </div>
-                <div className="patient-section-tag">Alcohol, Diet &amp; Physical Fitness</div>
+                <div className="patient-section-tag">Alcohol, diet &amp; physical fitness</div>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Evaluate nutrition profile, alcohol intake, physical exertion level, and sleep quality.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                     <Wine size={13} style={{ color: '#7c3aed' }} />
                     Alcohol Consumption
@@ -4193,7 +4208,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   />
                 </div>
 
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                     <Utensils size={13} style={{ color: '#059669' }} />
                     Diet Type
@@ -4207,7 +4222,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   />
                 </div>
 
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                     <Activity size={13} style={{ color: 'var(--color-blue-600)' }} />
                     Physical Activity Level
@@ -4221,7 +4236,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   />
                 </div>
 
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                     <Moon size={13} style={{ color: '#6366f1' }} />
                     Sleep Pattern &amp; Quality
@@ -4244,13 +4259,13 @@ export const ClinicalHistorySectionContent = forwardRef<
                 <div className="patient-section-badge" style={{ background: '#f1f5f9', color: '#475569', borderColor: '#cbd5e1' }}>
                   <Briefcase size={14} />
                 </div>
-                <div className="patient-section-tag">Occupational Environment &amp; Lifestyle Habits</div>
+                <div className="patient-section-tag">Occupational environment &amp; lifestyle habits</div>
               </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
+              <div className="clinical-card-note" style={{ fontSize: 12, color: '#64748b', marginTop: -4 }}>
                 Document workplace environmental risks, ergonomic hazards, and leisure or wellness habits.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                     Occupational Exposure &amp; Working Environment
                   </label>
@@ -4264,7 +4279,7 @@ export const ClinicalHistorySectionContent = forwardRef<
                   />
                 </div>
 
-                <div style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div className="clinical-field" style={{ padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
                     Other Habits, Hobbies &amp; Wellness Routines
                   </label>
@@ -4284,12 +4299,12 @@ export const ClinicalHistorySectionContent = forwardRef<
 
         {/* TAB 6: MEDICAL DOCUMENTS & REPORTS */}
         {activeTab === 'documents' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="clinical-cards" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Upload Box */}
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14, backgroundColor: '#f8fafc' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div className="clinical-plain-card" style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14, backgroundColor: '#f8fafc' }}>
+              <div className="clinical-plain-title" style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Upload size={16} style={{ color: 'var(--color-blue-600)' }} />
-                <span>Upload &amp; Attach Medical Documents</span>
+                <span>Upload &amp; attach medical documents</span>
               </div>
               <div style={{ fontSize: 11, color: '#64748b', marginBottom: 12 }}>
                 Attach lab reports, previous discharge summaries, scan reports, x-rays, or prescriptions directly to this consultation.
@@ -4423,9 +4438,9 @@ export const ClinicalHistorySectionContent = forwardRef<
             </div>
 
             {/* Attached Documents List */}
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span>Attached Documents &amp; Reports ({attachedDocuments.length})</span>
+            <div className="clinical-plain-card" style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 14 }}>
+              <div className="clinical-plain-title" style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>Attached documents &amp; reports ({attachedDocuments.length})</span>
                 <span style={{ fontSize: 11, color: '#64748b' }}>Patient Archive</span>
               </div>
 
