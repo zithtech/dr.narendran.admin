@@ -116,3 +116,39 @@ describe('prescription figures', () => {
     expect(byId.active?.value).toBe(2);
   });
 });
+
+describe('Prescriptions page for a signed-in doctor', () => {
+  const doctors = [
+    { id: 'd1', name: 'Dr. Asha Menon', specialization: 'Oncology', status: 'ACTIVE' },
+    { id: 'd2', name: 'Dr. Ravi Iyer', specialization: 'Cardiology', status: 'ACTIVE' },
+  ];
+  const openAs = async (roleName: string) => {
+    const permissions = await import('../context/PermissionContext');
+    vi.spyOn(permissions, 'usePermission').mockReturnValue({
+      roleName,
+      canView: () => true,
+      canCreate: () => true,
+      canUpdate: () => true,
+      canDelete: () => true,
+    } as unknown as ReturnType<typeof permissions.usePermission>);
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === 'doctors/me') return Promise.resolve({ data: { id: 'd2' } });
+      if (url === 'doctors') return Promise.resolve({ data: doctors });
+      if (url === '/prescriptions') return Promise.resolve({ data: { data: list } });
+      return Promise.resolve({ data: [] });
+    });
+    openPage('/prescriptions?create=true');
+    await screen.findByText('Patient 1');
+  };
+
+  it('has no doctor filter and prescribes as that doctor', async () => {
+    await openAs('DOCTOR');
+    expect(await screen.findByText('Dr. Ravi Iyer (Cardiology)')).toBeInTheDocument();
+    expect(screen.queryByText('All doctors')).not.toBeInTheDocument();
+  });
+
+  it('keeps the doctor filter for an admin', async () => {
+    await openAs('ADMIN');
+    expect(screen.getAllByText('All doctors').length).toBeGreaterThan(0);
+  });
+});

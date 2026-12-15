@@ -26,7 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { medicinePackagesApi } from '../../../api/medicinePackagesApi';
 import MedicineModal from '../../../components/MedicineModal';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
-import { usePermission } from '../../../context/PermissionContext';
+import { isDoctorRole, usePermission } from '../../../context/PermissionContext';
 import type { Medicine, MedicinePackage } from '../../../types/pharmacy';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
@@ -224,7 +224,8 @@ export default function CreatePrescriptionModal({
   zIndex,
 }: CreatePrescriptionModalProps) {
   const { message } = App.useApp();
-  const { canCreate } = usePermission();
+  const { canCreate, roleName } = usePermission();
+  const isDoctorUser = isDoctorRole(roleName);
   const canAddPharmacyMedicine = canCreate('PHARMACY') || canCreate('PRESCRIPTIONS');
 
   const [isAddMedicineModalOpen, setIsAddMedicineModalOpen] = useState(false);
@@ -402,11 +403,12 @@ export default function CreatePrescriptionModal({
       setLabsLoading(true);
       setPackagesLoading(true);
       try {
-        const [docsRes, labsRes, servicesRes, packagesRes] = await Promise.all([
+        const [docsRes, labsRes, servicesRes, packagesRes, meRes] = await Promise.all([
           api.get('doctors', { params: { status: 'ACTIVE' } }),
           api.get('labs').catch(() => ({ data: [] })),
           api.get('lab-services').catch(() => ({ data: [] })),
           medicinePackagesApi.getAll().catch(() => []),
+          isDoctorUser ? api.get<{ id?: string }>('doctors/me').catch(() => null) : null,
         ]);
 
         setAvailablePackages(packagesRes);
@@ -423,8 +425,14 @@ export default function CreatePrescriptionModal({
 
         if (appointmentDoctorId) {
           setSelectedDoctorId(appointmentDoctorId);
-        } else if (docsList.length > 0 && !selectedDoctorId) {
-          setSelectedDoctorId(docsList[0].id);
+        } else {
+          // A signed-in doctor prescribes as themselves; never preselect a colleague for them.
+          const ownId = meRes?.data.id;
+          const initial = isDoctorUser
+            ? docsList.find((d: { id: string }) => d.id === ownId)
+            : docsList[0];
+          // Keep a doctor already set, e.g. the one of the prescription being edited.
+          setSelectedDoctorId((current) => current || (initial?.id ?? ''));
         }
 
         const rawLabs = labsRes.data?.data || labsRes.data || [];
@@ -456,7 +464,7 @@ export default function CreatePrescriptionModal({
         setPackagesLoading(false);
       }
     })();
-  }, [open, appointmentDoctorId, fetchPatients]);
+  }, [open, appointmentDoctorId, fetchPatients, isDoctorUser]);
 
   // Set patient state
   useEffect(() => {

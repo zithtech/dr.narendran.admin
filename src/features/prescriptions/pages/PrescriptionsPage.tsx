@@ -8,7 +8,7 @@ import { DataView } from '../../../components/ui/DataView';
 import { WorkspaceHeader } from '../../../components/ui/DataViewWorkspace';
 import { QuickSelect } from '../../../components/ui/QuickSelect';
 import { StatStrip } from '../../../components/ui/StatStrip';
-import { usePermission } from '../../../context/PermissionContext';
+import { isDoctorRole, usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
 import { getErrorMessage } from '../../../utils/errors';
 import { type Prescription, prescriptionsApi } from '../api/prescriptionsApi';
@@ -39,10 +39,13 @@ import { PrescriptionTemplatesPage } from './PrescriptionTemplatesPage';
 const TITLE = 'Prescriptions & Consultations';
 const SUBTITLE = 'Doctor prescriptions, patient history, adherence tracking and PDF generation.';
 
+/** The server sends a doctor only their own prescriptions, so there is no doctor to filter by. */
+const DOCTOR_FACETS = PRESCRIPTION_FACETS.filter((f) => f.id !== 'doctor');
+
 export default function PrescriptionsPage() {
   const { message } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { canCreate, canUpdate } = usePermission();
+  const { canCreate, canUpdate, roleName } = usePermission();
   const isRxUpdatable = canUpdate('PRESCRIPTIONS');
 
   const section: PrescriptionSection =
@@ -136,7 +139,7 @@ export default function PrescriptionsPage() {
             diagnosisOf(p),
             ...(p.medicines ?? []).flatMap((m) => [m.medicine_name, m.generic_name]),
           ]}
-          facets={PRESCRIPTION_FACETS}
+          facets={isDoctorRole(roleName) ? DOCTOR_FACETS : PRESCRIPTION_FACETS}
           dateOf={prescribedOn}
           dateLabel="Prescribed"
           activeTab={status}
