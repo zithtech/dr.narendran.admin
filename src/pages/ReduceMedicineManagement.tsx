@@ -21,6 +21,7 @@ import {
   DISPENSE_FACETS,
   DispenseCard,
   dispenseColumns,
+  medicineName,
   SlipButton,
 } from '../components/DispenseListParts';
 import { DataView } from '../components/ui/DataView';
@@ -65,7 +66,7 @@ interface PrescriptionSummary {
     specialization?: string | undefined;
     specialty?: string | undefined;
   } | undefined;
-  medicines: Array<{
+  medicines: {
     id?: string | undefined;
     medicine_id?: string | undefined;
     medicine_name: string;
@@ -76,7 +77,7 @@ interface PrescriptionSummary {
     prescribed_quantity?: number | undefined;
     mrp?: number | null | undefined;
     final_price?: number | null | undefined;
-  }>;
+  }[];
 }
 
 export interface DispenseBillItem {
@@ -199,7 +200,7 @@ export default function ReduceMedicineManagement() {
   const [selectedRxId, setSelectedRxId] = useState<string>('');
   const [selectedRx, setSelectedRx] = useState<PrescriptionSummary | null>(null);
   const [rxItemsToDispense, setRxItemsToDispense] = useState<
-    Array<{
+    {
       medicineName: string;
       strength?: string | undefined;
       prescribedQuantity: number;
@@ -209,7 +210,7 @@ export default function ReduceMedicineManagement() {
       dispenseQuantity: number;
       included: boolean;
       notes?: string | undefined;
-    }>
+    }[]
   >([]);
   const [rxSubmitting, setRxSubmitting] = useState(false);
   const [generatedBill, setGeneratedBill] = useState<DispenseBill | null>(null);
@@ -472,7 +473,7 @@ export default function ReduceMedicineManagement() {
     setSelectedRxId(rxId);
     const rx = allPrescriptions.find((p) => p.id === rxId);
     setSelectedRx(rx || null);
-    if (!rx || !rx.medicines?.length) {
+    if (!rx?.medicines?.length) {
       setRxItemsToDispense([]);
       return;
     }
@@ -672,6 +673,7 @@ export default function ReduceMedicineManagement() {
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
         canDelete={false}
+        viewProfile={(m) => ({ name: medicineName(m), sub: m.reference_number })}
         view="drawer"
         onRowClick={(item) => setSelectedReceipt(item)}
         activeId={selectedReceipt?.id ?? null}

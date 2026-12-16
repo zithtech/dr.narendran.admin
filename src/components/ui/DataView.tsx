@@ -55,6 +55,7 @@ import { type FilterSection, FiltersPanel } from './FiltersPanel';
 import { ConfirmDialog } from './Modal';
 import { headerButtonClass, PageHeader } from './PageHeader';
 import { Alert, cx } from './primitives';
+import type { ProfileRowData, ViewProfile } from './ProfileDrawer';
 import { RowViewDrawer } from './RowViewDrawer';
 import { SearchableSelect } from './SearchableSelect';
 import { ViewModeSwitcher } from './ViewModeSwitcher';
@@ -106,6 +107,11 @@ export interface Column<T> {
   export?: false;
   /** Same as `export: false` when false: the column holds only controls. */
   exportable?: boolean;
+  /**
+   * With `viewProfile`: the rows of the view drawer for this column, where its cell or CSV
+   * fields do not read well there. An empty list leaves the column out.
+   */
+  viewAs?: (item: T) => ProfileRowData[];
 }
 
 /** Fallback export text for a column without `exportValue`: the row field named by its id. */
@@ -231,6 +237,8 @@ export interface DataViewProps<T extends { id: string }> {
   viewOpenLabel?: string;
   /** More about the row in the read-only drawer, e.g. a long text. */
   viewExtra?: (item: T) => ReactNode;
+  /** Gives the read-only drawer the profile look: name and status on a teal header. */
+  viewProfile?: (item: T) => ViewProfile;
   /** Highlights the row whose details are currently open. */
   activeId?: string | null;
   /** Optional extra action buttons (e.g. Import Excel, Export Template) */
@@ -377,6 +385,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     view = 'auto',
     viewOpenLabel,
     viewExtra,
+    viewProfile,
     activeId: pageActiveId,
     extraActions,
     panelTop,
@@ -2187,6 +2196,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           columns={columns}
           groups={columnGroups}
           extra={viewExtra?.(viewing)}
+          profile={viewProfile?.(viewing)}
           onClose={() => setViewingId(null)}
           onEdit={
             onEdit && isUpdateAllowed

@@ -14,6 +14,7 @@ import { PatientContactCell } from '../components/PatientListParts';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import {
@@ -170,6 +171,7 @@ export default function Dashboard() {
       group: 'details',
       exportValue: (h) => addressLines(h).full,
       cell: (h) => <AddressCell place={h} mapLink={h.map_link} />,
+      viewAs: (h) => [addressRow(h, h.map_link)],
     },
     {
       id: 'tenure',
@@ -239,6 +241,11 @@ export default function Dashboard() {
         onEdit={openEditor}
         onDelete={(h) => api.delete(`hospitals/${h.id}`)}
         nameOf={(h) => h.name}
+        viewProfile={(h) => ({
+          name: h.name,
+          sub: h.hospital_code,
+          status: activeStatus(h.status === 'ACTIVE'),
+        })}
         deleteWarning="Branches, doctors and patients linked to it may be affected."
         minTableWidth={720}
         enableDesktopCardView

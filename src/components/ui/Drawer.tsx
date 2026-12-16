@@ -23,6 +23,8 @@ export interface DrawerProps {
   headerActions?: ReactNode | undefined;
   /** Avatar, name and tags block under the top bar (custom hero). */
   hero?: ReactNode | undefined;
+  /** Keeps the hero in place with the top bar, above what scrolls. */
+  pinHero?: boolean | undefined;
   /** Optional row of key figures under the hero. */
   stats?: DrawerStatItem[] | undefined;
   footer?: ReactNode | undefined;
@@ -51,6 +53,7 @@ export function Drawer({
   tags,
   headerActions,
   hero,
+  pinHero = false,
   stats,
   footer,
   className,
@@ -75,6 +78,7 @@ export function Drawer({
 
   if (!open) return null;
 
+  const heroNode = hero ? <div className="ui-drawer-hero">{hero}</div> : null;
   const resolvedWidth = typeof width === 'number' ? `${width}px` : width;
 
   return (
@@ -91,42 +95,46 @@ export function Drawer({
         aria-labelledby={labelId}
       >
         {/* Top Control Bar */}
-        <div className="ui-drawer-top">
-          <div className="flex items-center gap-2 min-w-0">
-            {label ? (
-              <span id={labelId} className="ui-eyebrow">
-                {label}
-              </span>
-            ) : (
-              <span id={labelId} className="sr-only">
-                Drawer details
-              </span>
-            )}
+        <div className={cx('ui-drawer-head', pinHero && 'is-pinned')}>
+          <div className="ui-drawer-top">
+            <div className="flex min-w-0 items-center gap-2">
+              {label ? (
+                <span id={labelId} className="ui-eyebrow">
+                  {label}
+                </span>
+              ) : (
+                <span id={labelId} className="sr-only">
+                  Drawer details
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {headerActions}
+              <button
+                type="button"
+                className="ui-icon-btn"
+                onClick={onClose}
+                aria-label="Close details"
+                title="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {headerActions}
-            <button
-              type="button"
-              className="ui-icon-btn"
-              onClick={onClose}
-              aria-label="Close details"
-              title="Close"
-            >
-              <X size={18} />
-            </button>
-          </div>
+          {pinHero && heroNode}
         </div>
 
         {/* Scrollable Container */}
         <div className="ui-drawer-scroll">
           {/* Hero Section: Render custom hero or structured header */}
           {hero ? (
-            <div className="ui-drawer-hero">{hero}</div>
+            !pinHero && heroNode
           ) : title ? (
             <div className="ui-drawer-hero">
               {icon && (
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 shadow-xs">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600 shadow-xs">
                   {icon}
                 </div>
               )}
@@ -161,7 +169,7 @@ export function Drawer({
           {/* Body Content / Loading / Error State */}
           {loading ? (
             <div className="flex flex-col items-center justify-center py-24 text-slate-400">
-              <RefreshCw size={26} className="animate-spin text-blue-600 mb-2" />
+              <RefreshCw size={26} className="mb-2 animate-spin text-blue-600" />
               <p className="text-xs font-semibold text-slate-600">{loadingText}</p>
             </div>
           ) : error ? (
@@ -236,10 +244,10 @@ export function DrawerContactLine({
 }) {
   if (!value) return null;
   const content = (
-    <div className="flex items-center gap-2.5 text-xs text-slate-700 hover:text-blue-600 transition-colors">
-      <span className="text-blue-600 shrink-0">{icon}</span>
-      {label && <span className="text-slate-500 font-medium">{label}:</span>}
-      <span className="font-medium truncate">{value}</span>
+    <div className="flex items-center gap-2.5 text-xs text-slate-700 transition-colors hover:text-blue-600">
+      <span className="shrink-0 text-blue-600">{icon}</span>
+      {label && <span className="font-medium text-slate-500">{label}:</span>}
+      <span className="truncate font-medium">{value}</span>
     </div>
   );
 
@@ -265,9 +273,9 @@ export function DrawerSection({
 }) {
   return (
     <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs">
-      <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+      <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-700 uppercase">
+          <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
           {title}
         </h3>
         {action}
@@ -324,31 +332,35 @@ export function CreateDrawer({
   children,
   className,
 }: CreateDrawerProps) {
-  const defaultFooter = footer !== undefined ? footer : (
-    <div className="flex items-center justify-end gap-3 w-full">
-      <button
-        type="button"
-        className="ui-btn ui-btn-subtle"
-        onClick={onClose}
-        disabled={submitting}
-      >
-        {cancelLabel}
-      </button>
-      <button
-        type={onSubmit ? 'submit' : 'button'}
-        className="ui-btn ui-btn-primary"
-        disabled={submitting}
-        style={{
-          background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
-          borderColor: 'var(--color-blue-700)',
-          color: '#ffffff',
-          boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
-        }}
-      >
-        {submitting ? 'Saving...' : submitLabel}
-      </button>
-    </div>
-  );
+  const defaultFooter =
+    footer !== undefined ? (
+      footer
+    ) : (
+      <div className="flex w-full items-center justify-end gap-3">
+        <button
+          type="button"
+          className="ui-btn ui-btn-subtle"
+          onClick={onClose}
+          disabled={submitting}
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type={onSubmit ? 'submit' : 'button'}
+          className="ui-btn ui-btn-primary"
+          disabled={submitting}
+          style={{
+            background:
+              'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
+            borderColor: 'var(--color-blue-700)',
+            color: '#ffffff',
+            boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
+          }}
+        >
+          {submitting ? 'Saving...' : submitLabel}
+        </button>
+      </div>
+    );
 
   const drawerContent = (
     <Drawer

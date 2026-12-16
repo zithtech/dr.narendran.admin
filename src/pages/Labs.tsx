@@ -17,6 +17,7 @@ import { PatientContactCell } from '../components/PatientListParts';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
@@ -77,6 +78,10 @@ function LabServices({ services = [] }: { services?: { id: string; name: string 
   );
 }
 
+const portalText = (l: Lab) => (l.portal_account ? 'Portal active' : 'Not provisioned');
+const portalButtonName = (l: Lab) =>
+  l.portal_account ? `Manage client portal of ${l.name}` : `Create client portal for ${l.name}`;
+
 /** `inClientPortal`: the portal keeps its own layout and colours. */
 export default function Labs({ inClientPortal = false }: { inClientPortal?: boolean }) {
   const resource = useResource<Lab>('labs', 'labs');
@@ -133,9 +138,11 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
     setIsPortalModalOpen(true);
   };
 
+  const mayOpenPortal = (l: Lab) => (l.portal_account ? canUpdatePortal : canCreatePortal);
+
   /** Portal state and the button that creates or manages it. */
   const portalControls = (l: Lab) => {
-    const mayOpen = l.portal_account ? canUpdatePortal : canCreatePortal;
+    const mayOpen = mayOpenPortal(l);
     return (
       <div className="flex items-center gap-1.5">
         {l.portal_account ? (
@@ -154,11 +161,7 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
               openPortal(l);
             }}
             title={l.portal_account ? 'Manage Portal Details' : undefined}
-            aria-label={
-              l.portal_account
-                ? `Manage client portal of ${l.name}`
-                : `Create client portal for ${l.name}`
-            }
+            aria-label={portalButtonName(l)}
           >
             {l.portal_account ? 'Manage' : 'Create Portal'}
           </button>
@@ -204,6 +207,7 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
       sort: (l) => (l.city ?? '').toLowerCase(),
       exportValue: (l) => addressLines(l).full,
       cell: (l) => <AddressCell place={l} mapLink={l.map_link} />,
+      viewAs: (l) => [addressRow(l, l.map_link)],
     },
     {
       id: 'services',
@@ -213,6 +217,13 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
       sort: (l) => l.services?.length ?? 0,
       exportValue: (l) => (l.services ?? []).map((s) => s.name).join('; '),
       cell: (l) => <LabServices services={l.services} />,
+      viewAs: (l) => [
+        {
+          label: 'Services',
+          value: (l.services ?? []).map((s) => s.name).join(', '),
+          empty: 'No services listed',
+        },
+      ],
     },
     {
       id: 'status',
@@ -230,6 +241,19 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
       sort: (l) => (l.portal_account ? 0 : 1),
       exportValue: (l) => (l.portal_account ? 'Portal Active' : 'Not Provisioned'),
       cell: portalControls,
+      viewAs: (l) => [
+        {
+          label: 'Client portal',
+          value: <StatusDot active={Boolean(l.portal_account)} label={portalText(l)} />,
+          action: mayOpenPortal(l)
+            ? {
+                label: l.portal_account ? 'Manage' : 'Create',
+                name: portalButtonName(l),
+                onClick: () => openPortal(l),
+              }
+            : undefined,
+        },
+      ],
     },
     {
       id: 'activity',
@@ -256,6 +280,11 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
         {...(!inClientPortal && {
           layout: 'workspace',
           accent: 'teal',
+          viewProfile: (l: Lab) => ({
+            name: l.name,
+            sub: [l.city, l.state].filter(Boolean).join(', '),
+            status: activeStatus(l.status === 'ACTIVE'),
+          }),
           // Nothing to count when the list itself failed to load; the table shows the error.
           summary:
             resource.error && !resource.syncedAt ? null : (

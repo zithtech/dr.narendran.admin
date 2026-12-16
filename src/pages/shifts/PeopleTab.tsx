@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { StatusDot } from '../../components/ui/primitives';
+import { activeStatus } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
@@ -214,6 +215,7 @@ export default function PeopleTab({
       facets={FACETS}
       columns={COLUMNS}
       nameOf={(p) => p.name}
+      viewProfile={(p) => ({ name: p.name, sub: p.role, status: activeStatus(p.active) })}
       minTableWidth={720}
       emptyTitle="No people yet"
       emptyHint="Doctors and staff appear here once they are added."

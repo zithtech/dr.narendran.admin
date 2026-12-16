@@ -194,6 +194,7 @@ export default function Roles() {
         onEdit={openEditor}
         onDelete={deleteRole}
         nameOf={(r) => r.name}
+        viewProfile={(r) => ({ name: r.name, sub: `${typeOf(r)} role` })}
         minTableWidth={680}
         enableDesktopCardView
         desktopViewModePlacement="header"

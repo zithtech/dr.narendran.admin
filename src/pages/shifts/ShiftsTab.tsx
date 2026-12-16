@@ -6,6 +6,7 @@ import { type Column, DataView, type Facet, PrimaryCell } from '../../components
 import { statusFacet } from '../../components/ui/facets';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Badge, StatusDot } from '../../components/ui/primitives';
+import { activeStatus } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
 import { usePermission } from '../../context/PermissionContext';
 import type { Resource } from '../../hooks/useResource';
@@ -111,6 +112,11 @@ export default function ShiftsTab({
         sort: (s) => s.code,
         exportValue: (s) => s.code,
         cell: (s) => <Badge mono>{s.code}</Badge>,
+        // The code stands in the drawer's header.
+        viewAs: (s) => [
+          { label: 'Category', value: titleCase(s.shift_type) },
+          { label: 'Description', value: s.description },
+        ],
       },
       {
         id: 'timing',
@@ -257,6 +263,11 @@ export default function ShiftsTab({
         onDelete={(s) => api.delete(`shifts/${s.id}`)}
         deleteWarning="A shift that has assignments or attendance records cannot be deleted; deactivate it instead."
         nameOf={(s) => s.name}
+        viewProfile={(s) => ({
+          name: s.name,
+          sub: s.code,
+          status: activeStatus(s.is_active),
+        })}
         minTableWidth={820}
       />
       <ShiftFormDrawer

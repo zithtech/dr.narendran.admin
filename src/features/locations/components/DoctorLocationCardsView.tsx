@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router';
 import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
 import { ConfirmDialog } from '../../../components/ui/Modal';
 import { StatusDot } from '../../../components/ui/primitives';
+import { activeStatus, addressRow } from '../../../components/ui/ProfileDrawer';
 import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
 import { titleCase } from '../../../lib/format';
@@ -150,12 +151,15 @@ export function DoctorLocationCardsView({
         ) : (
           <span className="ui-muted">No street address</span>
         ),
+      viewAs: (l) => [addressRow({ address: l.address }, l.map_link)],
     },
     {
       id: 'map',
       header: 'Map link',
       exportAs: [{ header: 'Map Link', value: (l) => l.map_link }],
       cell: (l) => <MapLink location={l} />,
+      // The address row links to the map.
+      viewAs: () => [],
     },
     {
       id: 'status',
@@ -204,6 +208,11 @@ export function DoctorLocationCardsView({
         createLabel="Add Location"
         onCreate={() => openEditor(null)}
         nameOf={(l) => l.location_name}
+        viewProfile={(l) => ({
+          name: l.location_name,
+          sub: l.is_primary ? 'Primary location' : null,
+          status: activeStatus(isActiveStatus(l.status)),
+        })}
         minTableWidth={620}
         enableDesktopCardView
         desktopViewModePlacement="header"

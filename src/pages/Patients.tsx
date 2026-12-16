@@ -15,6 +15,7 @@ import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, bloodFacet, genderFacet, statusFacet } from '../components/ui/facets';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { ActivityCell, StatusDot } from '../components/ui/primitives';
+import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
@@ -242,6 +243,12 @@ export default function Patients() {
         onEdit={(p) => openEditor(p)}
         onDelete={(p) => api.delete(`patients/${p.id}`)}
         nameOf={(p) => formatPatientDisplayName(p.name, p.patient_id)}
+        viewProfile={(p) => ({
+          name: p.name,
+          sub: patientCode(p),
+          avatarSrc: p.profile_image_url,
+          status: activeStatus(p.status === 'ACTIVE'),
+        })}
         view="drawer"
         viewOpenLabel="Open full profile"
         onRowClick={openDetails}

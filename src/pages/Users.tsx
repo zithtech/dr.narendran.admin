@@ -7,6 +7,7 @@ import { RecordAction, RecordCard } from '../components/RecordCard';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, Badge, type BadgeTone, StatusDot } from '../components/ui/primitives';
+import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import UserModal, { type UserAccount } from '../components/UserModal';
 import { usePermission } from '../context/PermissionContext';
@@ -180,6 +181,11 @@ export default function Users() {
         onDelete={(u) => api.delete(`user-accounts/${u.id}`)}
         nameOf={(u) => u.username}
         deleteWarning="Doctors or patients linked to it will lose app access."
+        viewProfile={(u) => ({
+          name: u.username,
+          sub: `${titleCase(u.role)} login`,
+          status: activeStatus(u.status === 'ACTIVE'),
+        })}
         minTableWidth={720}
         enableDesktopCardView
         desktopViewModePlacement="header"

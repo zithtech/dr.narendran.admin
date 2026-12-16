@@ -17,10 +17,8 @@ import {
   Download,
   FileText,
   Loader2,
-  MapPin,
   Paperclip,
   Pencil,
-  Phone,
   Plus,
   Stethoscope,
   Trash2,
@@ -44,6 +42,14 @@ import { StatusPill } from './ui/CommonTable';
 import { FormDrawerSection, FormDrawerTitle } from './ui/FormDrawerParts';
 import { Modal } from './ui/Modal';
 import { Badge } from './ui/primitives';
+import {
+  activeStatus,
+  addressRow,
+  emailRow,
+  phoneRow,
+  ProfileHero,
+  ProfileSection,
+} from './ui/ProfileDrawer';
 
 export interface ExistingPatientDrawerProps {
   patientId: string | null;
@@ -57,20 +63,6 @@ export interface ExistingPatientDrawerProps {
 
 const iconButton =
   'ui-tap inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors disabled:cursor-not-allowed disabled:opacity-60';
-
-/** Label over value, two per line; what is missing reads as a dash. */
-function Details({ items }: { items: [label: string, value: string | null | undefined][] }) {
-  return (
-    <dl className="row-view-list">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value ? value : <span className="ui-muted">—</span>}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 function DocumentRow({
   doc,
@@ -206,7 +198,14 @@ function VisitItem({
       </div>
       {notes.length > 0 && (
         <div className="mt-2.5 border-t border-slate-100 pt-2.5">
-          <Details items={notes} />
+          <dl className="row-view-list">
+            {notes.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       )}
       {documents && documents.length > 0 && <div className="mt-2.5 space-y-1.5">{documents}</div>}
@@ -526,13 +525,24 @@ export function ExistingPatientDrawer({
         onClose={isUpdatingPatient || isVisitModalOpen ? () => undefined : onClose}
         variant="drawer"
         size="lg"
-        className="ui-form-drawer"
+        className={isEditing ? 'ui-form-drawer' : 'ui-form-drawer profile-drawer'}
         title={
-          <FormDrawerTitle
-            icon={isEditing ? <UserPen size={19} /> : <User size={19} />}
-            title={isEditing ? 'Edit Existing Patient' : 'Existing Patient'}
-            subtitle={p ? `${p.name} · ${p.patient_id}` : 'Loading the patient…'}
-          />
+          isEditing ? (
+            <FormDrawerTitle
+              icon={<UserPen size={19} />}
+              title="Edit Existing Patient"
+              subtitle={p ? `${p.name} · ${p.patient_id}` : 'Loading the patient…'}
+            />
+          ) : (
+            <>
+              <span className="profile-eyebrow">Existing patient details</span>
+              <ProfileHero
+                name={p?.name ?? 'Loading…'}
+                sub={p?.patient_id}
+                status={p?.status ? activeStatus(p.status === 'ACTIVE') : undefined}
+              />
+            </>
+          )
         }
       >
         <ConfigProvider theme={FORM_THEME} form={{ requiredMark }}>
@@ -562,39 +572,30 @@ export function ExistingPatientDrawer({
                       </Form>
                     ) : (
                       <div className="ui-form-stack">
-                        <FormDrawerSection icon={<User size={13} />} title="Personal Details">
-                          <Details
-                            items={[
-                              ['Full Name', p.name],
-                              ['Patient ID', p.patient_id],
-                              ['Gender', p.gender && titleCase(p.gender)],
-                              ['Blood Group', p.blood_group],
-                              ['Date of Birth', p.date_of_birth && formatDate(p.date_of_birth)],
-                              ['Age', p.date_of_birth && formatPatientAge(p.date_of_birth)],
-                              ['Added on', p.created_at && formatDate(p.created_at)],
-                              ['Previous Visits', String(visits.length)],
-                            ]}
-                          />
-                        </FormDrawerSection>
-                        <FormDrawerSection icon={<Phone size={13} />} title="Contact Information">
-                          <Details
-                            items={[
-                              ['Phone Number', p.phone],
-                              ['Email Address', p.email],
-                            ]}
-                          />
-                        </FormDrawerSection>
-                        <FormDrawerSection icon={<MapPin size={13} />} title="Residential Address">
-                          <Details
-                            items={[
-                              ['Address Line 1', p.address_line_1],
-                              ['Address Line 2', p.address_line_2],
-                              ['City', p.city],
-                              ['State', p.state],
-                              ['Pincode', p.pincode],
-                            ]}
-                          />
-                        </FormDrawerSection>
+                        <ProfileSection
+                          title="Reach out"
+                          rows={[phoneRow(p.phone), emailRow(p.email), addressRow(p)]}
+                        />
+                        <ProfileSection
+                          title="Personal details"
+                          rows={[
+                            { label: 'Gender', value: p.gender && titleCase(p.gender) },
+                            {
+                              label: 'Date of birth',
+                              mark: 'Db',
+                              value: p.date_of_birth && formatDate(p.date_of_birth),
+                              sub: p.date_of_birth && formatPatientAge(p.date_of_birth),
+                            },
+                            { label: 'Blood group', value: p.blood_group },
+                          ]}
+                        />
+                        <ProfileSection
+                          title="Record"
+                          rows={[
+                            { label: 'Added on', value: p.created_at && formatDate(p.created_at) },
+                            { label: 'Previous visits', value: String(visits.length) },
+                          ]}
+                        />
                       </div>
                     ),
                   },
@@ -702,7 +703,6 @@ export function ExistingPatientDrawer({
                       onClick={startEditing}
                       disabled={!p}
                     >
-                      <Pencil size={13} aria-hidden="true" />
                       Edit Patient
                     </button>
                   </>

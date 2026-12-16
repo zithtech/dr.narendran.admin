@@ -14,6 +14,7 @@ import ReferralModal, { type Referral } from '../components/ReferralModal';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, genderFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
@@ -135,6 +136,7 @@ export default function Referrals() {
       sort: (r) => (r.city ?? '').toLowerCase(),
       exportValue: (r) => addressLines(r).full,
       cell: (r) => <AddressCell place={r} />,
+      viewAs: (r) => [addressRow(r)],
     },
     {
       id: 'status',
@@ -204,6 +206,12 @@ export default function Referrals() {
         onEdit={openEditor}
         {...(isDeletable ? { onDelete: deleteReferral } : {})}
         nameOf={(r) => r.name}
+        viewProfile={(r) => ({
+          name: r.name,
+          sub: occupationOf(r),
+          avatarSrc: r.profile_image_url,
+          status: activeStatus(r.status === 'ACTIVE'),
+        })}
         minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"

@@ -8,6 +8,7 @@ import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard'
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, StatusDot } from '../components/ui/primitives';
+import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
@@ -199,6 +200,11 @@ export default function ClientPortals() {
       dateLabel="Created"
       columns={COLUMNS}
       nameOf={nameOf}
+      viewProfile={(u) => ({
+        name: nameOf(u),
+        sub: roleOf(u),
+        status: activeStatus(u.status === 'ACTIVE'),
+      })}
       minTableWidth={760}
       enableDesktopCardView
       desktopViewModePlacement="header"

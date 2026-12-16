@@ -213,7 +213,7 @@ function RatingBars({ doctor: d }: { doctor: DoctorRatingSummary }) {
         const count = starsOf(d, stars);
         return (
           <div key={stars} className="flex items-center gap-1.5 text-[10px] leading-3">
-            <span className="w-4 text-slate-500">{stars}★</span>
+            <span className="w-5 shrink-0 text-[10px]! whitespace-nowrap text-slate-500">{stars}★</span>
             <span className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100">
               <span
                 className="block h-full rounded-full bg-amber-400"
@@ -294,6 +294,7 @@ export const doctorSummaryColumns = (
       value: (d: DoctorRatingSummary) => starsOf(d, stars),
     })),
     cell: (d) => <RatingBars doctor={d} />,
+    viewAs: (d) => [{ label: 'Rating breakdown', value: <RatingBars doctor={d} /> }],
   },
   {
     id: 'moderation',

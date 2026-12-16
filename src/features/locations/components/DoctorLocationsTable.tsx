@@ -7,6 +7,7 @@ import { DoctorQualificationTable } from '../../../components/DoctorQualificatio
 import { PatientContactCell, PatientNameCell } from '../../../components/PatientListParts';
 import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
 import { StatusDot } from '../../../components/ui/primitives';
+import { activeStatus } from '../../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
@@ -201,6 +202,12 @@ export function DoctorLocationsTable() {
       facets={FACETS}
       columns={columns}
       nameOf={(d) => doctorTitle(d.name)}
+      viewProfile={(d) => ({
+        name: doctorTitle(d.name),
+        sub: d.doctor_code,
+        avatarSrc: d.profile_image_url,
+        status: activeStatus(isActiveStatus(d.status)),
+      })}
       view="drawer"
       viewOpenLabel={actionLabel}
       onRowClick={openLocations}

@@ -15,6 +15,7 @@ import { PatientContactCell } from '../components/PatientListParts';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
@@ -108,6 +109,7 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
       sort: (m) => (m.city ?? '').toLowerCase(),
       exportValue: (m) => addressLines(m).full,
       cell: (m) => <AddressCell place={m} mapLink={m.map_link} />,
+      viewAs: (m) => [addressRow(m, m.map_link)],
     },
     {
       id: 'status',
@@ -145,6 +147,11 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
         {...(!inClientPortal && {
           layout: 'workspace',
           accent: 'teal',
+          viewProfile: (m: LinkedMedical) => ({
+            name: m.name,
+            sub: [m.city, m.state].filter(Boolean).join(', '),
+            status: activeStatus(m.status === 'ACTIVE'),
+          }),
           // Nothing to count when the list itself failed to load; the table shows the error.
           summary:
             resource.error && !resource.syncedAt ? null : (

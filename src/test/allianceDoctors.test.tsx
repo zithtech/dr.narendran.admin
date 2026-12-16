@@ -390,7 +390,7 @@ describe('Alliance Doctors Module Tests', () => {
       expect(screen.getAllByText('MBBS, MD, DM').length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText('15 Years').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText('+91 98765 43210')).toBeInTheDocument();
-      expect(screen.getAllByText('Chennai').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/Chennai/).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText('Apollo Hospital').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByRole('button', { name: /Edit Doctor/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Delete/i })).toBeInTheDocument();

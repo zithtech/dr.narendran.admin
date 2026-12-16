@@ -112,6 +112,7 @@ export default function HistoryTab({
             </span>
           </div>
         ),
+        viewAs: (a) => [{ label: 'Branch', value: a.branch_name }],
       },
       {
         id: 'shift',
@@ -227,6 +228,14 @@ export default function HistoryTab({
         facets={FACETS}
         dateOf={(a) => a.created_at}
         columns={columns}
+        viewProfile={(a) => ({
+          name: a.user_name,
+          sub: a.user_role,
+          status: {
+            label: a.status === 'ACTIVE' ? 'Active' : 'Cancelled',
+            active: a.status === 'ACTIVE',
+          },
+        })}
         minTableWidth={900}
         panelTop={tabs}
         extraActions={

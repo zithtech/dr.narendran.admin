@@ -87,4 +87,57 @@ describe('View in the actions column', () => {
     show({ view: 'own', rowActions: () => <button type="button">Details</button> });
     expect(view()).toBeNull();
   });
+
+  it('shows the profile look: contacts to use first, nothing from the header twice', () => {
+    const onEdit = vi.fn();
+    const onManage = vi.fn();
+    show({
+      onEdit,
+      viewProfile: (m) => ({ name: m.name, sub: 'M-1', status: { label: 'Active', active: true } }),
+      columns: [
+        {
+          id: 'name',
+          header: 'Member',
+          exportAs: [
+            { header: 'Name', value: (m) => m.name },
+            { header: 'Code', value: () => 'M-1' },
+            { header: 'Phone Number', value: () => '+91 98765 43210' },
+            { header: 'Email', value: () => null },
+          ],
+          cell: (m) => m.name,
+        },
+        {
+          id: 'portal',
+          header: 'Portal',
+          cell: () => 'cell',
+          viewAs: () => [
+            {
+              label: 'Portal',
+              value: 'On',
+              action: { label: 'Manage', name: 'Manage portal', onClick: onManage },
+            },
+          ],
+        },
+      ],
+    });
+    fireEvent.click(view()!);
+    const drawer = within(screen.getByRole('dialog'));
+    expect(drawer.getAllByText('Asha')).toHaveLength(1);
+    expect(drawer.getAllByText('M-1')).toHaveLength(1);
+    expect(drawer.getByRole('link', { name: 'Call +91 98765 43210' })).toHaveAttribute(
+      'href',
+      'tel:+919876543210',
+    );
+    expect(drawer.getByText('Email').nextSibling).toHaveTextContent('Not added');
+    expect(drawer.queryByRole('link', { name: /email/i })).not.toBeInTheDocument();
+    expect(drawer.queryByText('cell')).not.toBeInTheDocument();
+    fireEvent.click(drawer.getByRole('button', { name: 'Edit member' }));
+    expect(onEdit).toHaveBeenCalledWith(members[0]);
+
+    // The form it opens must not lie behind the drawer.
+    fireEvent.click(view()!);
+    fireEvent.click(screen.getByRole('button', { name: 'Manage portal' }));
+    expect(onManage).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });

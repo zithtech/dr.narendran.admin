@@ -63,7 +63,7 @@ export function getPatientName(m: StockHistoryItem): string {
   return 'Clinical / OP Recipient';
 }
 
-const medicineName = (m: StockHistoryItem) => filled(m.medicine_name) ?? 'Prescribed Medicine';
+export const medicineName = (m: StockHistoryItem) => filled(m.medicine_name) ?? 'Prescribed Medicine';
 
 const formulation = (m: StockHistoryItem) =>
   [[m.strength, m.strength_unit].filter(Boolean).join(' '), filled(m.dosage_form) ?? 'Tablet']
