@@ -2,6 +2,8 @@ import { App } from 'antd';
 import { BedDouble, Eye } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { NetworkNameCell } from '../../../components/NetworkListParts';
+import { RecordCard, TwoLineCell } from '../../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
 import { addedFacet } from '../../../components/ui/facets';
 import { ActivityCell, Badge } from '../../../components/ui/primitives';
@@ -12,7 +14,7 @@ import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
 import BedModal from '../components/BedModal';
 import { BedDrawer } from '../components/WardDrawers';
-import { RowAction, TwoLineCell, WardCard, WardNameCell } from '../components/WardUi';
+import { CardActions, RowAction } from '../components/WardUi';
 import {
   type Bed,
   BED_STATUS_TONE,
@@ -108,9 +110,9 @@ export default function BedsPage() {
         { header: 'Bed Type', value: (b) => b.bed_type },
       ],
       cell: (b) => (
-        <WardNameCell
+        <NetworkNameCell
           name={`Bed ${b.bed_number}`}
-          sub={b.bed_type ? `${b.bed_type} bed` : <span className="ui-muted">No type</span>}
+          sub={b.bed_type ? `${b.bed_type} bed` : 'No type'}
           onOpen={() => setViewing(b)}
         />
       ),
@@ -126,12 +128,7 @@ export default function BedsPage() {
       ],
       cell: (b) => (
         <TwoLineCell
-          main={
-            <>
-              Room {roomLabel(b)}
-              {b.room_status === 'Inactive' && <span className="ui-muted"> (inactive)</span>}
-            </>
-          }
+          main={`Room ${roomLabel(b)}${b.room_status === 'Inactive' ? ' (inactive)' : ''}`}
           sub={[b.room_type, b.floor].filter(Boolean).join(' · ')}
         />
       ),
@@ -222,24 +219,34 @@ export default function BedsPage() {
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(b, h) => (
-          <WardCard
+          <RecordCard
             key={b.id}
-            name={`Bed ${b.bed_number}`}
-            subtitle={`Room ${roomLabel(b)}`}
+            testId={`bed-card-${b.id}`}
             icon={BedDouble}
-            status={<StatusBadge status={b.status} />}
+            name={`Bed ${b.bed_number}`}
+            sub={`Room ${roomLabel(b)}`}
+            badge={<StatusBadge status={b.status} />}
+            isActive={viewing?.id === b.id}
+            onOpen={() => setViewing(b)}
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
             details={[
-              { label: 'Bed type', value: b.bed_type },
-              { label: 'Room type', value: b.room_type },
-              { label: 'Hospital', value: b.hospital_name },
-              { label: 'Branch', value: b.branch_name },
+              { label: 'Bed type', value: b.bed_type ?? 'Not specified' },
+              { label: 'Room type', value: b.room_type, sub: filled(b.floor) },
+              { label: 'Hospital', value: b.hospital_name ?? 'Unknown', sub: b.branch_name },
+              {
+                label: 'Room status',
+                value: b.room_status === 'Active' ? 'Active' : 'Inactive',
+              },
             ]}
-            footnote={`${lastActivity(b).label} ${lastActivity(b).when}`}
-            selected={h.isSel}
-            onToggle={h.showCheckCol ? h.toggleRow : undefined}
-            onView={() => setViewing(b)}
-            onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
-            onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+            footer={`${lastActivity(b).label} ${lastActivity(b).when}`}
+            actions={
+              <CardActions
+                name={`bed ${b.bed_number}`}
+                onView={() => setViewing(b)}
+                onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
+                onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+              />
+            }
           />
         )}
       />

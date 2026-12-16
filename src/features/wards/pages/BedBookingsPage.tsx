@@ -2,7 +2,8 @@ import { App } from 'antd';
 import { Ban, ClipboardList, Eye, LogOut, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { PatientNameCell } from '../../../components/PatientListParts';
+import { NetworkNameCell } from '../../../components/NetworkListParts';
+import { RecordAction, RecordCard, TwoLineCell } from '../../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
 import { ActivityCell, Badge } from '../../../components/ui/primitives';
 import { StatStrip } from '../../../components/ui/StatStrip';
@@ -13,7 +14,7 @@ import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
 import BedBookingModal from '../components/BedBookingModal';
 import { BookingDrawer, stayLength } from '../components/WardDrawers';
-import { RowAction, TwoLineCell, WardCard } from '../components/WardUi';
+import { CardActions, RowAction } from '../components/WardUi';
 import {
   type Bed,
   type BedBooking,
@@ -158,26 +159,26 @@ export default function BedBookingsPage() {
   const mayCancel = (b: BedBooking) => isActive(b) && canDelete('BED_BOOKINGS');
 
   const closeActions = (b: BedBooking) => (
-    <>
+    <span className="inline-flex items-center gap-1">
       {mayUpdate(b) && (
-        <RowAction
-          label={`Discharge ${b.patient_name}`}
-          title="Discharge"
+        <RecordAction
           icon={LogOut}
-          tone="green"
+          label={`Discharge ${b.patient_name}`}
+          text="Discharge"
+          iconClassName="text-emerald-600"
           onClick={() => close(b, 'discharge')}
         />
       )}
       {mayCancel(b) && (
-        <RowAction
-          label={`Cancel booking of ${b.patient_name}`}
-          title="Cancel booking"
+        <RecordAction
           icon={Ban}
-          tone="red"
+          label={`Cancel booking of ${b.patient_name}`}
+          text="Cancel"
+          iconClassName="text-rose-600"
           onClick={() => close(b, 'cancel')}
         />
       )}
-    </>
+    </span>
   );
 
   const columns: Column<BedBooking>[] = [
@@ -193,7 +194,13 @@ export default function BedBookingsPage() {
         { header: 'Mobile Number', value: (b) => b.patient_phone },
       ],
       cell: (b) => (
-        <PatientNameCell name={b.patient_name} code={b.patient_code} onOpen={() => setViewing(b)} />
+        <NetworkNameCell
+          name={b.patient_name}
+          {...(b.patient_code ? { code: b.patient_code } : {})}
+          codeLabel="patient code"
+          sub="No patient code"
+          onOpen={() => setViewing(b)}
+        />
       ),
     },
     {
@@ -326,28 +333,36 @@ export default function BedBookingsPage() {
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(b) => (
-          <WardCard
+          <RecordCard
             key={b.id}
-            name={b.patient_name}
-            subtitle={[b.patient_code, b.patient_phone].filter(Boolean).join(' · ')}
+            testId={`booking-card-${b.id}`}
             icon={ClipboardList}
-            status={<StatusBadge status={b.booking_status} />}
+            name={b.patient_name}
+            code={b.patient_code}
+            codeLabel="patient code"
+            sub={b.patient_phone}
+            badge={<StatusBadge status={b.booking_status} />}
+            isActive={viewing?.id === b.id}
+            onOpen={() => setViewing(b)}
             details={[
-              { label: 'Room', value: roomLabel(b) },
-              { label: 'Bed', value: b.bed_number },
-              { label: 'Admitted', value: formatDateTime(b.admission_date) },
+              { label: 'Room', value: `Room ${roomLabel(b)}`, sub: b.room_type },
+              { label: 'Bed', value: b.bed_number, sub: b.bed_type ?? undefined },
+              { label: 'Admitted', value: formatDateTime(b.admission_date), sub: stayNote(b) },
               {
-                label: b.booking_status === 'Discharged' ? 'Discharged' : 'Stay',
-                value:
-                  b.booking_status === 'Discharged'
-                    ? formatDateTime(b.discharge_date)
-                    : stayNote(b),
+                label: 'Discharged',
+                value: b.discharge_date ? formatDateTime(b.discharge_date) : '—',
               },
             ]}
-            footnote={`${lastActivity(b).label} ${lastActivity(b).when}`}
-            onView={() => setViewing(b)}
-            onEdit={mayUpdate(b) ? () => setEditing({ booking: b }) : undefined}
-            actions={closeActions(b)}
+            footer={`${lastActivity(b).label} ${lastActivity(b).when}`}
+            actions={
+              <CardActions
+                name={`booking of ${b.patient_name}`}
+                onView={() => setViewing(b)}
+                onEdit={mayUpdate(b) ? () => setEditing({ booking: b }) : undefined}
+              >
+                {closeActions(b)}
+              </CardActions>
+            }
           />
         )}
       />

@@ -275,6 +275,35 @@ describe('rooms, beds and bookings', () => {
     expect(screen.getByLabelText('Bed')).toBeDisabled();
   });
 
+  it('edits a booking in the booking form, with its patient and bed locked', async () => {
+    serve({});
+    vi.mocked(api.put).mockResolvedValue({ data: booking });
+    const onSaved = vi.fn();
+    renderWithProviders(<BedBookingModal booking={booking} onClose={vi.fn()} onSaved={onSaved} />);
+
+    expect(screen.getByText('Edit Booking')).toBeInTheDocument();
+    for (const [label, value] of [
+      ['Branch', 'b1'],
+      ['Patient', 'p1'],
+      ['Room', 'r1'],
+      ['Bed', 'd1'],
+    ] as const) {
+      expect(screen.getByLabelText(label)).toHaveValue(value);
+      expect(screen.getByLabelText(label)).toBeDisabled();
+    }
+    expect(screen.getByText(/cancel this booking and book the new bed/)).toBeInTheDocument();
+    // Nothing is loaded for the locked choices.
+    expect(api.get).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Remarks/), { target: { value: 'Needs oxygen' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(api.put).toHaveBeenCalledWith('bed-bookings/k1', {
+      admission_date: new Date(booking.admission_date).toISOString(),
+      remarks: 'Needs oxygen',
+    });
+  });
+
   it('discharges an active booking and offers no actions on a closed one', async () => {
     serve({
       'bed-bookings': [
@@ -332,13 +361,16 @@ describe('rooms, beds and bookings', () => {
         '50',
       );
       expect(screen.getByText('City Hospital')).toBeInTheDocument();
-      const first = (await screen.findByText('Bed B1')).closest('li')!;
+      const first = (await screen.findByText('Bed B1')).closest<HTMLElement>('.profile-row')!;
       expect(within(first).getByText(/^Ravi · since/)).toBeInTheDocument();
       expect(within(first).getByText('Occupied')).toBeInTheDocument();
       expect(screen.getByText('Bed B1').compareDocumentPosition(screen.getByText('Bed B2'))).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING,
       );
-      fireEvent.click(screen.getByRole('button', { name: /Edit Room/ }));
+      // The Client Portals view drawer: name on the header, cards of rows, Close and Edit.
+      expect(document.querySelector('.profile-drawer .profile-name')).toHaveTextContent('Room 101');
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Edit room/ }));
       expect(onEdit).toHaveBeenCalled();
     });
 
@@ -347,10 +379,15 @@ describe('rooms, beds and bookings', () => {
       renderWithProviders(<BedDrawer bed={{ ...bed, status: 'Occupied' }} onClose={vi.fn()} />);
       expect(await screen.findByText('Current patient')).toBeInTheDocument();
       expect(screen.getByText('PT-1')).toBeInTheDocument();
-      const history = screen.getByText('Booking history').closest('div')!.parentElement!;
+      // The patient's phone, with a Call link, as in the Client Portals drawer.
+      expect(screen.getByRole('link', { name: 'Call 9876543210' })).toHaveAttribute(
+        'href',
+        'tel:9876543210',
+      );
+      const history = screen.getByText('Booking history').closest('section')!;
       expect(within(history).getByText('Mala')).toBeInTheDocument();
       expect(within(history).getByText(/3 days/)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Edit Bed/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Edit bed/ })).toBeNull();
     });
 
     it('does not load bookings for a role that cannot see them', () => {

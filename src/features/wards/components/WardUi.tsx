@@ -1,7 +1,7 @@
 import { CheckCircle2, Eye, Loader2, type LucideIcon, Pencil, Trash2 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 
-import { PrimaryCell } from '../../../components/ui/DataView';
+import { RecordAction, TwoLineCell } from '../../../components/RecordCard';
 import { FormDrawerTitle } from '../../../components/ui/FormDrawerParts';
 import { Modal } from '../../../components/ui/Modal';
 import { Alert, cx } from '../../../components/ui/primitives';
@@ -12,38 +12,6 @@ import {
 import { getErrorMessage } from '../../../utils/errors';
 
 /* ───────────────────────────── List cells ───────────────────────────── */
-
-/** First column of a list: the underlined name that opens the record, as on All Patients. */
-export function WardNameCell({
-  name,
-  sub,
-  onOpen,
-}: {
-  name: string;
-  sub: ReactNode;
-  onOpen: () => void;
-}) {
-  return (
-    <PrimaryCell
-      name={name}
-      nameClassName="pb-0.5 text-sm underline decoration-slate-400 underline-offset-3 hover:decoration-current"
-      sub={sub}
-      onOpen={onOpen}
-    />
-  );
-}
-
-/** A value with a muted line under it, e.g. hospital over branch. */
-export function TwoLineCell({ main, sub }: { main: ReactNode; sub: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <div className="truncate" style={{ fontWeight: 500, color: 'var(--ui-text)' }}>
-        {main}
-      </div>
-      <div className="ui-cell-sub truncate">{sub}</div>
-    </div>
-  );
-}
 
 /** "2 of 4 free" over a bar showing how full the room is. */
 export function OccupancyCell({
@@ -56,7 +24,7 @@ export function OccupancyCell({
   available: number;
 }) {
   if (total === 0) {
-    return <TwoLineCell main={<span className="ui-muted">No beds</span>} sub="Add beds to book" />;
+    return <TwoLineCell main={null} empty="No beds" sub="Add beds to book" />;
   }
   const percent = Math.round((occupied / total) * 100);
   return (
@@ -358,97 +326,36 @@ export function RowAction({
   );
 }
 
-/** Card version of a row, used on phones and in the Cards view. */
-export function WardCard({
+/**
+ * The buttons of a card in the Cards view, as on Client Portals: View, the record's own
+ * actions, then Edit and Delete. Each is left out when it is not allowed.
+ */
+export function CardActions({
   name,
-  subtitle,
-  icon: Icon,
-  status,
-  details,
-  footnote,
-  selected,
-  onToggle,
   onView,
   onEdit,
   onDelete,
-  actions,
+  children,
 }: {
   name: string;
-  subtitle: string;
-  icon: LucideIcon;
-  status: ReactNode;
-  details: { label: string; value: ReactNode }[];
-  /** Muted line beside the buttons, e.g. when the record last changed. */
-  footnote?: string;
-  selected?: boolean;
-  /** Shows the selection checkbox. */
-  onToggle?: (() => void) | undefined;
   onView: () => void;
   onEdit?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
-  actions?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <div
-      className={cx(
-        'flex h-full min-w-0 flex-col gap-2.5 rounded-xl border bg-white p-3.5 text-xs shadow-2xs transition-colors',
-        selected
-          ? 'border-teal-400 ring-1 ring-teal-300'
-          : 'border-slate-200/90 hover:border-slate-300',
+    <>
+      <RecordAction icon={Eye} label={`View ${name}`} text="View" onClick={onView} />
+      {children}
+      {onEdit && <RecordAction icon={Pencil} label={`Edit ${name}`} onClick={onEdit} />}
+      {onDelete && (
+        <RecordAction
+          icon={Trash2}
+          label={`Delete ${name}`}
+          iconClassName="text-rose-600"
+          onClick={onDelete}
+        />
       )}
-    >
-      <div className="flex min-w-0 items-start gap-2.5">
-        {onToggle && (
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300"
-            checked={Boolean(selected)}
-            onChange={onToggle}
-            aria-label={`Select ${name}`}
-          />
-        )}
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-100 bg-teal-50 text-teal-600">
-          <Icon size={17} aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onView}
-            className="cursor-pointer text-left text-sm font-semibold break-words text-slate-900 underline decoration-slate-300 underline-offset-3 hover:decoration-current"
-          >
-            {name}
-          </button>
-          <div className="truncate text-[11.5px] text-slate-500">{subtitle}</div>
-        </div>
-        {status}
-      </div>
-      <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-slate-100 bg-slate-50/60 p-2.5">
-        {details.map((d) => (
-          <div key={d.label} className="min-w-0">
-            <dt className="text-[10.5px] text-slate-400">{d.label}</dt>
-            <dd className="m-0 font-medium break-words text-slate-700">{d.value ?? '—'}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
-        <span className="truncate text-[11px] text-slate-400">{footnote}</span>
-        <div className="flex shrink-0 items-center gap-1">
-          <RowAction label={`View ${name}`} title="View" icon={Eye} onClick={onView} />
-          {onEdit && (
-            <RowAction label={`Edit ${name}`} title="Edit" icon={Pencil} onClick={onEdit} />
-          )}
-          {actions}
-          {onDelete && (
-            <RowAction
-              label={`Delete ${name}`}
-              title="Delete"
-              icon={Trash2}
-              tone="red"
-              onClick={onDelete}
-            />
-          )}
-        </div>
-      </div>
-    </div>
+    </>
   );
 }

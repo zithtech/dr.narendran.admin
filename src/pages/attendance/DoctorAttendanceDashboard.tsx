@@ -188,12 +188,14 @@ export function DoctorAttendanceDashboard({
   todayMinutes,
   onTabChange,
   extraActions,
+  title = 'Doctor Attendance',
 }: {
   resource: Resource<Row>;
   /** Work logged today; null while not known. */
   todayMinutes: number | null;
   onTabChange: (tab: AttendanceTab) => void;
   extraActions?: ReactNode;
+  title?: string;
 }) {
   const [status, setStatus] = useState<AttendanceStatusFilter | ''>('');
   const quickSelect = {
@@ -210,7 +212,7 @@ export function DoctorAttendanceDashboard({
       prefsKey="DOCTOR_ATTENDANCE_HISTORY"
       layout="workspace"
       accent="teal"
-      title="Doctor Attendance"
+      title={title}
       subtitle="Your attendance this month: check in and out times, working hours and status per day."
       icon={Timer}
       noun="day"

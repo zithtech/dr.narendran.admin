@@ -2,6 +2,8 @@ import { App } from 'antd';
 import { Eye, Hotel } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { NetworkNameCell } from '../../../components/NetworkListParts';
+import { RecordCard, TwoLineCell } from '../../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
 import { addedFacet } from '../../../components/ui/facets';
 import { ActivityCell, Badge, StatusDot } from '../../../components/ui/primitives';
@@ -12,13 +14,7 @@ import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
 import RoomModal from '../components/RoomModal';
 import { RoomDrawer } from '../components/WardDrawers';
-import {
-  OccupancyCell,
-  RowAction,
-  TwoLineCell,
-  WardCard,
-  WardNameCell,
-} from '../components/WardUi';
+import { CardActions, OccupancyCell, RowAction } from '../components/WardUi';
 import { type Room, ROOM_TYPE_TONE, ROOM_TYPES } from '../types';
 import { roomStats } from '../wardStats';
 
@@ -105,9 +101,9 @@ export default function RoomsPage() {
         { header: 'Room Name', value: (r) => r.room_name },
       ],
       cell: (r) => (
-        <WardNameCell
+        <NetworkNameCell
           name={`Room ${r.room_number}`}
-          sub={r.room_name ?? <span className="ui-muted">No name</span>}
+          sub={r.room_name ?? 'No name'}
           onOpen={() => setViewing(r)}
         />
       ),
@@ -232,29 +228,34 @@ export default function RoomsPage() {
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(r, h) => (
-          <WardCard
+          <RecordCard
             key={r.id}
-            name={`Room ${r.room_number}`}
-            subtitle={r.room_name ?? r.branch_name}
+            testId={`room-card-${r.id}`}
             icon={Hotel}
-            status={<StatusDot active={r.status === 'Active'} />}
+            name={`Room ${r.room_number}`}
+            sub={r.room_name ?? r.branch_name}
+            badge={<StatusDot active={r.status === 'Active'} />}
+            isActive={viewing?.id === r.id}
+            onOpen={() => setViewing(r)}
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
             details={[
               {
                 label: 'Type',
                 value: <Badge tone={ROOM_TYPE_TONE[r.room_type]}>{r.room_type}</Badge>,
               },
-              { label: 'Beds', value: bedSummary(r) },
-              { label: 'Hospital', value: r.hospital_name },
-              { label: 'Branch', value: r.branch_name },
-              { label: 'Floor', value: r.floor },
-              { label: 'Occupancy', value: occupancyBand(r) },
+              { label: 'Beds', value: bedSummary(r), sub: occupancyBand(r) },
+              { label: 'Hospital', value: r.hospital_name ?? 'Unknown', sub: r.branch_name },
+              { label: 'Floor', value: filled(r.floor) ?? 'Not set' },
             ]}
-            footnote={`${lastActivity(r).label} ${lastActivity(r).when}`}
-            selected={h.isSel}
-            onToggle={h.showCheckCol ? h.toggleRow : undefined}
-            onView={() => setViewing(r)}
-            onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
-            onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+            footer={`${lastActivity(r).label} ${lastActivity(r).when}`}
+            actions={
+              <CardActions
+                name={`room ${r.room_number}`}
+                onView={() => setViewing(r)}
+                onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
+                onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+              />
+            }
           />
         )}
       />
