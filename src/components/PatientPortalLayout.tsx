@@ -16,6 +16,9 @@ import {
 import { SubNavbar } from './navigation/SubNavbar';
 import { TopNavbar } from './navigation/TopNavbar';
 
+/** Opened from the user card and the sidebar footer, not listed as a module. */
+const PROFILE_PATH = '/patient/profile';
+
 export default function PatientPortalLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -132,9 +135,11 @@ export default function PatientPortalLayout() {
 
   const handleSelectCategory = (category: NavCategory) => {
     setSelectedCategoryKey(category.key);
-    const hasCurrentModule = category.modules.some(
-      (m) => m.path === location.pathname || m.aliases?.some((a) => a === location.pathname),
-    );
+    const hasCurrentModule =
+      location.pathname !== PROFILE_PATH &&
+      category.modules.some(
+        (m) => m.path === location.pathname || m.aliases?.some((a) => a === location.pathname),
+      );
     if (!hasCurrentModule && category.modules.length > 0 && category.modules[0]) {
       void navigate(category.modules[0].path);
     }

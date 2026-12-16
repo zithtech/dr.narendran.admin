@@ -1,4 +1,6 @@
 import {
+  BedDouble,
+  BedSingle,
   Boxes,
   Building2,
   CalendarClock,
@@ -10,6 +12,7 @@ import {
   Globe,
   HeartPulse,
   History,
+  Hotel,
   LayoutDashboard,
   LifeBuoy,
   type LucideIcon,
@@ -62,7 +65,7 @@ export interface NavCategory {
 /**
  * Top Navigation Restructuring:
  * 1. Dashboard: Dashboard
- * 2. Clinical: Doctors, Availability & Slots, Patients, Appointments, Today's Schedule, Ratings & Reviews
+ * 2. Clinical: Doctors, Availability & Slots, Patients, Appointments, Today's Schedule, Rooms, Beds, Bed Booking, Ratings & Reviews
  * 3. Network: Hospitals, Branches, Linked Labs, Linked Medicals
  * 4. Operations: Pharmacy, Medicine Inventory, Medicine Package, Prescription, Orders, Lab Services
  * 5. Administration: Client Portals, User Accounts, Staff Management, Roles & Permissions
@@ -174,6 +177,27 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         slug: 'DOCTOR_ATTENDANCE',
         description: 'Doctor personal shift, check-in/out and duty history',
         hiddenFromMenu: true,
+      },
+      {
+        name: 'Room Management',
+        path: '/rooms',
+        icon: Hotel,
+        slug: 'ROOMS',
+        description: 'Hospital rooms, room types, floors & availability',
+      },
+      {
+        name: 'Bed Management',
+        path: '/beds',
+        icon: BedDouble,
+        slug: 'BEDS',
+        description: 'Beds in each room & their current status',
+      },
+      {
+        name: 'Bed Booking',
+        path: '/bed-bookings',
+        icon: BedSingle,
+        slug: 'BED_BOOKINGS',
+        description: 'Patient admissions, discharges & bed bookings',
       },
       {
         name: 'Ratings & Reviews',
@@ -459,6 +483,14 @@ export function findActiveNavigation(
   }
 
   return { activeCategory: null, activeModule: null };
+}
+
+/** The signed-in user's own profile page; null for roles without one. */
+export function getProfilePath(role?: string | null): string | null {
+  const key = role?.toUpperCase();
+  if (key === 'DOCTOR') return '/doctor/profile';
+  if (key === 'PATIENT') return '/patient/profile';
+  return null;
 }
 
 /** Drops modules marked `hiddenFromMenu`, and any category left with nothing to show. */

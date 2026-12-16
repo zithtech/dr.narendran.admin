@@ -1,7 +1,6 @@
 import femaleImg from '../assets/femaleimg.png';
 import maleImg from '../assets/maleimg.png';
-import api from './api';
-import { getApiBaseUrl } from './appUrl';
+import { authenticateApiMediaUrl, getApiLocation, isBucketUrl, isPresignedUrl } from './mediaAuth';
 
 export { femaleImg, maleImg };
 
@@ -34,41 +33,31 @@ export function isFemaleDoctor(
 }
 
 /**
- * Returns the API origin (protocol + host + port) when configured with an absolute URL,
- * or empty string when relative (e.g. in local Vite dev proxy).
+ * Returns the API origin (protocol + host + port) when the API is hosted on
+ * another origin than the app, or an empty string when it is same-origin
+ * (e.g. the relative "/api" behind the Vite dev proxy). Resolved like the HTTP
+ * client's baseURL, so the two never disagree about where the API is.
  */
 export function getApiOrigin(): string {
-  const raw =
-    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-    api?.defaults?.baseURL ||
-    getApiBaseUrl() ||
-    '';
-
-  const trimmed = String(raw).trim();
-  if (!trimmed) return '';
-
-  if (/^https?:\/\//i.test(trimmed)) {
-    try {
-      const parsed = new URL(trimmed);
-      return parsed.origin;
-    } catch {
-      return trimmed.replace(/\/api\/?$/i, '').replace(/\/+$/, '');
-    }
-  }
-
-  return '';
+  const api = getApiLocation();
+  if (!api) return '';
+  const appOrigin = typeof window !== 'undefined' ? window.location?.origin : undefined;
+  return api.origin === appOrigin ? '' : api.origin;
 }
 
 /**
  * Ensures an API endpoint path (like /api/proxy/image) resolves against the absolute
- * API host origin when running in production/live environments.
+ * API host origin when running in production/live environments. Only our own media
+ * endpoints get the session token (see mediaAuth); no other URL ever does.
  */
 export function toApiUrl(path: string): string {
   if (!path) return '';
   if (/^https?:\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) {
-    return path;
+    return authenticateApiMediaUrl(path) ?? path;
   }
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const ownMedia = authenticateApiMediaUrl(cleanPath);
+  if (ownMedia) return ownMedia;
   const origin = getApiOrigin();
   return origin ? `${origin}${cleanPath}` : cleanPath;
 }
@@ -97,16 +86,22 @@ export function resolveImageUrl(url?: string | null): string | null {
     return trimmed;
   }
   // Normalize absolute localhost backend URLs to relative /uploads or /api paths so dev server proxies them
-  const normalizedUrl = trimmed.replace(/^https?:\/\/localhost:\d+\/(uploads|api|branding)\//i, '/$1/');
+  const normalizedUrl = trimmed.replace(
+    /^https?:\/\/localhost:\d+\/(uploads|api|branding)\//i,
+    '/$1/',
+  );
 
-  // Already an absolute proxy URL (production API origin): use it as is. Its
+  // Our own API media URL, relative or absolute (checked by parsed origin and
+  // path): add the session token. Checked before the bucket rule below, as its
   // query string can contain "amazonaws.com", which must not wrap it again.
-  if (/^https?:\/\/[^/?#]+\/api\/(?:proxy\/image|patients\/proxy-image)(?:[?#]|$)/i.test(normalizedUrl)) {
-    return normalizedUrl;
+  const ownMedia = authenticateApiMediaUrl(normalizedUrl);
+  if (ownMedia) {
+    return ownMedia;
   }
   // If already proxied, ensure full API origin if relative
   if (
-    normalizedUrl.startsWith('/api/proxy/image') || normalizedUrl.startsWith('api/proxy/image') ||
+    normalizedUrl.startsWith('/api/proxy/image') ||
+    normalizedUrl.startsWith('api/proxy/image') ||
     trimmed.startsWith('/api/patients/proxy-image')
   ) {
     const normalized = normalizedUrl.startsWith('/') ? normalizedUrl : `/${normalizedUrl}`;
@@ -120,9 +115,9 @@ export function resolveImageUrl(url?: string | null): string | null {
     const rawKey = normalizedUrl.replace(/^\/api\/[a-z0-9_-]+\/storage\//i, '');
     return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(decodeURIComponent(rawKey))}`);
   }
-  // Route Google Drive / Share links through backend proxy to bypass frame / CORS restrictions
+  // External share links are not fetched through backend SSRF proxy
   if (trimmed.includes('share.google') || trimmed.includes('drive.google.com')) {
-    return toApiUrl(`/api/patients/proxy-image?url=${encodeURIComponent(trimmed)}`);
+    return trimmed;
   }
   // Direct S3 / Cloudflare storage keys (e.g. uploads/patient-profiles/... or avatars/...)
   if (
@@ -133,14 +128,19 @@ export function resolveImageUrl(url?: string | null): string | null {
     return toApiUrl(`/api/proxy/image?key=${encodeURIComponent(trimmed)}`);
   }
   // Route unsigned S3 or Cloudflare R2 URLs through image proxy to avoid CORS or 403 AccessDenied
-  if (
-    (normalizedUrl.includes('amazonaws.com') || trimmed.includes('r2.cloudflarestorage.com')) &&
-    !normalizedUrl.includes('X-Amz-Signature')
-  ) {
+  if (isBucketUrl(normalizedUrl) && !isPresignedUrl(normalizedUrl)) {
     return toApiUrl(`/api/proxy/image?url=${encodeURIComponent(normalizedUrl)}`);
   }
-  // If starts with /api/, /uploads/, or /branding/, resolve against API origin
-  if (normalizedUrl.startsWith('/api/') || normalizedUrl.startsWith('/uploads/') || normalizedUrl.startsWith('/branding/')) {
+  // Legacy local paths (/uploads/..., /branding/...): files now live only in object
+  // storage and the backend no longer serves /uploads statically, so stream them
+  // through the authenticated storage proxy by key.
+  if (normalizedUrl.startsWith('/uploads/') || normalizedUrl.startsWith('/branding/')) {
+    return toApiUrl(
+      `/api/proxy/image?key=${encodeURIComponent(normalizedUrl.replace(/^\/+/, ''))}`,
+    );
+  }
+  // API routes resolve against the API origin
+  if (normalizedUrl.startsWith('/api/')) {
     return toApiUrl(normalizedUrl);
   }
   // Bare storage keys without leading slash (e.g. 'uploads/prescription_templates/...', 'branding/...', etc.)

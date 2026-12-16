@@ -98,15 +98,16 @@ describe('HMS Web App – Prescription Preview – Hospital Logo Display & Grace
     const bareBranding = resolveImageUrl('branding/header_logo.png');
     expect(bareBranding).toContain('/api/proxy/image?key=branding%2Fheader_logo.png');
 
-    // 3. Absolute localhost backend URL normalization
+    // 3 & 4. Legacy local paths: the backend no longer serves /uploads statically, so
+    // absolute-localhost and relative /uploads, /branding paths stream from object
+    // storage through the authenticated proxy, by key.
     const localhostUrl = resolveImageUrl('http://localhost:5000/uploads/logo.png');
-    expect(localhostUrl).toMatch(/(\/|https?:\/\/localhost:\d+\/)uploads\/logo\.png/);
+    expect(localhostUrl).toContain('/api/proxy/image?key=uploads%2Flogo.png');
 
-    // 4. Relative /uploads and /branding
     const relativeUpload = resolveImageUrl('/uploads/logo.png');
-    expect(relativeUpload).toMatch(/(\/|https?:\/\/localhost:\d+\/)uploads\/logo\.png/);
+    expect(relativeUpload).toContain('/api/proxy/image?key=uploads%2Flogo.png');
     const relativeBranding = resolveImageUrl('/branding/logo.png');
-    expect(relativeBranding).toMatch(/(\/|https?:\/\/localhost:\d+\/)branding\/logo\.png/);
+    expect(relativeBranding).toContain('/api/proxy/image?key=branding%2Flogo.png');
 
     // 5. Unsigned AWS S3 URL
     const s3Url = 'https://hospital-assets.s3.amazonaws.com/logo.png';

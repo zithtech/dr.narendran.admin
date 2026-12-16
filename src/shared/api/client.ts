@@ -1,4 +1,4 @@
-import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosHeaders, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 
 import { API_BASE_URL, REQUEST_TIMEOUT_MS } from '@/shared/config/env';
 import { logger } from '@/shared/lib/logger';
@@ -27,9 +27,11 @@ export const apiClient: AxiosInstance = axios.create({
  * The transport layer must not import an auth store directly - that is a
  * circular dependency (auth -> client -> auth) and it would weld the HTTP
  * client to one state library. Whatever owns the session registers itself
- * here instead. Until a login screen exists this simply returns null.
+ * here instead (see features/master/masterSession.ts, registered in
+ * main.tsx). The getter receives the request, so the owner decides which
+ * endpoints get its token; with no getter registered no token is sent.
  */
-type TokenGetter = () => string | null;
+export type TokenGetter = (config: InternalAxiosRequestConfig) => string | null;
 let getToken: TokenGetter = () => null;
 
 export function setTokenGetter(getter: TokenGetter): void {
@@ -39,16 +41,34 @@ export function setTokenGetter(getter: TokenGetter): void {
 /**
  * Session-expiry callback, registered by whatever owns the session, for the
  * same reason as above.
+ *
+ * `sentToken` is the bearer token the failed request actually carried (null
+ * when it carried none). A 401 can arrive long after it was sent - after a
+ * logout and a different login - so the owner must compare it with the token
+ * it holds now and end the session only when they match. `config` is the
+ * failed request, for owners that tag requests with their own session state.
  */
-type UnauthorizedHandler = () => void;
+export type UnauthorizedHandler = (
+  url: string | undefined,
+  sentToken: string | null,
+  config?: InternalAxiosRequestConfig,
+) => void;
 let onUnauthorized: UnauthorizedHandler | null = null;
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   onUnauthorized = handler;
 }
 
+/** The bearer token a request was sent with, if any. */
+export function sentBearerToken(config: InternalAxiosRequestConfig | undefined): string | null {
+  if (!config?.headers) return null;
+  const header = AxiosHeaders.from(config.headers).get('Authorization');
+  const match = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header.trim()) : null;
+  return match?.[1] ?? null;
+}
+
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = getToken();
+  const token = getToken(config);
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
   }
@@ -71,7 +91,7 @@ apiClient.interceptors.response.use(
         // to login instead of retrying a request that can never succeed.
         // There is no refresh endpoint on this API.
         logger.warn('Received 401; clearing session.', { url: error.config?.url });
-        onUnauthorized?.();
+        onUnauthorized?.(error.config?.url, sentBearerToken(error.config), error.config);
       } else if (!error.response) {
         logger.warn('Network request failed with no response.', {
           url: error.config?.url,

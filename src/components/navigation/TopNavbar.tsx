@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { cx } from '../ui/primitives';
-import type { NavCategory, NavModule } from './navigationConfig';
+import { getProfilePath, type NavCategory, type NavModule } from './navigationConfig';
 
 interface TopNavbarProps {
   categories: NavCategory[];
@@ -42,6 +42,7 @@ export function TopNavbar({
     navigate = null;
   }
 
+  const profilePath = getProfilePath(currentRole);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -252,11 +253,11 @@ export function TopNavbar({
             className="ui-top-user-card"
             title={`${currentUsername}${currentRole ? ` (${currentRole})` : ''}`}
             onClick={() => {
-              if (currentRole?.toUpperCase() === 'DOCTOR' && navigate) {
-                void navigate('/doctor/profile');
+              if (profilePath && navigate) {
+                void navigate(profilePath);
               }
             }}
-            style={{ cursor: currentRole?.toUpperCase() === 'DOCTOR' ? 'pointer' : undefined }}
+            style={{ cursor: profilePath ? 'pointer' : undefined }}
           >
             <div className="ui-top-user-avatar">{userInitials || 'SA'}</div>
             <div className="ui-top-user-info">

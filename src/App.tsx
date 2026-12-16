@@ -18,6 +18,9 @@ import Appointments from './pages/Appointments';
 import AdminAttendancePage from './pages/attendance/AdminAttendancePage';
 import DoctorAttendancePage from './pages/attendance/DoctorAttendancePage';
 import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
+import BedBookingsPage from './features/wards/pages/BedBookingsPage';
+import BedsPage from './features/wards/pages/BedsPage';
+import RoomsPage from './features/wards/pages/RoomsPage';
 import Branches from './pages/Branches';
 import ChatPage from './pages/ChatPage';
 import LabAccountPage from './pages/client/LabAccountPage';
@@ -47,6 +50,7 @@ import MedicinePackages from './pages/MedicinePackages';
 import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
 import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
 import PatientDashboardPage from './pages/patient/PatientDashboardPage';
+import PatientProfilePage from './pages/patient/PatientProfilePage';
 import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
 import PatientMedicalRecordsPage from './pages/patient/PatientMedicalRecordsPage';
 import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
@@ -65,9 +69,14 @@ import SettingsPage from './pages/SettingsPage';
 import ShiftManagementPage from './pages/shifts/ShiftManagementPage';
 import StaffManagement from './pages/StaffManagement';
 import Users from './pages/Users';
+import { getUsableToken } from './utils/authToken';
+
+/** Removed together with an expired/malformed admin token. */
+const ADMIN_SESSION_KEYS = ['adminUserId', 'adminRole'] as const;
+const LAB_CLIENT_SESSION_KEYS = ['labClientUser'] as const;
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('adminToken');
+  const token = getUsableToken('adminToken', ADMIN_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -100,7 +109,7 @@ function DoctorSelfProfileRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for Patient Portal routes (requires valid session with Patient role) */
 function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('adminToken');
+  const token = getUsableToken('adminToken', ADMIN_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -113,12 +122,10 @@ function PatientProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for Lab Client Portal routes with first-time password enforcement */
 function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const rawToken = localStorage.getItem('labClientToken');
-  const token = rawToken && rawToken !== 'null' && rawToken !== 'undefined' ? rawToken : null;
+  const token = getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
   const location = useLocation();
 
   if (!token) {
-    if (rawToken) localStorage.removeItem('labClientToken');
     return <Navigate to="/client/login" replace />;
   }
 
@@ -137,11 +144,9 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
 
 /** Guard for External Client / Partner Portal routes (legacy) */
 function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
-  const rawPartner = localStorage.getItem('clientPortalToken');
-  const rawLab = localStorage.getItem('labClientToken');
-  const partner = rawPartner && rawPartner !== 'null' && rawPartner !== 'undefined' ? rawPartner : null;
-  const lab = rawLab && rawLab !== 'null' && rawLab !== 'undefined' ? rawLab : null;
-  if (!partner && !lab) {
+  const token =
+    getUsableToken('clientPortalToken') ?? getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
+  if (!token) {
     return <Navigate to="/client/login" replace />;
   }
   return <>{children}</>;
@@ -199,6 +204,8 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* Personal account data, like a doctor's own profile, so it needs no module. */}
+          <Route path="profile" element={<PatientProfilePage />} />
           <Route
             path="doctors"
             element={
@@ -277,6 +284,30 @@ function App() {
             element={
               <ModuleRouteGuard module="BRANCHES" title="Hospital Branches">
                 <Branches />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/rooms"
+            element={
+              <ModuleRouteGuard module="ROOMS" title="Room Management">
+                <RoomsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/beds"
+            element={
+              <ModuleRouteGuard module="BEDS" title="Bed Management">
+                <BedsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/bed-bookings"
+            element={
+              <ModuleRouteGuard module="BED_BOOKINGS" title="Bed Booking">
+                <BedBookingsPage />
               </ModuleRouteGuard>
             }
           />
