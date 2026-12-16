@@ -7,8 +7,8 @@ import DoctorAvailabilityModal from '../components/DoctorAvailabilityModal';
 import { DoctorCard, experienceLabel } from '../components/DoctorCard';
 import DoctorDrawer from '../components/DoctorDrawer';
 import DoctorModal, { type Doctor } from '../components/DoctorModal';
-import DoctorSettingsDrawer from '../components/DoctorSettingsDrawer';
 import { DoctorQualificationTable } from '../components/DoctorQualificationBadge';
+import DoctorSettingsDrawer from '../components/DoctorSettingsDrawer';
 import { PatientContactCell, PatientNameCell } from '../components/PatientListParts';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { Drawer } from '../components/ui/Drawer';
@@ -20,7 +20,7 @@ import { usePermission } from '../context/PermissionContext';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { timeAgo } from '../lib/format';
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
 import api from '../utils/api';
@@ -73,13 +73,13 @@ const photoOf = (d: Doctor & { profileImageUrl?: string | null }): string | null
 export default function Doctors() {
   const navigate = useNavigate();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const resource = useResource<Doctor>('doctors', 'doctors');
-  const onboardingStatus = useOnboardingEmailStatus('doctors', resource.syncedAt);
-  const { statusOf } = onboardingStatus;
+  const resource = usePagedResource<Doctor>('doctors', 'doctors');
+  const onboardingStatus = useOnboardingEmailStatus('doctors', resource.server.refreshes);
+  const { counts: emailCounts } = onboardingStatus;
   const stats = useMemo(
     () =>
-      doctorStats(resource.items, (id) => statusOf(id)?.status, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt, statusOf],
+      doctorStats(resource.server, emailCounts, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt, emailCounts],
   );
   const { message } = App.useApp();
   const { canView, canCreate, canUpdate, canManage } = usePermission();
@@ -105,6 +105,9 @@ export default function Doctors() {
 
   const openEditor = (doctor: Doctor | null) => {
     if (doctor ? !canUpdate('DOCTORS') : !canCreate('DOCTORS')) return;
+    // Closed first, or it would show again behind the form when that closes.
+    setViewingId(null);
+    setSelectedDoctor(null);
     setEditingDoctor(doctor);
     setIsDoctorModalOpen(true);
   };
@@ -257,22 +260,6 @@ export default function Doctors() {
         nounPlural="doctors"
         resource={resource}
         searchPlaceholder="Search name, code, hospital…"
-        searchFields={(d) => [
-          d.doctor_code,
-          d.name,
-          d.specialization,
-          d.hospital_name,
-          d.branch_name,
-          d.email,
-          d.phone,
-          d.medical_registration_number,
-          d.podcast_url,
-          d.address_line_1,
-          d.city,
-          d.state,
-          d.pincode,
-          d.clinic_address,
-        ]}
         facets={FACETS}
         dateOf={(d) => d.created_at}
         columns={columns}

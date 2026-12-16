@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import OrdersPage from '../features/orders/pages/OrdersPage';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -80,7 +81,7 @@ const mockOrders = [
 describe('Orders Search and Filter UI Responsiveness & Alignment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.get).mockResolvedValue({ data: mockOrders });
+    vi.mocked(api.get).mockImplementation(withPaging(() => Promise.resolve({ data: mockOrders })));
   });
 
   it('renders Orders page with stable, non-erratic search field width across viewports', async () => {
@@ -121,7 +122,7 @@ describe('Orders Search and Filter UI Responsiveness & Alignment', () => {
     // Search by patient name
     fireEvent.change(searchInput, { target: { value: 'Priya' } });
     expect(screen.getByText('ORD-2026-0002')).toBeInTheDocument();
-    expect(screen.queryByText('ORD-2026-0001')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('ORD-2026-0001')).not.toBeInTheDocument());
     expect(screen.queryByText('ORD-2026-0003')).not.toBeInTheDocument();
 
     // Clear search button is displayed and works
@@ -130,7 +131,7 @@ describe('Orders Search and Filter UI Responsiveness & Alignment', () => {
     fireEvent.click(clearBtn);
 
     expect(searchInput).toHaveValue('');
-    expect(screen.getByText('ORD-2026-0001')).toBeInTheDocument();
+    expect(await screen.findByText('ORD-2026-0001')).toBeInTheDocument();
     expect(screen.getByText('ORD-2026-0002')).toBeInTheDocument();
     expect(screen.getByText('ORD-2026-0003')).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();

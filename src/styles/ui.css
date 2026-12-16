@@ -7680,23 +7680,6 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 /* ───────────────────────── Support ticket drawer ───────────────────────── */
-.ticket-drawer .ui-drawer-hero {
-  align-items: flex-start;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.ticket-drawer .ui-drawer-hero h2 {
-  font-size: 16.5px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.ticket-drawer .ui-drawer-top .ui-btn {
-  height: 32px;
-  font-size: 12.5px;
-}
-
-.ticket-drawer .ui-eyebrow,
 .ticket-next-status > span {
   white-space: nowrap;
 }
@@ -7711,68 +7694,11 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   background: var(--ui-primary);
 }
 
-.ticket-drawer .ui-drawer-scroll {
-  background: #f8fafc;
-}
-
-.ticket-drawer .ui-drawer-content {
-  gap: 14px;
-}
-
-.ticket-details {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 16px;
-  margin: 0;
-}
-
-.ticket-detail {
-  min-width: 0;
-}
-
-.ticket-detail dt {
-  margin-bottom: 3px;
-  font-size: 11px;
-  color: #64748b;
-}
-
-.ticket-detail dd {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-  color: #0f172a;
-}
-
-.ticket-detail a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-blue-700);
-  text-decoration: none;
-}
-
-.ticket-detail a:hover {
-  text-decoration: underline;
-}
-
-.ticket-detail a svg {
-  flex-shrink: 0;
-}
-
-.ticket-detail a span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Purple marks what the AI wrote, here as in the rest of the app. */
 .ticket-ai {
-  --fd-accent: #7c3aed;
-  --fd-accent-soft: #f5f3ff;
-  --fd-accent-mid: #ede9fe;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  border-color: #ddd6fe;
 }
 
 .ticket-ai p {
@@ -7788,7 +7714,7 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   color: #6d28d9;
 }
 
-.ticket-ai .ui-btn {
+.ticket-ai-btn {
   height: 28px;
   border-color: #ddd6fe;
   font-size: 12px;
@@ -7897,10 +7823,6 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   color: #64748b;
 }
 
-.ticket-drawer .ui-drawer-foot {
-  background: #ffffff;
-}
-
 .ticket-composer {
   display: flex;
   flex: 1;
@@ -7958,26 +7880,6 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 @media (max-width: 640px) {
-  .ticket-details {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ticket-drawer .ui-drawer-content {
-    padding: 14px;
-  }
-
-  .ticket-drawer .ui-drawer-top {
-    padding-left: 14px;
-  }
-
-  .ticket-drawer .ui-drawer-top .ui-btn {
-    padding: 0 9px;
-  }
-
-  .ticket-drawer .ui-drawer-top .ui-btn svg {
-    display: none;
-  }
-
   .ticket-message {
     max-width: 92%;
   }
@@ -8119,9 +8021,10 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 /* View drawers (ProfileDrawer.tsx): the record's name on a teal header, then cards of rows. */
+/* As wide as the edit drawers, so that going from one to the other does not jump. */
 .ui-drawer.profile-drawer,
 .ui-modal.is-drawer.profile-drawer {
-  width: min(640px, 100vw);
+  width: min(740px, 100vw);
   background: #f5f7f9;
 }
 

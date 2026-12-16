@@ -12,6 +12,7 @@ import ReduceMedicineManagement from '../pages/ReduceMedicineManagement';
 import type { StockHistoryItem } from '../types/inventory';
 import type { Medicine, MedicinePackage } from '../types/pharmacy';
 import api from '../utils/api';
+import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -127,7 +128,7 @@ const RESPONSES: Record<string, unknown> = {
   medicines: [medicine],
   'medicines/packages/all': [medicinePackage],
   'lab-services': [service],
-  'orders?limit=250': {
+  orders: {
     data: [
       {
         id: 'o1',
@@ -146,7 +147,7 @@ const RESPONSES: Record<string, unknown> = {
     ],
   },
   'orders/summary': { data: orderSummary },
-  'inventory/dispenses?transaction_type=ALL_REDUCTIONS&limit=500': { data: [ledgerItem] },
+  'inventory/dispenses': { data: [ledgerItem] },
   'inventory/reduce-summary': {
     data: {
       today_tablets_reduced: 4,
@@ -169,6 +170,12 @@ const RESPONSES: Record<string, unknown> = {
   'medicine-strengths': { items: [variant], total: 31 },
 };
 
+const STATS = {
+  medicines: { stats: { prescription: 1 } },
+  'medicines/packages/all': { stats: { averageValue: 100 } },
+  'lab-services': { stats: { averagePrice: 450 } },
+};
+
 const values = (stats: ReturnType<typeof orderStats>) =>
   Object.fromEntries(stats.map((s) => [s.id, [s.value, s.note]]));
 
@@ -183,8 +190,8 @@ const variantQueries = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  vi.mocked(api.get).mockImplementation((url: string) =>
-    Promise.resolve({ data: RESPONSES[url] ?? [] }),
+  vi.mocked(api.get).mockImplementation(
+    withPaging((url: string) => Promise.resolve({ data: RESPONSES[url] ?? [] }), STATS),
   );
 });
 
@@ -212,6 +219,25 @@ describe('Operations list pages', () => {
     expect(container.querySelector('.ui-page--workspace')).not.toBeNull();
   });
 
+  it.each([
+    ['Reduce Medicine', <ReduceMedicineManagement key="p" />, 'Demo Patient', 'dispense record'],
+    ['Lab Services', <LabServices key="p" />, 'T-1', 'service'],
+  ])('%s opens the details from the row and the name', async (_name, page, text, noun) => {
+    renderWithProviders(page);
+    const row = (await screen.findByText(text)).closest('tr');
+    const cells = row?.querySelectorAll('td');
+    const name = row?.querySelector('button.underline');
+    if (!cells || !name) throw new Error('row not found');
+    for (const target of [cells[cells.length - 2]!, name]) {
+      fireEvent.click(target);
+      const drawer = await screen.findByRole('dialog');
+      expect(drawer).toHaveClass('profile-drawer');
+      expect(within(drawer).getAllByText(new RegExp(`${noun} details`, 'i'))[0]).toBeVisible();
+      fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+  });
+
   it('Lab Services keeps its own layout in the client portal', async () => {
     const { container } = renderWithProviders(<LabServices inClientPortal />);
     expect(await screen.findByText('Demo Test')).toBeInTheDocument();
@@ -220,10 +246,14 @@ describe('Operations list pages', () => {
   });
 
   it('shows "Not available" when the order figures cannot be loaded', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) =>
-      url === 'orders/summary'
-        ? Promise.reject(new Error('down'))
-        : Promise.resolve({ data: RESPONSES[url] }),
+    vi.mocked(api.get).mockImplementation(
+      withPaging(
+        (url: string) =>
+          url === 'orders/summary'
+            ? Promise.reject(new Error('down'))
+            : Promise.resolve({ data: RESPONSES[url] }),
+        STATS,
+      ),
     );
     renderWithProviders(<OrdersPage />);
     expect(await screen.findByText('ORD-1')).toBeInTheDocument();
@@ -268,10 +298,12 @@ describe('operationsStats', () => {
   const now = new Date(2026, 0, 15);
 
   it('counts medicines by status, policy and variants', () => {
-    const stats = pharmacyStats(
-      [medicine, { ...medicine, status: 'Inactive', prescription_required: false }],
-      now,
+    const list = figures(
+      2,
+      { status: { Active: 1, Inactive: 1 }, added: { '2026-01': 2 } },
+      { prescription: 1, withoutVariants: 2 },
     );
+    const stats = pharmacyStats(list, now);
     expect(values(stats)).toMatchObject({
       total: [2, '2 added this year'],
       active: [1, '1 inactive'],
@@ -280,13 +312,20 @@ describe('operationsStats', () => {
     });
   });
 
-  it('handles packages without medicines and an empty list', () => {
-    const empty = { ...medicinePackage, medicines: undefined } as unknown as MedicinePackage;
-    expect(values(packageStats([medicinePackage, empty], now))).toMatchObject({
+  it('averages the packages, also when there are none', () => {
+    const list = figures(
+      2,
+      {},
+      { medicines: 1, medicineRows: 1, averageValue: 50, highestValue: 100 },
+    );
+    expect(values(packageStats(list, now))).toMatchObject({
       medicines: [1, '0.5 per package'],
       value: [50, 'Highest ₹100'],
     });
-    expect(values(packageStats([], now)).value).toEqual([0, 'Highest ₹0']);
+    expect(values(packageStats(figures(0), now))).toMatchObject({
+      medicines: [0, '0 per package'],
+      value: [0, 'Highest ₹0'],
+    });
   });
 
   it('adds up the orders still to prepare', () => {
@@ -297,9 +336,9 @@ describe('operationsStats', () => {
     });
   });
 
-  it('leaves services without a price out of the average', () => {
-    const stats = labServiceStats([service, { ...service, price: 0, category: null }], now);
-    expect(values(stats)).toMatchObject({
+  it('shows the prices of the lab services', () => {
+    const list = figures(2, {}, { averagePrice: 450, highestPrice: 450, missing: 1 });
+    expect(values(labServiceStats(list, now))).toMatchObject({
       price: [450, 'Highest ₹450'],
       missing: [1, 'No price or category'],
     });

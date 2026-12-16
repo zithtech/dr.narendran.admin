@@ -10,6 +10,7 @@ import Appointments from '../pages/Appointments';
 import DoctorTodayAppointments from '../pages/DoctorTodayAppointments';
 import type { Appointment, DoctorDailyScheduleResult } from '../types/appointment';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -185,12 +186,12 @@ describe('Appointments Feature', () => {
   });
 
   it('renders appointments list page with appointments, doctor, and status', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('appointments')) {
         return Promise.resolve({ data: mockAppointments });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(<Appointments />);
 
@@ -248,7 +249,7 @@ describe('Appointments Feature', () => {
   });
 
   it('schedule appointment modal switches between Existing Patient and New Patient and displays available slots', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url === 'doctors') return Promise.resolve({ data: mockDoctors });
       if (url === 'patients') return Promise.resolve({ data: mockPatients });
       if (url === 'appointments/slots') {
@@ -269,7 +270,7 @@ describe('Appointments Feature', () => {
         });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     const handleClose = vi.fn();
     const handleSuccess = vi.fn();
@@ -309,7 +310,7 @@ describe('Appointments Feature', () => {
   });
 
   it('reschedule modal displays slots with double booking prevention and submits', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url === 'appointments/slots') {
         return Promise.resolve({
           data: {
@@ -328,7 +329,7 @@ describe('Appointments Feature', () => {
         });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     vi.mocked(api.post).mockResolvedValue({ data: { status: 'success' } });
 
@@ -386,13 +387,12 @@ describe('Appointments Feature', () => {
   });
 
   it("renders Today's Schedule with the day's appointments and the details of one", async () => {
-    vi.mocked(api.get).mockImplementation((url: string) =>
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) =>
       Promise.resolve({
         data: url.includes('doctor-schedules')
           ? { status: 'success', data: mockDoctorSchedules }
           : [],
-      }),
-    );
+      })));
 
     renderWithProviders(<DoctorTodayAppointments />);
 
@@ -404,12 +404,12 @@ describe('Appointments Feature', () => {
   });
 
   it('renders All Appointments single view without redundant inner tabs', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('appointments')) {
         return Promise.resolve({ data: mockAppointments });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(<Appointments />);
 
@@ -422,9 +422,8 @@ describe('Appointments Feature', () => {
 
   it('shows the summary cards and splits the patient code from the name', async () => {
     const named = { ...mockAppointments[0]!, patientName: 'Jane Smith (PA_039)' };
-    vi.mocked(api.get).mockImplementation((url: string) =>
-      Promise.resolve({ data: url.includes('appointments') ? [named, mockAppointments[1]] : [] }),
-    );
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) =>
+      Promise.resolve({ data: url.includes('appointments') ? [named, mockAppointments[1]] : [] })));
 
     renderWithProviders(<Appointments />);
 
@@ -436,13 +435,13 @@ describe('Appointments Feature', () => {
   });
 
   it('opens edit drawer instead of view drawer when Edit action is clicked from row menu', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('appointments')) {
         return Promise.resolve({ data: mockAppointments });
       }
       if (url === 'doctors') return Promise.resolve({ data: mockDoctors });
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(<Appointments />);
 
@@ -469,7 +468,7 @@ describe('Appointments Feature', () => {
   });
 
   it('edit drawer pre-fills existing appointment data and submits updates via api.put', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url === 'doctors') return Promise.resolve({ data: mockDoctors });
       if (url === 'appointments/slots') {
         return Promise.resolve({
@@ -489,7 +488,7 @@ describe('Appointments Feature', () => {
         });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     vi.mocked(api.put).mockResolvedValue({ data: { status: 'success' } });
 

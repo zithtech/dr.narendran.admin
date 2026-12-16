@@ -11,6 +11,7 @@ import StaffManagement from '../pages/StaffManagement';
 import Users from '../pages/Users';
 import type { StaffMember } from '../types/staff';
 import api from '../utils/api';
+import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -106,7 +107,7 @@ const ROLES = [
 const serve = (data: Record<string, unknown>) =>
   vi
     .mocked(api.get)
-    .mockImplementation((url: string) => Promise.resolve({ data: data[url] ?? [] }));
+    .mockImplementation(withPaging((url: string) => Promise.resolve({ data: data[url] ?? [] })));
 const values = (items: { id: string; value: number | null }[]) =>
   Object.fromEntries(items.map((i) => [i.id, i.value]));
 
@@ -119,7 +120,16 @@ beforeEach(() => {
 
 describe('figures above the lists', () => {
   it('counts portals, without calling old accounts unused', () => {
-    expect(values(portalStats([portal, unusedPortal, legacyPortal], now))).toEqual({
+    const list = figures(
+      3,
+      {
+        status: { ACTIVE: 2, INACTIVE: 1 },
+        added: { '2026-12': 3 },
+        login: { used: 1, never: 1, unknown: 1 },
+      },
+      { labs: 2, withoutLab: 1 },
+    );
+    expect(values(portalStats(list, now))).toEqual({
       total: 3,
       active: 2,
       new: 3,
@@ -130,8 +140,12 @@ describe('figures above the lists', () => {
   });
 
   it('counts accounts by role and email status', () => {
-    const users = [account('1', 'ADMIN'), account('2', 'Doctor'), account('3', 'PATIENT')];
-    const stats = userStats(users, (id) => (id === '1' ? 'SENT' : 'FAILED'), now);
+    const list = figures(
+      3,
+      { status: { ACTIVE: 3 }, added: { '2026-12': 3 } },
+      { roles: 3, doctors: 1, patients: 1 },
+    );
+    const stats = userStats(list, { SENT: 1, FAILED: 2 }, now);
     expect(values(stats)).toEqual({
       total: 3,
       active: 3,
@@ -143,30 +157,20 @@ describe('figures above the lists', () => {
     expect(stats[0]?.note).toBe('3 roles in use');
   });
 
-  it('counts staff by workplace, documents and status when shifts are not known', () => {
-    const other = { ...staff, id: 's2', status: 'INACTIVE' as const, hospitalName: 'Demo Hospital' };
-    const stats = staffStats([staff, other], now);
+  it('counts staff by workplace, documents and status without the right to see shifts', () => {
+    const list = figures(
+      2,
+      { status: { ACTIVE: 1, INACTIVE: 1 } },
+      { hospitals: 1, branches: 0, withoutDocuments: 2 },
+    );
+    const stats = staffStats(list, now, false);
     expect(values(stats)).toMatchObject({ hospitals: 1, inactive: 1, 'no-documents': 2 });
     expect(stats.find((s) => s.id === 'inactive')?.note).toBe('1 active');
     expect(stats.some((s) => s.id === 'no-shift')).toBe(false);
   });
 
-  it("counts staff without a shift today from Shift Management's answer", () => {
-    const shift = { id: 'sh1', name: 'Morning', code: 'M', start_time: '08:00', end_time: '16:00', color_code: '#0f766e' };
-    const resolution = (status: 'ASSIGNED' | 'WEEK_OFF' | 'UNASSIGNED') => ({
-      status,
-      source: null,
-      conflict: false,
-      assignment_id: null,
-      shift: status === 'ASSIGNED' ? shift : null,
-    });
-    const team = ['s1', 's2', 's3', 's4'].map((id) => ({ ...staff, id }));
-    const today = new Map([
-      ['s1', resolution('ASSIGNED')],
-      ['s2', resolution('WEEK_OFF')],
-      ['s3', resolution('UNASSIGNED')],
-    ]) as Parameters<typeof staffStats>[2];
-    const stats = staffStats(team, now, today);
+  it('counts staff without a shift today', () => {
+    const stats = staffStats(figures(4, {}, { onShift: 1, weekOff: 1 }), now, true);
     expect(values(stats)).toMatchObject({ 'no-shift': 2 });
     expect(stats.find((s) => s.id === 'no-shift')?.note).toBe('1 on shift, 1 weekly off');
   });
@@ -178,7 +182,12 @@ describe('figures above the lists', () => {
       { isFull: false, modules: 1, editable: 0 },
       { isFull: false, modules: 0, editable: 0 },
     ]);
-    expect(values(roleStats(ROLES, now))).toEqual({
+    const list = figures(
+      4,
+      { type: { System: 1, Custom: 3 }, access: { edit: 2, view: 1, none: 1 }, added: { '2026-12': 4 } },
+      { modules: 2 },
+    );
+    expect(values(roleStats(list, now))).toEqual({
       total: 4,
       system: 1,
       new: 4,
@@ -206,6 +215,22 @@ describe('Administration lists', () => {
     );
   });
 
+  it('Client Portals: opens the details from the row and the name, not from its buttons', async () => {
+    serve({ 'client-portals': [portal] });
+    renderWithProviders(<ClientPortals />);
+    const name = await screen.findByRole('button', { name: 'Demo Lab' });
+    const row = name.closest('tr');
+    if (!row) throw new Error('row not found');
+    fireEvent.click(within(row).getByRole('button', { name: /Resend/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    for (const target of [within(row).getByText('Active'), name]) {
+      fireEvent.click(target);
+      const drawer = await screen.findByRole('dialog');
+      fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+  });
+
   it('Client Portals: hides "Resend email" without update permission', async () => {
     allowed.update = false;
     serve({ 'client-portals': [portal] });
@@ -214,15 +239,34 @@ describe('Administration lists', () => {
     expect(screen.queryByRole('button', { name: /Resend/ })).not.toBeInTheDocument();
   });
 
-  it('User Accounts: shows six figures and opens the edit form from the name', async () => {
+  it('User Accounts: shows six figures and opens the edit form from the edit button', async () => {
     serve({ 'user-accounts': [account('1', 'ADMIN')] });
     renderWithProviders(<Users />);
-    const name = await screen.findByRole('button', { name: 'demo_1' });
+    const edit = await screen.findByRole('button', { name: 'Edit demo_1' });
     expect(
       within(screen.getByRole('list', { name: 'User account summary' })).getAllByRole('listitem'),
     ).toHaveLength(6);
-    fireEvent.click(name);
+    fireEvent.click(edit);
     expect(await screen.findByDisplayValue('demo_1')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['User Accounts', <Users key="p" />, 'demo_1'],
+    ['Roles', <Roles key="p" />, 'RECEPTION'],
+  ])('%s: opens the details, not the form, from the row and the name', async (_page, page, text) => {
+    serve({ 'user-accounts': [account('1', 'ADMIN')], 'rbac/roles': ROLES });
+    renderWithProviders(page);
+    const name = await screen.findByRole('button', { name: text });
+    const cell = name.closest('tr')?.querySelectorAll('td')[2];
+    if (!cell) throw new Error('row not found');
+    for (const target of [cell, name]) {
+      fireEvent.click(target);
+      const drawer = await screen.findByRole('dialog');
+      expect(drawer).toHaveClass('profile-drawer');
+      expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument();
+      fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
   });
 
   it('Staff Management: says when no hospital is set and limits the menu to the rights', async () => {

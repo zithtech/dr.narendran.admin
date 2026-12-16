@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../../components/ui/DataView';
 import { Badge, StatusDot } from '../../../components/ui/primitives';
 import { usePermission } from '../../../context/PermissionContext';
-import { useResource } from '../../../hooks/useResource';
+import { usePagedResource } from '../../../hooks/usePagedResource';
+import { readFigures } from '../../../pages/networkStats';
 import api from '../../../utils/api';
 import RoomModal from '../components/RoomModal';
 import { RoomDrawer } from '../components/WardDrawers';
@@ -40,13 +41,13 @@ const bedSummary = (r: Room) =>
   r.bed_count === 0 ? 'No beds' : `${r.available_beds} of ${r.bed_count} available`;
 
 export default function RoomsPage() {
-  const resource = useResource<Room>('rooms', 'rooms');
+  const resource = usePagedResource<Room>('rooms', 'rooms');
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ room: Room | null } | null>(null);
   const [viewing, setViewing] = useState<Room | null>(null);
-  const rooms = resource.items;
-  const active = rooms.filter((r) => r.status === 'Active').length;
+  const { total, count, stat } = readFigures(resource.server);
+  const active = count('status', 'Active');
 
   const columns: Column<Room>[] = [
     {
@@ -123,23 +124,22 @@ export default function RoomsPage() {
           <StatCards
             ready={resource.syncedAt !== null}
             stats={[
-              { label: 'Total Rooms', value: rooms.length, icon: Hotel },
+              { label: 'Total Rooms', value: total, icon: Hotel },
               { label: 'Active Rooms', value: active, icon: DoorOpen },
               {
                 label: 'Inactive Rooms',
-                value: rooms.length - active,
+                value: total - active,
                 icon: DoorClosed,
               },
               {
                 label: 'Total Beds',
-                value: rooms.reduce((sum, r) => sum + r.bed_count, 0),
+                value: stat('beds'),
                 icon: BedDouble,
               },
             ]}
           />
         }
         searchPlaceholder="Search room number, name, floor…"
-        searchFields={(r) => [r.room_number, r.room_name, r.floor, r.hospital_name, r.branch_name]}
         facets={FACETS}
         columns={columns}
         createLabel="Add Room"

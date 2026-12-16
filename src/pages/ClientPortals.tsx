@@ -11,7 +11,7 @@ import { ActivityCell, StatusDot } from '../components/ui/primitives';
 import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { filled, formatDate, formatExportDate, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { getAppOrigin, getClientPortalLoginUrl } from '../utils/appUrl';
@@ -67,7 +67,13 @@ const COLUMNS: Column<ClientPortalUser>[] = [
       { header: 'Linked Lab', value: (u) => u.lab_name },
       { header: 'Email', value: (u) => u.email },
     ],
-    cell: (u) => <NetworkNameCell name={nameOf(u)} sub={u.lab_name ? u.email : 'No linked lab'} />,
+    cell: (u, openView) => (
+      <NetworkNameCell
+        name={nameOf(u)}
+        sub={u.lab_name ? u.email : 'No linked lab'}
+        onOpen={openView}
+      />
+    ),
   },
   {
     id: 'role',
@@ -117,10 +123,10 @@ const COLUMNS: Column<ClientPortalUser>[] = [
 ];
 
 export default function ClientPortals() {
-  const resource = useResource<ClientPortalUser>('client-portals', 'client portals');
+  const resource = usePagedResource<ClientPortalUser>('client-portals', 'client portals');
   const stats = useMemo(
-    () => portalStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => portalStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
@@ -194,7 +200,6 @@ export default function ClientPortals() {
       nounPlural="portal credentials"
       resource={resource}
       searchPlaceholder="Search lab, username, email…"
-      searchFields={(u) => [u.lab_name, u.email, u.username, u.role]}
       facets={FACETS}
       dateOf={(u) => u.created_at}
       dateLabel="Created"
@@ -205,11 +210,12 @@ export default function ClientPortals() {
         sub: roleOf(u),
         status: activeStatus(u.status === 'ACTIVE'),
       })}
+      rowOpensView
       minTableWidth={760}
       enableDesktopCardView
       desktopViewModePlacement="header"
       rowActions={actionsFor}
-      renderMobileCard={(u) => (
+      renderMobileCard={(u, helpers) => (
         <RecordCard
           key={u.id}
           testId={`client-portal-card-${u.id}`}
@@ -228,6 +234,7 @@ export default function ClientPortals() {
           ]}
           footer={`Created ${formatDate(u.created_at)}`}
           actions={actionsFor(u)}
+          onOpen={helpers.onView}
         />
       )}
     />

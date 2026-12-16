@@ -15,7 +15,7 @@ import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailCo
 import { ONBOARDING_STATUS_LABEL } from '../features/onboarding/OnboardingEmailStatusCell';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { formatDate, formatExportDate, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
 import { userStats } from './adminStats';
@@ -59,12 +59,12 @@ const changeLabel = (u: UserAccount) =>
   lastChangeOf(u) === u.created_at ? 'Account created' : 'Account updated';
 
 export default function Users() {
-  const resource = useResource<UserAccount>('user-accounts', 'user accounts');
-  const onboardingStatus = useOnboardingEmailStatus('user-accounts', resource.syncedAt);
-  const { statusOf } = onboardingStatus;
+  const resource = usePagedResource<UserAccount>('user-accounts', 'user accounts');
+  const onboardingStatus = useOnboardingEmailStatus('user-accounts', resource.server.refreshes);
+  const { statusOf, counts: emailCounts } = onboardingStatus;
   const stats = useMemo(
-    () => userStats(resource.items, (id) => statusOf(id)?.status, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt, statusOf],
+    () => userStats(resource.server, emailCounts, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt, emailCounts],
   );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
@@ -92,11 +92,11 @@ export default function Users() {
       hideable: false,
       sort: (u) => u.username.toLowerCase(),
       exportValue: (u) => u.username,
-      cell: (u) => (
+      cell: (u, openView) => (
         <NetworkNameCell
           name={u.username}
           sub={`${titleCase(u.role)} login`}
-          onOpen={isUpdatable ? () => openEditor(u) : undefined}
+          onOpen={openView}
         />
       ),
     },
@@ -164,7 +164,6 @@ export default function Users() {
         nounPlural="user accounts"
         resource={resource}
         searchPlaceholder="Search username, role…"
-        searchFields={(u) => [u.username, u.role]}
         facets={FACETS}
         dateOf={(u) => u.created_at}
         dateLabel="Created"
@@ -179,6 +178,7 @@ export default function Users() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={(u) => api.delete(`user-accounts/${u.id}`)}
+        rowOpensView
         nameOf={(u) => u.username}
         deleteWarning="Doctors or patients linked to it will lose app access."
         viewProfile={(u) => ({
@@ -208,7 +208,7 @@ export default function Users() {
             ]}
             footer={`${changeLabel(u)} ${timeAgo(lastChangeOf(u))}`}
             selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
-            onOpen={isUpdatable ? () => openEditor(u) : undefined}
+            onOpen={h.onView}
             actions={
               <>
                 {h.isUpdateAllowed && h.onEdit && (

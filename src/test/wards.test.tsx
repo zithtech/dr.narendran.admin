@@ -9,6 +9,7 @@ import BedBookingsPage from '../features/wards/pages/BedBookingsPage';
 import RoomsPage from '../features/wards/pages/RoomsPage';
 import type { Bed, BedBooking, Room } from '../features/wards/types';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -76,13 +77,15 @@ const booking: BedBooking = {
 };
 
 /** Answers GETs by endpoint; the longest matching start of the URL wins. */
-function serve(routes: Record<string, unknown[]>) {
-  vi.mocked(api.get).mockImplementation((url: string) => {
-    const key = Object.keys(routes)
-      .filter((k) => url.startsWith(k))
-      .sort((a, b) => b.length - a.length)[0];
-    return Promise.resolve({ data: key ? routes[key] : [] });
-  });
+function serve(routes: Record<string, unknown[]>, options?: Parameters<typeof withPaging>[1]) {
+  vi.mocked(api.get).mockImplementation(
+    withPaging((url: string) => {
+      const key = Object.keys(routes)
+        .filter((k) => url.startsWith(k))
+        .sort((a, b) => b.length - a.length)[0];
+      return Promise.resolve({ data: key ? routes[key] : [] });
+    }, options),
+  );
 }
 
 const stat = (label: string) => within(screen.getByText(label).closest('.ui-dash-stat-card')!);
@@ -94,7 +97,10 @@ describe('rooms, beds and bookings', () => {
   });
 
   it('shows the room totals', async () => {
-    serve({ rooms: [room, { ...room, id: 'r2', room_number: '102', status: 'Inactive' }] });
+    serve(
+      { rooms: [room, { ...room, id: 'r2', room_number: '102', status: 'Inactive' }] },
+      { rooms: { stats: { beds: 4 } } },
+    );
     renderWithProviders(<RoomsPage />);
     await waitFor(() => expect(stat('Total Rooms').getByText('2')).toBeInTheDocument());
     expect(stat('Active Rooms').getByText('1')).toBeInTheDocument();
@@ -236,13 +242,16 @@ describe('rooms, beds and bookings', () => {
   });
 
   it('discharges an active booking and offers no actions on a closed one', async () => {
-    serve({
-      'bed-bookings': [
-        booking,
-        { ...booking, id: 'k2', patient_name: 'Meena', booking_status: 'Cancelled' },
-      ],
-      'beds?bookable=true': [bed],
-    });
+    serve(
+      {
+        'bed-bookings': [
+          booking,
+          { ...booking, id: 'k2', patient_name: 'Meena', booking_status: 'Cancelled' },
+        ],
+        'beds?bookable=true': [bed],
+      },
+      { 'bed-bookings': { stats: { active: 1 } } },
+    );
     vi.mocked(api.post).mockResolvedValue({ data: booking });
     renderWithProviders(<BedBookingsPage />);
 

@@ -133,12 +133,10 @@ export default function ShiftManagementPage() {
       {tab === 'shifts' && canSeeShifts ? (
         <ShiftsTab
           {...shared}
-          resource={{
-            ...shiftsResource,
-            refresh: async () => {
-              await rawShifts.refresh();
-              void loadMeta();
-            },
+          reloadKey={reloadKey}
+          onChanged={() => {
+            void rawShifts.refresh();
+            void loadMeta();
           }}
           meta={meta}
         />

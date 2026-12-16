@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../../components/ui/DataView';
 import { Badge } from '../../../components/ui/primitives';
 import { usePermission } from '../../../context/PermissionContext';
-import { useResource } from '../../../hooks/useResource';
+import { usePagedResource } from '../../../hooks/usePagedResource';
+import { readFigures } from '../../../pages/networkStats';
 import api from '../../../utils/api';
 import BedModal from '../components/BedModal';
 import { BedDrawer } from '../components/WardDrawers';
@@ -34,13 +35,13 @@ const StatusBadge = ({ status }: { status: BedStatus }) => (
 );
 
 export default function BedsPage() {
-  const resource = useResource<Bed>('beds', 'beds');
+  const resource = usePagedResource<Bed>('beds', 'beds');
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ bed: Bed | null } | null>(null);
   const [viewing, setViewing] = useState<Bed | null>(null);
-  const beds = resource.items;
-  const count = (status: BedStatus) => beds.filter((b) => b.status === status).length;
+  const { total, count: countOf } = readFigures(resource.server);
+  const count = (status: BedStatus) => countOf('status', status);
 
   const columns: Column<Bed>[] = [
     {
@@ -99,7 +100,7 @@ export default function BedsPage() {
           <StatCards
             ready={resource.syncedAt !== null}
             stats={[
-              { label: 'Total Beds', value: beds.length, icon: BedDouble },
+              { label: 'Total Beds', value: total, icon: BedDouble },
               {
                 label: 'Available Beds',
                 value: count('Available'),
@@ -119,7 +120,6 @@ export default function BedsPage() {
           />
         }
         searchPlaceholder="Search bed or room…"
-        searchFields={(b) => [b.bed_number, b.room_number, b.room_name, b.branch_name]}
         facets={FACETS}
         columns={columns}
         createLabel="Add Bed"

@@ -11,6 +11,8 @@ export interface ServerListQuery {
   search: string;
   /** Selected facet values by facet id; facets left at "all" are absent. */
   filters: Record<string, string>;
+  /** Every selected value by facet id, for APIs that take several (`multiple`). */
+  filterValues?: Record<string, string[]>;
   /** Inclusive created/added range as ISO date-times, or null. */
   from: string | null;
   to: string | null;
@@ -29,19 +31,40 @@ export interface ServerPage<T> {
   overall: number;
   /** Per facet id, the number of rows (unfiltered) per option value; null when not known. */
   facetCounts?: FacetCounts;
+  /** Figures over all rows, for the summary cards. */
+  stats?: Record<string, number>;
+  /** The same for texts, e.g. the name behind a highest value. */
+  texts?: Record<string, string | null>;
 }
 
 export interface ServerPaging<T> {
   total: number;
   overall: number;
   facetCounts: FacetCounts | null;
+  stats?: Record<string, number> | null;
+  texts?: Record<string, string | null> | null;
+  /**
+   * Number of finished refreshes. Data loaded next to the list reloads when this changes,
+   * and not with every page or search.
+   */
+  refreshes: number;
+  /** Each filter may have several values at once. */
+  multiple?: boolean;
   /** Load the page for this query (a query equal to the current one is ignored). */
   setQuery: (query: ServerListQuery) => void;
   /** Every row matching the query, read page by page (used by Export). */
   fetchAll: (query: ServerListQuery) => Promise<T[]>;
 }
 
+/** What the summary cards count from: figures over every row, whatever is filtered. */
+export type ListFigures = Pick<
+  ServerPaging<unknown>,
+  'overall' | 'facetCounts' | 'stats' | 'texts'
+>;
+
 export type ServerResource<T> = Resource<T> & { server: ServerPaging<T> };
+
+const EMPTY_PAGE = { items: [], total: 0, overall: 0 };
 
 /** Largest page the list APIs serve; Export reads in pages of this size. */
 const EXPORT_PAGE_SIZE = 100;
@@ -54,13 +77,20 @@ const EXPORT_PAGE_SIZE = 100;
 export function useServerResource<T>(
   fetchPage: (query: ServerListQuery) => Promise<ServerPage<T>>,
   errorLabel: string,
+  { multiple = false }: { multiple?: boolean } = {},
 ): ServerResource<T> {
   const [query, setQueryState] = useState<ServerListQuery | null>(null);
-  const [result, setResult] = useState<ServerPage<T>>({ items: [], total: 0, overall: 0 });
+  const [result, setResult] = useState<ServerPage<T>>(EMPTY_PAGE);
+  // Where `result` came from: another `fetchPage` reads another list (e.g. of another date).
+  const loadedFrom = useRef(fetchPage);
   // The query whose request finished last, and whether a manual refresh runs:
   // loading is derived from them, so no state is set synchronously in an effect.
-  const [settledQuery, setSettledQuery] = useState<ServerListQuery | null>(null);
+  const [settled, setSettled] = useState<{
+    query: ServerListQuery;
+    fetchPage: typeof fetchPage;
+  } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshes, setRefreshes] = useState(0);
   const [error, setError] = useState('');
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   // Only the latest request may update the list, so a slow earlier page never
@@ -76,6 +106,7 @@ export function useServerResource<T>(
         .then(
           (page) => {
             if (id !== latest.current) return;
+            loadedFrom.current = fetchPage;
             setResult(page);
             setError('');
             setSyncedAt(Date.now());
@@ -83,11 +114,16 @@ export function useServerResource<T>(
           (err: unknown) => {
             if (id !== latest.current) return;
             setError(getErrorMessage(err, `Failed to load ${errorLabel}.`));
+            // The rows of another list must not stand under this one.
+            if (loadedFrom.current !== fetchPage) {
+              setResult(EMPTY_PAGE);
+              setSyncedAt(null);
+            }
           },
         )
         .then(() => {
           if (id !== latest.current) return;
-          setSettledQuery(q);
+          setSettled({ query: q, fetchPage });
           setRefreshing(false);
         });
     },
@@ -105,7 +141,7 @@ export function useServerResource<T>(
   const refresh = useCallback(() => {
     if (!query) return Promise.resolve();
     setRefreshing(true);
-    return load(query);
+    return load(query).then(() => setRefreshes((n) => n + 1));
   }, [query, load]);
 
   const fetchAll = useCallback(
@@ -126,12 +162,17 @@ export function useServerResource<T>(
       total: result.total,
       overall: result.overall,
       facetCounts: result.facetCounts ?? null,
+      stats: result.stats ?? null,
+      texts: result.texts ?? null,
+      refreshes,
+      multiple,
       setQuery,
       fetchAll,
     }),
-    [result, setQuery, fetchAll],
+    [result, refreshes, multiple, setQuery, fetchAll],
   );
 
-  const loading = query === null || settledQuery !== query || refreshing;
+  const loading =
+    query === null || settled?.query !== query || settled.fetchPage !== fetchPage || refreshing;
   return { items: result.items, loading, error, syncedAt, refresh, server };
 }

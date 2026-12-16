@@ -11,6 +11,7 @@ import LinkedMedicals from '../pages/LinkedMedicals';
 import Referrals from '../pages/Referrals';
 import api from '../utils/api';
 import { chooseExistingTaxonomies } from './allianceTestUtils';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -96,17 +97,19 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
   });
 
   it('triggers Create API only once on rapid double submission in AllianceDoctorModal', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) =>
-      Promise.resolve({
-        data: {
-          data:
-            url === 'alliances/categories'
-              ? [{ id: 'c1', name: 'Cardiology', status: 'ACTIVE' }]
-              : url === 'alliances/specializations'
-                ? [{ id: 's1', name: 'Interventional Cardiology', status: 'ACTIVE' }]
-                : [],
-        },
-      }),
+    vi.mocked(api.get).mockImplementation(
+      withPaging((url: string) =>
+        Promise.resolve({
+          data: {
+            data:
+              url === 'alliances/categories'
+                ? [{ id: 'c1', name: 'Cardiology', status: 'ACTIVE' }]
+                : url === 'alliances/specializations'
+                  ? [{ id: 's1', name: 'Interventional Cardiology', status: 'ACTIVE' }]
+                  : [],
+          },
+        }),
+      ),
     );
     let resolveDoc!: (val: any) => void;
     vi.mocked(api.post).mockImplementation(
@@ -184,9 +187,13 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
   });
 
   it('triggers Edit PUT API in BranchModal', async () => {
-    vi.mocked(api.get).mockResolvedValue({
-      data: [{ id: 'hosp-1', name: 'Apollo Care', hospital_code: 'HSP-001', status: 'ACTIVE' }],
-    });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() =>
+        Promise.resolve({
+          data: [{ id: 'hosp-1', name: 'Apollo Care', hospital_code: 'HSP-001', status: 'ACTIVE' }],
+        }),
+      ),
+    );
     vi.mocked(api).mockResolvedValue({ data: { id: 'br-1', status: 'ACTIVE' } });
 
     const onSaveBranch = vi.fn();
@@ -280,27 +287,31 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
   });
 
   it('triggers DELETE API cleanly after single ConfirmDialog confirmation in LinkedMedicals', async () => {
-    vi.mocked(api.get).mockResolvedValue({
-      data: [
-        {
-          id: 'med-1',
-          name: 'Apollo Pharmacy',
-          address_line_1: null,
-          address_line_2: null,
-          city: 'Chennai',
-          state: null,
-          pincode: null,
-          phone: '9876543210',
-          email: null,
-          map_link: null,
-          start_time: null,
-          end_time: null,
-          status: 'ACTIVE',
-          created_at: '2026-11-01T10:00:00.000Z',
-          updated_at: '2026-11-01T10:00:00.000Z',
-        },
-      ],
-    });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() =>
+        Promise.resolve({
+          data: [
+            {
+              id: 'med-1',
+              name: 'Apollo Pharmacy',
+              address_line_1: null,
+              address_line_2: null,
+              city: 'Chennai',
+              state: null,
+              pincode: null,
+              phone: '9876543210',
+              email: null,
+              map_link: null,
+              start_time: null,
+              end_time: null,
+              status: 'ACTIVE',
+              created_at: '2026-11-01T10:00:00.000Z',
+              updated_at: '2026-11-01T10:00:00.000Z',
+            },
+          ],
+        }),
+      ),
+    );
     vi.mocked(api.delete).mockResolvedValue({
       data: { status: 'success', message: 'Linked medical deleted successfully' },
     });
@@ -317,27 +328,31 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
   });
 
   it('triggers DELETE API cleanly after single ConfirmDialog confirmation in Referrals', async () => {
-    vi.mocked(api.get).mockResolvedValue({
-      data: [
-        {
-          id: 'ref-1',
-          name: 'Dr. Priya',
-          phone: '9876543210',
-          email: null,
-          gender: null,
-          occupation: null,
-          profile_image_url: null,
-          address_line_1: null,
-          address_line_2: null,
-          city: null,
-          state: null,
-          pincode: null,
-          status: 'ACTIVE',
-          created_at: '2026-11-01T10:00:00.000Z',
-          updated_at: '2026-11-01T10:00:00.000Z',
-        },
-      ],
-    });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() =>
+        Promise.resolve({
+          data: [
+            {
+              id: 'ref-1',
+              name: 'Dr. Priya',
+              phone: '9876543210',
+              email: null,
+              gender: null,
+              occupation: null,
+              profile_image_url: null,
+              address_line_1: null,
+              address_line_2: null,
+              city: null,
+              state: null,
+              pincode: null,
+              status: 'ACTIVE',
+              created_at: '2026-11-01T10:00:00.000Z',
+              updated_at: '2026-11-01T10:00:00.000Z',
+            },
+          ],
+        }),
+      ),
+    );
     vi.mocked(api.delete).mockResolvedValue({
       data: { status: 'success', message: 'Referral deleted successfully' },
     });
@@ -356,20 +371,24 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
   });
 
   it('triggers DELETE API cleanly after single ConfirmDialog confirmation in AllianceDoctorsPage', async () => {
-    vi.mocked(api.get).mockResolvedValue({
-      data: {
-        status: 'success',
-        data: [
-          {
-            id: 'ad-1',
-            name: 'Dr. Vikram',
-            status: 'ACTIVE',
-            created_at: '2026-11-01T10:00:00.000Z',
-            updated_at: '2026-11-01T10:00:00.000Z',
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() =>
+        Promise.resolve({
+          data: {
+            status: 'success',
+            data: [
+              {
+                id: 'ad-1',
+                name: 'Dr. Vikram',
+                status: 'ACTIVE',
+                created_at: '2026-11-01T10:00:00.000Z',
+                updated_at: '2026-11-01T10:00:00.000Z',
+              },
+            ],
           },
-        ],
-      },
-    });
+        }),
+      ),
+    );
     vi.mocked(api.delete).mockResolvedValue({
       data: { status: 'success', message: 'Alliance doctor deleted successfully' },
     });
@@ -386,20 +405,24 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
   });
 
   it('triggers DELETE API cleanly after single ConfirmDialog confirmation in Dashboard (Hospitals)', async () => {
-    vi.mocked(api.get).mockResolvedValue({
-      data: [
-        {
-          id: 'hosp-1',
-          name: 'City Hospital',
-          hospital_code: 'HSP-001',
-          address: null,
-          phone: null,
-          email: null,
-          status: 'ACTIVE',
-          created_at: '2026-11-01T10:00:00.000Z',
-        },
-      ],
-    });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() =>
+        Promise.resolve({
+          data: [
+            {
+              id: 'hosp-1',
+              name: 'City Hospital',
+              hospital_code: 'HSP-001',
+              address: null,
+              phone: null,
+              email: null,
+              status: 'ACTIVE',
+              created_at: '2026-11-01T10:00:00.000Z',
+            },
+          ],
+        }),
+      ),
+    );
     vi.mocked(api.delete).mockResolvedValue({
       data: { status: 'success', message: 'Hospital deleted successfully' },
     });

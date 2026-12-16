@@ -5,6 +5,7 @@ import type { Prescription } from '../features/prescriptions/api/prescriptionsAp
 import { followUpDue, prescriptionStats } from '../features/prescriptions/lib/prescriptionStats';
 import PrescriptionsPage from '../features/prescriptions/pages/PrescriptionsPage';
 import api from '../utils/api';
+import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -37,9 +38,22 @@ const list = [
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  vi.mocked(api.get).mockResolvedValue({ data: { data: list } });
+  vi.mocked(api.get).mockImplementation(
+    withPaging(() => Promise.resolve({ data: { data: list } }), PAGED),
+  );
 });
 
+const PAGED = {
+  prescriptions: {
+    stats: { medicines: 5 },
+    tabs: Object.fromEntries(
+      ['active', 'completed', 'expired', 'cancelled'].map((status) => [
+        status,
+        (p: Prescription) => p.status === status,
+      ]),
+    ),
+  },
+};
 const openPage = (path = '/prescriptions') => {
   renderWithProviders(<PrescriptionsPage />, { initialEntries: [path] });
 };
@@ -49,27 +63,25 @@ const stat = (label: string) =>
     .closest('li')!;
 
 describe('Prescriptions page', () => {
-  it('finds a prescription older than the first page', async () => {
+  it('asks the server for the page, the search and the status', async () => {
     const all = Array.from({ length: 230 }, (_, i) => rx(String(i + 1), {}));
-    vi.mocked(api.get).mockImplementation((_url, config) => {
-      const { limit, offset } = config?.params as { limit: number; offset: number };
-      // One was added while loading, so the second page starts with a repeated row.
-      const from = offset ? offset - 1 : 0;
-      return Promise.resolve({ data: { data: all.slice(from, from + limit) } });
-    });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() => Promise.resolve({ data: { data: all } }), PAGED),
+    );
     openPage();
     await waitFor(() => expect(stat('Prescriptions')).toHaveTextContent('230'));
-    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(api.get).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByPlaceholderText(/^Search/), { target: { value: 'Patient 230' } });
     expect(await screen.findByText('Patient 230')).toBeInTheDocument();
-  });
-
-  it('stops when the server ignores the page it is asked for', async () => {
-    const all = Array.from({ length: 200 }, (_, i) => rx(String(i + 1), {}));
-    vi.mocked(api.get).mockResolvedValue({ data: { data: all } });
-    openPage();
-    await waitFor(() => expect(stat('Prescriptions')).toHaveTextContent('200'));
-    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(api.get).toHaveBeenLastCalledWith('prescriptions', {
+      params: expect.objectContaining({ paged: 'true', page: 1, search: 'Patient 230' }),
+    });
+    fireEvent.click(within(stat('Active')).getByRole('button'));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenLastCalledWith('prescriptions', {
+        params: expect.objectContaining({ tab: 'active' }),
+      }),
+    );
   });
 
   it('lists the prescriptions under the figures', async () => {
@@ -126,12 +138,12 @@ describe('prescription figures', () => {
   });
 
   it('counts this month and the follow-ups', () => {
-    const items = prescriptionStats(
-      [...list, rx('4', { follow_up_date: '2026-12-10', prescription_date: '2026-11-01' })],
-      '',
-      vi.fn(),
-      now,
+    const list = figures(
+      4,
+      { tab: { active: 2, completed: 1, expired: 0, cancelled: 1 } },
+      { thisMonth: 3, followUpsOverdue: 1, followUpsSoon: 0 },
     );
+    const items = prescriptionStats(list, '', vi.fn());
     const byId = Object.fromEntries(items.map((i) => [i.id, i]));
     expect(byId.total?.note).toBe('3 this month');
     expect(byId['follow-up']?.value).toBe(1);
@@ -154,12 +166,14 @@ describe('Prescriptions page for a signed-in doctor', () => {
       canUpdate: () => true,
       canDelete: () => true,
     } as unknown as ReturnType<typeof permissions.usePermission>);
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === 'doctors/me') return Promise.resolve({ data: { id: 'd2' } });
-      if (url === 'doctors') return Promise.resolve({ data: doctors });
-      if (url === '/prescriptions') return Promise.resolve({ data: { data: list } });
-      return Promise.resolve({ data: [] });
-    });
+    vi.mocked(api.get).mockImplementation(
+      withPaging((url: string) => {
+        if (url === 'doctors/me') return Promise.resolve({ data: { id: 'd2' } });
+        if (url === 'doctors') return Promise.resolve({ data: doctors });
+        if (url === 'prescriptions') return Promise.resolve({ data: { data: list } });
+        return Promise.resolve({ data: [] });
+      }),
+    );
     openPage('/prescriptions?create=true');
     await screen.findByText('Patient 1');
   };

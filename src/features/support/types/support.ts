@@ -116,7 +116,7 @@ export interface SupportKnowledgeArticle {
   is_faq: boolean;
   status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
   helpful_count: number;
-  not_helpful_count: number;
+  unhelpful_count: number;
   created_at: string;
   updated_at: string;
 }

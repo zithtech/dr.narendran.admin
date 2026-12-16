@@ -419,7 +419,8 @@ export default function PatientDetailPage() {
       body.scrollTop += main.getBoundingClientRect().top - body.getBoundingClientRect().top;
     }
   };
-  const openEdit = (section = '') => void navigate(`/patients/${patient.id}/edit${section}`);
+  const openEdit = (section = '') =>
+    void navigate(`/patients/${patient.id}/edit${section}`, { state: { fromProfile: true } });
 
   const tabs: { key: PatientTab; label: string; count?: number }[] = [
     { key: 'overview', label: 'Overview' },

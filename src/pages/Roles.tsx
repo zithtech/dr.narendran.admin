@@ -9,7 +9,7 @@ import { type Column, DataView, DeleteCancelledError, type Facet } from '../comp
 import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource, withRows } from '../hooks/usePagedResource';
 import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
 import { accessOf, roleStats } from './adminStats';
@@ -69,16 +69,15 @@ function TypeBadge({ role }: { role: Role }) {
 }
 
 export default function Roles() {
-  const rawResource = useResource<Role>('rbac/roles', 'rbac/roles');
-  // Roles are identified by their name.
-  const items = useMemo(
-    () => rawResource.items.map((r) => ({ ...r, id: r.name })),
-    [rawResource.items],
+  const rawResource = usePagedResource<Role>('rbac/roles', 'roles');
+  const resource = useMemo(
+    // Roles are identified by their name.
+    () => withRows(rawResource, (r): RoleRow => ({ ...r, id: r.name })),
+    [rawResource],
   );
-  const resource = { ...rawResource, items };
   const stats = useMemo(
-    () => roleStats(items, new Date(rawResource.syncedAt ?? 0)),
-    [items, rawResource.syncedAt],
+    () => roleStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
 
   const { message, modal } = App.useApp();
@@ -127,12 +126,12 @@ export default function Roles() {
         { header: 'Role Name', value: (r) => r.name },
         { header: 'Description', value: (r) => r.description },
       ],
-      cell: (r) => (
+      cell: (r, openView) => (
         <div className="max-w-64 xl:max-w-md" title={r.description || undefined}>
           <NetworkNameCell
             name={r.name}
             sub={r.description || 'No description'}
-            onOpen={isUpdatable ? () => openEditor(r) : undefined}
+            onOpen={openView}
           />
         </div>
       ),
@@ -184,7 +183,6 @@ export default function Roles() {
         nounPlural="roles"
         resource={resource}
         searchPlaceholder="Search role, description…"
-        searchFields={(r) => [r.name, r.description]}
         facets={FACETS}
         dateOf={(r) => r.created_at}
         dateLabel="Created"
@@ -193,6 +191,7 @@ export default function Roles() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={deleteRole}
+        rowOpensView
         nameOf={(r) => r.name}
         viewProfile={(r) => ({ name: r.name, sub: `${typeOf(r)} role` })}
         minTableWidth={680}
@@ -214,7 +213,7 @@ export default function Roles() {
               ]}
               footer={r.is_system_role ? 'Built into the app' : 'Added by an administrator'}
               selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
-              onOpen={isUpdatable ? () => openEditor(r) : undefined}
+              onOpen={h.onView}
               actions={
                 <>
                   {h.isUpdateAllowed && h.onEdit && (

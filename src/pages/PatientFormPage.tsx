@@ -8,7 +8,8 @@ export default function PatientFormPage() {
   const navigate = useNavigate();
   const { patientId } = useParams<{ patientId?: string }>();
   const [searchParams] = useSearchParams();
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
+  const openedFromProfile = (state as { fromProfile?: boolean } | null)?.fromProfile === true;
   const stepParam = searchParams.get('step') as PatientModalStep | null;
 
   const isEditing = Boolean(patientId && patientId !== 'new');
@@ -61,13 +62,8 @@ export default function PatientFormPage() {
     return () => cancelAnimationFrame(frame);
   }, [loading, hash]);
 
-  const handleReturn = () => {
-    if (isEditing && patientId) {
-      navigate(`/patients/${patientId}`);
-    } else {
-      navigate('/patients');
-    }
-  };
+  const backToList = () => void navigate('/patients');
+  const openProfile = () => void navigate(`/patients/${patientId}`);
 
   if (loading) {
     return (
@@ -117,8 +113,9 @@ export default function PatientFormPage() {
       isPage={true}
       patient={patient}
       initialStep={stepParam || undefined}
-      onClose={handleReturn}
-      onSave={handleReturn}
+      onClose={backToList}
+      onCancel={isEditing && openedFromProfile ? openProfile : backToList}
+      onSave={isEditing ? openProfile : backToList}
     />
   );
 }

@@ -140,6 +140,8 @@ export const ALL_DRAWER_STEPS: Array<{
 export interface PatientModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The Cancel button of the page layout; without it, Cancel does the same as `onClose`. */
+  onCancel?: (() => void) | undefined;
   patient: Patient | null;
   onSave: () => void;
   initialStep?: PatientModalStep | undefined;
@@ -496,6 +498,7 @@ const BLOOD_GROUP_OPTIONS: SearchableSelectOption[] = [
 export default function PatientModal({
   isOpen,
   onClose,
+  onCancel = onClose,
   patient,
   onSave,
   initialStep,
@@ -3926,7 +3929,7 @@ export default function PatientModal({
                 : 'Enter personal details, hospital assignment and emergency contact.'}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="patient-footer-btn patient-footer-btn-secondary">
+          <button type="button" onClick={onCancel} className="patient-footer-btn patient-footer-btn-secondary">
             Cancel
           </button>
         </div>

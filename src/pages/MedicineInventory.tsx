@@ -551,7 +551,11 @@ export default function MedicineInventory() {
         onStockOut={(v) => openForm('stock-out', v)}
         onAdjust={(v) => openForm('adjust', v)}
         onHistory={(v) => openForm('history', v)}
-        onEdit={(v) => openForm('variant', v)}
+        onEdit={(v) => {
+          // Closed first, or it would show again behind the form when that closes.
+          setViewing(null);
+          openForm('variant', v);
+        }}
       />
 
       <MedicineStrengthModal

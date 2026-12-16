@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../../components/ui/DataView';
 import { Badge } from '../../../components/ui/primitives';
 import { usePermission } from '../../../context/PermissionContext';
+import { usePagedResource } from '../../../hooks/usePagedResource';
 import { useResource } from '../../../hooks/useResource';
 import { formatExportDate } from '../../../lib/format';
+import { readFigures } from '../../../pages/networkStats';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
 import BedBookingModal from '../components/BedBookingModal';
@@ -57,13 +59,13 @@ const StatusBadge = ({ status }: { status: BookingStatus }) => (
 );
 
 export default function BedBookingsPage() {
-  const resource = useResource<BedBooking>('bed-bookings', 'bed bookings');
+  const resource = usePagedResource<BedBooking>('bed-bookings', 'bed bookings');
   const availableBeds = useResource<Bed>('beds?bookable=true', 'available beds');
   const { message, modal } = App.useApp();
   const { canUpdate, canDelete } = usePermission();
   const [editing, setEditing] = useState<{ booking: BedBooking | null } | null>(null);
   const [viewing, setViewing] = useState<BedBooking | null>(null);
-  const bookings = resource.items;
+  const { total, stat } = readFigures(resource.server);
 
   const refresh = () => Promise.all([resource.refresh(), availableBeds.refresh()]);
 
@@ -195,12 +197,12 @@ export default function BedBookingsPage() {
             stats={[
               {
                 label: 'Total Bookings',
-                value: bookings.length,
+                value: total,
                 icon: ClipboardList,
               },
               {
                 label: 'Active Admissions',
-                value: bookings.filter(isActive).length,
+                value: stat('active'),
                 icon: UserCheck,
               },
               {
@@ -212,14 +214,6 @@ export default function BedBookingsPage() {
           />
         }
         searchPlaceholder="Search patient, room, bed…"
-        searchFields={(b) => [
-          b.patient_name,
-          b.patient_code,
-          b.patient_phone,
-          b.room_number,
-          b.room_name,
-          b.bed_number,
-        ]}
         facets={FACETS}
         dateOf={(b) => b.admission_date}
         dateLabel="Admitted"

@@ -82,7 +82,8 @@ export interface Facet<T> {
 export interface Column<T> {
   id: string;
   header: string;
-  cell: (item: T) => ReactNode;
+  /** `openView` does what the View button of the row does; absent inside the view drawer. */
+  cell: (item: T, openView?: () => void) => ReactNode;
   sort?: (item: T) => string | number;
   width?: number | string;
   /**
@@ -198,13 +199,10 @@ export interface DataViewProps<T extends { id: string }> {
   /** Optional summary (e.g. stat cards) shown between the header and the list. */
   stats?: ReactNode;
   searchPlaceholder: string;
-  searchFields: (item: T) => (string | null | undefined)[];
+  /** What the search looks in. Not used with a server resource: the API searches. */
+  searchFields?: (item: T) => (string | null | undefined)[];
   /** Search text the list starts with, e.g. from a link. */
   initialSearch?: string;
-  /** Called with the search text whenever it changes. */
-  onSearchChange?: (text: string) => void;
-  /** Ids of rows that match the search by data the rows do not carry. */
-  searchMatchIds?: ReadonlySet<string> | undefined;
   facets: Facet<T>[];
   /** Optional quick filter tabs (e.g. All, Placed, Processing, Delivered) */
   tabs?: DataViewTab[];
@@ -233,7 +231,12 @@ export interface DataViewProps<T extends { id: string }> {
    * whose rows lead to a page or a form. 'own': no button, `rowActions` already has one.
    */
   view?: 'auto' | 'drawer' | 'own';
-  /** Adds a button to the read-only drawer that does what clicking the row does. */
+  /**
+   * Clicking a row opens its view drawer, also when there is an `onRowClick` (then for
+   * `viewOpenLabel` only; needs `view="drawer"`). Without both it opens `onEdit`.
+   */
+  rowOpensView?: boolean;
+  /** Adds a button to the read-only drawer that calls `onRowClick`. */
   viewOpenLabel?: string;
   /** More about the row in the read-only drawer, e.g. a long text. */
   viewExtra?: (item: T) => ReactNode;
@@ -309,6 +312,8 @@ export interface DataViewProps<T extends { id: string }> {
     helpers: {
       isSel: boolean;
       toggleRow: () => void;
+      /** Does what the View button of the row does. */
+      onView: () => void;
       onEdit?: (() => void) | undefined;
       onDelete?: (() => void) | undefined;
       isUpdateAllowed: boolean;
@@ -362,8 +367,6 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     searchPlaceholder,
     searchFields,
     initialSearch = '',
-    onSearchChange,
-    searchMatchIds,
     facets,
     tabs,
     activeTab,
@@ -383,6 +386,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     keepDefaultActions,
     onRowClick,
     view = 'auto',
+    rowOpensView = false,
     viewOpenLabel,
     viewExtra,
     viewProfile,
@@ -421,6 +425,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   // Server mode: the API filters, sorts and pages; `items` is the current page.
   const server = resource.server;
   const isServer = Boolean(server);
+  // Lists whose API takes one value per filter show radio buttons instead of checkboxes.
+  const isSingleChoice = isServer && !server?.multiple;
   const setServerQuery = server?.setQuery;
   const { message } = App.useApp();
 
@@ -514,10 +520,6 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   /* ── Filtering ─────────────────────────────────────────── */
 
   useEffect(() => {
-    onSearchChange?.(search);
-  }, [onSearchChange, search]);
-
-  useEffect(() => {
     if (!isServer) return;
     const t = window.setTimeout(() => setServerSearch(search.trim()), 300);
     return () => window.clearTimeout(t);
@@ -605,8 +607,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       }
       if (
         q &&
-        !searchFields(item).some((f) => f?.toLowerCase().includes(q)) &&
-        !searchMatchIds?.has(item.id)
+        !searchFields?.(item).some((f) => f?.toLowerCase().includes(q))
       ) {
         return false;
       }
@@ -643,7 +644,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       return [...groups.values()].flat();
     }
     return rows;
-  }, [isServer, groupIdOf, items, search, filters, facets, preset, from, to, dateOf, searchFields, searchMatchIds, sort, columns, tabFilter, activeTab]);
+  }, [isServer, groupIdOf, items, search, filters, facets, preset, from, to, dateOf, searchFields, sort, columns, tabFilter, activeTab]);
 
   const activeRules =
     Object.values(filters).filter((v) => v.length > 0).length +
@@ -684,13 +685,19 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     const toTime = to ? new Date(`${to}T23:59:59.999`).getTime() : null;
     const lower = start !== null && fromTime !== null ? Math.max(start, fromTime) : (start ?? fromTime);
     const selectedFilters: Record<string, string> = {};
-    // The list endpoints take one value per filter (see `multiple` in the filters popup).
-    for (const [id, [value]] of Object.entries(filters)) if (value) selectedFilters[id] = value;
+    const filterValues: Record<string, string[]> = {};
+    for (const [id, values] of Object.entries(filters)) {
+      const [value] = values;
+      if (!value) continue;
+      selectedFilters[id] = value;
+      filterValues[id] = values;
+    }
     return {
       page: current,
       perPage,
       search: serverSearch,
       filters: selectedFilters,
+      filterValues,
       from: lower !== null ? new Date(lower).toISOString() : null,
       to: toTime !== null ? new Date(toTime).toISOString() : null,
       sort,
@@ -1293,12 +1300,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     return {
       id: facet.id,
       label: facet.label,
-      description: isServer
+      description: isSingleChoice
         ? `Show ${nounPlural} with this value.`
         : `Show ${nounPlural} that match any ticked option.`,
-      options: isServer ? [{ value: '', label: facet.allLabel }, ...options] : options,
-      selected: isServer && selectedValues.length === 0 ? [''] : selectedValues,
-      multiple: !isServer,
+      options: isSingleChoice ? [{ value: '', label: facet.allLabel }, ...options] : options,
+      selected: isSingleChoice && selectedValues.length === 0 ? [''] : selectedValues,
+      multiple: !isSingleChoice,
       onChange: (values) => setFacet(facet.id, values.filter(Boolean)),
       count: `${selectedValues.length}/${options.length}`,
     };
@@ -1801,6 +1808,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                       renderMobileCard(item, {
                         isSel: selected.has(item.id),
                         toggleRow: () => toggleRow(item.id),
+                        onView: () => openView(item),
                         onEdit: onEdit ? () => onEdit(item) : undefined,
                         onDelete: onDelete ? () => setPendingDelete([item]) : undefined,
                         isUpdateAllowed,
@@ -1984,14 +1992,17 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                             className={cx(
                               'group transition-colors duration-100 hover:bg-slate-50/70',
                               isSel && 'bg-blue-50/40',
-                              (onRowClick || (onEdit && isUpdateAllowed)) && 'cursor-pointer',
+                              (onRowClick || rowOpensView || (onEdit && isUpdateAllowed)) &&
+                              'cursor-pointer',
                               activeId === item.id && 'bg-blue-50/60',
                             )}
                             onClick={(e) => {
                               // Let buttons, links, inputs, and selects handle their own clicks
                               if ((e.target as HTMLElement).closest('button, input, a, label, select'))
                                 return;
-                              if (onRowClick) {
+                              if (rowOpensView) {
+                                openView(item);
+                              } else if (onRowClick) {
                                 onRowClick(item);
                               } else if (onEdit && isUpdateAllowed) {
                                 onEdit(item);
@@ -2037,7 +2048,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                                   hideClass(c),
                                 )}
                               >
-                                {c.cell(item)}
+                                {c.cell(item, () => openView(item))}
                               </td>
                             ))}
 

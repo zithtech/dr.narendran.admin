@@ -30,7 +30,7 @@ import { headerButtonClass } from '../components/ui/PageHeader';
 import { SearchableSelect, type SearchableSelectOption } from '../components/ui/SearchableSelect';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { useSummary } from '../hooks/useSummary';
 import type {
   DispensePayload,
@@ -164,11 +164,10 @@ const DISPENSE_REASON_OPTIONS: SearchableSelectOption[] = [
 ];
 
 export default function ReduceMedicineManagement() {
-  const resource = useResource<StockHistoryItem>(
-    'inventory/dispenses?transaction_type=ALL_REDUCTIONS&limit=500',
+  const resource = usePagedResource<StockHistoryItem>('inventory/dispenses',
     'dispense ledger'
   );
-  const summary = useSummary<ReduceSummaryStats>('inventory/reduce-summary', resource.syncedAt);
+  const summary = useSummary<ReduceSummaryStats>('inventory/reduce-summary', resource.server.refreshes);
   const { message } = App.useApp();
   const navigate = useNavigate();
   const { canCreate, canUpdate } = usePermission();
@@ -654,37 +653,27 @@ export default function ReduceMedicineManagement() {
         nounPlural="dispense records"
         resource={resource}
         searchPlaceholder="Search medicine, patient, reference…"
-        searchFields={(m) => [
-          m.medicine_name,
-          m.generic_name,
-          m.reference_number,
-          m.reason,
-          m.notes,
-          m.performer_name,
-          m.strength,
-          m.dosage_form,
-        ]}
         facets={DISPENSE_FACETS}
         dateOf={(m) => m.created_at}
         dateLabel="Dispensed"
-        columns={dispenseColumns(setSelectedReceipt)}
+        columns={dispenseColumns}
         createLabel="Give Tablet"
         onCreate={() => handleOpenGiveTabletDrawer()}
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
         canDelete={false}
         viewProfile={(m) => ({ name: medicineName(m), sub: m.reference_number })}
-        view="drawer"
-        onRowClick={(item) => setSelectedReceipt(item)}
+        rowOpensView
         activeId={selectedReceipt?.id ?? null}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(m) => (
+        renderMobileCard={(m, helpers) => (
           <DispenseCard
             key={m.id}
             item={m}
             isActive={selectedReceipt?.id === m.id}
-            onOpen={() => setSelectedReceipt(m)}
+            onOpen={helpers.onView}
+            onSlip={() => setSelectedReceipt(m)}
           />
         )}
         extraActions={

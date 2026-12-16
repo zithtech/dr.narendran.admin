@@ -19,7 +19,7 @@ import { headerButtonClass } from '../components/ui/PageHeader';
 import { StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatExportDate } from '../lib/format';
 import { useIsBelow } from '../shared/layout/breakpoints';
@@ -64,10 +64,10 @@ const placeOf = (d: AllianceDoctor) =>
   addressLines({ city: d.city, district: d.district, state: d.state }).full;
 
 export default function AllianceDoctorsPage() {
-  const resource = useResource<AllianceDoctor>('alliances/doctors', 'alliance doctors');
+  const resource = usePagedResource<AllianceDoctor>('alliances/doctors', 'alliance doctors');
   const stats = useMemo(
-    () => allianceStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => allianceStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const isPhone = useIsBelow('md');
   const { message, modal } = App.useApp();
@@ -96,6 +96,9 @@ export default function AllianceDoctorsPage() {
 
   const openEditor = (d: AllianceDoctor | null) => {
     if (d ? !isUpdatable : !isCreatable) return;
+    // Closed first, or it would show again behind the form when that closes.
+    setViewingId(null);
+    setSelectedDoctor(null);
     setEditingDoctor(d);
     setIsModalOpen(true);
   };
@@ -235,20 +238,6 @@ export default function AllianceDoctorsPage() {
         nounPlural="alliance doctors"
         resource={resource}
         searchPlaceholder="Search name, hospital, city…"
-        searchFields={(d) => [
-          d.name,
-          d.category,
-          d.specialization,
-          d.qualification,
-          d.hospital_clinic_name,
-          d.mobile_number,
-          d.alternate_mobile_number,
-          d.email,
-          d.city,
-          d.district,
-          d.state,
-          d.registration_number,
-        ]}
         facets={FACETS}
         dateOf={(d) => d.created_at}
         columns={columns}

@@ -94,14 +94,6 @@ export const adminSupportApi = {
     return Array.isArray(res.data) ? res.data : [];
   },
 
-  async getArticles(params?: { category?: string | undefined; search?: string | undefined }): Promise<SupportKnowledgeArticle[]> {
-    const res = await api.get<SupportKnowledgeArticle[] | { articles: SupportKnowledgeArticle[] }>("admin/support/articles", { params });
-    if (res.data && Array.isArray((res.data as { articles?: SupportKnowledgeArticle[] }).articles)) {
-      return (res.data as { articles: SupportKnowledgeArticle[] }).articles;
-    }
-    return Array.isArray(res.data) ? res.data : [];
-  },
-
   async createArticle(data: {
     title: string;
     slug?: string;

@@ -15,13 +15,12 @@ import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, bloodFacet, genderFacet, statusFacet } from '../components/ui/facets';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { ActivityCell, StatusDot } from '../components/ui/primitives';
-import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { ageFrom, formatPatientDisplayName, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { patientStats } from './patientStats';
@@ -62,17 +61,17 @@ export default function Patients() {
   const { canCreate, canUpdate, canManage } = usePermission();
   const isPatientManageable = canManage('PATIENTS');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const resource = useResource<Patient>('patients', 'patients');
-  const onboardingStatus = useOnboardingEmailStatus('patients', resource.syncedAt);
-  const { statusOf } = onboardingStatus;
+  const resource = usePagedResource<Patient>('patients', 'patients');
+  const onboardingStatus = useOnboardingEmailStatus('patients', resource.server.refreshes);
+  const { counts: emailCounts } = onboardingStatus;
   const stats = useMemo(
     () =>
       patientStats(
-        resource.items,
-        (id) => statusOf(id)?.status,
+        resource.server,
+        emailCounts,
         new Date(resource.syncedAt ?? 0),
       ),
-    [resource.items, resource.syncedAt, statusOf],
+    [resource.server, resource.syncedAt, emailCounts],
   );
 
   const openDetails = (patient: Patient) => {
@@ -199,21 +198,6 @@ export default function Patients() {
         nounPlural="patients"
         resource={resource}
         searchPlaceholder="Search name, phone, email…"
-        searchFields={(p) => [
-          p.patient_code,
-          p.patient_id,
-          p.legacy_patient_code,
-          p.name,
-          p.email,
-          p.phone,
-          p.hospital_name,
-          p.branch_name,
-          p.address_line_1,
-          p.city,
-          p.state,
-          p.pincode,
-          p.address,
-        ]}
         facets={FACETS}
         dateOf={(p) => p.created_at}
         dateLabel="Registered"
@@ -243,14 +227,6 @@ export default function Patients() {
         onEdit={(p) => openEditor(p)}
         onDelete={(p) => api.delete(`patients/${p.id}`)}
         nameOf={(p) => formatPatientDisplayName(p.name, p.patient_id)}
-        viewProfile={(p) => ({
-          name: p.name,
-          sub: patientCode(p),
-          avatarSrc: p.profile_image_url,
-          status: activeStatus(p.status === 'ACTIVE'),
-        })}
-        view="drawer"
-        viewOpenLabel="Open full profile"
         onRowClick={openDetails}
         minTableWidth={720}
         enableDesktopCardView

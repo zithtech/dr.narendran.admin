@@ -36,6 +36,8 @@ export interface ProfileRowData {
     | { label: string; name: string; href: string; external?: boolean }
     | { label: string; name: string; onClick: () => void }
     | undefined;
+  /** Controls at the end of the row, where one `action` is not enough. */
+  extra?: ReactNode;
   /** A way to reach the record: listed in the "Reach out" card. */
   reach?: boolean;
 }
@@ -153,8 +155,9 @@ export function ProfileSection({
       </div>
       {rows.length > 0 && (
         <dl className="profile-rows">
-          {rows.map((row) => (
-            <div key={row.label} className="profile-row">
+          {rows.map((row, i) => (
+            // Labels may repeat, e.g. two strengths of one dosage form.
+            <div key={`${i}:${row.label}`} className="profile-row">
               <span className="profile-row-mark" aria-hidden="true">
                 {row.mark ?? markOf(row.label)}
               </span>
@@ -170,6 +173,7 @@ export function ProfileSection({
                 </dd>
               </div>
               {row.action && <RowAction action={row.action} />}
+              {row.extra}
             </div>
           ))}
         </dl>
