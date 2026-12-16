@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from 'react-router';
 import brandLogoImg from '../../assets/brand-logo.png';
 import { cx } from '../ui/primitives';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
-import type { NavCategory, NavModule } from './navigationConfig';
+import { getProfilePath, type NavCategory, type NavModule } from './navigationConfig';
 
 interface SubNavbarProps {
   activeCategory: NavCategory | null;
@@ -32,6 +32,8 @@ export function SubNavbar({
 }: SubNavbarProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const profilePath = getProfilePath(currentRole);
+  const profileTitle = `${currentRole?.toUpperCase() === 'DOCTOR' ? 'Doctor' : 'Patient'} Profile`;
 
   const [logoError, setLogoError] = useState<boolean>(false);
 
@@ -163,18 +165,18 @@ export function SubNavbar({
 
       {/* 4. Footer at the end of sidenav */}
       <div className="ui-sidebar-footer">
-        {currentRole?.toUpperCase() === 'DOCTOR' && (
+        {profilePath && (
           <button
             type="button"
             className="ui-sidebar-logout-btn"
             style={{ marginBottom: 6, color: '#2563eb' }}
             onClick={() => {
               if (navigate) {
-                void navigate('/doctor/profile');
+                void navigate(profilePath);
               }
             }}
-            title="View Doctor Profile"
-            aria-label="Doctor Profile"
+            title={`View ${profileTitle}`}
+            aria-label={profileTitle}
           >
             <User size={15} />
             <span>My Profile</span>
