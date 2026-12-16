@@ -189,6 +189,8 @@ export interface DataViewProps<T extends { id: string }> {
    * filters and sort to the server instead of applying them itself.
    */
   resource: Resource<T> & { server?: ServerPaging<T> };
+  /** Optional summary (e.g. stat cards) shown between the header and the list. */
+  stats?: ReactNode;
   searchPlaceholder: string;
   searchFields: (item: T) => (string | null | undefined)[];
   /** Search text the list starts with, e.g. from a link. */
@@ -348,6 +350,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     noun,
     nounPlural,
     resource,
+    stats,
     searchPlaceholder,
     searchFields,
     initialSearch = '',
@@ -1456,6 +1459,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         isWorkspace ? 'ui-page--workspace' : 'space-y-3',
         accent === 'teal' && 'ui-theme-teal',
         CARD_SCROLL.page,
+        Boolean(stats) && 'ui-page--fill-tall',
         concealed && 'hidden!',
       )}
     >
@@ -1471,6 +1475,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           trailing={afterCreateAction}
         />
       )}
+
+      {stats}
 
       {error && <Alert>{error}</Alert>}
 

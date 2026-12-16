@@ -106,6 +106,9 @@ function normalizeModulePermission(
 const MODULE_NOUNS: Record<string, { singular: string; plural: string }> = {
   HOSPITALS: { singular: 'hospital', plural: 'hospitals' },
   BRANCHES: { singular: 'branch', plural: 'branches' },
+  ROOMS: { singular: 'room', plural: 'rooms' },
+  BEDS: { singular: 'bed', plural: 'beds' },
+  BED_BOOKINGS: { singular: 'bed booking', plural: 'bed bookings' },
   REFERRALS: { singular: 'referral', plural: 'referrals' },
   DOCTORS: { singular: 'doctor', plural: 'doctors' },
   AVAILABILITY: { singular: 'availability slot', plural: 'availability slots' },
