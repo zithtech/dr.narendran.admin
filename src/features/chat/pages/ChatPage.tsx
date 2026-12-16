@@ -233,6 +233,9 @@ export function ChatPage() {
   const [myPatients, setMyPatients] = useState<ChatRecipient[]>([]);
   const [myPatientsError, setMyPatientsError] = useState<string | null>(null);
   const myPatientsRef = useRef<ChatRecipient[]>([]);
+  // Whether the open conversation is at its latest message, so that new ones
+  // count as read. False while the user is reading further up.
+  const followingOpenChatRef = useRef(true);
   // The server emits each chat:message to several rooms this socket may be in,
   // so the same message can arrive more than once; count it only once.
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
@@ -351,6 +354,8 @@ export function ChatPage() {
         }
       }
 
+      const isReadNow = activeConversationId === convId && followingOpenChatRef.current;
+
       if (effectiveRole === 'DOCTOR') {
         const { senderId, fromPatient } = meta;
         const isRow = (p: ChatRecipient): boolean =>
@@ -368,7 +373,7 @@ export function ChatPage() {
             last_message_type: meta.messageType,
             last_message_at: meta.sentAt,
             unread_count:
-              activeConversationId === meta.conversationId
+              isReadNow
                 ? 0
                 : (current.unread_count ?? 0) + (fromPatient ? 1 : 0),
           };
@@ -387,12 +392,11 @@ export function ChatPage() {
 
         if (index !== -1) {
           const current = prev[index]!;
-          const isViewingThis = activeConversationId === convId;
           const updatedConv: ChatConversation = {
             ...current,
             last_message: msgText,
             last_message_at: now,
-            unread_count: isViewingThis
+            unread_count: isReadNow
               ? 0
               : (current.unread_count || 0) + (isFromOtherParticipant(current, meta, currentUserId) ? 1 : 0),
           };
@@ -483,7 +487,7 @@ export function ChatPage() {
     });
   }, [activeTab, doctors, patients, myPatients, otherUsers, effectiveRole, currentUserId, currentUsername, searchQuery]);
 
-  // A conversation was opened (and so read): clear its badge in Direct
+  // A conversation was opened or read to the end: clear its badge in Direct
   // Messages and in My Patients alike.
   const clearUnread = useCallback((conversationId: string) => {
     setConversations((prev) =>
@@ -1054,6 +1058,10 @@ export function ChatPage() {
             }}
             onMessageSent={handleMessageSent}
             onMessageDeleted={refreshPreviews}
+            onFollowingChange={(following) => {
+              followingOpenChatRef.current = following;
+            }}
+            onMessagesRead={clearUnread}
           />
         ) : (
           <ChatEmptyState

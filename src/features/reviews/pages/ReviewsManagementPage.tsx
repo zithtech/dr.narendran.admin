@@ -176,8 +176,10 @@ export function ReviewsManagementPage() {
 
   return (
     <>
+      {/* The keys keep each section's search and filters its own. */}
       {section === 'reviews' ? (
         <DataView<DoctorReviewItem>
+          key="reviews"
           {...common}
           prefsKey="ADMIN_REVIEWS"
           noun="review"
@@ -231,6 +233,7 @@ export function ReviewsManagementPage() {
         />
       ) : (
         <DataView<DoctorRow>
+          key="doctors"
           {...common}
           prefsKey="ADMIN_REVIEW_DOCTORS"
           noun="doctor"

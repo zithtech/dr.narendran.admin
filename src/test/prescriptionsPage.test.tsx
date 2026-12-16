@@ -49,6 +49,29 @@ const stat = (label: string) =>
     .closest('li')!;
 
 describe('Prescriptions page', () => {
+  it('finds a prescription older than the first page', async () => {
+    const all = Array.from({ length: 230 }, (_, i) => rx(String(i + 1), {}));
+    vi.mocked(api.get).mockImplementation((_url, config) => {
+      const { limit, offset } = config?.params as { limit: number; offset: number };
+      // One was added while loading, so the second page starts with a repeated row.
+      const from = offset ? offset - 1 : 0;
+      return Promise.resolve({ data: { data: all.slice(from, from + limit) } });
+    });
+    openPage();
+    await waitFor(() => expect(stat('Prescriptions')).toHaveTextContent('230'));
+    expect(api.get).toHaveBeenCalledTimes(2);
+    fireEvent.change(screen.getByPlaceholderText(/^Search/), { target: { value: 'Patient 230' } });
+    expect(await screen.findByText('Patient 230')).toBeInTheDocument();
+  });
+
+  it('stops when the server ignores the page it is asked for', async () => {
+    const all = Array.from({ length: 200 }, (_, i) => rx(String(i + 1), {}));
+    vi.mocked(api.get).mockResolvedValue({ data: { data: all } });
+    openPage();
+    await waitFor(() => expect(stat('Prescriptions')).toHaveTextContent('200'));
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
   it('lists the prescriptions under the figures', async () => {
     openPage();
     await screen.findByText('Patient 1');

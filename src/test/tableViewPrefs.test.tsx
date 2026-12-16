@@ -89,6 +89,19 @@ describe('useTableViewPrefs', () => {
     expect(result.current[0].density).toBe('compact');
   });
 
+  it('keeps a change that was already saved when the first load finally answers', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    vi.mocked(api.get).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { result } = open();
+    act(() => result.current[1](compact));
+    await settle(500);
+    expect(stored()).toEqual({ ...compact, unsaved: false });
+    answer({ data: { prefs: roomy } });
+    await settle();
+    expect(result.current[0].density).toBe('compact');
+    expect(stored()).toEqual({ ...compact, unsaved: false });
+  });
+
   it('never lets a slow older save finish after a newer one', async () => {
     let finishFirst: (value: unknown) => void = () => undefined;
     vi.mocked(api.put).mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));

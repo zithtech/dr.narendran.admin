@@ -39,6 +39,9 @@ import { PrescriptionTemplatesPage } from './PrescriptionTemplatesPage';
 const TITLE = 'Prescriptions & Consultations';
 const SUBTITLE = 'Doctor prescriptions, patient history, adherence tracking and PDF generation.';
 
+/** All prescriptions are loaded, this many per request; the server's default is the newest 100. */
+const PAGE_SIZE = 200;
+
 /** The server sends a doctor only their own prescriptions, so there is no doctor to filter by. */
 const DOCTOR_FACETS = PRESCRIPTION_FACETS.filter((f) => f.id !== 'doctor');
 
@@ -55,7 +58,7 @@ export default function PrescriptionsPage() {
   const [viewing, setViewing] = useState<Prescription | null>(null);
   const [editing, setEditing] = useState<Prescription | null>(null);
 
-  const resource = useResource<Prescription>('/prescriptions', 'prescriptions');
+  const resource = useResource<Prescription>('/prescriptions', 'prescriptions', PAGE_SIZE);
 
   const changeSection = (next: PrescriptionSection) => {
     setSearchParams((prev) => {

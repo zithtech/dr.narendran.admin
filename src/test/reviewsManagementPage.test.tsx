@@ -132,6 +132,26 @@ describe('Ratings & Reviews', () => {
     expect(screen.getByText('Meena S')).toBeInTheDocument();
   });
 
+  it('keeps the search and filters of one section out of the other', async () => {
+    await openPage();
+    fireEvent.change(screen.getByPlaceholderText('Search patient, doctor, comment…'), {
+      target: { value: 'Ravi' },
+    });
+    await waitFor(() => expect(lastQuery()?.search).toBe('Ravi'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Doctor Summaries' }));
+    const doctorSearch = screen.getByPlaceholderText('Search doctor, speciality…');
+    expect(doctorSearch).toHaveValue('');
+    expect(await screen.findByText('Dr. Asha Menon')).toBeInTheDocument();
+    expect(screen.getByText('Dr. Kiran Rao')).toBeInTheDocument();
+
+    fireEvent.change(doctorSearch, { target: { value: 'Kiran' } });
+    fireEvent.click(screen.getByRole('button', { name: 'All Reviews' }));
+    expect(screen.getByPlaceholderText('Search patient, doctor, comment…')).toHaveValue('');
+    expect(await screen.findByText('Ravi Kumar')).toBeInTheDocument();
+    await waitFor(() => expect(lastQuery()?.search).toBeUndefined());
+  });
+
   it('shows one doctor’s reviews from the Doctor Summaries tab', async () => {
     await openPage();
     fireEvent.click(screen.getByRole('button', { name: 'Doctor Summaries' }));

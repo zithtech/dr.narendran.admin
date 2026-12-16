@@ -80,6 +80,10 @@ export interface ChatConversationViewProps {
   onMessageSent?: (msg: ChatMessage) => void;
   /** A message was deleted here, so the chat list's preview may be out of date. */
   onMessageDeleted?: () => void;
+  /** Whether new messages here are read as they arrive; false while scrolled up. */
+  onFollowingChange?: (following: boolean) => void;
+  /** Everything in this conversation has now been read. */
+  onMessagesRead?: (conversationId: string) => void;
 }
 
 function formatMessageTime(dateString?: string): string {
@@ -140,6 +144,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
   onBack,
   onMessageSent,
   onMessageDeleted,
+  onFollowingChange,
+  onMessagesRead,
 }) => {
   const authUser = useMemo(() => getAuthenticatedUser(), []);
   const resolvedCurrentUserId = currentUserId || authUser.id;
@@ -216,13 +222,34 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
   const followingRef = useRef(true);
   const lastScrollTopRef = useRef(0);
 
+  // The chat list's badges follow these two. Read at call time, so that a new
+  // callback from the parent does not reload the conversation.
+  const readCallbacksRef = useRef({ onFollowingChange, onMessagesRead });
+  useLayoutEffect(() => {
+    readCallbacksRef.current = { onFollowingChange, onMessagesRead };
+  }, [onFollowingChange, onMessagesRead]);
+  const setFollowing = useCallback((following: boolean) => {
+    followingRef.current = following;
+    readCallbacksRef.current.onFollowingChange?.(following);
+  }, []);
+  const markRead = useCallback((convId: string) => {
+    void chatApi.markAsRead(convId);
+    readCallbacksRef.current.onMessagesRead?.(convId);
+  }, []);
+
   /** The user is at the latest message, so those that were waiting are now read. */
   const catchUp = useCallback(() => {
-    followingRef.current = true;
+    setFollowing(true);
     if (!unseenConvRef.current) return;
-    void chatApi.markAsRead(unseenConvRef.current);
+    markRead(unseenConvRef.current);
     unseenConvRef.current = null;
     setUnseenIds([]);
+  }, [markRead, setFollowing]);
+
+  /** Takes a deleted message out of the list, and out of those still waiting to be seen. */
+  const removeMessage = useCallback((id: string, type: DeleteMessageType) => {
+    setMessages((prev) => applyDeletion(prev, id, type));
+    setUnseenIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev));
   }, []);
 
   const handleHistoryScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -231,7 +258,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     lastScrollTopRef.current = scrollTop;
     if (scrollHeight - clientHeight - scrollTop <= NEAR_BOTTOM_PX) catchUp();
     // Not on the way down: a smooth scroll to the end passes through here too.
-    else if (movedUp) followingRef.current = false;
+    else if (movedUp) setFollowing(false);
   };
 
   const scrollToBottom = useCallback((smooth = true) => {
@@ -342,7 +369,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     setError(null);
     unseenConvRef.current = null;
     setUnseenIds([]);
-    followingRef.current = true;
+    setFollowing(true);
     setOlder(NO_OLDER);
     setOlderError(false);
     setLoadingOlder(false);
@@ -393,7 +420,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
         chatSocket.joinConversation(convId);
 
         // Mark as read
-        void chatApi.markAsRead(convId);
+        markRead(convId);
       }
     } catch (err: any) {
       if (!isCurrent()) return;
@@ -404,7 +431,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
         setTimeout(() => scrollToBottom(false), 50);
       }
     }
-  }, [recipient, initialConversationId, scrollToBottom]);
+  }, [recipient, initialConversationId, scrollToBottom, markRead, setFollowing]);
 
   useEffect(() => {
     if (recipient) {
@@ -512,7 +539,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
         });
         if (followingRef.current) {
           setTimeout(() => scrollToBottom(true), 30);
-          void chatApi.markAsRead(conversationId);
+          markRead(conversationId);
         } else if (
           !isMessageFromMe(msg, null, resolvedCurrentUserId) &&
           !document.getElementById(`chat-msg-${msg.id}`)
@@ -561,7 +588,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       if ((data.conversation_id || data.conversationId) !== conversationId) return;
       const messageId = data.message_id || data.messageId;
       const forMe = data.deleteType === 'FOR_ME' || data.deleteForEveryone === false;
-      setMessages((prev) => applyDeletion(prev, messageId, forMe ? 'FOR_ME' : 'FOR_EVERYONE'));
+      removeMessage(messageId, forMe ? 'FOR_ME' : 'FOR_EVERYONE');
     };
 
     chatSocket.on('chat:message', handleIncomingMessage);
@@ -579,7 +606,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
       chatSocket.off('chat:message:delivered', handleDeliveryReceipt);
       chatSocket.off('chat:delivery', handleDeliveryReceipt);
     };
-  }, [conversationId, scrollToBottom, resolvedCurrentUserId]);
+  }, [conversationId, scrollToBottom, resolvedCurrentUserId, markRead, removeMessage]);
 
   // Auto focus input when ready, unless the user is typing in another field
   // (e.g. the Directory Search): the two inputs must not take focus from each other.
@@ -973,7 +1000,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
     await chatApi.deleteMessage(conversationId, id, type);
     onMessageDeleted?.();
     if (loadIdRef.current !== loadId) return;
-    setMessages((prev) => applyDeletion(prev, id, type));
+    removeMessage(id, type);
     setMessageToDelete(null);
   };
 

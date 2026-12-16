@@ -134,6 +134,8 @@ export function useTableViewPrefs(tableName: string | null) {
     tableKey === null ? DEFAULT_TABLE_PREFS : readCopy(storageKeyOf(userId, tableKey)).prefs,
   );
   const saveTimer = useRef<number | undefined>(undefined);
+  /** Counts the user's edits, so a load can tell whether one was made meanwhile. */
+  const revision = useRef(0);
 
   useEffect(() => {
     if (tableKey === null || !userId) return;
@@ -141,10 +143,13 @@ export function useTableViewPrefs(tableName: string | null) {
     let left = false;
 
     const load = async () => {
+      const loadedAt = revision.current;
       const response = await api.get<{ prefs?: unknown } | undefined>(urlOf(tableKey));
       const saved = response?.data?.prefs;
-      // A change made while this was loading is newer than the answer.
-      if (left || saved === undefined || readCopy(storageKey).unsaved) return;
+      // A change made while this was loading is newer than the answer, even when
+      // it has been saved since. `unsaved` covers one made in another tab.
+      if (left || saved === undefined || revision.current !== loadedAt) return;
+      if (readCopy(storageKey).unsaved) return;
       const next = parsePrefs(saved);
       writeCopy(storageKey, { prefs: next, unsaved: false });
       setPrefs(next);
@@ -164,6 +169,7 @@ export function useTableViewPrefs(tableName: string | null) {
 
   const update = useCallback(
     (next: TableViewPrefs) => {
+      revision.current += 1;
       setPrefs(next);
       if (tableKey === null) return;
       writeCopy(storageKeyOf(userId, tableKey), { prefs: next, unsaved: true });

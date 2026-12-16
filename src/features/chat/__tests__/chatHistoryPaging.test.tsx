@@ -38,8 +38,15 @@ const page = (from: number, to: number, hasMore: boolean): ChatMessagePage => ({
 });
 const recipient: ChatRecipient = { id: 'p1', name: 'Pat', role: 'PATIENT' };
 const getPage = vi.mocked(chatApi.getMessagePage);
+const onFollowingChange = vi.fn();
+const onMessagesRead = vi.fn();
 const view = (conversationId: string | null = 'c1') => (
-  <ChatConversationView recipient={recipient} conversationId={conversationId} />
+  <ChatConversationView
+    recipient={recipient}
+    conversationId={conversationId}
+    onFollowingChange={onFollowingChange}
+    onMessagesRead={onMessagesRead}
+  />
 );
 const shown = () => screen.getAllByText(/^message \d+$/).map((e) => e.textContent);
 const loadButton = () => screen.findByRole('button', { name: 'Load Previous Messages' });
@@ -174,6 +181,33 @@ describe('a message arriving while reading further up', () => {
     fireEvent.click(newButton()!);
     expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
     expect(chatApi.markAsRead).toHaveBeenCalledExactlyOnceWith('c1');
+    expect(newButton()).not.toBeInTheDocument();
+  });
+
+  it('tells the chat list when messages stay unread and when they are read', async () => {
+    await open();
+    expect(onMessagesRead).toHaveBeenCalledWith('c1');
+    onMessagesRead.mockClear();
+    scrollTo(1500);
+    scrollTo(300);
+    expect(onFollowingChange).toHaveBeenLastCalledWith(false);
+    receive(msg(7));
+    expect(onMessagesRead).not.toHaveBeenCalled();
+    scrollTo(1480);
+    expect(onFollowingChange).toHaveBeenLastCalledWith(true);
+    expect(onMessagesRead).toHaveBeenCalledExactlyOnceWith('c1');
+  });
+
+  it.each([true, false])('forgets a waiting message once it is deleted (for everyone: %s)', async (deleteForEveryone) => {
+    await open();
+    scrollTo(1500);
+    scrollTo(300);
+    receive(msg(7));
+    receive(msg(8));
+    const onDeleted = vi.mocked(chatSocket.on).mock.calls.filter(([e]) => e === 'chat:message:deleted').at(-1)![1];
+    act(() => { onDeleted({ conversationId: 'c1', messageId: 'm7', deleteForEveryone }); });
+    expect(newButton()).toHaveTextContent('New message');
+    act(() => { onDeleted({ conversationId: 'c1', messageId: 'm8', deleteForEveryone }); });
     expect(newButton()).not.toBeInTheDocument();
   });
 
