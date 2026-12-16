@@ -1,17 +1,19 @@
 import { App } from 'antd';
-import { Ban, BedDouble, ClipboardList, Eye, LogOut, Pencil, UserCheck } from 'lucide-react';
-import { useState } from 'react';
+import { Ban, ClipboardList, Eye, LogOut, Pencil } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { type Column, DataView, type Facet, PrimaryCell } from '../../../components/ui/DataView';
-import { Badge } from '../../../components/ui/primitives';
+import { PatientNameCell } from '../../../components/PatientListParts';
+import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
+import { ActivityCell, Badge } from '../../../components/ui/primitives';
+import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
-import { formatExportDate } from '../../../lib/format';
+import { filled, formatExportDate, monthKey, monthLabel, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
 import BedBookingModal from '../components/BedBookingModal';
-import { BookingDrawer } from '../components/WardDrawers';
-import { RowAction, StatCards, WardCard } from '../components/WardUi';
+import { BookingDrawer, stayLength } from '../components/WardDrawers';
+import { RowAction, TwoLineCell, WardCard } from '../components/WardUi';
 import {
   type Bed,
   type BedBooking,
@@ -19,12 +21,37 @@ import {
   BOOKING_STATUSES,
   type BookingStatus,
   formatDateTime,
+  ROOM_TYPES,
   roomLabel,
 } from '../types';
+import { bookingStats } from '../wardStats';
 
 // Names and numbers repeat across patients and branches, so each choice also
 // carries what tells them apart.
 const FACETS: Facet<BedBooking>[] = [
+  {
+    id: 'branch',
+    label: 'Branches',
+    allLabel: 'All branches',
+    quick: true,
+    value: (b) => b.branch_name,
+  },
+  {
+    id: 'room_type',
+    label: 'Room type',
+    allLabel: 'All room types',
+    quick: true,
+    value: (b) => b.room_type,
+    order: ROOM_TYPES,
+  },
+  {
+    id: 'booking_status',
+    label: 'Booking status',
+    allLabel: 'All statuses',
+    quick: true,
+    value: (b) => b.booking_status,
+    order: BOOKING_STATUSES,
+  },
   {
     id: 'patient',
     label: 'Patient',
@@ -44,17 +71,44 @@ const FACETS: Facet<BedBooking>[] = [
     value: (b) => `${b.bed_number} · Room ${b.room_number} (${b.branch_name})`,
   },
   {
-    id: 'booking_status',
-    label: 'Booking Status',
-    allLabel: 'All statuses',
-    value: (b) => b.booking_status,
-    order: BOOKING_STATUSES,
+    id: 'admitted',
+    label: 'Admitted',
+    allLabel: 'All months',
+    value: (b) => monthKey(b.admission_date),
+    optionLabel: monthLabel,
+    sortBy: 'value-desc',
   },
+];
+
+const COLUMN_GROUPS = [
+  { id: 'patient', label: 'Patient', description: 'Who is admitted.' },
+  { id: 'allocation', label: 'Bed allocation', description: 'Room, bed, hospital and branch.' },
+  { id: 'stay', label: 'Stay & status', description: 'Admission, discharge and recent changes.' },
 ];
 
 const StatusBadge = ({ status }: { status: BookingStatus }) => (
   <Badge tone={BOOKING_STATUS_TONE[status]}>{status}</Badge>
 );
+
+/** "3 days so far", "stayed 2 days", or nothing for a cancelled booking. */
+function stayNote(b: BedBooking): string {
+  if (b.booking_status === 'Cancelled') return 'Cancelled';
+  if (b.booking_status === 'Active') return `${stayLength(b.admission_date, Date.now())} so far`;
+  return b.discharge_date
+    ? `Stayed ${stayLength(b.admission_date, new Date(b.discharge_date).getTime())}`
+    : '—';
+}
+
+function lastActivity(b: BedBooking) {
+  if (b.booking_status === 'Discharged' && b.discharge_date) {
+    return { label: 'Discharged', when: timeAgo(b.discharge_date) };
+  }
+  if (b.booking_status === 'Cancelled') return { label: 'Cancelled', when: timeAgo(b.updated_at) };
+  if (b.updated_at && b.updated_at !== b.created_at) {
+    return { label: 'Booking updated', when: timeAgo(b.updated_at) };
+  }
+  return { label: 'Bed booked', when: timeAgo(b.created_at) };
+}
 
 export default function BedBookingsPage() {
   const resource = useResource<BedBooking>('bed-bookings', 'bed bookings');
@@ -63,7 +117,15 @@ export default function BedBookingsPage() {
   const { canUpdate, canDelete } = usePermission();
   const [editing, setEditing] = useState<{ booking: BedBooking | null } | null>(null);
   const [viewing, setViewing] = useState<BedBooking | null>(null);
-  const bookings = resource.items;
+  const stats = useMemo(
+    () =>
+      bookingStats(
+        resource.items,
+        availableBeds.syncedAt ? availableBeds.items.length : null,
+        new Date(resource.syncedAt ?? 0),
+      ),
+    [resource.items, resource.syncedAt, availableBeds.items, availableBeds.syncedAt],
+  );
 
   const refresh = () => Promise.all([resource.refresh(), availableBeds.refresh()]);
 
@@ -122,60 +184,82 @@ export default function BedBookingsPage() {
     {
       id: 'patient_name',
       header: 'Patient',
+      group: 'patient',
+      hideable: false,
       sort: (b) => b.patient_name.toLowerCase(),
-      exportValue: (b) => b.patient_name,
+      exportAs: [
+        { header: 'Patient Name', value: (b) => b.patient_name },
+        { header: 'Patient Code', value: (b) => b.patient_code },
+        { header: 'Mobile Number', value: (b) => b.patient_phone },
+      ],
       cell: (b) => (
-        <PrimaryCell
-          name={b.patient_name}
-          sub={b.patient_code ?? b.patient_phone ?? ''}
-          onOpen={() => setViewing(b)}
+        <PatientNameCell name={b.patient_name} code={b.patient_code} onOpen={() => setViewing(b)} />
+      ),
+    },
+    {
+      id: 'room_bed',
+      header: 'Room & bed',
+      group: 'allocation',
+      sort: (b) => `${b.room_number}-${b.bed_number}`.toLowerCase(),
+      exportAs: [
+        { header: 'Room', value: roomLabel },
+        { header: 'Bed', value: (b) => b.bed_number },
+        { header: 'Room Type', value: (b) => b.room_type },
+      ],
+      cell: (b) => (
+        <TwoLineCell
+          main={`Room ${b.room_number} · Bed ${b.bed_number}`}
+          sub={[b.room_name, b.room_type].filter(Boolean).join(' · ')}
         />
       ),
     },
     {
-      id: 'room_number',
-      header: 'Room',
-      sort: (b) => b.room_number.toLowerCase(),
-      exportValue: roomLabel,
-      cell: roomLabel,
-    },
-    {
-      id: 'bed_number',
-      header: 'Bed',
-      sort: (b) => b.bed_number.toLowerCase(),
-      exportValue: (b) => b.bed_number,
-      cell: (b) => b.bed_number,
-    },
-    {
-      id: 'branch_name',
-      header: 'Branch',
+      id: 'location',
+      header: 'Hospital & branch',
+      group: 'allocation',
       hideBelow: 'xl',
-      sort: (b) => b.branch_name.toLowerCase(),
-      exportValue: (b) => b.branch_name,
-      cell: (b) => b.branch_name,
+      sort: (b) => (b.hospital_name ?? '').toLowerCase(),
+      exportAs: [
+        { header: 'Hospital', value: (b) => b.hospital_name },
+        { header: 'Branch', value: (b) => b.branch_name },
+      ],
+      cell: (b) => <TwoLineCell main={filled(b.hospital_name) ?? 'Unknown'} sub={b.branch_name} />,
     },
     {
       id: 'admission_date',
       header: 'Admitted',
+      group: 'stay',
       hideBelow: 'md',
       sort: (b) => new Date(b.admission_date).getTime(),
       exportValue: (b) => formatExportDate(b.admission_date, true),
-      cell: (b) => formatDateTime(b.admission_date),
+      cell: (b) => <TwoLineCell main={formatDateTime(b.admission_date)} sub={stayNote(b)} />,
     },
     {
       id: 'discharge_date',
       header: 'Discharged',
+      group: 'stay',
       hideBelow: 'lg',
       sort: (b) => (b.discharge_date ? new Date(b.discharge_date).getTime() : 0),
       exportValue: (b) => formatExportDate(b.discharge_date, true),
-      cell: (b) => formatDateTime(b.discharge_date),
+      cell: (b) =>
+        b.discharge_date ? formatDateTime(b.discharge_date) : <span className="ui-muted">—</span>,
     },
     {
       id: 'booking_status',
       header: 'Status',
+      group: 'stay',
       sort: (b) => BOOKING_STATUSES.indexOf(b.booking_status),
       exportValue: (b) => b.booking_status,
       cell: (b) => <StatusBadge status={b.booking_status} />,
+    },
+    {
+      id: 'activity',
+      header: 'Last activity',
+      group: 'stay',
+      hideBelow: 'xl',
+      sort: (b) => new Date(b.updated_at || b.created_at).getTime(),
+      export: false,
+      cell: (b) => <ActivityCell {...lastActivity(b)} />,
     },
   ];
 
@@ -183,35 +267,21 @@ export default function BedBookingsPage() {
     <>
       <DataView
         moduleSlug="BED_BOOKINGS"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Bed booking summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
         title="Bed Booking"
         subtitle="Admit patients to beds, discharge them and cancel bookings."
         icon={ClipboardList}
         noun="booking"
         nounPlural="bookings"
         resource={resource}
-        stats={
-          <StatCards
-            ready={resource.syncedAt !== null && availableBeds.syncedAt !== null}
-            stats={[
-              {
-                label: 'Total Bookings',
-                value: bookings.length,
-                icon: ClipboardList,
-              },
-              {
-                label: 'Active Admissions',
-                value: bookings.filter(isActive).length,
-                icon: UserCheck,
-              },
-              {
-                label: 'Available Beds',
-                value: availableBeds.items.length,
-                icon: BedDouble,
-              },
-            ]}
-          />
-        }
-        searchPlaceholder="Search patient, room, bed…"
+        searchPlaceholder="Search patient, phone, room, bed…"
         searchFields={(b) => [
           b.patient_name,
           b.patient_code,
@@ -219,6 +289,9 @@ export default function BedBookingsPage() {
           b.room_number,
           b.room_name,
           b.bed_number,
+          b.branch_name,
+          b.hospital_name,
+          b.remarks,
         ]}
         facets={FACETS}
         dateOf={(b) => b.admission_date}
@@ -249,22 +322,29 @@ export default function BedBookingsPage() {
         )}
         onRowClick={setViewing}
         activeId={viewing?.id ?? null}
-        minTableWidth={860}
+        minTableWidth={900}
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(b) => (
           <WardCard
             key={b.id}
             name={b.patient_name}
-            subtitle={b.patient_code ?? b.patient_phone ?? ''}
+            subtitle={[b.patient_code, b.patient_phone].filter(Boolean).join(' · ')}
             icon={ClipboardList}
             status={<StatusBadge status={b.booking_status} />}
             details={[
               { label: 'Room', value: roomLabel(b) },
               { label: 'Bed', value: b.bed_number },
               { label: 'Admitted', value: formatDateTime(b.admission_date) },
-              { label: 'Discharged', value: formatDateTime(b.discharge_date) },
+              {
+                label: b.booking_status === 'Discharged' ? 'Discharged' : 'Stay',
+                value:
+                  b.booking_status === 'Discharged'
+                    ? formatDateTime(b.discharge_date)
+                    : stayNote(b),
+              },
             ]}
+            footnote={`${lastActivity(b).label} ${lastActivity(b).when}`}
             onView={() => setViewing(b)}
             onEdit={mayUpdate(b) ? () => setEditing({ booking: b }) : undefined}
             actions={closeActions(b)}

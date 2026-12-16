@@ -85,7 +85,9 @@ function serve(routes: Record<string, unknown[]>) {
   });
 }
 
-const stat = (label: string) => within(screen.getByText(label).closest('.ui-dash-stat-card')!);
+/** One card of the summary strip above a list. */
+const stat = (label: string) => within(screen.getByText(label).closest('li')!);
+const alerts = () => screen.getAllByRole('alert').map((a) => a.textContent);
 
 describe('rooms, beds and bookings', () => {
   beforeEach(() => {
@@ -96,10 +98,12 @@ describe('rooms, beds and bookings', () => {
   it('shows the room totals', async () => {
     serve({ rooms: [room, { ...room, id: 'r2', room_number: '102', status: 'Inactive' }] });
     renderWithProviders(<RoomsPage />);
-    await waitFor(() => expect(stat('Total Rooms').getByText('2')).toBeInTheDocument());
-    expect(stat('Active Rooms').getByText('1')).toBeInTheDocument();
-    expect(stat('Inactive Rooms').getByText('1')).toBeInTheDocument();
-    expect(stat('Total Beds').getByText('4')).toBeInTheDocument();
+    await waitFor(() => expect(stat('Total rooms').getByText('2')).toBeInTheDocument());
+    expect(stat('Total rooms').getByText('1 branch')).toBeInTheDocument();
+    expect(stat('Active rooms').getByText('1')).toBeInTheDocument();
+    expect(stat('Active rooms').getByText('1 inactive')).toBeInTheDocument();
+    expect(stat('Total beds').getByText('4')).toBeInTheDocument();
+    expect(stat('Occupancy').getByText('50%')).toBeInTheDocument();
   });
 
   it('requires a room number and type, and shows the API error', async () => {
@@ -111,15 +115,19 @@ describe('rooms, beds and bookings', () => {
     renderWithProviders(<RoomModal room={null} onClose={vi.fn()} onSaved={onSaved} />);
     await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('b1'));
 
+    // No errors until the first try to save; then each shows under its own field.
+    expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create Room' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Room number is required.');
+    expect(alerts()).toEqual(['Room number is required.', 'Please select a room type.']);
+    expect(screen.getByPlaceholderText('e.g. 101')).toHaveFocus();
     fireEvent.change(screen.getByPlaceholderText('e.g. 101'), { target: { value: '101' } });
+    expect(alerts()).toEqual(['Please select a room type.']);
     fireEvent.click(screen.getByRole('button', { name: 'Create Room' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Please select a room type.');
     expect(api.post).not.toHaveBeenCalled();
 
     vi.mocked(api.post).mockRejectedValueOnce(new Error('This room number already exists'));
-    fireEvent.change(screen.getByLabelText('Room Type'), { target: { value: 'ICU' } });
+    fireEvent.click(screen.getByRole('button', { name: /ICU/ }));
+    expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create Room' }));
     expect(await screen.findByText('This room number already exists')).toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
@@ -159,14 +167,31 @@ describe('rooms, beds and bookings', () => {
     expect(within(branch).queryByText(/South/)).toBeNull();
     fireEvent.change(branch, { target: { value: 'b4' } });
 
-    fireEvent.change(screen.getByPlaceholderText('e.g. 101'), { target: { value: '101' } });
-    fireEvent.change(screen.getByLabelText('Room Type'), { target: { value: 'ICU' } });
+    fireEvent.change(screen.getByPlaceholderText('e.g. 101'), { target: { value: ' 101 ' } });
+    fireEvent.click(screen.getByRole('button', { name: /ICU/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Create Room' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(api.post).toHaveBeenCalledWith(
       'rooms',
-      expect.objectContaining({ hospital_id: 'h2', branch_id: 'b4', room_number: '101' }),
+      expect.objectContaining({
+        hospital_id: 'h2',
+        branch_id: 'b4',
+        room_number: '101',
+        room_type: 'ICU',
+        status: 'Active',
+      }),
     );
+  });
+
+  it('locks the location of a room with beds and keeps an occupied room active', () => {
+    serve({ 'rooms/hospitals': [{ id: 'h1', name: 'City Hospital', hospital_code: null }] });
+    renderWithProviders(<RoomModal room={room} onClose={vi.fn()} onSaved={vi.fn()} />);
+    expect(screen.getByLabelText('Hospital')).toBeDisabled();
+    expect(screen.getByLabelText('Branch')).toBeDisabled();
+    expect(screen.getByText(/its hospital\s+and branch are locked/)).toBeInTheDocument();
+    const status = within(screen.getByRole('group', { name: 'Status' }));
+    expect(status.getByRole('button', { name: /^Active/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(status.getByRole('button', { name: /^Inactive/ })).toBeDisabled();
   });
 
   it('never offers Occupied, and locks the status of an occupied bed', async () => {
@@ -174,16 +199,31 @@ describe('rooms, beds and bookings', () => {
     const { unmount } = renderWithProviders(
       <BedModal bed={bed} onClose={vi.fn()} onSaved={vi.fn()} />,
     );
-    const status = screen.getByLabelText('Status');
-    expect(within(status).queryByText(/Occupied/)).toBeNull();
-    expect(status).toBeEnabled();
+    const status = within(screen.getByRole('group', { name: 'Status' }));
+    expect(status.queryByRole('button', { name: /Occupied/ })).toBeNull();
+    expect(status.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/^Available/),
+      expect.stringMatching(/^Maintenance/),
+      expect.stringMatching(/^Inactive/),
+    ]);
+    fireEvent.click(status.getByRole('button', { name: /Maintenance/ }));
+    expect(status.getByRole('button', { name: /Maintenance/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     unmount();
 
     renderWithProviders(
       <BedModal bed={{ ...bed, status: 'Occupied' }} onClose={vi.fn()} onSaved={vi.fn()} />,
     );
-    expect(screen.getByLabelText('Status')).toBeDisabled();
+    const locked = within(screen.getByRole('group', { name: 'Status' }));
+    expect(locked.getByRole('button', { name: /Occupied/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    for (const button of locked.getAllByRole('button')) expect(button).toBeDisabled();
     expect(screen.getByLabelText('Room')).toBeDisabled();
+    expect(screen.getByText(/room and status are locked/)).toBeInTheDocument();
     await waitFor(() => expect(api.get).toHaveBeenCalled());
   });
 
@@ -214,7 +254,7 @@ describe('rooms, beds and bookings', () => {
       await within(select).findByText(option);
       fireEvent.change(select, { target: { value } });
     }
-    fireEvent.change(screen.getByLabelText(/Admission Date/), {
+    fireEvent.change(screen.getByLabelText(/Admission date/), {
       target: { value: '2026-12-11T10:30' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Book Bed' }));
@@ -246,8 +286,9 @@ describe('rooms, beds and bookings', () => {
     vi.mocked(api.post).mockResolvedValue({ data: booking });
     renderWithProviders(<BedBookingsPage />);
 
-    await waitFor(() => expect(stat('Active Admissions').getByText('1')).toBeInTheDocument());
-    expect(stat('Available Beds').getByText('1')).toBeInTheDocument();
+    await waitFor(() => expect(stat('Active admissions').getByText('1')).toBeInTheDocument());
+    expect(stat('Available beds').getByText('1')).toBeInTheDocument();
+    expect(stat('Total bookings').getByText('1 cancelled')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Discharge Meena' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cancel booking of Meena' })).toBeNull();
 

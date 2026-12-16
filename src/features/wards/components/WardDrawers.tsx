@@ -158,6 +158,7 @@ export function RoomDrawer({
   return (
     <Drawer
       open
+      className="ui-theme-teal"
       onClose={onClose}
       label="Room details"
       title={`Room ${room.room_number}`}
@@ -273,6 +274,7 @@ export function BedDrawer({
   return (
     <Drawer
       open
+      className="ui-theme-teal"
       onClose={onClose}
       label="Bed details"
       title={`Bed ${bed.bed_number}`}
@@ -440,6 +442,7 @@ export function BookingDrawer({
   return (
     <Drawer
       open
+      className="ui-theme-teal"
       onClose={onClose}
       label="Bed booking"
       title={b.patient_name}
