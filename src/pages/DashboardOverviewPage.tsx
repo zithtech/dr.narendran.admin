@@ -22,7 +22,6 @@ import {
   ShoppingBag,
   Star,
   Stethoscope,
-  TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -50,7 +49,9 @@ interface DoctorStatsState {
   completedCount: number;
   totalPatientsCount: number;
   followupsCount: number;
-  rating: number;
+  /** Average of the doctor's active reviews; null until there is one. */
+  rating: number | null;
+  reviewsCount: number;
   loading: boolean;
 }
 
@@ -68,14 +69,23 @@ function extractArray(res: PromiseSettledResult<any>): any[] {
 function extractCount(res: PromiseSettledResult<any>): number {
   if (res.status === 'fulfilled' && res.value?.data) {
     const data = res.value.data;
+    // A paged reply holds one page; its total counts every record.
+    const paged = data as { meta?: { total?: unknown } };
+    if (typeof paged.meta?.total === 'number') return paged.meta.total;
+    if (typeof data.count === 'number') return data.count;
+    if (typeof data.total === 'number') return data.total;
     if (Array.isArray(data)) return data.length;
     if (Array.isArray(data.data)) return data.data.length;
     if (Array.isArray(data.items)) return data.items.length;
     if (Array.isArray(data.medicines)) return data.medicines.length;
-    if (typeof data.count === 'number') return data.count;
-    if (typeof data.total === 'number') return data.total;
   }
   return 0;
+}
+
+/** "Dr. Name", without doubling a "Dr." the name already starts with. */
+function withDoctorTitle(name: string): string {
+  const bare = name.trim().replace(/^dr\.?\s+/i, '');
+  return `Dr. ${bare}`;
 }
 
 interface DeptStyle {
@@ -102,7 +112,7 @@ const getDeptStyle = (name: string, idx: number): DeptStyle => {
   }
   if (n.includes('ortho') || n.includes('bone') || n.includes('trauma')) {
     return {
-      bar: 'from-blue-500 to-indigo-600',
+      bar: 'from-blue-500 to-blue-700',
       badge: 'bg-blue-50 text-blue-700 border-blue-200/80',
       dot: 'bg-blue-500',
     };
@@ -121,8 +131,8 @@ const getDeptStyle = (name: string, idx: number): DeptStyle => {
   };
   const fallbacks: DeptStyle[] = [
     fallbackDefault,
-    { bar: 'from-sky-500 to-blue-600', badge: 'bg-sky-50 text-sky-700 border-sky-200/80', dot: 'bg-sky-500' },
-    { bar: 'from-indigo-500 to-purple-600', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200/80', dot: 'bg-indigo-500' },
+    { bar: 'from-cyan-500 to-cyan-600', badge: 'bg-cyan-50 text-cyan-700 border-cyan-200/80', dot: 'bg-cyan-500' },
+    { bar: 'from-slate-400 to-slate-500', badge: 'bg-slate-50 text-slate-700 border-slate-200/80', dot: 'bg-slate-400' },
   ];
   const pick = fallbacks[idx % fallbacks.length];
   return pick ?? fallbackDefault;
@@ -182,7 +192,8 @@ export default function DashboardOverviewPage() {
     completedCount: 0,
     totalPatientsCount: 0,
     followupsCount: 0,
-    rating: 4.9,
+    rating: null,
+    reviewsCount: 0,
     loading: true,
   });
 
@@ -366,13 +377,30 @@ export default function DashboardOverviewPage() {
           return s === 'scheduled' || s === 'confirmed' || s === 'arrived' || s === 'in_progress';
         }).length;
 
+      // The doctor's rating comes from their active reviews.
+      let rating: number | null = null;
+      let reviewsCount = 0;
+      if (docId) {
+        try {
+          const reviewsRes = await api.get<{
+            data?: { totalReviews?: number; averageRating?: number };
+          }>(`doctors/${docId}/reviews`, { params: { limit: 1 } });
+          const summary = reviewsRes.data.data;
+          reviewsCount = Number(summary?.totalReviews) || 0;
+          rating = reviewsCount > 0 ? Number(summary?.averageRating) || 0 : null;
+        } catch {
+          // No rating shown when the reviews cannot be read.
+        }
+      }
+
       setDoctorStats({
-        todayCount: summaryCounts.total || todayList.length || 8,
-        waitingCount: waitingCount || (todayList.length ? Math.max(1, todayList.length - completedCount) : 5),
-        completedCount: completedCount || (todayList.length ? Math.min(completedCount, todayList.length) : 3),
+        todayCount: summaryCounts.total || todayList.length,
+        waitingCount,
+        completedCount,
         totalPatientsCount: ptsCount,
-        followupsCount: followups.length || 4,
-        rating: 4.9,
+        followupsCount: followups.length,
+        rating,
+        reviewsCount,
         loading: false,
       });
     } catch {
@@ -428,7 +456,7 @@ export default function DashboardOverviewPage() {
         const isAvail = (doc.status || 'ACTIVE').toUpperCase() === 'ACTIVE' && idx !== 2;
         return {
           id: doc.id || String(idx),
-          name: doc.name || `Dr. ${doc.first_name || 'Specialist'}`,
+          name: doc.name || withDoctorTitle(String(doc.first_name ?? 'Specialist')),
           specialization: doc.specialization || doc.specialty || 'General Medicine',
           status: isAvail ? 'Available' : 'In Session',
           statusColor: isAvail ? 'emerald' : 'amber',
@@ -584,7 +612,7 @@ export default function DashboardOverviewPage() {
   }, []);
 
   return (
-    <div className="ui-page ui-dashboard-page no-scrollbar space-y-3 pb-8">
+    <div className="ui-page ui-dashboard-page ui-overview-dash ui-theme-teal no-scrollbar space-y-3 pb-8">
       {/* ============================================================= */}
       {/* DOCTOR DASHBOARD VIEW */}
       {/* ============================================================= */}
@@ -594,7 +622,7 @@ export default function DashboardOverviewPage() {
           <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="relative">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 shrink-0">
+                <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
                   <Stethoscope size={24} strokeWidth={2.2} />
                 </div>
                 <span className="absolute -bottom-0.5 -right-0.5 block w-3.5 h-3.5 rounded-full border-2 border-white bg-emerald-500" />
@@ -602,9 +630,9 @@ export default function DashboardOverviewPage() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 leading-snug">
-                    Welcome back, <span className="text-emerald-700 font-extrabold">{doctorProfile.name || currentUsername}</span>
+                    Welcome back, <span className="text-blue-700 font-extrabold">{doctorProfile.name || currentUsername}</span>
                   </h1>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                     Doctor
                   </span>
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-teal-50 text-teal-700 border border-teal-200">
@@ -616,7 +644,7 @@ export default function DashboardOverviewPage() {
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                     Clinical Sessions Active (OPD On Duty)
                   </span>
-                  <span>•</span>
+                  <span className="hidden sm:inline">•</span>
                   <span>{todayFormattedDate}</span>
                 </div>
               </div>
@@ -645,7 +673,7 @@ export default function DashboardOverviewPage() {
               </button>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                 onClick={() => void navigate('/appointments?tab=today')}
               >
                 <CalendarClock size={14} />
@@ -655,10 +683,10 @@ export default function DashboardOverviewPage() {
           </header>
 
           {/* Doctor KPI Metrics Grid - 6 Key Consultation Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
             {/* 1. Today's Consultations */}
             <div
-              className="ui-dash-stat-card border-l-4 border-l-blue-500"
+              className="ui-dash-stat-card"
               onClick={() => void navigate('/appointments?tab=today')}
               role="button"
               tabIndex={0}
@@ -686,7 +714,7 @@ export default function DashboardOverviewPage() {
 
             {/* 2. Waiting in Queue */}
             <div
-              className="ui-dash-stat-card border-l-4 border-l-amber-500"
+              className="ui-dash-stat-card"
               onClick={() => void navigate('/appointments?tab=today')}
               role="button"
               tabIndex={0}
@@ -713,7 +741,7 @@ export default function DashboardOverviewPage() {
 
             {/* 3. Completed Today */}
             <div
-              className="ui-dash-stat-card border-l-4 border-l-emerald-500"
+              className="ui-dash-stat-card"
               onClick={() => void navigate('/appointments?tab=today')}
               role="button"
               tabIndex={0}
@@ -740,14 +768,14 @@ export default function DashboardOverviewPage() {
 
             {/* 4. Total Patient Dossiers */}
             <div
-              className="ui-dash-stat-card border-l-4 border-l-purple-500"
+              className="ui-dash-stat-card"
               onClick={() => void navigate('/patients')}
               role="button"
               tabIndex={0}
             >
               <div className="ui-dash-stat-top">
                 <div className="ui-dash-stat-label-wrap">
-                  <HeartPulse size={17} strokeWidth={2} className="text-purple-600" />
+                  <HeartPulse size={17} strokeWidth={2} className="text-blue-600" />
                   <span className="ui-dash-stat-title">My Patients</span>
                 </div>
                 <MoreHorizontal size={15} className="text-slate-400" />
@@ -756,7 +784,7 @@ export default function DashboardOverviewPage() {
                 <span className="ui-dash-stat-value">
                   {doctorStats.loading ? '…' : doctorStats.totalPatientsCount}
                 </span>
-                <span className="ui-dash-stat-badge is-blue bg-purple-50 text-purple-700 border-purple-200">
+                <span className="ui-dash-stat-badge is-blue">
                   <span>Assigned</span>
                 </span>
               </div>
@@ -767,20 +795,20 @@ export default function DashboardOverviewPage() {
 
             {/* 5. Follow-ups Due */}
             <div
-              className="ui-dash-stat-card border-l-4 border-l-teal-500"
+              className="ui-dash-stat-card"
               onClick={() => void navigate('/appointments')}
               role="button"
               tabIndex={0}
             >
               <div className="ui-dash-stat-top">
                 <div className="ui-dash-stat-label-wrap">
-                  <CalendarCheck size={17} strokeWidth={2} className="text-teal-600" />
+                  <CalendarCheck size={17} strokeWidth={2} className="text-blue-600" />
                   <span className="ui-dash-stat-title">Follow-ups</span>
                 </div>
                 <MoreHorizontal size={15} className="text-slate-400" />
               </div>
               <div className="ui-dash-stat-mid">
-                <span className="ui-dash-stat-value text-teal-700">
+                <span className="ui-dash-stat-value">
                   {doctorStats.loading ? '…' : doctorStats.followupsCount}
                 </span>
                 <span className="ui-dash-stat-badge is-green bg-teal-50 text-teal-700 border-teal-200">
@@ -794,7 +822,7 @@ export default function DashboardOverviewPage() {
 
             {/* 6. Patient Rating & Feedback */}
             <div
-              className="ui-dash-stat-card border-l-4 border-l-indigo-500"
+              className="ui-dash-stat-card"
               onClick={() => void navigate('/reviews')}
               role="button"
               tabIndex={0}
@@ -808,28 +836,43 @@ export default function DashboardOverviewPage() {
               </div>
               <div className="ui-dash-stat-mid">
                 <span className="ui-dash-stat-value text-slate-800">
-                  {doctorStats.rating} <span className="text-xs font-medium text-amber-500">★</span>
+                  {doctorStats.loading ? (
+                    '…'
+                  ) : doctorStats.rating === null ? (
+                    '—'
+                  ) : (
+                    <>
+                      {doctorStats.rating.toFixed(1)}{' '}
+                      <span className="text-xs font-medium text-amber-500">★</span>
+                    </>
+                  )}
                 </span>
-                <span className="ui-dash-stat-badge is-green">
-                  <span>Top Rated</span>
-                </span>
+                {doctorStats.rating !== null && (
+                  <span className="ui-dash-stat-badge is-green">
+                    <span>
+                      {doctorStats.reviewsCount} {doctorStats.reviewsCount === 1 ? 'review' : 'reviews'}
+                    </span>
+                  </span>
+                )}
               </div>
               <div className="ui-dash-stat-sub">
-                Average consultation satisfaction
+                {doctorStats.rating === null && !doctorStats.loading
+                  ? 'No patient reviews yet'
+                  : 'Average consultation satisfaction'}
               </div>
             </div>
           </div>
 
           {/* Main 2-Column Section for Doctor */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
             {/* Left Column (8 cols): Today's Queue & Recent Prescriptions */}
-            <div className="lg:col-span-8 space-y-3">
+            <div className="xl:col-span-8 space-y-3">
               {/* Card 1: Today's Consultation Queue */}
               <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
                   <div>
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100 shrink-0">
+                      <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100 shrink-0">
                         <CalendarClock size={16} />
                       </div>
                       <h2 className="text-sm font-bold text-slate-900 m-0">
@@ -837,7 +880,7 @@ export default function DashboardOverviewPage() {
                       </h2>
                     </div>
                     <p className="text-[11.5px] text-slate-500 mt-0.5">
-                      Live daily appointments and consultation queue for Dr. {doctorProfile.name || currentUsername}
+                      Live daily appointments and consultation queue for {withDoctorTitle(doctorProfile.name || currentUsername)}
                     </p>
                   </div>
 
@@ -845,7 +888,7 @@ export default function DashboardOverviewPage() {
                     <button
                       type="button"
                       onClick={() => void navigate('/appointments?tab=today')}
-                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-semibold text-blue-700 hover:text-blue-800 inline-flex items-center gap-1 cursor-pointer"
                     >
                       Single View <ArrowRight size={12} />
                     </button>
@@ -867,7 +910,7 @@ export default function DashboardOverviewPage() {
                         onClick={() => setDoctorQueueFilter(tab.id)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
                           doctorQueueFilter === tab.id
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                         }`}
                       >
@@ -892,7 +935,7 @@ export default function DashboardOverviewPage() {
                       placeholder="Search patient, token, phone..."
                       value={doctorQueueSearch}
                       onChange={(e) => setDoctorQueueSearch(e.target.value)}
-                      className="w-full h-8 pl-8 pr-3 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 bg-slate-50/50"
+                      className="w-full h-8 pl-8 pr-3 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-slate-50/50"
                     />
                   </div>
                 </div>
@@ -941,7 +984,7 @@ export default function DashboardOverviewPage() {
                               </td>
                               <td className="py-2 px-3">
                                 <div className="flex items-center gap-2">
-                                  <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px] grid place-items-center shrink-0">
+                                  <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-800 font-bold text-[11px] grid place-items-center shrink-0">
                                     {patientName.charAt(0).toUpperCase()}
                                   </div>
                                   <div>
@@ -971,7 +1014,7 @@ export default function DashboardOverviewPage() {
                                   <button
                                     type="button"
                                     onClick={() => void navigate('/patients')}
-                                    className="p-1 rounded text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                    className="p-1 rounded text-slate-500 hover:text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
                                     title="View Patient Dossier"
                                   >
                                     <Eye size={14} />
@@ -1000,12 +1043,12 @@ export default function DashboardOverviewPage() {
                                 No consultations found for this queue
                               </p>
                               <p className="text-[11px] text-slate-400 max-w-sm mb-3">
-                                No patients match the current filter or search criteria for Dr. {doctorProfile.name}.
+                                No patients match the current filter or search criteria for {withDoctorTitle(doctorProfile.name ?? currentUsername)}.
                               </p>
                               <button
                                 type="button"
                                 onClick={() => void navigate('/appointments?tab=today')}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
+                                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
                               >
                                 View All Appointments
                               </button>
@@ -1071,7 +1114,7 @@ export default function DashboardOverviewPage() {
             </div>
 
             {/* Right Column (4 cols): Attendance Card, Follow-ups & Quick Clinical Tools */}
-            <div className="lg:col-span-4 space-y-3">
+            <div className="xl:col-span-4 grid grid-cols-1 lg:grid-cols-2 gap-3 xl:block xl:space-y-3">
               {/* Doctor Attendance & Shift Punch Card */}
               <DashboardAttendanceSection
                 userName={doctorProfile.name || currentUsername}
@@ -1111,7 +1154,7 @@ export default function DashboardOverviewPage() {
                       <button
                         type="button"
                         onClick={() => void navigate('/patients')}
-                        className="px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:text-emerald-700 hover:border-emerald-300 shadow-2xs shrink-0 cursor-pointer"
+                        className="px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:text-blue-700 hover:border-blue-300 shadow-2xs shrink-0 cursor-pointer"
                       >
                         Review
                       </button>
@@ -1123,15 +1166,15 @@ export default function DashboardOverviewPage() {
               {/* Doctor Quick Actions */}
               <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
                 <h2 className="text-xs font-bold text-slate-900 mb-1 flex items-center gap-1.5">
-                  <Activity size={14} className="text-emerald-600" />
+                  <Activity size={14} className="text-blue-600" />
                   Clinical Actions
                 </h2>
                 <p className="text-[11px] text-slate-500 mb-3">Quick navigation to your doctor tools</p>
 
                 <div className="space-y-1.5">
                   {[
-                    { label: "Today's OPD Queue", path: '/appointments?tab=today', icon: <CalendarClock size={13} className="text-emerald-600" /> },
-                    { label: 'Patient Dossiers & Timelines', path: '/patients', icon: <HeartPulse size={13} className="text-purple-600" /> },
+                    { label: "Today's OPD Queue", path: '/appointments?tab=today', icon: <CalendarClock size={13} className="text-blue-600" /> },
+                    { label: 'Patient Dossiers & Timelines', path: '/patients', icon: <HeartPulse size={13} className="text-rose-600" /> },
                     { label: 'Consultation Slots & Availability', path: '/doctor-availability', icon: <Clock size={13} className="text-amber-600" /> },
                     { label: 'Write New Prescription', path: '/appointments', icon: <Pill size={13} className="text-blue-600" /> },
                     { label: 'Patient Support Tickets', path: '/support', icon: <ShieldCheck size={13} className="text-teal-600" /> },
@@ -1146,24 +1189,24 @@ export default function DashboardOverviewPage() {
                         {act.icon}
                         <span>{act.label}</span>
                       </div>
-                      <ArrowRight size={12} className="text-slate-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-all" />
+                      <ArrowRight size={12} className="text-slate-400 group-hover:text-blue-700 group-hover:translate-x-0.5 transition-all" />
                     </button>
                   ))}
                 </div>
               </div>
 
               {/* Doctor Practice Chamber & Shift Status */}
-              <div className="bg-gradient-to-br from-emerald-50/80 via-teal-50/50 to-white border border-emerald-100 rounded-2xl p-4 shadow-2xs">
+              <div className="bg-gradient-to-br from-blue-50/80 to-white border border-blue-100 rounded-2xl p-4 shadow-2xs">
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="w-6 h-6 rounded-md bg-emerald-600 text-white grid place-items-center">
+                  <div className="w-6 h-6 rounded-md bg-blue-600 text-white grid place-items-center">
                     <MapPin size={13} />
                   </div>
                   <div>
                     <div className="text-xs font-bold text-slate-900">Consultation Chamber</div>
-                    <div className="text-[10.5px] text-emerald-800 font-medium">Room #204 • OPD Wing A</div>
+                    <div className="text-[10.5px] text-blue-800 font-medium">Room #204 • OPD Wing A</div>
                   </div>
                 </div>
-                <div className="text-[11px] text-slate-600 space-y-1 pt-1 border-t border-emerald-100/60">
+                <div className="text-[11px] text-slate-600 space-y-1 pt-1 border-t border-blue-100/60">
                   <div className="flex justify-between">
                     <span>Shift Hours:</span>
                     <span className="font-semibold text-slate-800">09:00 AM – 05:00 PM</span>
@@ -1187,9 +1230,9 @@ export default function DashboardOverviewPage() {
         /* ============================================================= */
         <div className="space-y-3">
           {/* Executive Administrative Welcome Header */}
-          <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 py-0.5 px-0.5">
+          <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3 py-2.5 shadow-2xs">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
                 <LayoutDashboard size={16} strokeWidth={2.2} />
               </div>
               <div className="min-w-0">
@@ -1204,8 +1247,13 @@ export default function DashboardOverviewPage() {
                     Hospital Executive
                   </span>
                 </div>
-                <p className="text-[11.5px] text-slate-500 mt-0.2 font-normal">
-                  Consolidated clinical, financial, &amp; operational metrics hospital-wide.
+                <p className="text-[11.5px] text-slate-500 mt-0.5 font-normal flex items-center gap-1.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                    <CalendarDays size={11} className="text-blue-600" />
+                    {todayFormattedDate}
+                  </span>
+                  <span className="hidden sm:inline text-slate-300">•</span>
+                  <span>Consolidated clinical, financial, &amp; operational metrics hospital-wide.</span>
                 </p>
               </div>
             </div>
@@ -1213,7 +1261,7 @@ export default function DashboardOverviewPage() {
             <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                 onClick={() => {
                   void fetchDashboardData();
                   void message.success('Dashboard metrics refreshed');
@@ -1228,7 +1276,7 @@ export default function DashboardOverviewPage() {
           </header>
 
           {/* Main KPI Stats Grid - 6 Key Admin Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
             {/* Doctors Card */}
             <div
               className="ui-dash-stat-card"
@@ -1257,10 +1305,6 @@ export default function DashboardOverviewPage() {
               <div className="ui-dash-stat-mid">
                 <span className="ui-dash-stat-value">
                   {stats.loading ? '…' : stats.doctorsCount.toLocaleString()}
-                </span>
-                <span className="ui-dash-stat-badge is-blue">
-                  <TrendingUp size={11} strokeWidth={2.5} />
-                  <span>+2.14%</span>
                 </span>
               </div>
 
@@ -1298,10 +1342,6 @@ export default function DashboardOverviewPage() {
                 <span className="ui-dash-stat-value">
                   {stats.loading ? '…' : stats.patientsCount.toLocaleString()}
                 </span>
-                <span className="ui-dash-stat-badge is-blue">
-                  <TrendingUp size={11} strokeWidth={2.5} />
-                  <span>+3.78%</span>
-                </span>
               </div>
 
               <div className="ui-dash-stat-sub">
@@ -1337,10 +1377,6 @@ export default function DashboardOverviewPage() {
               <div className="ui-dash-stat-mid">
                 <span className="ui-dash-stat-value">
                   {stats.loading ? '…' : stats.hospitalsCount.toLocaleString()}
-                </span>
-                <span className="ui-dash-stat-badge is-green">
-                  <TrendingDown size={11} strokeWidth={2.5} />
-                  <span>-1.56%</span>
                 </span>
               </div>
 
@@ -1378,10 +1414,6 @@ export default function DashboardOverviewPage() {
                 <span className="ui-dash-stat-value">
                   {stats.loading ? '…' : stats.medicinesCount.toLocaleString()}
                 </span>
-                <span className="ui-dash-stat-badge is-blue">
-                  <TrendingUp size={11} strokeWidth={2.5} />
-                  <span>+1.64%</span>
-                </span>
               </div>
 
               <div className="ui-dash-stat-sub">
@@ -1417,10 +1449,6 @@ export default function DashboardOverviewPage() {
               <div className="ui-dash-stat-mid">
                 <span className="ui-dash-stat-value">
                   {stats.loading ? '…' : stats.ordersCount.toLocaleString()}
-                </span>
-                <span className="ui-dash-stat-badge is-blue">
-                  <TrendingUp size={11} strokeWidth={2.5} />
-                  <span>+2.45%</span>
                 </span>
               </div>
 
@@ -1458,10 +1486,6 @@ export default function DashboardOverviewPage() {
                 <span className="ui-dash-stat-value">
                   {stats.loading ? '…' : stats.branchesCount.toLocaleString()}
                 </span>
-                <span className="ui-dash-stat-badge is-green">
-                  <TrendingUp size={11} strokeWidth={2.5} />
-                  <span>+0.85%</span>
-                </span>
               </div>
 
               <div className="ui-dash-stat-sub">
@@ -1471,15 +1495,17 @@ export default function DashboardOverviewPage() {
           </div>
 
           {/* Admin Main Layout: 8-col table + 4-col highlight sidebar */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5">
             {/* Left 8 Cols: Today's Appointments Table */}
-            <div className="lg:col-span-8 flex flex-col gap-2.5">
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex-1 flex flex-col justify-between">
+            <div className="xl:col-span-8 flex flex-col gap-2.5">
+              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-2xs flex-1 flex flex-col justify-between">
                 <div>
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-2.5 border-b border-slate-100">
                     <div>
-                      <div className="flex items-center gap-1.5">
-                        <CalendarCheck size={16} className="text-blue-600" />
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100 shrink-0">
+<CalendarCheck size={15} />
+</div>
                         <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                           Today's Consultations &amp; Appointments
                         </h2>
@@ -1637,17 +1663,19 @@ export default function DashboardOverviewPage() {
               </div>
 
               {/* Doctor Availability Highlights */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-2xs">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <div className="flex items-center gap-1.5">
-                    <Stethoscope size={15} className="text-teal-600" />
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100 shrink-0">
+<Stethoscope size={15} />
+</div>
                     <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                       Doctor Availability &amp; Session Roster
                     </h2>
                   </div>
                   <button
                     onClick={() => void navigate('/doctors')}
-                    className="text-xs font-semibold text-teal-600 hover:text-teal-700 flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
                   >
                     All Doctors <ArrowRight size={11} />
                   </button>
@@ -1679,7 +1707,7 @@ export default function DashboardOverviewPage() {
             </div>
 
             {/* Right 4 Cols: Attendance Card, Specializations & Operational Activity */}
-            <div className="lg:col-span-4 flex flex-col gap-2.5">
+            <div className="xl:col-span-4 grid grid-cols-1 lg:grid-cols-2 gap-2.5 xl:flex xl:flex-col">
               {/* Employee & Hospital Attendance Punch Card */}
               <DashboardAttendanceSection
                 userName={currentUsername}
@@ -1688,17 +1716,19 @@ export default function DashboardOverviewPage() {
               />
 
               {/* Clinical Specializations */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-2xs">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <div className="flex items-center gap-1.5">
-                    <HeartPulse size={15} className="text-rose-600" />
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100 shrink-0">
+<HeartPulse size={15} />
+</div>
                     <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                       Clinical Specializations
                     </h2>
                   </div>
                   <button
                     onClick={() => void navigate('/doctors')}
-                    className="text-xs font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
                   >
                     View <ArrowRight size={11} />
                   </button>
@@ -1729,11 +1759,13 @@ export default function DashboardOverviewPage() {
               </div>
 
               {/* Recent Activity Audit Timeline */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex-1 flex flex-col justify-between">
+              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-2xs flex-1 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <div className="flex items-center gap-1.5">
-                      <Activity size={15} className="text-indigo-600" />
+                      <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100 shrink-0">
+<Activity size={15} />
+</div>
                       <div>
                         <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                           Recent Operational Activity
@@ -1760,9 +1792,9 @@ export default function DashboardOverviewPage() {
                           pill: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
                         },
                         purple: {
-                          icon: <HeartPulse size={12} className="text-purple-600" />,
-                          bg: 'bg-purple-50 border-purple-100',
-                          pill: 'bg-purple-50 text-purple-700 border-purple-200/70',
+                          icon: <HeartPulse size={12} className="text-rose-600" />,
+                          bg: 'bg-rose-50 border-rose-100',
+                          pill: 'bg-rose-50 text-rose-700 border-rose-200/70',
                         },
                         amber: {
                           icon: <Activity size={12} className="text-amber-600" />,

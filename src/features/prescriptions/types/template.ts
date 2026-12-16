@@ -38,7 +38,9 @@ export type TemplateSectionType =
   | 'LAB_TESTS_BLOCK'
   | 'ADVICE_NOTES_BLOCK'
   | 'SIGNATURE_BLOCK'
-  | 'FOOTER_LETTERHEAD';
+  | 'FOOTER_LETTERHEAD'
+  // Starts a new page; see utils/templatePages.ts
+  | 'PAGE_BREAK';
 
 export interface HeadingBlockProps {
   level?: 'h1' | 'h2' | 'h3' | 'custom';

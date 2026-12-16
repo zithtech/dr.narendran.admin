@@ -53,7 +53,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Paragraph Text',
     category: 'basic',
     description: 'Editable rich text notes, instructions or disclaimers',
-    icon: <AlignLeft size={16} className="text-emerald-600" />,
+    icon: <AlignLeft size={16} className="text-blue-600" />,
     defaultProps: {
       content: 'Enter consultation instructions, clinical observations, or special advice for the patient here.',
       alignment: 'left',
@@ -68,7 +68,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Custom Table',
     category: 'basic',
     description: 'Customizable rows and columns for structured data',
-    icon: <TableIcon size={16} className="text-indigo-600" />,
+    icon: <TableIcon size={16} className="text-blue-600" />,
     defaultProps: {
       rows: 3,
       columns: 3,
@@ -89,7 +89,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Image / Logo',
     category: 'basic',
     description: 'Insert clinic logo, accreditation seal or diagrams',
-    icon: <ImageIcon size={16} className="text-purple-600" />,
+    icon: <ImageIcon size={16} className="text-blue-600" />,
     defaultProps: {
       imageUrl: '',
       altText: 'Prescription Image',
@@ -121,7 +121,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Vertical Spacer',
     category: 'basic',
     description: 'Adjustable spacing between letterhead blocks',
-    icon: <MoveVertical size={16} className="text-amber-500" />,
+    icon: <MoveVertical size={16} className="text-blue-600" />,
     defaultProps: {
       height: '5mm',
     },
@@ -131,7 +131,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Dynamic Placeholder',
     category: 'basic',
     description: 'Directly embed any dynamic patient/doctor token',
-    icon: <FileCode size={16} className="text-teal-600" />,
+    icon: <FileCode size={16} className="text-blue-600" />,
     defaultProps: {
       token: '{{patient_name}}',
       label: 'Patient Name',
@@ -163,7 +163,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Patient Demographics Grid',
     category: 'clinical',
     description: 'Patient Name, ID, Age/Gender, Appointment ID & Date',
-    icon: <User size={16} className="text-sky-600" />,
+    icon: <User size={16} className="text-blue-600" />,
     badge: 'Core',
     defaultProps: {
       showAgeGender: true,
@@ -177,7 +177,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Doctor Credentials Block',
     category: 'clinical',
     description: 'Doctor name, qualification, specialization & reg no',
-    icon: <Stethoscope size={16} className="text-purple-600" />,
+    icon: <Stethoscope size={16} className="text-blue-600" />,
     defaultProps: {
       showDoctorName: true,
       showQualifications: true,
@@ -191,7 +191,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Physical Vitals & Metrics',
     category: 'clinical',
     description: 'Auto-formatted 4-column physical vitals table',
-    icon: <HeartPulse size={16} className="text-rose-600" />,
+    icon: <HeartPulse size={16} className="text-blue-600" />,
     badge: 'Clinical',
     defaultProps: {
       style: 'bordered-table',
@@ -206,7 +206,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Diagnosis & ℞ Symbol',
     category: 'clinical',
     description: 'Consultation diagnosis & standard Latin ℞ prescription sign',
-    icon: <Activity size={16} className="text-amber-600" />,
+    icon: <Activity size={16} className="text-blue-600" />,
     badge: 'Rx',
     defaultProps: {
       showRxSymbol: true,
@@ -217,7 +217,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Prescribed Medications (Rx Table)',
     category: 'clinical',
     description: 'Drug dosage, frequency, duration & meal instructions',
-    icon: <Pill size={16} className="text-emerald-600" />,
+    icon: <Pill size={16} className="text-blue-600" />,
     badge: 'Mandatory',
     defaultProps: {
       showBorder: true,
@@ -231,7 +231,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Lab Tests & Diagnostic Investigations',
     category: 'clinical',
     description: 'Investigative lab tests with custom instructions',
-    icon: <FileSpreadsheet size={16} className="text-violet-600" />,
+    icon: <FileSpreadsheet size={16} className="text-blue-600" />,
     defaultProps: {
       title: 'Lab Tests & Investigations:',
     },
@@ -241,7 +241,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Advice, Instructions & Follow-up',
     category: 'clinical',
     description: 'Lifestyle advice, consultation notes & next review date',
-    icon: <FileText size={16} className="text-teal-600" />,
+    icon: <FileText size={16} className="text-blue-600" />,
     defaultProps: {
       title: 'Advice & Instructions:',
       showFollowUp: true,
@@ -266,7 +266,7 @@ export const INSERTABLE_ELEMENTS: InsertableElementDefinition[] = [
     title: 'Hospital Footer & Contact Info',
     category: 'clinical',
     description: 'Hospital phone, email, address, website & ribbon banner',
-    icon: <Hospital size={16} className="text-purple-700" />,
+    icon: <Hospital size={16} className="text-blue-600" />,
     badge: 'Footer',
     defaultProps: {
       showHospitalPhone: true,

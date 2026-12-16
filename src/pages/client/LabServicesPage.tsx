@@ -828,14 +828,14 @@ export default function LabServicesPage() {
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                color: '#2563eb',
-                border: '1px solid #bfdbfe',
+                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                color: 'var(--color-blue-600)',
+                border: '1px solid var(--color-blue-200)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+                boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
               }}
             >
               <Activity size={19} style={{ display: 'block', margin: 'auto' }} />
@@ -913,9 +913,9 @@ export default function LabServicesPage() {
               width: 26px;
               height: 26px;
               border-radius: 7px;
-              background: #eff6ff;
-              color: #2563eb;
-              border: 1px solid #dbeafe;
+              background: var(--color-blue-50);
+              color: var(--color-blue-600);
+              border: 1px solid var(--color-blue-100);
               display: flex;
               align-items: center;
               justify-content: center;
@@ -958,8 +958,8 @@ export default function LabServicesPage() {
             }
             .service-drawer-modal .ui-input:focus,
             .service-drawer-modal .ui-textarea:focus {
-              border-color: #2563eb !important;
-              box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+              border-color: var(--color-blue-600) !important;
+              box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
               outline: none;
             }
             .service-drawer-modal .ui-input.has-error,
@@ -980,9 +980,9 @@ export default function LabServicesPage() {
               position: relative;
             }
             .service-status-btn.is-active {
-              border: 1.5px solid #2563eb !important;
-              background: #eff6ff !important;
-              box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+              border: 1.5px solid var(--color-blue-600) !important;
+              background: var(--color-blue-50) !important;
+              box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
             }
             .service-status-btn:not(.is-active) {
               border: 1px solid #e2e8f0;
@@ -1005,8 +1005,8 @@ export default function LabServicesPage() {
               transition: all 0.15s ease;
             }
             .service-status-btn.is-active .service-radio-circle {
-              border-color: #2563eb;
-              background: #2563eb;
+              border-color: var(--color-blue-600);
+              background: var(--color-blue-600);
             }
             .service-radio-inner {
               width: 6px;

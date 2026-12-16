@@ -1,11 +1,10 @@
 import { LogOut, X } from 'lucide-react';
 import React from 'react';
-import { useLocation, useNavigate } from 'react-router';
 
 import brandLogoImg from '../../assets/brand-logo.png';
-import { cx } from '../ui/primitives';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
 import type { NavCategory, NavModule } from './navigationConfig';
+import { SidebarNavList } from './SidebarNavList';
 
 export interface MobileNavDrawerProps {
   isOpen: boolean;
@@ -39,8 +38,6 @@ export function MobileNavDrawer({
   brandLastName,
   brandLogoUrl,
 }: MobileNavDrawerProps) {
-  const navigate = useNavigate();
-  const location = useLocation();
   const [logoError, setLogoError] = React.useState<boolean>(false);
 
   const firstName =
@@ -127,66 +124,19 @@ export function MobileNavDrawer({
 
         {/* Sub Pages Navigation List */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '4px 0' }}>
-          <nav className="ui-sidebar-nav-list" aria-label="Submodules">
-            {activeCategory?.modules && activeCategory.modules.length > 0 ? (
-              activeCategory.modules.map((mod) => {
-                const isCurrentModule =
-                  activeModule?.path === mod.path ||
-                  Boolean(mod.aliases?.some((a) => a === activeModule?.path));
-                const hasChildren = Boolean(mod.children && mod.children.length > 0);
-                const isChildActive = (childPath: string) =>
-                  location.pathname === childPath || location.pathname.startsWith(`${childPath}/`);
-                const isAnyChildActive = hasChildren && Boolean(mod.children?.some((c) => isChildActive(c.path)));
-                const isActive = isCurrentModule || isAnyChildActive;
-                const ModIcon = mod.icon;
-
-                return (
-                  <div key={mod.path} className="ui-sidebar-nav-group">
-                    <button
-                      type="button"
-                      className={cx('ui-sidebar-nav-item', isActive && 'is-active')}
-                      onClick={() => handleModuleClick(mod)}
-                      aria-current={isActive ? 'page' : undefined}
-                    >
-                      <span className="ui-sidebar-nav-icon">
-                        <ModIcon size={17} strokeWidth={isActive ? 2.2 : 1.8} />
-                      </span>
-                      <span className="ui-sidebar-nav-label" style={{ flex: 1 }}>{mod.name}</span>
-                      {isActive && !hasChildren && <span className="ui-sidebar-active-indicator" />}
-                    </button>
-
-                    {hasChildren && (
-                      <div className="ui-sidebar-nav-child-list">
-                        {mod.children?.map((child) => {
-                          const isChildCurrent = isChildActive(child.path);
-                          return (
-                            <button
-                              key={child.path}
-                              type="button"
-                              className={cx('ui-sidebar-nav-child-item', isChildCurrent && 'is-active')}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void navigate(child.path);
-                                onClose();
-                              }}
-                            >
-                              <span className="ui-sidebar-nav-child-dot" />
-                              <span className="ui-sidebar-nav-child-label">{child.name}</span>
-                              {isChildCurrent && <span className="ui-sidebar-active-indicator" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            ) : (
-              <div style={{ padding: '16px 14px', fontSize: 12, color: '#94a3b8' }}>
-                No sub pages available for this category.
-              </div>
-            )}
-          </nav>
+          {activeCategory?.modules && activeCategory.modules.length > 0 ? (
+            <SidebarNavList
+              modules={activeCategory.modules}
+              activeModule={activeModule}
+              onSelectModule={handleModuleClick}
+              onNavigate={onClose}
+              aria-label="Submodules"
+            />
+          ) : (
+            <div style={{ padding: '16px 14px', fontSize: 12, color: '#94a3b8' }}>
+              No sub pages available for this category.
+            </div>
+          )}
         </div>
 
         {/* Drawer Footer with Sign Out */}

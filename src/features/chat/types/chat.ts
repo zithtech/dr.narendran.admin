@@ -67,6 +67,13 @@ export interface ChatConversation {
   specialization?: string | undefined;
 }
 
+/** One page of a conversation's history, oldest first. */
+export interface ChatMessagePage {
+  messages: ChatMessage[];
+  /** Whether older messages remain before this page. */
+  hasMore: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   conversation_id: string;
@@ -115,7 +122,11 @@ export interface ChatMessage {
   duration?: number | null | undefined;
   reply_to_message_id?: string | null | undefined;
   replyToMessageId?: string | null | undefined;
+  /** Deleted for everyone: only a placeholder is left. */
+  is_deleted?: boolean | undefined;
 }
+
+export type DeleteMessageType = 'FOR_ME' | 'FOR_EVERYONE';
 
 export type AttachmentCategory = 'image' | 'pdf' | 'spreadsheet' | 'document' | 'voice' | 'other';
 

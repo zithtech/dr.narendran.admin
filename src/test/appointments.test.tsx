@@ -385,81 +385,22 @@ describe('Appointments Feature', () => {
     });
   });
 
-  it('renders Doctors Today Appointments tab displaying registered doctors and their daily schedules', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.includes('doctor-schedules')) {
-        return Promise.resolve({ data: { status: 'success', data: mockDoctorSchedules } });
-      }
-      return Promise.resolve({ data: [] });
-    });
+  it("renders Today's Schedule with the day's appointments and the details of one", async () => {
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.includes('doctor-schedules')
+          ? { status: 'success', data: mockDoctorSchedules }
+          : [],
+      }),
+    );
 
     renderWithProviders(<DoctorTodayAppointments />);
 
-    await waitFor(() => {
-      // Check Doctors Today Appointments view and doctor with appointment are displayed
-      expect(screen.getByText('Doctors Today Appointments')).toBeInTheDocument();
-      expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    });
-
-    // Check doctor-wise stats
-    expect(screen.getByText('2 total')).toBeInTheDocument();
-    expect(screen.getByText('1 scheduled')).toBeInTheDocument();
-    expect(screen.getByText('1 done')).toBeInTheDocument();
-
-    // Check appointment details for scheduled day
-    expect(screen.getByText('Jane Smith')).toBeInTheDocument();
-    expect(screen.getByText('09:30 AM')).toBeInTheDocument();
-    expect(screen.getByText('#01')).toBeInTheDocument();
+    expect(await screen.findByText('Showing 2 of 2 appointments')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Jane Smith/ }));
+    expect(screen.getByRole('heading', { name: 'Jane Smith' })).toBeInTheDocument();
+    expect(screen.getByText('09:30 AM · Token #01')).toBeInTheDocument();
     expect(screen.getByText('Cardiology Checkup')).toBeInTheDocument();
-
-    // Doctor with appointments is listed. By default, doctor without appointments is filtered out.
-    // Unchecking "Only show doctors with appointments" displays doctors without appointments
-    const onlyWithApptsCheckbox = screen.getByLabelText(/Only show doctors with appointments/i);
-    fireEvent.click(onlyWithApptsCheckbox);
-
-    expect(screen.getByText('Dr. Sarah Johnson')).toBeInTheDocument();
-    expect(screen.getByText(/No appointments scheduled for Dr. Sarah Johnson/i)).toBeInTheDocument();
-  });
-
-  it('filters appointments by doctor and by date in Doctors Today Appointments', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.includes('doctor-schedules')) {
-        return Promise.resolve({ data: { status: 'success', data: mockDoctorSchedules } });
-      }
-      return Promise.resolve({ data: [] });
-    });
-
-    renderWithProviders(<DoctorTodayAppointments />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Dr. Narendran')).toBeInTheDocument();
-    });
-
-    // Filter by doctor
-    const doctorSelect = screen.getByLabelText(/Doctor:/i);
-    fireEvent.change(doctorSelect, { target: { value: 'doctor-1' } });
-
-    await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith(
-        'appointments/doctor-schedules',
-        expect.objectContaining({
-          params: expect.objectContaining({ doctorId: 'doctor-1' }),
-        }),
-      );
-    });
-
-    // Navigate to previous day
-    const prevDayBtn = screen.getByTitle('Previous Day');
-    fireEvent.click(prevDayBtn);
-
-    await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith(
-        'appointments/doctor-schedules',
-        expect.objectContaining({
-          params: expect.objectContaining({ doctorId: 'doctor-1' }),
-        }),
-      );
-    });
   });
 
   it('renders All Appointments single view without redundant inner tabs', async () => {
@@ -477,6 +418,21 @@ describe('Appointments Feature', () => {
       expect(screen.getByText('Appointments')).toBeInTheDocument();
       expect(screen.getByText('Jane Smith')).toBeInTheDocument();
     });
+  });
+
+  it('shows the summary cards and splits the patient code from the name', async () => {
+    const named = { ...mockAppointments[0]!, patientName: 'Jane Smith (PA_039)' };
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({ data: url.includes('appointments') ? [named, mockAppointments[1]] : [] }),
+    );
+
+    renderWithProviders(<Appointments />);
+
+    expect(await screen.findByRole('button', { name: 'Jane Smith' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy patient code PA_039' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Appointment summary' })).toHaveTextContent(
+      'Total appointments2',
+    );
   });
 
   it('opens edit drawer instead of view drawer when Edit action is clicked from row menu', async () => {

@@ -1,4 +1,4 @@
-import { Button, Tag, Typography } from 'antd';
+import { Button, ConfigProvider, Typography } from 'antd';
 import {
   ArrowLeft,
   Calendar,
@@ -18,6 +18,11 @@ import { formatPatientDisplayName } from '../../../lib/format';
 import { patientTimelinesApi } from '../services/patientTimelinesApi';
 import type { PatientTimelineHeader } from '../types/patientTimelines';
 
+/** antd's primary colour overrides class names, so the button is themed teal here. */
+const TEAL_BUTTON_THEME = {
+  token: { colorPrimary: '#0f766e', colorPrimaryHover: '#115e59', colorPrimaryActive: '#134e4a' },
+};
+
 const { Title } = Typography;
 
 interface TimelineHeaderCardProps {
@@ -32,6 +37,7 @@ export const TimelineHeaderCard: React.FC<TimelineHeaderCardProps> = ({
   const { canView } = usePermission();
   const canReadTimeline = canView('PATIENT_TIMELINES', ['PATIENTS']);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const patientCode = (patient.patient_code ?? patient.patient_id ?? '').trim();
 
   const handleDownloadPdf = async () => {
     try {
@@ -83,16 +89,18 @@ export const TimelineHeaderCard: React.FC<TimelineHeaderCardProps> = ({
             <div className="space-y-0.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <Title level={4} className="!mb-0 !text-slate-900 !font-bold tracking-tight text-base sm:text-[17px]">
-                  {formatPatientDisplayName(patient.name, patient.patient_id)}
+                  {patientCode ? patient.name : formatPatientDisplayName(patient.name, patient.patient_id)}
                 </Title>
-                <Tag color="cyan" className="font-mono text-[11px] !m-0 font-semibold px-1.5 py-0 rounded">
-                  Code: {patient.patient_code || patient.patient_id || '—'}
-                </Tag>
+                {patientCode && (
+                  <span className="inline-flex items-center px-1.5 py-px rounded-md bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-200 font-mono text-[11px] font-semibold">
+                    {patientCode}
+                  </span>
+                )}
                 {patient.blood_group && (
-                  <Tag color="red" className="font-semibold text-[11px] !m-0 px-1.5 py-0 rounded flex items-center gap-1">
-                    <Droplet className="w-2.5 h-2.5 inline text-rose-500 fill-rose-500" />
+                  <span className="inline-flex items-center gap-1 px-1.5 py-px rounded-md bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200 text-[11px] font-semibold">
+                    <Droplet className="w-2.5 h-2.5 text-rose-500 fill-rose-500" />
                     {patient.blood_group}
-                  </Tag>
+                  </span>
                 )}
               </div>
 
@@ -129,8 +137,8 @@ export const TimelineHeaderCard: React.FC<TimelineHeaderCardProps> = ({
           {/* Right section: Clinical Timeline Context Card & Download Action */}
           <div className="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0 w-full sm:w-auto justify-between sm:justify-start">
             {/* Clinical Timeline Badge */}
-            <div className="flex items-center gap-2 bg-gradient-to-r from-teal-50 to-emerald-50/50 border border-teal-200/70 px-3 py-1.5 rounded-lg shadow-2xs">
-              <div className="w-7 h-7 rounded-md bg-teal-600/10 text-teal-700 flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex items-center gap-2 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
+              <div className="w-7 h-7 rounded-md bg-teal-50 text-teal-700 ring-1 ring-teal-100 flex items-center justify-center shrink-0">
                 <FileText className="w-3.5 h-3.5" />
               </div>
               <div>
@@ -145,19 +153,21 @@ export const TimelineHeaderCard: React.FC<TimelineHeaderCardProps> = ({
 
             {/* Download Button */}
             {canReadTimeline && (
-              <Button
-                type="primary"
-                icon={<Download className={`w-3.5 h-3.5 ${downloadingPdf ? 'animate-bounce' : ''}`} />}
-                className="bg-teal-700 hover:bg-teal-800 border-none shadow-xs text-xs font-semibold h-[34px] px-3.5 rounded-lg flex items-center gap-1.5 cursor-pointer"
-                loading={downloadingPdf}
-                onClick={() => {
-                  void handleDownloadPdf();
-                }}
-                aria-label="Download PDF Summary"
-              >
-                <span className="hidden sm:inline">PDF Summary</span>
-                <span className="sm:hidden">PDF</span>
-              </Button>
+              <ConfigProvider theme={TEAL_BUTTON_THEME}>
+                <Button
+                  type="primary"
+                  icon={<Download className={`w-3.5 h-3.5 ${downloadingPdf ? 'animate-bounce' : ''}`} />}
+                  className="bg-teal-700 hover:bg-teal-800 border-none shadow-xs text-xs font-semibold h-[34px] px-3.5 rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  loading={downloadingPdf}
+                  onClick={() => {
+                    void handleDownloadPdf();
+                  }}
+                  aria-label="Download PDF Summary"
+                >
+                  <span className="hidden sm:inline">PDF Summary</span>
+                  <span className="sm:hidden">PDF</span>
+                </Button>
+              </ConfigProvider>
             )}
           </div>
         </div>

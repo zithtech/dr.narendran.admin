@@ -85,7 +85,7 @@ export function OnboardingSendEmailCell({ item, loaded, onSend, rowLabel }: Prop
       aria-busy={sending || undefined}
       title={item.canSend ? `${actionLabel}: onboarding email` : unavailableReason(item)}
       aria-label={`${actionLabel} onboarding email for ${rowLabel}`}
-      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-700 whitespace-nowrap hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white disabled:hover:text-slate-700 cursor-pointer shrink-0"
+      className="ui-row-action-btn inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-slate-700 whitespace-nowrap hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white disabled:hover:text-slate-700 cursor-pointer shrink-0"
     >
       <Icon size={12} className={sending ? 'animate-spin' : undefined} aria-hidden="true" />
       <span>{sending ? 'Sending…' : actionLabel}</span>

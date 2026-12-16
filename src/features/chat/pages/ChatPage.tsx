@@ -233,6 +233,9 @@ export function ChatPage() {
   const [myPatients, setMyPatients] = useState<ChatRecipient[]>([]);
   const [myPatientsError, setMyPatientsError] = useState<string | null>(null);
   const myPatientsRef = useRef<ChatRecipient[]>([]);
+  // Whether the open conversation is at its latest message, so that new ones
+  // count as read. False while the user is reading further up.
+  const followingOpenChatRef = useRef(true);
   // The server emits each chat:message to several rooms this socket may be in,
   // so the same message can arrive more than once; count it only once.
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
@@ -246,6 +249,22 @@ export function ChatPage() {
 
   // Section collapse states in sidebar
   const [isCategorySectionOpen, setIsCategorySectionOpen] = useState(true);
+  const directoryRef = useRef<HTMLDivElement>(null);
+  const directorySearchRef = useRef<HTMLInputElement>(null);
+  const [directoryFocusRequest, setDirectoryFocusRequest] = useState(0);
+
+  /** Opens the directory, scrolls it into view and puts the cursor in its search box. */
+  const openDirectory = (tab?: ChatTabType) => {
+    setIsCategorySectionOpen(true);
+    if (tab) setActiveTab(tab);
+    setDirectoryFocusRequest((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (!directoryFocusRequest) return;
+    directoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    directorySearchRef.current?.focus({ preventScroll: true });
+  }, [directoryFocusRequest]);
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
   const [isDirectMessagesOpen, setIsDirectMessagesOpen] = useState(true);
 
@@ -294,8 +313,8 @@ export function ChatPage() {
   }, [effectiveRole, canViewPatientsTab, loadMyPatients]);
 
   // Fetch active conversations list
-  const loadConversations = useCallback(async () => {
-    setLoadingConversations(true);
+  const loadConversations = useCallback(async (quiet = false) => {
+    if (!quiet) setLoadingConversations(true);
     try {
       const convs = await chatApi.getConversations();
       // Sort with most recently messaged/updated at top
@@ -335,6 +354,8 @@ export function ChatPage() {
         }
       }
 
+      const isReadNow = activeConversationId === convId && followingOpenChatRef.current;
+
       if (effectiveRole === 'DOCTOR') {
         const { senderId, fromPatient } = meta;
         const isRow = (p: ChatRecipient): boolean =>
@@ -352,7 +373,7 @@ export function ChatPage() {
             last_message_type: meta.messageType,
             last_message_at: meta.sentAt,
             unread_count:
-              activeConversationId === meta.conversationId
+              isReadNow
                 ? 0
                 : (current.unread_count ?? 0) + (fromPatient ? 1 : 0),
           };
@@ -371,12 +392,11 @@ export function ChatPage() {
 
         if (index !== -1) {
           const current = prev[index]!;
-          const isViewingThis = activeConversationId === convId;
           const updatedConv: ChatConversation = {
             ...current,
             last_message: msgText,
             last_message_at: now,
-            unread_count: isViewingThis
+            unread_count: isReadNow
               ? 0
               : (current.unread_count || 0) + (isFromOtherParticipant(current, meta, currentUserId) ? 1 : 0),
           };
@@ -396,6 +416,25 @@ export function ChatPage() {
       chatSocket.off('chat:message', handleIncomingMessage);
     };
   }, [activeConversationId, loadConversations, effectiveRole, loadMyPatients, currentUserId]);
+
+  // A deleted message may be the one previewed in the list. The server announces
+  // a deletion more than once, so wait a moment and reload once.
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refreshPreviews = useCallback(() => {
+    clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = setTimeout(() => {
+      void loadConversations(true);
+      void loadMyPatients();
+    }, 300);
+  }, [loadConversations, loadMyPatients]);
+
+  useEffect(() => {
+    chatSocket.on('chat:message:deleted', refreshPreviews);
+    return () => {
+      clearTimeout(previewTimerRef.current);
+      chatSocket.off('chat:message:deleted', refreshPreviews);
+    };
+  }, [refreshPreviews]);
 
   // Filter directory users
   const displayedDirectoryUsers = useMemo(() => {
@@ -448,7 +487,7 @@ export function ChatPage() {
     });
   }, [activeTab, doctors, patients, myPatients, otherUsers, effectiveRole, currentUserId, currentUsername, searchQuery]);
 
-  // A conversation was opened (and so read): clear its badge in Direct
+  // A conversation was opened or read to the end: clear its badge in Direct
   // Messages and in My Patients alike.
   const clearUnread = useCallback((conversationId: string) => {
     setConversations((prev) =>
@@ -617,7 +656,7 @@ export function ChatPage() {
   };
 
   return (
-    <div className="flex-1 w-full h-[calc(100vh-4rem)] bg-slate-100 flex overflow-hidden border-t border-slate-200">
+    <div className="ui-theme-teal flex-1 w-full h-[calc(100vh-4rem)] bg-white flex overflow-hidden rounded-xl border border-slate-200 shadow-2xs">
       {/* ======================================================== */}
       {/* 1. Chat Sidebar / Conversation Panel (ZithConnect Style) */}
       {/* ======================================================== */}
@@ -628,7 +667,7 @@ export function ChatPage() {
         {/* Sidebar Header: App Title & Action Icons */}
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-white shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-500 to-blue-600 text-white grid place-items-center shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white grid place-items-center shadow-2xs">
               <MessageSquare size={16} />
             </div>
             <div>
@@ -649,10 +688,7 @@ export function ChatPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setIsCategorySectionOpen(true);
-                setActiveTab('doctors');
-              }}
+              onClick={() => openDirectory('doctors')}
               title="New message"
               className="p-1.5 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
             >
@@ -675,7 +711,7 @@ export function ChatPage() {
         {/* Scrollable Sidebar Body */}
         <div className="flex-1 overflow-y-auto divide-y divide-slate-100/80">
           {/* A. User Category Tabs & Directory (Positioned above Channels, Reference Image 2) */}
-          <div className="p-3 bg-slate-50/50">
+          <div ref={directoryRef} className="p-3 bg-slate-50/50">
             <div className="flex items-center justify-between mb-2">
               <button
                 type="button"
@@ -693,7 +729,7 @@ export function ChatPage() {
             {isCategorySectionOpen && (
               <div className="space-y-2.5 animate-in fade-in duration-150">
                 {/* Three Tabs: Doctors, Patients, Others */}
-                <div className="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl text-xs font-semibold text-slate-600">
+                <div className="grid grid-cols-3 gap-1 bg-slate-100 border border-slate-200/80 p-1 rounded-xl text-xs font-semibold text-slate-600">
                   {tabs.map((tab) => {
                     const isActive = activeTab === tab.key;
                     return (
@@ -702,7 +738,7 @@ export function ChatPage() {
                         type="button"
                         onClick={() => setActiveTab(tab.key)}
                         className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition-all cursor-pointer ${isActive
-                          ? 'bg-white text-blue-600 shadow-2xs font-bold'
+                          ? 'bg-white text-blue-700 shadow-2xs font-bold ring-1 ring-blue-100'
                           : 'hover:text-slate-900 text-slate-500'
                           }`}
                       >
@@ -720,13 +756,14 @@ export function ChatPage() {
                     className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
                   />
                   <input
+                    ref={directorySearchRef}
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={
                       activeTab === 'my_patients' ? 'Search by name or patient ID...' : `Search ${activeTab}...`
                     }
-                    className="w-full bg-white border border-slate-200/90 rounded-lg pl-7 pr-6 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                    className="w-full h-8 bg-white border border-slate-200/90 rounded-lg pl-7 pr-6 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500"
                   />
                   {searchQuery && (
                     <button
@@ -786,7 +823,7 @@ export function ChatPage() {
                                   className="w-7 h-7 rounded-full object-cover border border-slate-200"
                                 />
                               ) : (
-                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white font-semibold text-[10px] grid place-items-center">
+                                <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 text-blue-700 font-semibold text-[10px] grid place-items-center">
                                   {getInitials(user.name)}
                                 </div>
                               )}
@@ -894,9 +931,7 @@ export function ChatPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsCategorySectionOpen(true);
-                  }}
+                  onClick={() => openDirectory()}
                   title="New message"
                   className="p-1 text-slate-400 hover:text-blue-600 rounded cursor-pointer"
                 >
@@ -938,7 +973,7 @@ export function ChatPage() {
                         key={conv.id}
                         onClick={() => handleSelectConversation(conv)}
                         className={`w-full text-left p-2.5 rounded-xl flex items-center gap-2.5 transition-all cursor-pointer ${isSelected
-                          ? 'bg-blue-50/90 text-blue-950 font-medium border-l-3 border-blue-600 shadow-2xs'
+                          ? 'bg-blue-50 text-slate-900 font-medium ring-1 ring-blue-200 shadow-2xs'
                           : 'hover:bg-slate-100 text-slate-700'
                           }`}
                       >
@@ -951,7 +986,7 @@ export function ChatPage() {
                               className="w-9 h-9 rounded-full object-cover border border-slate-200"
                             />
                           ) : (
-                            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white font-semibold text-xs grid place-items-center">
+                            <div className="w-9 h-9 rounded-full bg-blue-50 border border-blue-100 text-blue-700 font-semibold text-xs grid place-items-center">
                               {getInitials(recipientName)}
                             </div>
                           )}
@@ -1022,13 +1057,15 @@ export function ChatPage() {
               setActiveConversationId(null);
             }}
             onMessageSent={handleMessageSent}
+            onMessageDeleted={refreshPreviews}
+            onFollowingChange={(following) => {
+              followingOpenChatRef.current = following;
+            }}
+            onMessagesRead={clearUnread}
           />
         ) : (
           <ChatEmptyState
-            onStartNewChat={() => {
-              setIsCategorySectionOpen(true);
-              setActiveTab('doctors');
-            }}
+            onStartNewChat={() => openDirectory('doctors')}
           />
         )}
       </div>

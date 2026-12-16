@@ -19,20 +19,22 @@ export interface ServerListQuery {
   tab?: string | undefined;
 }
 
+export type FacetCounts = Record<string, Record<string, number | null>>;
+
 export interface ServerPage<T> {
   items: T[];
   /** Rows matching the query (all pages). */
   total: number;
   /** All rows, before any filter: tells "nothing yet" from "nothing matches". */
   overall: number;
-  /** Per facet id, the number of rows (unfiltered) per option value. */
-  facetCounts?: Record<string, Record<string, number>>;
+  /** Per facet id, the number of rows (unfiltered) per option value; null when not known. */
+  facetCounts?: FacetCounts;
 }
 
 export interface ServerPaging<T> {
   total: number;
   overall: number;
-  facetCounts: Record<string, Record<string, number>> | null;
+  facetCounts: FacetCounts | null;
   /** Load the page for this query (a query equal to the current one is ignored). */
   setQuery: (query: ServerListQuery) => void;
   /** Every row matching the query, read page by page (used by Export). */

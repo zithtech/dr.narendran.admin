@@ -227,6 +227,7 @@ export default function BedBookingsPage() {
         createLabel="Add Booking"
         onCreate={() => setEditing({ booking: null })}
         nameOf={(b) => `booking of ${b.patient_name}`}
+        view="own"
         rowActions={(b) => (
           <>
             <RowAction

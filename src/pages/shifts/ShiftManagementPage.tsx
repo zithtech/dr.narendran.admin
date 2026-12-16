@@ -28,6 +28,11 @@ export default function ShiftManagementPage() {
   const canCancelAssignments = canDelete('SHIFT_ASSIGNMENTS');
 
   const [tab, setTab] = useState<Tab>(canSeeShifts ? 'shifts' : 'people');
+  const [tabChanged, setTabChanged] = useState(false);
+  const changeTab = (next: Tab) => {
+    setTab(next);
+    setTabChanged(true);
+  };
   const [meta, setMeta] = useState<ShiftMeta | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [people, setPeople] = useState<DirectoryUser[]>([]);
@@ -39,9 +44,12 @@ export default function ShiftManagementPage() {
   const shiftsResource = useMemo(
     () => ({
       ...rawShifts,
-      items: rawShifts.items.map((s) => ({ ...s, status: s.is_active ? ('ACTIVE' as const) : ('INACTIVE' as const) })),
+      items: rawShifts.items.map((s) => ({
+        ...s,
+        status: s.is_active ? ('ACTIVE' as const) : ('INACTIVE' as const),
+      })),
     }),
-    [rawShifts]
+    [rawShifts],
   );
 
   const loadMeta = useCallback(async () => {
@@ -76,12 +84,32 @@ export default function ShiftManagementPage() {
   };
 
   const tabs: ModuleTab<Tab>[] = [
-    ...(canSeeShifts ? [{ value: 'shifts' as const, label: 'Shifts', icon: <Clock size={13} aria-hidden="true" /> }] : []),
+    ...(canSeeShifts
+      ? [
+          {
+            value: 'shifts' as const,
+            label: 'Shifts',
+            icon: <Clock size={13} aria-hidden="true" />,
+          },
+        ]
+      : []),
     ...(canSeeAssignments
       ? [
-          { value: 'people' as const, label: 'Assignments', icon: <Users size={13} aria-hidden="true" /> },
-          { value: 'calendar' as const, label: 'Calendar', icon: <CalendarDays size={13} aria-hidden="true" /> },
-          { value: 'history' as const, label: 'History', icon: <History size={13} aria-hidden="true" /> },
+          {
+            value: 'people' as const,
+            label: 'Assignments',
+            icon: <Users size={13} aria-hidden="true" />,
+          },
+          {
+            value: 'calendar' as const,
+            label: 'Calendar',
+            icon: <CalendarDays size={13} aria-hidden="true" />,
+          },
+          {
+            value: 'history' as const,
+            label: 'History',
+            icon: <History size={13} aria-hidden="true" />,
+          },
         ]
       : []),
   ];
@@ -89,9 +117,10 @@ export default function ShiftManagementPage() {
   // Same position on every tab: the first row inside the list panel.
   const tabsNode = (
     <>
-      <ShiftTabs tabs={tabs} value={tab} onChange={setTab} />
-      {metaError && (
-        <div className="px-3 sm:px-3.5 py-2 border-b border-slate-100">
+      <ShiftTabs tabs={tabs} value={tab} onChange={changeTab} focusActive={tabChanged} />
+      {/* On the Shifts tab the list reports the same failure itself. */}
+      {metaError && !(tab === 'shifts' && rawShifts.error) && (
+        <div className="border-b border-slate-100 px-2.5 py-2">
           <Alert>{metaError}</Alert>
         </div>
       )}
@@ -114,7 +143,12 @@ export default function ShiftManagementPage() {
           meta={meta}
         />
       ) : tab === 'history' ? (
-        <HistoryTab {...shared} canEdit={canEditAssignments} canCancel={canCancelAssignments} reloadKey={reloadKey} />
+        <HistoryTab
+          {...shared}
+          canEdit={canEditAssignments}
+          canCancel={canCancelAssignments}
+          reloadKey={reloadKey}
+        />
       ) : tab === 'calendar' ? (
         <CalendarTab {...shared} meta={meta} reloadKey={reloadKey} />
       ) : (

@@ -44,7 +44,7 @@ vi.mock('../../../context/PermissionContext', () => ({
 
 vi.mock('../api/chatApi', () => ({
   chatApi: {
-    getMessages: vi.fn().mockResolvedValue([]),
+    getMessagePage: vi.fn().mockResolvedValue({ messages: [], hasMore: false }),
     sendMessage: vi.fn().mockResolvedValue({
       id: 'msg-1',
       conversation_id: 'conv-1',

@@ -93,8 +93,8 @@ export const PERFORMANCE_SCALE_GUIDELINES: Record<
 > = {
   0: { title: 'Score 0 · Normal / Fully Active', desc: 'Able to carry on all pre-disease activities without restriction.', tone: 'green', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
   1: { title: 'Score 1 · Restricted Strenuous Work', desc: 'Restricted in physically strenuous activity, but ambulatory and able to carry out light work.', tone: 'green', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
-  2: { title: 'Score 2 · Light Ambulation', desc: 'Ambulatory and capable of all self-care, but unable to carry out any work activities; up and about > 50% of waking hours.', tone: 'blue', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
-  3: { title: 'Score 3 · Limited Self-Care', desc: 'Capable of only limited self-care; confined to bed or chair > 50% of waking hours.', tone: 'blue', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
+  2: { title: 'Score 2 · Light Ambulation', desc: 'Ambulatory and capable of all self-care, but unable to carry out any work activities; up and about > 50% of waking hours.', tone: 'blue', color: 'var(--color-blue-600)', bg: 'var(--color-blue-50)', border: 'var(--color-blue-200)' },
+  3: { title: 'Score 3 · Limited Self-Care', desc: 'Capable of only limited self-care; confined to bed or chair > 50% of waking hours.', tone: 'blue', color: 'var(--color-blue-600)', bg: 'var(--color-blue-50)', border: 'var(--color-blue-200)' },
   4: { title: 'Score 4 · Significant Impairment', desc: 'Capable of minimal self-care; up and about for brief periods, requires occasional support.', tone: 'gold', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
   5: { title: 'Score 5 · Moderate Impairment', desc: 'Requires considerable assistance and frequent medical care; spends roughly half the day in bed/chair.', tone: 'gold', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
   6: { title: 'Score 6 · Major Assistance Required', desc: 'Requires occasional assistance but is able to care for most of personal needs.', tone: 'gold', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
@@ -210,8 +210,8 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
     <div className="plan-of-management-container" style={{ padding: '20px 24px', width: '100%', boxSizing: 'border-box' }}>
       <style>{`
         .custom-investigation-input-box:focus-within {
-          border-color: #2563eb !important;
-          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+          border-color: var(--color-blue-600) !important;
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
         }
         .custom-investigation-input-box input.custom-test-text-input {
           border: none !important;
@@ -244,9 +244,9 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
                   width: 28,
                   height: 28,
                   borderRadius: 7,
-                  background: '#eff6ff',
-                  color: '#2563eb',
-                  border: '1px solid #dbeafe',
+                  background: 'var(--color-blue-50)',
+                  color: 'var(--color-blue-600)',
+                  border: '1px solid var(--color-blue-100)',
                   display: 'grid',
                   placeItems: 'center',
                 }}
@@ -405,8 +405,8 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
                         style={{
                           height: 38,
                           borderRadius: 8,
-                          border: isSelected ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                          backgroundColor: isSelected ? '#2563eb' : '#f8fafc',
+                          border: isSelected ? '2px solid var(--color-blue-600)' : '1px solid #cbd5e1',
+                          backgroundColor: isSelected ? 'var(--color-blue-600)' : '#f8fafc',
                           color: isSelected ? '#ffffff' : '#0f172a',
                           fontWeight: isSelected ? 750 : 600,
                           fontSize: 14,
@@ -414,7 +414,7 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
                           display: 'grid',
                           placeItems: 'center',
                           transition: 'all 0.15s ease',
-                          boxShadow: isSelected ? '0 2px 6px rgba(37, 99, 235, 0.3)' : 'none',
+                          boxShadow: isSelected ? '0 2px 6px color-mix(in srgb, var(--color-blue-600) 30%, transparent)' : 'none',
                         }}
                         title={`Score ${num}`}
                       >
@@ -924,7 +924,7 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                   <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                    <div style={{ width: 20, height: 20, borderRadius: 5, background: '#eff6ff', color: '#2563eb', display: 'grid', placeItems: 'center' }}>
+                    <div style={{ width: 20, height: 20, borderRadius: 5, background: 'var(--color-blue-50)', color: 'var(--color-blue-600)', display: 'grid', placeItems: 'center' }}>
                       <Target size={12} />
                     </div>
                     <span>Target Health Goals &amp; Expected Outcomes</span>
@@ -989,9 +989,9 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
                 disabled={saving}
                 className="patient-footer-btn patient-footer-btn-primary"
                 style={{
-                  background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                  background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
                   color: '#ffffff',
-                  boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)',
+                  boxShadow: '0 2px 8px color-mix(in srgb, var(--color-blue-600) 25%, transparent)',
                 }}
               >
                 <span>{saving ? 'Saving...' : 'Save & Next: Prescription'}</span>

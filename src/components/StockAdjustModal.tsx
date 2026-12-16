@@ -181,7 +181,7 @@ export default function StockAdjustModal({
                 <div className="text-[11px] tracking-wider text-slate-400 uppercase">
                   New Verified Count
                 </div>
-                <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
+                <div className="text-lg font-bold text-blue-600 dark:text-blue-400">
                   {!isNaN(parsedActual) ? parsedActual : '—'} units
                 </div>
               </div>

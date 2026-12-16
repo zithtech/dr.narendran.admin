@@ -723,14 +723,14 @@ export default function MedicineModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <Pill size={19} style={{ display: 'block', margin: 'auto' }} />
@@ -808,9 +808,9 @@ export default function MedicineModal({
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -847,8 +847,8 @@ export default function MedicineModal({
           }
           .medicine-drawer-modal .ui-input:focus,
           .medicine-drawer-modal .ui-textarea:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .med-status-btn {
@@ -864,9 +864,9 @@ export default function MedicineModal({
             position: relative;
           }
           .med-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .med-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -889,8 +889,8 @@ export default function MedicineModal({
             transition: all 0.15s ease;
           }
           .med-status-btn.is-active .med-radio-circle {
-            border-color: #2563eb;
-            background: #2563eb;
+            border-color: var(--color-blue-600);
+            background: var(--color-blue-600);
           }
           .med-radio-inner {
             width: 6px;
@@ -1378,9 +1378,9 @@ export default function MedicineModal({
                       width: 32,
                       height: 32,
                       borderRadius: 8,
-                      background: prescriptionRequired ? '#eff6ff' : '#f1f5f9',
-                      color: prescriptionRequired ? '#2563eb' : '#64748b',
-                      border: prescriptionRequired ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                      background: prescriptionRequired ? 'var(--color-blue-50)' : '#f1f5f9',
+                      color: prescriptionRequired ? 'var(--color-blue-600)' : '#64748b',
+                      border: prescriptionRequired ? '1px solid var(--color-blue-200)' : '1px solid #e2e8f0',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1417,7 +1417,7 @@ export default function MedicineModal({
                     onChange={(e) => setPrescriptionRequired(e.target.checked)}
                     className="peer sr-only"
                   />
-                  <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-slate-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-purple-600 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none" />
+                  <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-slate-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none" />
                 </label>
               </div>
             </div>
@@ -1741,7 +1741,7 @@ export default function MedicineModal({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-600 bg-gradient-to-r from-purple-600 to-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:from-purple-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <>

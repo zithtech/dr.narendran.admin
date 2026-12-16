@@ -62,7 +62,7 @@ describe('Lab Services Management Table', () => {
     vi.mocked(api.get).mockResolvedValue({ data: mockLabServices });
   });
 
-  it('renders all requested columns: Service Code, Service Category, Sample Type, Service Price', async () => {
+  it('renders the service code and the columns Service Category, Sample Type, Service Price', async () => {
     renderWithProviders(<LabServices />);
 
     // Wait for services to load
@@ -72,12 +72,12 @@ describe('Lab Services Management Table', () => {
 
     // Check column headers exist in table
     expect(screen.getByText('Service Name')).toBeInTheDocument();
-    expect(screen.getByText('Service Code')).toBeInTheDocument();
     expect(screen.getByText('Service Category')).toBeInTheDocument();
     expect(screen.getByText('Sample Type')).toBeInTheDocument();
     expect(screen.getByText('Service Price')).toBeInTheDocument();
 
     // Check row data values
+    // The service code sits under the name.
     expect(screen.getByText('CBC-100')).toBeInTheDocument();
     expect(screen.getByText('Hematology')).toBeInTheDocument();
     expect(screen.getByText('Whole Blood (EDTA)')).toBeInTheDocument();

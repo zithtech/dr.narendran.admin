@@ -6,7 +6,14 @@
 export const SHIFT_CATEGORIES = ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'CUSTOM'] as const;
 export type ShiftCategory = (typeof SHIFT_CATEGORIES)[number];
 
-export const ASSIGNMENT_TYPES = ['DAILY', 'EXCEPTION', 'WEEKLY', 'MONTHLY', 'DATE_RANGE', 'ROTATIONAL'] as const;
+export const ASSIGNMENT_TYPES = [
+  'DAILY',
+  'EXCEPTION',
+  'WEEKLY',
+  'MONTHLY',
+  'DATE_RANGE',
+  'ROTATIONAL',
+] as const;
 export type AssignmentType = (typeof ASSIGNMENT_TYPES)[number];
 
 export const ASSIGNMENT_TYPE_LABEL: Record<AssignmentType, string> = {
@@ -164,7 +171,11 @@ export interface AssignmentResult {
 /** "21:00:00" → "21:00". */
 export const hhmm = (t: string | null | undefined): string => (t ? t.slice(0, 5) : '');
 
-export function shiftWindow(s: { start_time: string; end_time: string; crosses_midnight?: boolean | undefined }): string {
+export function shiftWindow(s: {
+  start_time: string;
+  end_time: string;
+  crosses_midnight?: boolean | undefined;
+}): string {
   const overnight = s.crosses_midnight ?? hhmm(s.end_time) <= hhmm(s.start_time);
   return `${hhmm(s.start_time)} – ${hhmm(s.end_time)}${overnight ? ' (+1 day)' : ''}`;
 }
@@ -203,9 +214,7 @@ export function describeAssignment(a: AssignmentRecord): string {
     case 'WEEKLY':
       return `${what} every ${WEEKDAYS[a.day_of_week ?? 0]}`;
     case 'ROTATIONAL':
-      return a.rotation_steps
-        .map((s) => `${s.days}× ${s.shift_name ?? 'Off'}`)
-        .join(' → ');
+      return a.rotation_steps.map((s) => `${s.days}× ${s.shift_name ?? 'Off'}`).join(' → ');
     default:
       return what;
   }

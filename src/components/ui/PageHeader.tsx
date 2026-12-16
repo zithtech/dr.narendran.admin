@@ -97,10 +97,10 @@ export function PageHeader({
 /** Shared button styles so every list page's header looks identical. */
 export const headerButtonClass = {
   /** Square icon-only button (refresh…). */
-  icon: 'ui-tap inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+  icon: 'ui-header-btn ui-tap inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
   /** Bordered secondary button with icon + label. */
   secondary:
-    'ui-tap inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+    'ui-header-btn ui-tap inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
   /** Filled primary button: full width on phones (inside PageHeader). */
   primary:
     'ui-tap inline-flex h-8 w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 md:w-auto',

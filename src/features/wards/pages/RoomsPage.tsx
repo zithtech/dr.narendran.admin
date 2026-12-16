@@ -147,6 +147,7 @@ export default function RoomsPage() {
         onEdit={(room) => setEditing({ room })}
         onDelete={(r) => api.delete(`rooms/${r.id}`)}
         nameOf={(r) => `room ${r.room_number}`}
+        view="own"
         rowActions={(r) => (
           <RowAction
             label={`View room ${r.room_number}`}

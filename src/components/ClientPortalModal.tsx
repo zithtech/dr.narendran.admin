@@ -19,6 +19,9 @@ export interface ClientPortalUser {
   status: 'ACTIVE' | 'INACTIVE';
   portal_token?: string;
   login_url?: string;
+  last_login_at?: string | null;
+  /** An older account without a lab; its logins are not recorded. */
+  legacy?: boolean;
   created_at: string;
 }
 
@@ -214,17 +217,17 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
           )}
 
           {user && (
-            <div className="mb-4 p-3.5 bg-sky-50/70 border border-sky-200 rounded-lg">
+            <div className="mb-4 p-3.5 bg-blue-50/70 border border-blue-200 rounded-lg">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
-                  <Sparkles size={13} className="text-sky-600" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                  <Sparkles size={13} className="text-blue-600" />
                   Client Portal Login Link
                 </span>
                 <button
                   type="button"
                   onClick={handleResendInvite}
                   disabled={resending}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-900 underline cursor-pointer"
                 >
                   <Send size={12} />
                   <span>{resending ? 'Sending…' : 'Resend Email'}</span>
@@ -235,13 +238,13 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
                   type="text"
                   readOnly
                   value={uniquePortalUrl}
-                  className="w-full text-xs font-mono bg-white border border-sky-200 rounded px-2.5 py-1.5 text-gray-700 select-all"
+                  className="w-full text-xs font-mono bg-white border border-blue-200 rounded px-2.5 py-1.5 text-gray-700 select-all"
                 />
                 <button
                   type="button"
                   onClick={handleCopyLink}
                   title="Copy link"
-                  className="px-2.5 py-1.5 text-xs font-medium text-white bg-sky-600 hover:bg-sky-700 rounded transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer"
                 >
                   <Copy size={13} />
                   <span>Copy</span>

@@ -17,6 +17,7 @@ import { useNow } from '../hooks/useNow';
 import type { Appointment, AppointmentSlot, AppointmentStatus, DateSlotSummary } from '../types/appointment';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { storedMobileInput, toMobileInput } from '../utils/mobileInput';
 import { istDateKey, isPastSlot, PAST_SLOT_MESSAGE } from '../utils/slotTime';
 import type { Doctor } from './DoctorModal';
 import {
@@ -172,7 +173,7 @@ export default function EditAppointmentModal({
       setPatientNote(appointment.patientNote || '');
       setStatus(appointment.status || 'scheduled');
       setPatientName(appointment.patientName || '');
-      setPatientPhone(appointment.patientPhone || '');
+      setPatientPhone(storedMobileInput(appointment.patientPhone));
       setRescheduleReason(appointment.rescheduleReason || '');
       setCancellationReason(appointment.cancellationReason || '');
       setError('');
@@ -243,7 +244,8 @@ export default function EditAppointmentModal({
       validationErrors.patientName = validateAppointmentPatientName(patientName);
     }
 
-    if (patientPhone.trim()) {
+    // A number already on file is only checked once it is changed.
+    if (patientPhone.trim() && patientPhone !== storedMobileInput(appointment?.patientPhone)) {
       validationErrors.patientPhone = validateAppointmentPatientPhone(patientPhone, false);
     }
 
@@ -323,16 +325,16 @@ export default function EditAppointmentModal({
 
     const timeLabel = slot.start_time
       ? new Date(`2000-01-01T${slot.start_time}`).toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
+      : slot.slotTime
+        ? new Date(slot.slotTime).toLocaleTimeString('en-US', {
           hour: 'numeric',
           minute: '2-digit',
           hour12: true,
         })
-      : slot.slotTime
-        ? new Date(slot.slotTime).toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true,
-          })
         : slot.id;
 
     return (
@@ -354,23 +356,23 @@ export default function EditAppointmentModal({
           fontSize: 12.5,
           fontWeight: 600,
           border: isSelected
-            ? '2px solid #2563eb'
+            ? '2px solid var(--color-blue-600)'
             : isCurrentActive && keepCurrentSlot
-              ? '2px solid #2563eb'
+              ? '2px solid var(--color-blue-600)'
               : unavailable
                 ? '1px dashed #cbd5e1'
                 : '1px solid #e2e8f0',
           background: isSelected
-            ? '#eff6ff'
+            ? 'var(--color-blue-50)'
             : isCurrentActive && keepCurrentSlot
-              ? '#eff6ff'
+              ? 'var(--color-blue-50)'
               : unavailable
                 ? '#f1f5f9'
                 : '#ffffff',
           color: isSelected
-            ? '#1d4ed8'
+            ? 'var(--color-blue-700)'
             : isCurrentActive && keepCurrentSlot
-              ? '#1d4ed8'
+              ? 'var(--color-blue-700)'
               : unavailable
                 ? '#94a3b8'
                 : '#1e293b',
@@ -393,7 +395,7 @@ export default function EditAppointmentModal({
             Passed
           </span>
         ) : isCurrentActive && keepCurrentSlot ? (
-          <span style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#2563eb', fontWeight: 700 }}>
+          <span style={{ fontSize: 9.5, textTransform: 'uppercase', color: 'var(--color-blue-600)', fontWeight: 700 }}>
             Current
           </span>
         ) : null}
@@ -415,14 +417,14 @@ export default function EditAppointmentModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <Pencil size={18} style={{ display: 'block', margin: 'auto' }} />
@@ -477,9 +479,9 @@ export default function EditAppointmentModal({
                   width: 40,
                   height: 40,
                   borderRadius: '50%',
-                  background: '#eff6ff',
-                  color: '#1d4ed8',
-                  border: '1px solid #dbeafe',
+                  background: 'var(--color-blue-50)',
+                  color: 'var(--color-blue-700)',
+                  border: '1px solid var(--color-blue-100)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -498,8 +500,8 @@ export default function EditAppointmentModal({
                     style={{
                       fontSize: 11,
                       fontWeight: 700,
-                      color: '#1d4ed8',
-                      background: '#eff6ff',
+                      color: 'var(--color-blue-700)',
+                      background: 'var(--color-blue-50)',
                       padding: '1.5px 7px',
                       borderRadius: 4,
                     }}
@@ -533,7 +535,7 @@ export default function EditAppointmentModal({
           <div className="appointment-section-card">
             <div className="appointment-section-header">
               <div className="appointment-section-badge">
-                <Stethoscope size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+                <Stethoscope size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
               </div>
               <div>
                 <div className="appointment-section-title">Doctor & Status</div>
@@ -577,7 +579,7 @@ export default function EditAppointmentModal({
           <div className="appointment-section-card">
             <div className="appointment-section-header">
               <div className="appointment-section-badge">
-                <FileText size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+                <FileText size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
               </div>
               <div>
                 <div className="appointment-section-title">Consultation Reason & Clinical Notes</div>
@@ -674,7 +676,7 @@ export default function EditAppointmentModal({
           <div className="appointment-section-card">
             <div className="appointment-section-header">
               <div className="appointment-section-badge">
-                <CalendarClock size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+                <CalendarClock size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
               </div>
               <div>
                 <div className="appointment-section-title">Appointment Schedule & Time Slot</div>
@@ -722,7 +724,7 @@ export default function EditAppointmentModal({
                     style={{
                       width: 16,
                       height: 16,
-                      accentColor: '#2563eb',
+                      accentColor: 'var(--color-blue-600)',
                       cursor: 'pointer',
                     }}
                   />
@@ -745,7 +747,7 @@ export default function EditAppointmentModal({
                   Available Doctor Slots for {appointmentDate || 'Selected Date'}
                 </span>
                 {slotsLoading && (
-                  <span style={{ fontSize: 11.5, color: '#2563eb', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--color-blue-600)', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Loader2 size={12} className="animate-spin" /> Loading slots...
                   </span>
                 )}
@@ -815,7 +817,7 @@ export default function EditAppointmentModal({
                         style={{
                           fontSize: 11.5,
                           fontWeight: 700,
-                          color: '#4338ca',
+                          color: 'var(--color-blue-700)',
                           display: 'flex',
                           alignItems: 'center',
                           gap: 4,
@@ -838,7 +840,7 @@ export default function EditAppointmentModal({
           <div className="appointment-section-card">
             <div className="appointment-section-header">
               <div className="appointment-section-badge">
-                <User size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+                <User size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
               </div>
               <div>
                 <div className="appointment-section-title">Patient Contact Information</div>
@@ -886,13 +888,14 @@ export default function EditAppointmentModal({
                     boxShadow: errors.patientPhone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
                   }}
                   onChange={(e) => {
-                    const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
+                    const sanitized = toMobileInput(e.target.value);
                     setPatientPhone(sanitized);
                     setErrors((prev) => ({
                       ...prev,
                       patientPhone: sanitized ? validateAppointmentPatientPhone(sanitized, false) : undefined,
                     }));
                   }}
+                  inputMode="numeric"
                   placeholder="Contact phone number"
                 />
                 {errors.patientPhone && (
@@ -933,14 +936,14 @@ export default function EditAppointmentModal({
             className="ui-btn ui-btn-primary"
             disabled={submitting}
             style={{
-              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+              background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
               color: '#ffffff',
               border: 'none',
               padding: '0 18px',
               height: 38,
               borderRadius: 8,
               fontWeight: 600,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.28)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
@@ -1035,8 +1038,8 @@ export default function EditAppointmentModal({
           width: 26px;
           height: 26px;
           border-radius: 6px;
-          background: #eff6ff;
-          border: 1px solid #dbeafe;
+          background: var(--color-blue-50);
+          border: 1px solid var(--color-blue-100);
           display: flex;
           align-items: center;
           justifyContent: center;

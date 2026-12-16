@@ -228,12 +228,12 @@ export function PatientJourneyDrawer({
               width: 40,
               height: 40,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              border: '1px solid #bfdbfe',
-              color: '#2563eb',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              border: '1px solid var(--color-blue-200)',
+              color: 'var(--color-blue-600)',
               display: 'grid',
               placeItems: 'center',
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <HeartPulse size={20} />
@@ -265,7 +265,7 @@ export function PatientJourneyDrawer({
               border: '1px solid #e2e8f0',
             }}
           >
-            <User size={14} style={{ color: '#2563eb' }} />
+            <User size={14} style={{ color: 'var(--color-blue-600)' }} />
             <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{formatPatientDisplayName(patient.name, patient.patient_id)}</span>
             {patient.gender && (
               <Tag color="geekblue" style={{ margin: 0, fontSize: 10.5 }}>
@@ -309,15 +309,15 @@ export function PatientJourneyDrawer({
                 gap: 8,
                 padding: '7px 12px',
                 borderRadius: 8,
-                border: isActive ? '1px solid #2563eb' : '1px solid #e2e8f0',
-                backgroundColor: isActive ? '#eff6ff' : isAccessible ? '#ffffff' : '#f1f5f9',
-                color: isActive ? '#1d4ed8' : isAccessible ? '#334155' : '#94a3b8',
+                border: isActive ? '1px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                backgroundColor: isActive ? 'var(--color-blue-50)' : isAccessible ? '#ffffff' : '#f1f5f9',
+                color: isActive ? 'var(--color-blue-700)' : isAccessible ? '#334155' : '#94a3b8',
                 fontSize: 12.5,
                 fontWeight: isActive ? 700 : 500,
                 cursor: isAccessible ? 'pointer' : 'not-allowed',
                 transition: 'all 0.15s ease',
                 whiteSpace: 'nowrap',
-                boxShadow: isActive ? '0 1px 3px rgba(37, 99, 235, 0.12)' : 'none',
+                boxShadow: isActive ? '0 1px 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent)' : 'none',
               }}
             >
               <div
@@ -325,7 +325,7 @@ export function PatientJourneyDrawer({
                   width: 20,
                   height: 20,
                   borderRadius: 9999,
-                  background: isActive ? '#2563eb' : '#e2e8f0',
+                  background: isActive ? 'var(--color-blue-600)' : '#e2e8f0',
                   color: isActive ? '#ffffff' : '#475569',
                   display: 'grid',
                   placeItems: 'center',
@@ -360,11 +360,11 @@ export function PatientJourneyDrawer({
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 padding: '10px 24px',
-                background: '#eff6ff',
-                borderBottom: '1px solid #bfdbfe',
+                background: 'var(--color-blue-50)',
+                borderBottom: '1px solid var(--color-blue-200)',
               }}
             >
-              <span style={{ fontSize: 12.5, fontWeight: 650, color: '#1e40af' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--color-blue-800)' }}>
                 Stage 2 of 5: Document past medical conditions, surgeries, allergies, family history, and lifestyle habits.
               </span>
               <button
@@ -423,7 +423,7 @@ export function PatientJourneyDrawer({
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Stethoscope size={16} style={{ color: '#2563eb' }} />
+                  <Stethoscope size={16} style={{ color: 'var(--color-blue-600)' }} />
                   <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
                     Active Clinical Assessment (From Plan of Management)
                   </span>
@@ -467,12 +467,12 @@ export function PatientJourneyDrawer({
                   width: 50,
                   height: 50,
                   borderRadius: 12,
-                  background: '#eff6ff',
-                  color: '#2563eb',
+                  background: 'var(--color-blue-50)',
+                  color: 'var(--color-blue-600)',
                   display: 'grid',
                   placeItems: 'center',
                   margin: '0 auto 14px',
-                  border: '1px solid #bfdbfe',
+                  border: '1px solid var(--color-blue-200)',
                 }}
               >
                 <Pill size={24} />
@@ -508,7 +508,7 @@ export function PatientJourneyDrawer({
                     Diagnosis: {createdPrescription.diagnosis || managementPlan?.provisionalDiagnosis || 'Clinical Care'}
                   </div>
                   {createdPrescription.follow_up_days && (
-                    <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 600 }}>
+                    <div style={{ fontSize: 12, color: 'var(--color-blue-600)', fontWeight: 600 }}>
                       Recommended Follow-up: after {createdPrescription.follow_up_days} days
                     </div>
                   )}
@@ -524,12 +524,12 @@ export function PatientJourneyDrawer({
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 8,
-                    background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                    background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
                     color: '#ffffff',
                     padding: '0 22px',
                     height: 40,
                     fontSize: 13,
-                    boxShadow: '0 2px 8px rgba(37, 99, 235, 0.28)',
+                    boxShadow: '0 2px 8px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
                   }}
                 >
                   <Plus size={16} />
@@ -564,9 +564,9 @@ export function PatientJourneyDrawer({
                 onClick={() => setActiveStep('appointment')}
                 className="patient-footer-btn patient-footer-btn-primary"
                 style={{
-                  background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                  background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
                   color: '#ffffff',
-                  boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)',
+                  boxShadow: '0 2px 8px color-mix(in srgb, var(--color-blue-600) 25%, transparent)',
                 }}
               >
                 <span>Next: Schedule Follow-up Appointment</span>
@@ -641,15 +641,15 @@ export function PatientJourneyDrawer({
             {/* Journey Summary & Finish */}
             <div
               style={{
-                background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+                background: 'linear-gradient(135deg, #f8fafc 0%, var(--color-blue-50) 100%)',
                 borderRadius: 8,
-                border: '1px solid #bfdbfe',
+                border: '1px solid var(--color-blue-200)',
                 padding: '20px',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                <Sparkles size={18} style={{ color: '#2563eb' }} />
-                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#1e3a8a' }}>
+                <Sparkles size={18} style={{ color: 'var(--color-blue-600)' }} />
+                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--color-blue-900)' }}>
                   Patient Journey Milestone Checklist
                 </h4>
               </div>

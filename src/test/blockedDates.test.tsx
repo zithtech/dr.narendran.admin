@@ -98,7 +98,7 @@ describe('DoctorAvailabilityPage Blocked Dates', () => {
     const blockTabBtn = await screen.findByRole('button', {
       name: /Blocked Dates & Time Slots/i,
     });
-    expect(blockTabBtn).toHaveTextContent('0 Blocked');
+    expect(blockTabBtn).toHaveTextContent(/0$/);
 
     // Open Block Date drawer
     const openBlockBtn = screen.getByRole('button', { name: /Block Date \/ Time/i });
@@ -126,7 +126,7 @@ describe('DoctorAvailabilityPage Blocked Dates', () => {
     await waitFor(() => {
       expect(screen.getByText('Medical Conference')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Blocked Dates & Time Slots/i })).toHaveTextContent(
-        '1 Blocked',
+        /1$/,
       );
     });
   });

@@ -389,14 +389,14 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <FlaskConical size={19} style={{ display: 'block', margin: 'auto' }} />
@@ -474,9 +474,9 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -507,8 +507,8 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
             transition: all 0.15s ease;
           }
           .lab-drawer-modal .ui-input:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .lab-drawer-modal .ant-select-selector {
@@ -519,13 +519,13 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
             transition: all 0.15s ease !important;
           }
           .lab-drawer-modal .ant-select-focused .ant-select-selector {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
           }
           .lab-drawer-modal .ant-select-selection-item {
-            background: #eff6ff !important;
-            border-color: #dbeafe !important;
-            color: #1d4ed8 !important;
+            background: var(--color-blue-50) !important;
+            border-color: var(--color-blue-100) !important;
+            color: var(--color-blue-700) !important;
             border-radius: 6px !important;
             font-weight: 500 !important;
             font-size: 12px !important;
@@ -543,9 +543,9 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
             position: relative;
           }
           .lab-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .lab-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -568,8 +568,8 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
             transition: all 0.15s ease;
           }
           .lab-status-btn.is-active .lab-radio-circle {
-            border-color: #2563eb;
-            background: #2563eb;
+            border-color: var(--color-blue-600);
+            background: var(--color-blue-600);
           }
           .lab-radio-inner {
             width: 6px;
@@ -1080,7 +1080,7 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-600 bg-gradient-to-r from-purple-600 to-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:from-purple-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <>

@@ -697,14 +697,14 @@ export default function AllianceDoctorModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <Stethoscope size={20} />
@@ -756,8 +756,8 @@ export default function AllianceDoctorModal({
             width: 24px;
             height: 24px;
             border-radius: 6px;
-            background: #eff6ff;
-            color: #2563eb;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1561,10 +1561,10 @@ export default function AllianceDoctorModal({
             className="ui-btn ui-btn-primary"
             disabled={loading}
             style={{
-              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-              borderColor: '#1d4ed8',
+              background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
+              borderColor: 'var(--color-blue-700)',
               color: '#ffffff',
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.28)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
               fontWeight: 600,
             }}
           >

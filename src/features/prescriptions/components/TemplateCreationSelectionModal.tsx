@@ -31,7 +31,7 @@ export const TemplateCreationSelectionModal: React.FC<TemplateCreationSelectionM
       closable={false}
       centered
       width={720}
-      className="p-0 overflow-hidden rounded-2xl"
+      className="ui-theme-teal p-0 overflow-hidden rounded-2xl"
       styles={{
         container: {
           padding: 0,
@@ -124,20 +124,20 @@ export const TemplateCreationSelectionModal: React.FC<TemplateCreationSelectionM
           {/* Option B: Create New Template from Scratch */}
           <div
             onClick={() => onSelectOption('blank')}
-            className="group relative p-5 rounded-xl border-2 border-slate-200 hover:border-purple-500 bg-white hover:bg-purple-50/20 transition-all cursor-pointer flex flex-col justify-between shadow-2xs hover:shadow-md"
+            className="group relative p-5 rounded-xl border-2 border-slate-200 hover:border-blue-500 bg-white hover:bg-blue-50/20 transition-all cursor-pointer flex flex-col justify-between shadow-2xs hover:shadow-md"
           >
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-purple-100 group-hover:bg-purple-600 text-purple-700 group-hover:text-white flex items-center justify-center transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-blue-100 group-hover:bg-blue-600 text-blue-700 group-hover:text-white flex items-center justify-center transition-colors">
                   <FilePlus2 size={20} />
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 uppercase tracking-wide">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 uppercase tracking-wide">
                   From Scratch
                 </span>
               </div>
 
               <div>
-                <h4 className="text-sm font-bold text-slate-900 group-hover:text-purple-700 transition-colors m-0">
+                <h4 className="text-sm font-bold text-slate-900 group-hover:text-blue-700 transition-colors m-0">
                   Create Blank Template
                 </h4>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed m-0">
@@ -147,15 +147,15 @@ export const TemplateCreationSelectionModal: React.FC<TemplateCreationSelectionM
 
               <ul className="space-y-1.5 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
                 <li className="flex items-center gap-1.5">
-                  <Sparkles size={13} className="text-purple-600 shrink-0" />
+                  <Sparkles size={13} className="text-blue-600 shrink-0" />
                   <span>Completely empty A4 virtual canvas</span>
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <Sparkles size={13} className="text-purple-600 shrink-0" />
+                  <Sparkles size={13} className="text-blue-600 shrink-0" />
                   <span>Insert basic elements (headings, text, tables)</span>
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <Sparkles size={13} className="text-purple-600 shrink-0" />
+                  <Sparkles size={13} className="text-blue-600 shrink-0" />
                   <span>Add any clinical block as desired</span>
                 </li>
               </ul>
@@ -163,7 +163,7 @@ export const TemplateCreationSelectionModal: React.FC<TemplateCreationSelectionM
 
             <button
               type="button"
-              className="mt-5 w-full py-2 px-3 rounded-lg bg-slate-100 group-hover:bg-purple-600 text-slate-700 group-hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="mt-5 w-full py-2 px-3 rounded-lg bg-slate-100 group-hover:bg-blue-600 text-slate-700 group-hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <span>Start with Blank Canvas</span>
               <ArrowRight size={13} />

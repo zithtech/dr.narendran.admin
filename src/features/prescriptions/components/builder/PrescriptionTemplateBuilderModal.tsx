@@ -24,6 +24,14 @@ import {
   validateTemplatePlaceholders,
 } from '../../utils/compileTemplateLayout';
 import { replaceNthPlaceholder } from '../../utils/atomicPlaceholders';
+import {
+  addPage,
+  insertOnPage,
+  isPageBreak,
+  pageIndexOf,
+  removePage,
+  splitIntoPages,
+} from '../../utils/templatePages';
 import { CanvasA4Preview, type CanvasPlaceholderSelection } from './CanvasA4Preview';
 import { InsertElementsPalette, type InsertableElementDefinition } from './InsertElementsPalette';
 import { PlaceholderPickerPanel } from './PlaceholderPickerPanel';
@@ -191,6 +199,45 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
     handleUpdateLayout({ ...layoutConfig, theme: updatedTheme });
   };
 
+  /** New blocks go on the page being worked on (the last one when nothing is selected). */
+  const insertBlock = (block: TemplateSectionBlock, nearId = selectedSectionId) => {
+    handleUpdateLayout({
+      ...layoutConfig,
+      sections: insertOnPage(layoutConfig.sections, block, nearId),
+    });
+    setSelectedSectionId(block.id);
+  };
+
+  const handleAddPage = () => {
+    const id = `sec_page_${Date.now()}`;
+    handleUpdateLayout({ ...layoutConfig, sections: addPage(layoutConfig.sections, id) });
+    setSelectedSectionId(id);
+    setActiveCellTarget(null);
+  };
+
+  const handleDeletePage = (pageId: string) => {
+    const index = pageIndexOf(layoutConfig.sections, pageId);
+    const page = splitIntoPages(layoutConfig.sections)[index];
+    if (index < 1 || !page) return;
+    const remove = () => {
+      handleUpdateLayout({ ...layoutConfig, sections: removePage(layoutConfig.sections, pageId) });
+      setSelectedSectionId(null);
+      setActiveCellTarget(null);
+    };
+    const count = page.sections.length;
+    if (count === 0) {
+      remove();
+      return;
+    }
+    Modal.confirm({
+      title: `Delete page ${index + 1}?`,
+      content: `${count === 1 ? 'The element' : `All ${count} elements`} on this page will be deleted too.`,
+      okText: 'Delete page',
+      okButtonProps: { danger: true },
+      onOk: remove,
+    });
+  };
+
   const handleAddImageSection = () => {
     const newBlock: TemplateSectionBlock = {
       id: `sec_image_${Date.now()}`,
@@ -208,9 +255,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
         maintainAspectRatio: true,
       },
     };
-    const newSections = [...layoutConfig.sections, newBlock];
-    handleUpdateLayout({ ...layoutConfig, sections: newSections });
-    setSelectedSectionId(newBlock.id);
+    insertBlock(newBlock);
   };
 
   const handleInsertElement = (def: InsertableElementDefinition) => {
@@ -230,9 +275,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
       }
     }
 
-    const newSections = [...layoutConfig.sections, newBlock];
-    handleUpdateLayout({ ...layoutConfig, sections: newSections });
-    setSelectedSectionId(newBlock.id);
+    insertBlock(newBlock);
   };
 
   const handleDuplicateSection = (sectionId: string) => {
@@ -259,7 +302,12 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
   };
 
   const handleDeleteSection = (sectionId: string) => {
-    const newSections = layoutConfig.sections
+    if (layoutConfig.sections.some((s) => s.id === sectionId && isPageBreak(s))) {
+      handleDeletePage(sectionId);
+      return;
+    }
+    const newSections = [...layoutConfig.sections]
+      .sort((a, b) => a.order - b.order)
       .filter((s) => s.id !== sectionId)
       .map((s, idx) => ({ ...s, order: idx + 1 }));
     handleUpdateLayout({ ...layoutConfig, sections: newSections });
@@ -313,6 +361,21 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
     return true;
   };
 
+  const insertPlaceholderBlock = (token: string, nearId = selectedSectionId) => {
+    insertBlock(
+      {
+        id: `sec_dyn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        type: 'PLACEHOLDER_BLOCK',
+        title: `Variable: ${token}`,
+        enabled: true,
+        order: layoutConfig.sections.length + 1,
+        props: { token, prefix: '', boldValue: true, fontSize: '11px', alignment: 'left' },
+      },
+      nearId,
+    );
+    message.success(`Inserted ${token} as new placeholder block on canvas`);
+  };
+
   const handleInsertToken = (token: string) => {
     if (canvasPlaceholder) {
       const sel = canvasPlaceholder;
@@ -355,25 +418,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
       message.success(`Updated Dynamic Placeholder to ${token}`);
     } else {
       // If no editable element is selected, insert as new dynamic text element
-      const newSecId = `sec_dyn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      const newSec: TemplateSectionBlock = {
-        id: newSecId,
-        type: 'PLACEHOLDER_BLOCK',
-        title: `Variable: ${token}`,
-        enabled: true,
-        order: layoutConfig.sections.length + 1,
-        props: {
-          token,
-          prefix: '',
-          boldValue: true,
-          fontSize: '11px',
-          alignment: 'left',
-        },
-      };
-      const newSections = [...layoutConfig.sections, newSec];
-      handleUpdateLayout({ ...layoutConfig, sections: newSections });
-      setSelectedSectionId(newSecId);
-      message.success(`Inserted ${token} as new placeholder block on canvas`);
+      insertPlaceholderBlock(token);
     }
   };
 
@@ -408,6 +453,11 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
         });
         message.success(`Dropped ${token} into ${target.field}`);
       }
+    } else if (
+      splitIntoPages(layoutConfig.sections).some((p) => p.id === target.sectionId)
+    ) {
+      // Dropped on a page's empty space: a new block on that page.
+      insertPlaceholderBlock(token, target.sectionId);
     } else {
       handleInsertToken(token);
     }
@@ -429,7 +479,11 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
     });
   };
 
-  const selectedSection = layoutConfig.sections.find((s) => s.id === selectedSectionId) || null;
+  const foundSection = layoutConfig.sections.find((s) => s.id === selectedSectionId) || null;
+  const selectedSection =
+    foundSection && isPageBreak(foundSection)
+      ? { ...foundSection, title: `Page ${pageIndexOf(layoutConfig.sections, foundSection.id) + 1}` }
+      : foundSection;
 
   return (
     <Modal
@@ -439,7 +493,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
       closable={false}
       width="100vw"
       style={{ top: 0, margin: 0, padding: 0, maxWidth: '100vw' }}
-      className="rx-template-builder-modal !p-0 !m-0 !max-w-full !w-full"
+      className="rx-template-builder-modal ui-theme-teal !p-0 !m-0 !max-w-full !w-full"
       styles={{
         wrapper: { overflow: 'hidden', padding: 0 },
         container: {
@@ -470,21 +524,21 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
       }}
       destroyOnHidden
     >
-      <div className="flex flex-col h-full w-full bg-slate-900 text-slate-100 overflow-hidden font-sans select-none">
+      <div className="flex flex-col h-full w-full bg-white text-slate-800 overflow-hidden font-sans select-none">
         {/* Top Studio Control Bar */}
-        <header className="h-14 px-4 bg-slate-900 border-b border-slate-700/80 flex items-center justify-between gap-3 shrink-0 z-30">
+        <header className="h-14 px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between gap-3 shrink-0 z-30">
           {/* Left info & Title */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               title="Close Builder"
             >
               <ArrowLeft size={18} />
             </button>
 
-            <div className="w-px h-6 bg-slate-700 hidden sm:block" />
+            <div className="w-px h-6 bg-white/20 hidden sm:block" />
 
             <div className="min-w-0">
               <input
@@ -492,20 +546,20 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
                 placeholder="Template Title"
-                className="text-sm font-bold text-white bg-transparent border-b border-transparent hover:border-slate-600 focus:border-blue-500 focus:outline-none px-1 py-0.5 rounded truncate"
+                className="text-sm font-bold text-white placeholder:text-slate-400 bg-transparent border-b border-transparent hover:border-white/40 focus:border-blue-300 focus:outline-none px-1 py-0.5 rounded truncate"
               />
-              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
+              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-300">
                 <span>{hospitalName}</span>
                 {template?.version && (
-                  <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 font-mono font-semibold">
+                  <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 font-mono font-semibold">
                     v{template.version}
                   </span>
                 )}
                 <span
                   className={`px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wide uppercase ${
                     initialMode === 'blank' && (!template || template.status === 'DRAFT')
-                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                      : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                      ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200'
                   }`}
                 >
                   {initialMode === 'blank' ? 'BLANK CANVAS MODE' : 'DEFAULT TEMPLATE MODE'}
@@ -513,8 +567,8 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                 <span
                   className={`px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wide uppercase ${
                     template?.status === 'ACTIVE'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                      : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border border-amber-200'
                   }`}
                 >
                   {template?.status || 'NEW DRAFT'}
@@ -524,14 +578,14 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
           </div>
 
           {/* Center Mode Switch */}
-          <div className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700 shrink-0">
+          <div className="flex items-center bg-white/10 p-0.5 rounded-lg border border-white/15 shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('visual')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 activeTab === 'visual'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               <Palette size={14} />
@@ -542,8 +596,8 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
               onClick={() => setActiveTab('code')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 activeTab === 'code'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               <Code2 size={14} />
@@ -557,7 +611,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
               type="button"
               onClick={() => void handlePerformSave('DRAFT')}
               disabled={saving}
-              className="h-8 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="h-8 px-3.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Save size={14} />
               <span>Save Draft</span>
@@ -567,7 +621,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
               type="button"
               onClick={() => void handlePerformSave('ACTIVE')}
               disabled={saving || !linterResult.isValid}
-              className="h-8 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+              className="h-8 px-4 rounded-lg border border-blue-400/50 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
               title={
                 !linterResult.isValid
                   ? 'Missing mandatory clinical tokens'
@@ -582,8 +636,8 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
 
         {/* Linter warnings banner if missing mandatory tokens */}
         {!linterResult.isValid && (
-          <div className="bg-amber-950/90 border-b border-amber-800/80 px-4 py-1.5 flex items-center gap-2 text-amber-200 text-xs">
-            <AlertTriangle size={14} className="text-amber-400 shrink-0" />
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 flex items-center gap-2 text-amber-900 text-xs">
+            <AlertTriangle size={14} className="text-amber-600 shrink-0" />
             <span>
               <strong>Warning:</strong> Missing required placeholders:{' '}
               {linterResult.missingMandatory.join(', ')}. Please restore them before activating.
@@ -619,7 +673,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                         : 'border-transparent text-slate-500 hover:text-slate-800'
                     }`}
                   >
-                    Layers ({layoutConfig.sections.length})
+                    Layers ({layoutConfig.sections.filter((s) => !isPageBreak(s)).length})
                   </button>
                   <button
                     type="button"
@@ -647,6 +701,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                       onAddImageSection={handleAddImageSection}
                       onDeleteSection={handleDeleteSection}
                       onDuplicateSection={handleDuplicateSection}
+                      onAddPage={handleAddPage}
                       onOpenInsertTab={() => setLeftSidebarTab('elements')}
                     />
                   ) : (
@@ -656,7 +711,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
               </aside>
 
               {/* Center Canvas: Live A4 Virtual Sheet */}
-              <main className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden bg-slate-950/90 relative z-0 box-border">
+              <main className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden bg-slate-100 relative z-0 box-border">
                 <CanvasA4Preview
                   htmlContent={rawHtml}
                   templateName={templateName}
@@ -669,6 +724,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                     }
                   }}
                   onUpdateTableCell={handleUpdateTableCell}
+                  onAddPage={handleAddPage}
                   onUpdateSectionField={handleUpdateSectionField}
                   onDropToken={handleDropToken}
                   onPlaceholderSelect={setCanvasPlaceholder}
@@ -695,20 +751,20 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
             /* Advanced Code Mode */
             <div className="flex-1 flex h-full">
               {/* Left Code Editor */}
-              <div className="w-1/2 h-full flex flex-col border-r border-slate-800 bg-slate-950">
-                <div className="h-10 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-xs text-slate-400">
+              <div className="w-1/2 h-full flex flex-col border-r border-slate-200 bg-white">
+                <div className="h-11 px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between text-xs text-slate-300">
                   <div className="flex items-center gap-1.5">
-                    <Code2 size={14} className="text-blue-400" />
-                    <span className="font-bold text-slate-200">HTML &amp; CSS Source</span>
+                    <Code2 size={14} className="text-blue-300" />
+                    <span className="font-bold whitespace-nowrap text-white">HTML &amp; CSS Source</span>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-500">
+                  <span className="text-[11px] font-mono text-slate-300">
                     {rawHtml.length} bytes
                   </span>
                 </div>
                 <textarea
                   value={rawHtml}
                   onChange={(e) => setRawHtml(e.target.value)}
-                  className="flex-1 p-4 font-mono text-xs text-emerald-400 bg-slate-950 focus:outline-none resize-none leading-relaxed selection:bg-blue-800"
+                  className="flex-1 p-4 font-mono text-xs text-slate-800 bg-slate-50 focus:outline-none resize-none leading-relaxed selection:bg-blue-200"
                   spellCheck={false}
                 />
               </div>

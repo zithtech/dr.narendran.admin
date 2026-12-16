@@ -66,10 +66,10 @@ describe('Patient validation functions', () => {
     });
 
     it('enforces 7 to 15 digits', () => {
-      expect(validatePatientPhone('123456')).toBe('Phone number must be at least 7 digits.');
-      expect(validatePatientPhone('1234567')).toBeUndefined();
-      expect(validatePatientPhone('+919876543210')).toBeUndefined();
-      expect(validatePatientPhone('1234567890123456')).toBe('Phone number cannot exceed 15 digits.');
+      expect(validatePatientPhone('7657575777')).toBeUndefined();
+      expect(validatePatientPhone('765757577')).toBe('Phone number must be exactly 10 digits.');
+      expect(validatePatientPhone('76575757777')).toBe('Phone number must be exactly 10 digits.');
+      expect(validatePatientPhone('1234567890')).toBe('Phone number must start with 6, 7, 8 or 9.');
     });
 
     it('rejects letters and special characters', () => {
@@ -144,8 +144,8 @@ describe('Patient validation functions', () => {
       expect(validatePatientEmergencyName('Jane Doe')).toBeUndefined();
       expect(validatePatientEmergencyName('Jane 123')).toBe('Numbers are not allowed in contact person name.');
 
-      expect(validatePatientEmergencyPhone('+919876543210')).toBeUndefined();
-      expect(validatePatientEmergencyPhone('123')).toBe('Emergency contact phone must be at least 7 digits.');
+      expect(validatePatientEmergencyPhone('9876543210')).toBeUndefined();
+      expect(validatePatientEmergencyPhone('123')).toBe('Emergency contact phone must be exactly 10 digits.');
       expect(validatePatientEmergencyPhone('abc')).toBe('Letters are not allowed in emergency contact phone.');
 
       expect(validatePatientEmergencyRelation('Spouse')).toBeUndefined();
@@ -189,7 +189,11 @@ describe('PatientModal Real-time Typing Sanitization and Form Validation', () =>
     fireEvent.change(phoneInput, { target: { value: 'abc+91#98765$43210' } });
 
     // Sanitizer removes abc, #, $ but keeps + and digits
-    expect(phoneInput.value).toBe('+919876543210');
+    expect(phoneInput.value).toBe('9876543210');
+
+    // No more than 10 digits can be typed
+    fireEvent.change(phoneInput, { target: { value: '76575757771' } });
+    expect(phoneInput.value).toBe('7657575777');
   });
 
   it('strips numbers and invalid symbols typed into patient full name', async () => {
@@ -243,7 +247,7 @@ describe('PatientModal Real-time Typing Sanitization and Form Validation', () =>
     });
   });
 
-  it('shows inline error when phone number has fewer than 7 digits on submit', async () => {
+  it('shows inline error when phone number does not have 10 digits on submit', async () => {
     renderWithProviders(
       <PatientModal isOpen={true} onClose={vi.fn()} patient={null} onSave={vi.fn()} />,
     );
@@ -262,7 +266,7 @@ describe('PatientModal Real-time Typing Sanitization and Form Validation', () =>
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(screen.getAllByText('Phone number must be at least 7 digits.').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Phone number must be exactly 10 digits.').length).toBeGreaterThanOrEqual(1);
     });
   });
 });

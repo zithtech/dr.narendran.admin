@@ -63,6 +63,9 @@ export interface SupportTicket {
   updated_at: string;
   last_message?: string | null;
   last_message_at?: string | null;
+  /** The name the list endpoint gives the last message. */
+  latest_message?: string | null;
+  latest_message_at?: string | null;
   unread_messages_count?: number;
 }
 

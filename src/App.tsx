@@ -691,7 +691,7 @@ function App() {
             path="labs"
             element={
               <ClientPermissionGate slug="LABS">
-                <Labs />
+                <Labs inClientPortal />
               </ClientPermissionGate>
             }
           />
@@ -699,7 +699,7 @@ function App() {
             path="lab-services"
             element={
               <ClientPermissionGate slug="LAB_SERVICES">
-                <LabServices />
+                <LabServices inClientPortal />
               </ClientPermissionGate>
             }
           />
@@ -707,7 +707,7 @@ function App() {
             path="linked-medicals"
             element={
               <ClientPermissionGate slug="LABS">
-                <LinkedMedicals />
+                <LinkedMedicals inClientPortal />
               </ClientPermissionGate>
             }
           />
