@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PermissionProvider } from '../context/PermissionContext';
@@ -97,5 +97,29 @@ describe('Client Portals page RBAC', () => {
     expect(screen.queryByRole('button', { name: /Create Client Portal/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /edit/i }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+  });
+
+  it('opens Edit drawer only from the Edit icon (not row click) and shows delete confirmation on Delete icon click', async () => {
+    mockRole({ create: true, update: true, delete: true });
+    renderPage();
+
+    const table = await screen.findByRole('table');
+    const labCellText = within(table).getByText('City Diagnostics');
+    fireEvent.click(labCellText);
+
+    expect(screen.queryByText('Edit Client Portal')).not.toBeInTheDocument();
+
+    // Delete icon triggers confirmation dialog cleanly.
+    const deleteBtn = within(table).getByRole('button', { name: 'Delete City Diagnostics' });
+    fireEvent.click(deleteBtn);
+    expect(
+      await screen.findByText(/will no longer be able to sign in to its Client Portal/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Edit icon opens the Edit drawer directly.
+    const editBtn = within(table).getByRole('button', { name: 'Edit City Diagnostics' });
+    fireEvent.click(editBtn);
+    expect(await screen.findByText('Edit Client Portal')).toBeInTheDocument();
   });
 });

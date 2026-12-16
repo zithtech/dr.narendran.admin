@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { Copy, ExternalLink, Globe, Mail } from 'lucide-react';
+import { Copy, ExternalLink, Globe, Mail, Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import ClientPortalModal, { type ClientPortalUser } from '../components/ClientPortalModal';
@@ -56,7 +56,7 @@ const COLUMN_GROUPS = [
   { id: 'record', label: 'Status & logins', description: 'Whether it is active and in use.' },
 ];
 
-const makeColumns = (onEdit: ((u: ClientPortalUser) => void) | undefined): Column<ClientPortalUser>[] => [
+const COLUMNS: Column<ClientPortalUser>[] = [
   {
     id: 'email',
     header: 'Linked lab',
@@ -71,7 +71,6 @@ const makeColumns = (onEdit: ((u: ClientPortalUser) => void) | undefined): Colum
       <NetworkNameCell
         name={nameOf(u)}
         sub={u.lab_name ? u.email : 'No linked lab'}
-        {...(onEdit ? { onOpen: () => onEdit(u) } : {})}
       />
     ),
   },
@@ -142,11 +141,6 @@ export default function ClientPortals() {
     setEditing(u);
     setEditorOpen(true);
   };
-
-  const columns = useMemo(
-    () => makeColumns(isUpdatable ? (u) => openEditor(u) : undefined),
-    [isUpdatable],
-  );
 
   const copyPortalLink = async (u: ClientPortalUser) => {
     if (await copyText(portalUrlOf(u))) {
@@ -223,7 +217,7 @@ export default function ClientPortals() {
         facets={FACETS}
         dateOf={(u) => u.created_at}
         dateLabel="Created"
-        columns={columns}
+        columns={COLUMNS}
         nameOf={nameOf}
         viewProfile={(u) => ({
           name: nameOf(u),
@@ -233,8 +227,10 @@ export default function ClientPortals() {
         minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"
+        keepDefaultActions
+        disableRowClick
         rowActions={actionsFor}
-        renderMobileCard={(u) => (
+        renderMobileCard={(u, helpers) => (
           <RecordCard
             key={u.id}
             testId={`client-portal-card-${u.id}`}
@@ -242,7 +238,11 @@ export default function ClientPortals() {
             name={nameOf(u)}
             sub={u.lab_name ? u.email : 'No linked lab'}
             badge={<StatusDot active={u.status === 'ACTIVE'} />}
-            onOpen={isUpdatable ? () => openEditor(u) : undefined}
+            selection={
+              helpers.showCheckCol
+                ? { checked: helpers.isSel, onToggle: helpers.toggleRow }
+                : undefined
+            }
             details={[
               { label: 'Username', value: filled(u.username) ?? 'No username', sub: roleOf(u) },
               {
@@ -253,7 +253,26 @@ export default function ClientPortals() {
               },
             ]}
             footer={`Created ${formatDate(u.created_at)}`}
-            actions={actionsFor(u)}
+            actions={
+              <>
+                {actionsFor(u)}
+                {helpers.isUpdateAllowed && helpers.onEdit && (
+                  <RecordAction
+                    icon={Pencil}
+                    label={`Edit ${nameOf(u)}`}
+                    onClick={helpers.onEdit}
+                  />
+                )}
+                {helpers.isDeleteAllowed && helpers.onDelete && (
+                  <RecordAction
+                    icon={Trash2}
+                    label={`Delete ${nameOf(u)}`}
+                    iconClassName="text-rose-600"
+                    onClick={helpers.onDelete}
+                  />
+                )}
+              </>
+            }
           />
         )}
       />
