@@ -197,9 +197,9 @@ export default function MedicineInventoryDrawer({
   };
 
   const renderTransactionBadge = (type: string) => {
-    let bg = '#eff6ff';
-    let fg = '#1d4ed8';
-    let border = '#dbeafe';
+    let bg = 'var(--color-blue-50)';
+    let fg = 'var(--color-blue-700)';
+    let border = 'var(--color-blue-100)';
 
     switch (type) {
       case 'STOCK_IN':
@@ -222,9 +222,9 @@ export default function MedicineInventoryDrawer({
         border = '#fee2e2';
         break;
       case 'ADJUSTMENT':
-        bg = '#eff6ff';
-        fg = '#1d4ed8';
-        border = '#dbeafe';
+        bg = 'var(--color-blue-50)';
+        fg = 'var(--color-blue-700)';
+        border = 'var(--color-blue-100)';
         break;
       default:
         bg = '#f8fafc';
@@ -270,13 +270,13 @@ export default function MedicineInventoryDrawer({
             width: 46,
             height: 46,
             borderRadius: '50%',
-            background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+            background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
             color: '#ffffff',
             display: 'grid',
             placeItems: 'center',
             fontWeight: 700,
             fontSize: 16,
-            boxShadow: '0 4px 10px rgba(37, 99, 235, 0.22)',
+            boxShadow: '0 4px 10px color-mix(in srgb, var(--color-blue-600) 22%, transparent)',
             flexShrink: 0,
           }}
         >
@@ -299,9 +299,9 @@ export default function MedicineInventoryDrawer({
               style={{
                 fontSize: 11,
                 fontWeight: 700,
-                color: '#1d4ed8',
-                background: '#eff6ff',
-                border: '1px solid #dbeafe',
+                color: 'var(--color-blue-700)',
+                background: 'var(--color-blue-50)',
+                border: '1px solid var(--color-blue-100)',
                 padding: '2px 7px',
                 borderRadius: 5,
               }}
@@ -525,7 +525,7 @@ export default function MedicineInventoryDrawer({
           className="ui-btn"
           style={{
             fontSize: 12.5,
-            background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+            background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
             color: '#ffffff',
             border: 'none',
             display: 'inline-flex',
@@ -536,7 +536,7 @@ export default function MedicineInventoryDrawer({
             height: 35,
             cursor: 'pointer',
             fontWeight: 600,
-            boxShadow: '0 2px 6px rgba(37, 99, 235, 0.28)',
+            boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
           }}
           onClick={() => onEdit(variant)}
           title="Edit formulation parameters"
@@ -596,7 +596,7 @@ export default function MedicineInventoryDrawer({
         <div className="appt-view-card">
           <div className="appt-view-header">
             <div className="appt-view-badge">
-              <Boxes size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+              <Boxes size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
             </div>
             <div>
               <div className="appt-view-title">Physical Stock & Packaging Status</div>
@@ -623,7 +623,7 @@ export default function MedicineInventoryDrawer({
               <>
                 <div className="appt-view-item">
                   <span className="appt-view-label">Full Strips Count</span>
-                  <span className="appt-view-val" style={{ fontWeight: 700, color: '#1d4ed8' }}>
+                  <span className="appt-view-val" style={{ fontWeight: 700, color: 'var(--color-blue-700)' }}>
                     {variant.strip_count ?? Math.floor(variant.available_quantity / (variant.tablets_per_strip || 1))} strips
                   </span>
                 </div>
@@ -656,7 +656,7 @@ export default function MedicineInventoryDrawer({
         <div className="appt-view-card">
           <div className="appt-view-header">
             <div className="appt-view-badge">
-              <Pill size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+              <Pill size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
             </div>
             <div>
               <div className="appt-view-title">Clinical Classification & Specifications</div>
@@ -726,7 +726,7 @@ export default function MedicineInventoryDrawer({
         <div className="appt-view-card">
           <div className="appt-view-header">
             <div className="appt-view-badge">
-              <IndianRupee size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+              <IndianRupee size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
             </div>
             <div>
               <div className="appt-view-title">Commercial Pricing & Financials</div>
@@ -798,7 +798,7 @@ export default function MedicineInventoryDrawer({
         <div className="appt-view-card">
           <div className="appt-view-header">
             <div className="appt-view-badge">
-              <Barcode size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+              <Barcode size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
             </div>
             <div>
               <div className="appt-view-title">System Identifiers & Barcode</div>
@@ -847,8 +847,8 @@ export default function MedicineInventoryDrawer({
         {/* Recent Stock Movement Ledger Card */}
         <div className="appt-view-card">
           <div className="appt-view-header">
-            <div className="appt-view-badge" style={{ background: '#eff6ff' }}>
-              <History size={13.5} style={{ color: '#2563eb', display: 'block', margin: 'auto' }} />
+            <div className="appt-view-badge" style={{ background: 'var(--color-blue-50)' }}>
+              <History size={13.5} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
               <div>
@@ -862,9 +862,9 @@ export default function MedicineInventoryDrawer({
                   style={{
                     fontSize: 11.5,
                     fontWeight: 600,
-                    color: '#1d4ed8',
-                    background: '#eff6ff',
-                    border: '1px solid #dbeafe',
+                    color: 'var(--color-blue-700)',
+                    background: 'var(--color-blue-50)',
+                    border: '1px solid var(--color-blue-100)',
                     borderRadius: 6,
                     padding: '3px 8px',
                     cursor: 'pointer',
@@ -979,8 +979,8 @@ export default function MedicineInventoryDrawer({
           width: 26px;
           height: 26px;
           border-radius: 6px;
-          background: #eff6ff;
-          border: 1px solid #dbeafe;
+          background: var(--color-blue-50);
+          border: 1px solid var(--color-blue-100);
           display: flex;
           align-items: center;
           justify-content: center;

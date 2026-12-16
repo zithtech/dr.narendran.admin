@@ -250,9 +250,9 @@ export default function DoctorDrawer({
             fontSize: 12.5,
             height: 35,
             padding: '0 14px',
-            color: '#1d4ed8',
-            background: '#eff6ff',
-            border: '1px solid #dbeafe',
+            color: 'var(--color-blue-700)',
+            background: 'var(--color-blue-50)',
+            border: '1px solid var(--color-blue-100)',
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
@@ -273,14 +273,14 @@ export default function DoctorDrawer({
             fontSize: 12.5,
             height: 35,
             padding: '0 16px',
-            background: '#2563eb',
+            background: 'var(--color-blue-600)',
             color: '#ffffff',
-            border: '1px solid #2563eb',
+            border: '1px solid var(--color-blue-600)',
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
             fontWeight: 600,
-            boxShadow: '0 1px 3px rgba(37, 99, 235, 0.24)',
+            boxShadow: '0 1px 3px rgba(15, 118, 110, 0.24)',
           }}
           title="Edit Doctor Profile"
         >
@@ -299,7 +299,7 @@ export default function DoctorDrawer({
         label="Doctor Profile & Clinical Credentials"
         footer={footer}
         size="xl"
-        className="doctor-view-drawer"
+        className="doctor-view-drawer ui-theme-teal"
         width="min(1180px, 100vw)"
       >
         <div className="doctor-drawer-split">
@@ -361,7 +361,7 @@ export default function DoctorDrawer({
 
                     <div className="doctor-card-cred-row">
                       <span className="doctor-card-cred-label">Specialization</span>
-                      <span className="doctor-card-cred-val" style={{ color: '#1d4ed8', fontWeight: 700 }}>
+                      <span className="doctor-card-cred-val" style={{ color: 'var(--color-blue-700)', fontWeight: 700 }}>
                         {doctor.specialization || 'General Practitioner'}
                       </span>
                     </div>
@@ -461,12 +461,12 @@ export default function DoctorDrawer({
                   {/* Total Patients */}
                   <div className="doctor-count-row is-active-row">
                     <div className="doctor-count-row-left">
-                      <span className="doctor-count-icon-badge" style={{ color: '#2563eb', background: '#eff6ff', borderColor: '#bfdbfe' }}>
+                      <span className="doctor-count-icon-badge" style={{ color: 'var(--color-blue-600)', background: 'var(--color-blue-50)', borderColor: 'var(--color-blue-200)' }}>
                         <Users size={13} />
                       </span>
                       <span className="doctor-count-label">Total Patients</span>
                     </div>
-                    <span className="doctor-count-pill" style={{ color: '#1d4ed8', background: '#eff6ff', borderColor: '#bfdbfe' }}>
+                    <span className="doctor-count-pill" style={{ color: 'var(--color-blue-700)', background: 'var(--color-blue-50)', borderColor: 'var(--color-blue-200)' }}>
                       {metrics.loading ? '…' : metrics.totalPatients}
                     </span>
                   </div>
@@ -564,7 +564,7 @@ export default function DoctorDrawer({
 
                 {!loaded ? (
                   <div style={{ padding: '24px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#64748b', fontSize: 12 }}>
-                    <Clock size={14} className="animate-spin" style={{ color: '#2563eb' }} />
+                    <Clock size={14} className="animate-spin" style={{ color: 'var(--color-blue-600)' }} />
                     <span>Loading schedule…</span>
                   </div>
                 ) : loaded.error ? (
@@ -599,7 +599,7 @@ export default function DoctorDrawer({
                                 const endStr = String(s?.end_time || '').slice(0, 5) || '00:00';
                                 return (
                                   <span className="doctor-slot-pill" key={s?.id || `${day}-${sIdx}`} title={s?.branch_name}>
-                                    <Clock size={10} style={{ flexShrink: 0, color: '#2563eb' }} />
+                                    <Clock size={10} style={{ flexShrink: 0, color: 'var(--color-blue-600)' }} />
                                     <span>
                                       {startStr} – {endStr}
                                     </span>
@@ -634,7 +634,7 @@ export default function DoctorDrawer({
               <div className="doctor-view-grid-2">
                 <div className="doctor-view-item">
                   <div className="doctor-view-item-head">
-                    <Building2 size={13} style={{ color: '#2563eb' }} />
+                    <Building2 size={13} style={{ color: 'var(--color-blue-600)' }} />
                     <span className="doctor-view-label">Affiliated Hospital</span>
                   </div>
                   <span className="doctor-view-val" style={{ fontWeight: 650, color: '#0f172a' }}>
@@ -654,7 +654,7 @@ export default function DoctorDrawer({
 
                 <div className="doctor-view-item doctor-view-item-full">
                   <div className="doctor-view-item-head">
-                    <MapPin size={13} style={{ color: '#2563eb' }} />
+                    <MapPin size={13} style={{ color: 'var(--color-blue-600)' }} />
                     <span className="doctor-view-label">Clinic Location / Physical Address</span>
                   </div>
                   <div className="doctor-view-val" style={{ lineHeight: 1.55 }}>
@@ -701,7 +701,7 @@ export default function DoctorDrawer({
                       style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}
                     >
                       {doctor.podcast_url ? (
-                        <span style={{ color: '#1d4ed8', fontWeight: 600 }}>{doctor.podcast_url}</span>
+                        <span style={{ color: 'var(--color-blue-700)', fontWeight: 600 }}>{doctor.podcast_url}</span>
                       ) : (
                         <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: 12 }}>
                           No podcast or YouTube channel linked
@@ -770,7 +770,7 @@ export default function DoctorDrawer({
 
                 <div className="doctor-view-item">
                   <div className="doctor-view-item-head">
-                    <ShieldCheck size={13} style={{ color: '#2563eb' }} />
+                    <ShieldCheck size={13} style={{ color: 'var(--color-blue-600)' }} />
                     <span className="doctor-view-label">Profile Status</span>
                   </div>
                   <span className="doctor-view-val" style={{ fontWeight: 650 }}>
@@ -1100,7 +1100,7 @@ export default function DoctorDrawer({
           padding: 3px 10px;
           border-radius: 9999px;
           background: #ffffff;
-          color: #2563eb;
+          color: var(--color-blue-600);
           font-size: 10.5px;
           font-weight: 600;
           z-index: 2;
@@ -1159,7 +1159,7 @@ export default function DoctorDrawer({
           gap: 7px;
         }
         .doctor-card-icon {
-          color: #1d4ed8;
+          color: var(--color-blue-700);
           flex-shrink: 0;
         }
         .doctor-card-section-title {
@@ -1206,7 +1206,7 @@ export default function DoctorDrawer({
         .doctor-qual-text {
           font-size: 12px;
           font-weight: 600;
-          color: #1d4ed8;
+          color: var(--color-blue-700);
           background: transparent;
           border: none;
           line-height: 1.35;
@@ -1219,7 +1219,7 @@ export default function DoctorDrawer({
           border-radius: 0;
           font-size: 11.5px;
           font-weight: 600;
-          color: #2563eb;
+          color: var(--color-blue-600);
           background: transparent;
           border: none;
           cursor: pointer;
@@ -1230,7 +1230,7 @@ export default function DoctorDrawer({
           transition: color 0.15s ease;
         }
         .doctor-qual-more-btn:hover {
-          color: #1d4ed8;
+          color: var(--color-blue-700);
           background: transparent;
         }
         .doctor-qual-less-btn {
@@ -1255,7 +1255,7 @@ export default function DoctorDrawer({
         .doctor-card-reg-pill {
           font-size: 11px;
           font-weight: 700;
-          color: #1d4ed8;
+          color: var(--color-blue-700);
           background: #f8fafc;
           border: 1px solid #e2e8f0;
           padding: 1.5px 6px;
@@ -1268,7 +1268,7 @@ export default function DoctorDrawer({
           padding-left: 23px;
         }
         .doctor-card-link {
-          color: #1d4ed8;
+          color: var(--color-blue-700);
           text-decoration: none;
           font-weight: 500;
           word-break: break-all;
@@ -1322,8 +1322,8 @@ export default function DoctorDrawer({
           width: 100%;
           height: 36px;
           background: #ffffff;
-          color: #1d4ed8;
-          border: 1px solid #bfdbfe;
+          color: var(--color-blue-700);
+          border: 1px solid var(--color-blue-200);
           border-radius: 9999px;
           font-size: 12px;
           font-weight: 600;
@@ -1381,12 +1381,12 @@ export default function DoctorDrawer({
         .doctor-count-row:hover {
           background: #ffffff;
           border-color: #e2e8f0;
-          box-shadow: 0 1px 3px rgba(37, 99, 235, 0.04);
+          box-shadow: 0 1px 3px rgba(15, 118, 110, 0.04);
         }
         .doctor-count-row.is-active-row {
           background: #ffffff;
-          border-color: #dbeafe;
-          box-shadow: 0 1px 3px rgba(37, 99, 235, 0.04);
+          border-color: var(--color-blue-100);
+          box-shadow: 0 1px 3px rgba(15, 118, 110, 0.04);
         }
         .doctor-count-row-left {
           display: flex;
@@ -1454,14 +1454,14 @@ export default function DoctorDrawer({
           width: 32px;
           height: 32px;
           border-radius: 8px;
-          background: #eff6ff;
-          border: 1px solid #dbeafe;
+          background: var(--color-blue-50);
+          border: 1px solid var(--color-blue-100);
           display: flex;
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
           margin: 0;
-          color: #2563eb;
+          color: var(--color-blue-600);
         }
         .doctor-view-title {
           font-size: 13.5px;
@@ -1522,16 +1522,16 @@ export default function DoctorDrawer({
           gap: 4px;
           font-size: 11.5px;
           font-weight: 600;
-          color: #2563eb;
+          color: var(--color-blue-600);
           background: #ffffff;
-          border: 1px solid #bfdbfe;
+          border: 1px solid var(--color-blue-200);
           border-radius: 6px;
           padding: 2.5px 8px;
           cursor: pointer;
           transition: all 0.15s ease;
         }
         .doctor-cal-quick-btn:hover {
-          background: #eff6ff;
+          background: var(--color-blue-50);
           border-color: #93c5fd;
         }
         .doctor-schedule-row {
@@ -1550,7 +1550,7 @@ export default function DoctorDrawer({
         .doctor-schedule-row.is-active-row {
           background: #ffffff;
           border-color: #e0f2fe;
-          box-shadow: 0 1px 3px rgba(37, 99, 235, 0.04);
+          box-shadow: 0 1px 3px rgba(15, 118, 110, 0.04);
         }
         .doctor-day-dot {
           width: 6px;
@@ -1560,7 +1560,7 @@ export default function DoctorDrawer({
           flex-shrink: 0;
         }
         .doctor-day-dot.is-active {
-          background: #2563eb;
+          background: var(--color-blue-600);
         }
         .doctor-schedule-day {
           font-weight: 600;
@@ -1568,7 +1568,7 @@ export default function DoctorDrawer({
           font-size: 12px;
         }
         .doctor-schedule-day.is-active {
-          color: #1d4ed8;
+          color: var(--color-blue-700);
           font-weight: 700;
         }
         .doctor-slot-pill {
@@ -1577,9 +1577,9 @@ export default function DoctorDrawer({
           gap: 4.5px;
           padding: 2.5px 8px;
           border-radius: 6px;
-          background: #eff6ff;
-          border: 1px solid #bfdbfe;
-          color: #1d4ed8;
+          background: var(--color-blue-50);
+          border: 1px solid var(--color-blue-200);
+          color: var(--color-blue-700);
           font-size: 11px;
           font-weight: 650;
         }
@@ -1597,11 +1597,11 @@ export default function DoctorDrawer({
           width: 32px;
           height: 32px;
           border-radius: 8px;
-          background: #eff6ff;
-          border: 1px solid #dbeafe;
+          background: var(--color-blue-50);
+          border: 1px solid var(--color-blue-100);
           display: grid;
           place-items: center;
-          color: #2563eb;
+          color: var(--color-blue-600);
           flex-shrink: 0;
         }
         .doctor-media-link-btn {
@@ -1610,9 +1610,9 @@ export default function DoctorDrawer({
           gap: 5px;
           font-size: 11.5px;
           font-weight: 600;
-          color: #1d4ed8;
-          background: #eff6ff;
-          border: 1px solid #bfdbfe;
+          color: var(--color-blue-700);
+          background: var(--color-blue-50);
+          border: 1px solid var(--color-blue-200);
           border-radius: 6px;
           padding: 4px 10px;
           text-decoration: none;
@@ -1620,7 +1620,7 @@ export default function DoctorDrawer({
           flex-shrink: 0;
         }
         .doctor-media-link-btn:hover {
-          background: #dbeafe;
+          background: var(--color-blue-100);
           border-color: #93c5fd;
         }
       `}</style>

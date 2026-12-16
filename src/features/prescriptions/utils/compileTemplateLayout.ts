@@ -6,6 +6,7 @@ import {
   type TemplateThemeConfig,
   type VitalsBlockProps,
 } from '../types/template';
+import { isPageBreak, splitIntoPages } from './templatePages';
 
 function escapeHtml(str: string): string {
   return String(str || '')
@@ -188,7 +189,7 @@ export const BLANK_LAYOUT_CONFIG: TemplateLayoutConfig = {
 export function compileLayoutToHtml(config?: TemplateLayoutConfig | null): string {
   const theme = config?.theme || DEFAULT_THEME_CONFIG;
   const sections = (config?.sections || DEFAULT_SECTION_BLOCKS)
-    .filter((s) => s.enabled)
+    .filter((s) => s.enabled || isPageBreak(s))
     .sort((a, b) => a.order - b.order);
 
   const primaryColor = theme.primaryColor || '#67358f';
@@ -201,7 +202,7 @@ export function compileLayoutToHtml(config?: TemplateLayoutConfig | null): strin
   const tableBorder = theme.tableBorderColor || '#c9c9c9';
 
   // Build HTML sections in order
-  const sectionsHtml = sections
+  const renderSections = (blocks: TemplateSectionBlock[]): string[] => blocks
     .map((sec) => {
       switch (sec.type) {
         case 'HEADER_LETTERHEAD': {
@@ -685,11 +686,51 @@ ${rows.join('\n')}
     .filter(Boolean);
 
   // Divide header, body content, footer cleanly
-  const headerHtml = sectionsHtml.find((s) => s.includes('class="rx-header"')) || '';
-  const footerHtml = sectionsHtml.find((s) => s.includes('class="rx-footer"')) || '';
-  const contentHtml = sectionsHtml
-    .filter((s) => !s.includes('class="rx-header"') && !s.includes('class="rx-footer"'))
-    .join('\n\n');
+  const isHeader = (s: string) => s.includes('class="rx-header"');
+  const isFooter = (s: string) => s.includes('class="rx-footer"');
+  const pages = splitIntoPages(sections).map((p) => ({ ...p, html: renderSections(p.sections) }));
+  const multiPage = pages.length > 1;
+  // A page without its own letterhead or footer repeats the template's, unless turned off.
+  const sharedHeader = pages.flatMap((p) => p.html).find(isHeader) ?? '';
+  const sharedFooter = pages.flatMap((p) => p.html).find(isFooter) ?? '';
+
+  const pagesHtml = pages
+    .map((page, index) => {
+      const headerHtml = page.html.find(isHeader) ?? (page.showLetterhead ? sharedHeader : '');
+      const footerHtml = page.html.find(isFooter) ?? (page.showLetterhead ? sharedFooter : '');
+      const contentHtml = page.html.filter((s) => !isHeader(s) && !isFooter(s)).join('\n\n');
+      // The studio writes a hint into an empty page; it never reaches the saved template.
+      const emptyHtml = multiPage
+        ? '<div class="rx-page-empty"></div>'
+        : `<div class="rx-blank-empty-state" style="text-align: center; padding: 35mm 10mm; color: #94a3b8; font-size: 11px; border: 2px dashed #cbd5e1; border-radius: 8px; margin: 10mm 0; background: #f8fafc;">
+        <div style="font-size: 15px; font-weight: 700; color: #475569; margin-bottom: 2mm;">Blank Prescription Canvas</div>
+        <div>Insert headings, paragraphs, tables, images, dividers or clinical components from the left panel.</div>
+      </div>`;
+
+      return `<div class="rx-page"${multiPage ? ` data-section-id="${page.id}"` : ''}>
+    ${headerHtml}
+
+    <main class="rx-content"${!headerHtml && !footerHtml ? ' style="padding: 12mm 6mm;"' : ''}>
+      ${contentHtml || emptyHtml}
+    </main>
+
+    ${footerHtml}
+${
+  index === 0
+    ? `
+    <!-- COMPATIBILITY PLACEHOLDERS -->
+    <div class="rx-compatibility-placeholders">
+      <span>{{hospital_name}}</span>
+      <span>{{prescription_id}}</span>
+      <span>{{appointment_id}}</span>
+      <span>{{branch_name}}</span>
+      <span>{{vitals_html}}</span>
+    </div>
+`
+    : ''
+}  </div>`;
+    })
+    .join('\n\n  ');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -1217,7 +1258,19 @@ ${rows.join('\n')}
       display: none !important;
     }
 
-    @media print {
+${
+  multiPage
+    ? `    /* On screen a grey strip parts the pages; on paper each starts a new sheet. */
+    @media screen {
+      .rx-page + .rx-page {
+        min-height: 303mm;
+        border-top: 6mm solid #e2e8f0;
+      }
+    }
+
+`
+    : ''
+}    @media print {
       html,
       body {
         width: 210mm;
@@ -1229,7 +1282,16 @@ ${rows.join('\n')}
         page-break-inside: avoid;
       }
 
-      .rx-heading,
+${
+  multiPage
+    ? `      .rx-page + .rx-page {
+        break-before: page;
+        page-break-before: always;
+      }
+
+`
+    : ''
+}      .rx-heading,
       .rx-paragraph,
       .rx-divider,
       .rx-spacer,
@@ -1270,27 +1332,7 @@ ${rows.join('\n')}
 </head>
 
 <body>
-  <div class="rx-page">
-    ${headerHtml}
-
-    <main class="rx-content"${!headerHtml && !footerHtml ? ' style="padding: 12mm 6mm;"' : ''}>
-      ${contentHtml || `<div class="rx-blank-empty-state" style="text-align: center; padding: 35mm 10mm; color: #94a3b8; font-size: 11px; border: 2px dashed #cbd5e1; border-radius: 8px; margin: 10mm 0; background: #f8fafc;">
-        <div style="font-size: 15px; font-weight: 700; color: #475569; margin-bottom: 2mm;">Blank Prescription Canvas</div>
-        <div>Insert headings, paragraphs, tables, images, dividers or clinical components from the left panel.</div>
-      </div>`}
-    </main>
-
-    ${footerHtml}
-
-    <!-- COMPATIBILITY PLACEHOLDERS -->
-    <div class="rx-compatibility-placeholders">
-      <span>{{hospital_name}}</span>
-      <span>{{prescription_id}}</span>
-      <span>{{appointment_id}}</span>
-      <span>{{branch_name}}</span>
-      <span>{{vitals_html}}</span>
-    </div>
-  </div>
+  ${pagesHtml}
 </body>
 </html>`;
 }

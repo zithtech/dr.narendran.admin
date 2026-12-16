@@ -8,6 +8,12 @@ import { ChatPage } from '../features/chat/pages/ChatPage';
 // Unread badges in the doctor's chat page: Direct Messages and My Patients
 // must agree, and the socket must never inflate them.
 
+const openView = vi.hoisted(() => ({
+  current: null as null | {
+    onFollowingChange: (following: boolean) => void;
+    onMessagesRead: (id: string) => void;
+  },
+}));
 const socketHandlers = new Map<string, (payload: unknown) => void>();
 
 vi.mock('../context/PermissionContext', () => ({
@@ -34,9 +40,14 @@ vi.mock('../features/chat/utils/chatAuth', () => ({
   resolveRecipientRole: () => 'PATIENT',
 }));
 vi.mock('../features/chat/components/ChatConversationView', () => ({
-  ChatConversationView: ({ conversationId }: { conversationId: string | null }) => (
-    <div data-testid="open-conversation">{conversationId}</div>
-  ),
+  ChatConversationView: (props: {
+    conversationId: string | null;
+    onFollowingChange: (following: boolean) => void;
+    onMessagesRead: (id: string) => void;
+  }) => {
+    openView.current = props;
+    return <div data-testid="open-conversation">{props.conversationId}</div>;
+  },
 }));
 vi.mock('../features/chat/api/chatApi', () => ({
   chatApi: {
@@ -175,6 +186,24 @@ describe('Chat unread badges', () => {
     sendSocket(patientMessage('m-1', 'conv-priya'));
     sendSocket(patientMessage('m-2', 'conv-priya'));
 
+    expect(directMessageBadge('Priya')).toBeNull();
+    expect(myPatientsBadge('Priya')).toBeNull();
+  });
+
+  it('counts messages the user has not scrolled down to, until they are read', async () => {
+    await renderChat();
+    fireEvent.click(screen.getByRole('heading', { name: 'Priya' }));
+    act(() => openView.current?.onFollowingChange(false));
+
+    sendSocket(patientMessage('m-1', 'conv-priya'));
+    sendSocket(patientMessage('m-2', 'conv-priya'));
+    expect(directMessageBadge('Priya')).toBe('2');
+    expect(myPatientsBadge('Priya')).toBe('2');
+
+    act(() => {
+      openView.current?.onFollowingChange(true);
+      openView.current?.onMessagesRead('conv-priya');
+    });
     expect(directMessageBadge('Priya')).toBeNull();
     expect(myPatientsBadge('Priya')).toBeNull();
   });

@@ -238,9 +238,9 @@ export const PatientSummaryPdfModal: React.FC<PatientSummaryPdfModalProps> = ({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%)',
-                color: '#67358f',
-                border: '1px solid #c4b5fd',
+                background: '#f0fdfa',
+                color: '#0f766e',
+                border: '1px solid #99f6e4',
                 display: 'grid',
                 placeItems: 'center',
                 flexShrink: 0,
@@ -262,9 +262,9 @@ export const PatientSummaryPdfModal: React.FC<PatientSummaryPdfModalProps> = ({
                     fontWeight: 600,
                     padding: '2px 8px',
                     borderRadius: 9999,
-                    background: '#f5f3ff',
-                    color: '#67358f',
-                    border: '1px solid #ddd6fe',
+                    background: '#f0fdfa',
+                    color: '#0f766e',
+                    border: '1px solid #99f6e4',
                   }}
                 >
                   <Sparkles size={11} />
@@ -304,11 +304,11 @@ export const PatientSummaryPdfModal: React.FC<PatientSummaryPdfModalProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                backgroundColor: '#67358f',
-                borderColor: '#67358f',
+                backgroundColor: '#0f766e',
+                borderColor: '#0f766e',
                 fontWeight: 600,
                 fontSize: 12.5,
-                boxShadow: '0 2px 8px rgba(103, 53, 143, 0.25)',
+                boxShadow: '0 2px 8px rgba(15, 118, 110, 0.25)',
               }}
             >
               {downloadingPdf ? 'Downloading PDF...' : 'Download PDF'}

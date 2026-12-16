@@ -28,6 +28,7 @@ export interface UpdateLocationInput {
 
 export interface DoctorSummaryWithLocations {
   id: string;
+  doctor_code?: string | null;
   name: string;
   specialty?: string;
   specialization?: string;

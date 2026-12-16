@@ -1,196 +1,209 @@
 import { App } from 'antd';
-import { FileText, Loader2 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import { CalendarDays, FilePenLine, FileText, Loader2, StickyNote, TestTube } from 'lucide-react';
+import React, { useId, useRef, useState } from 'react';
 
-import { Field, Modal, Section } from '../../../components/ui/Modal';
+import {
+  FormDrawerField,
+  FormDrawerSection,
+  FormDrawerTitle,
+} from '../../../components/ui/FormDrawerParts';
+import { Modal } from '../../../components/ui/Modal';
 import { Alert } from '../../../components/ui/primitives';
+import { getErrorMessage } from '../../../utils/errors';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type { MedicalRecord } from '../types/medicalRecords';
 
 interface EditMedicalRecordModalProps {
+  /** Kept for the callers: every form drawer is teal. */
+  teal?: boolean;
   record: MedicalRecord | null;
   open: boolean;
   onClose: () => void;
   onSuccess: (updated: MedicalRecord) => void;
 }
 
+/** Mounted afresh each time it opens, so the fields always start from the record. */
 export const EditMedicalRecordModal: React.FC<EditMedicalRecordModalProps> = ({
   record,
   open,
   onClose,
   onSuccess,
-}) => {
+}) =>
+  open && record ? (
+    <EditMedicalRecordDrawer
+      key={record.id}
+      record={record}
+      onClose={onClose}
+      onSuccess={onSuccess}
+    />
+  ) : null;
+
+function EditMedicalRecordDrawer({
+  record,
+  onClose,
+  onSuccess,
+}: {
+  record: MedicalRecord;
+  onClose: () => void;
+  onSuccess: (updated: MedicalRecord) => void;
+}) {
   const { message } = App.useApp();
-  const [testName, setTestName] = useState('');
-  const [reportDate, setReportDate] = useState('');
-  const [notes, setNotes] = useState('');
+  const uid = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
+  const [testName, setTestName] = useState(record.testName || '');
+  const [reportDate, setReportDate] = useState(
+    () => (record.reportDate || new Date().toISOString()).split('T')[0] ?? '',
+  );
+  const [notes, setNotes] = useState(record.notes ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Field errors show after the first try to save, then follow what is typed. */
+  const [showErrors, setShowErrors] = useState(false);
 
-  useEffect(() => {
-    if (record && open) {
-      setTestName(record.testName || '');
-      setReportDate(
-        record.reportDate
-          ? record.reportDate.split('T')[0] || ''
-          : new Date().toISOString().split('T')[0] || '',
-      );
-      setNotes(record.notes || '');
-      setError(null);
-    }
-  }, [record, open]);
+  const nameError =
+    showErrors && !testName.trim() ? 'Test / document name is required.' : undefined;
+  const dateError = showErrors && !reportDate ? 'Report date is required.' : undefined;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!record) return;
-    if (!testName.trim()) {
-      setError('Test / Document name is required.');
+    if (!testName.trim() || !reportDate) {
+      setShowErrors(true);
+      (testName.trim() ? dateRef : nameRef).current?.focus();
       return;
     }
-
     try {
       setSaving(true);
       setError(null);
-
-      const payload: { testName?: string; reportDate?: string; notes?: string } = {
+      const updated = await medicalRecordsApi.updateMedicalRecord(record.id, {
         testName: testName.trim(),
-        notes: notes ? notes.trim() : '',
-      };
-      if (reportDate) {
-        payload.reportDate = reportDate;
-      }
-
-      const updated = await medicalRecordsApi.updateMedicalRecord(record.id, payload);
-
+        reportDate,
+        notes: notes.trim(),
+      });
       void message.success('Medical record updated successfully');
       onSuccess(updated);
       onClose();
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Failed to update medical record';
-      setError(msg);
-      void message.error(msg);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to update medical record'));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <>
-      <style>{`
-        .medical-edit-drawer-modal {
-          width: min(560px, 100vw) !important;
-          max-width: 100vw !important;
-        }
-        @media (max-width: 640px) {
-          .medical-edit-drawer-modal .ui-modal-head {
-            padding: 12px 14px !important;
-          }
-          .medical-edit-drawer-modal .ui-modal-body {
-            padding: 12px 14px !important;
-          }
-          .medical-edit-drawer-modal .ui-modal-foot {
-            padding: 10px 14px !important;
-            flex-wrap: wrap !important;
-            justify-content: flex-end !important;
-          }
-        }
-      `}</style>
-      <Modal
-        open={open}
-        onClose={saving ? () => undefined : onClose}
-        variant="drawer"
-        size="md"
-        className="medical-edit-drawer-modal"
-        title={
-          <div className="flex items-center gap-2">
-            <FileText size={18} className="text-blue-600" />
-            <span>Edit Medical Record Metadata</span>
-          </div>
-        }
-        description={
-          record
-            ? `Patient: ${record.patientName} • File: ${record.fileName}`
-            : 'Update record identification, date, and doctor notes.'
-        }
+    <Modal
+      open
+      onClose={saving ? () => undefined : onClose}
+      variant="drawer"
+      size="lg"
+      className="ui-form-drawer"
+      title={
+        <FormDrawerTitle
+          icon={<FilePenLine size={19} />}
+          title="Edit Medical Record"
+          subtitle={`${record.patientName} · update the name, date and notes`}
+        />
+      }
+    >
+      <form
+        noValidate
+        className="ui-modal-form"
+        onSubmit={(e) => {
+          void handleSubmit(e);
+        }}
       >
-        <form onSubmit={handleSubmit} className="ui-modal-form">
-          <div className="ui-modal-body space-y-4">
-            {error && <Alert>{error}</Alert>}
+        <div className="ui-modal-body">
+          {error && <Alert>{error}</Alert>}
 
-            <Section title="Document Information">
-              <div className="space-y-3">
-                <Field
-                  label="Test / Document Name"
-                  required
-                  hint="e.g. Complete Blood Count (CBC), Chest X-Ray, Discharge Summary"
-                >
-                  <input
-                    type="text"
-                    className="ui-input"
-                    placeholder="Enter record or test name..."
-                    value={testName}
-                    onChange={(e) => setTestName(e.target.value)}
-                    maxLength={255}
-                    required
-                  />
-                </Field>
+          <FormDrawerSection icon={<FileText size={13} />} title="Document information">
+            <div className="ui-form-file">
+              <FileText size={14} aria-hidden="true" />
+              <span>Attached file</span>
+              <strong title={record.fileName}>{record.fileName}</strong>
+            </div>
+            <div className="ui-form-grid">
+              <FormDrawerField
+                label="Test / document name"
+                htmlFor={`${uid}-name`}
+                required
+                icon={<TestTube size={15} />}
+                error={nameError}
+              >
+                <input
+                  ref={nameRef}
+                  id={`${uid}-name`}
+                  type="text"
+                  className="ui-input"
+                  aria-required="true"
+                  aria-invalid={Boolean(nameError)}
+                  aria-describedby={nameError && `${uid}-name-note`}
+                  placeholder="e.g. Complete Blood Count (CBC)"
+                  value={testName}
+                  onChange={(e) => setTestName(e.target.value)}
+                  maxLength={255}
+                />
+              </FormDrawerField>
+              <FormDrawerField
+                label="Clinical / report date"
+                htmlFor={`${uid}-date`}
+                required
+                icon={<CalendarDays size={15} />}
+                hint="When the test or examination was done."
+                error={dateError}
+              >
+                <input
+                  ref={dateRef}
+                  id={`${uid}-date`}
+                  type="date"
+                  className="ui-input"
+                  aria-required="true"
+                  aria-invalid={Boolean(dateError)}
+                  aria-describedby={`${uid}-date-note`}
+                  value={reportDate}
+                  onChange={(e) => setReportDate(e.target.value)}
+                />
+              </FormDrawerField>
+            </div>
+          </FormDrawerSection>
 
-                <Field
-                  label="Clinical / Report Date"
-                  required
-                  hint="Date when the diagnostic test or examination was conducted"
-                >
-                  <input
-                    type="date"
-                    className="ui-input"
-                    value={reportDate}
-                    onChange={(e) => setReportDate(e.target.value)}
-                    required
-                  />
-                </Field>
+          <FormDrawerSection icon={<StickyNote size={13} />} title="Clinical notes">
+            <FormDrawerField
+              label="Notes / observations"
+              htmlFor={`${uid}-notes`}
+              icon={<StickyNote size={15} />}
+              hint="Doctor remarks, abnormal findings or administrative observations."
+            >
+              <textarea
+                id={`${uid}-notes`}
+                rows={4}
+                className="ui-textarea"
+                aria-describedby={`${uid}-notes-note`}
+                placeholder="Enter clinical notes or remarks…"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </FormDrawerField>
+          </FormDrawerSection>
+        </div>
 
-                <Field
-                  label="Clinical Notes / Observations"
-                  hint="Doctor remarks, abnormal findings, or administrative observations"
-                >
-                  <textarea
-                    rows={3}
-                    className="ui-textarea"
-                    placeholder="Enter clinical notes or remarks..."
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                  />
-                </Field>
-              </div>
-            </Section>
-          </div>
-
-          <div className="ui-modal-foot">
+        <div className="ui-modal-foot">
+          <span className="ui-form-foot-note">Fields marked * are required.</span>
+          <div className="ui-form-foot-actions">
             <button
               type="button"
-              className="ui-btn"
+              className="ui-btn ui-btn-subtle"
               onClick={onClose}
               disabled={saving}
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              className="ui-btn ui-btn-primary"
-              disabled={saving}
-            >
-              {saving ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <span>Save Changes</span>
-              )}
+            <button type="submit" className="ui-btn ui-btn-primary" disabled={saving}>
+              {saving && <Loader2 size={14} className="is-spinning" aria-hidden="true" />}
+              {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
-        </form>
-      </Modal>
-    </>
+        </div>
+      </form>
+    </Modal>
   );
-};
+}

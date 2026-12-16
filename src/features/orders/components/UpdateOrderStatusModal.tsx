@@ -94,7 +94,7 @@ export const UpdateOrderStatusModal: React.FC<UpdateOrderStatusModalProps> = ({
               Update Order Status
             </h3>
             <span className="text-xs text-slate-500">
-              Order <span className="font-mono font-semibold text-indigo-600">{orderNumber}</span> · Current: <span className="font-semibold uppercase">{normalizedCurrent}</span>
+              Order <span className="font-mono font-semibold text-blue-600">{orderNumber}</span> · Current: <span className="font-semibold uppercase">{normalizedCurrent}</span>
             </span>
           </div>
           <button
@@ -139,7 +139,7 @@ export const UpdateOrderStatusModal: React.FC<UpdateOrderStatusModalProps> = ({
                     className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-all ${selectedStatus === statusKey
                         ? statusKey === 'cancelled' || statusKey === 'delivery_failed'
                           ? 'border-rose-500 bg-rose-50/50 dark:bg-rose-950/20 text-rose-900 dark:text-rose-200 ring-2 ring-rose-500/20'
-                          : 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-950 dark:text-indigo-200 ring-2 ring-indigo-500/20'
+                          : 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30 text-blue-950 dark:text-blue-200 ring-2 ring-blue-500/20'
                         : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50'
                       }`}
                   >
@@ -149,7 +149,7 @@ export const UpdateOrderStatusModal: React.FC<UpdateOrderStatusModalProps> = ({
                       value={statusKey}
                       checked={selectedStatus === statusKey}
                       onChange={() => setSelectedStatus(statusKey)}
-                      className="accent-indigo-600"
+                      className="accent-blue-600"
                     />
                     <div className="text-xs font-semibold">
                       {STATUS_LABELS[statusKey] || statusKey}

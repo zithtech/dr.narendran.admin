@@ -2,6 +2,8 @@ import { App, Checkbox, Drawer, Empty, Input, Spin } from 'antd';
 import {
   Check,
   CheckSquare,
+  GripVertical,
+  ListChecks,
   Package,
   Pill,
   Square,
@@ -12,9 +14,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { medicinePackagesApi } from '../api/medicinePackagesApi';
 import type { Medicine, MedicinePackage } from '../types/pharmacy';
 import { getErrorMessage } from '../utils/errors';
+import MedicineDragDropPicker from './MedicineDragDropPicker';
 import { CommonFilterBar, type FilterDropdownOption, StatusPill } from './ui/CommonTable';
 
 const { TextArea } = Input;
+
+/** The two ways to pick medicines; both edit the same selection. */
+const INPUT_METHODS = [
+  { id: 'checkbox', label: 'Checkbox', icon: ListChecks },
+  { id: 'drag', label: 'Drag & drop', icon: GripVertical },
+] as const;
 
 interface CreateEditPackageModalProps {
   open: boolean;
@@ -41,6 +50,7 @@ export default function CreateEditPackageModal({
 
   // Selected medicine IDs
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [inputMethod, setInputMethod] = useState<(typeof INPUT_METHODS)[number]['id']>('checkbox');
 
   // Filtering & search states
   const [searchTerm, setSearchTerm] = useState('');
@@ -198,6 +208,12 @@ export default function CreateEditPackageModal({
     }
     return map;
   }, [medicines, editingPackage]);
+
+  const selectedMedicines = selectedIds.map(
+    (id) =>
+      selectedMedicinesMap.get(id) ??
+      ({ id, medicine_name: `Medicine #${id.slice(0, 6)}` } as Medicine),
+  );
 
   // Handle Save / Submit
   const handleSave = async () => {
@@ -421,7 +437,8 @@ export default function CreateEditPackageModal({
           </div>
         </div>
 
-        {/* Section 2: Selected Medicines Review Bar */}
+        {/* Section 2: Selected Medicines Review Bar (drag and drop shows them in its own box) */}
+        {inputMethod === 'checkbox' && (
         <div
           className={`rounded-lg border px-4 py-3 shadow-2xs transition-colors ${
             selectedIds.length > 0
@@ -483,6 +500,7 @@ export default function CreateEditPackageModal({
             </div>
           )}
         </div>
+        )}
 
         {/* Section 3: Pharmacy Medicine Catalog with Checkboxes */}
         <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden">
@@ -493,11 +511,37 @@ export default function CreateEditPackageModal({
                 2. Select Medicines from Pharmacy
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                Choose from existing medicines. Duplicate records will not be created.
+                {inputMethod === 'checkbox'
+                  ? 'Choose from existing medicines. Duplicate records will not be created.'
+                  : 'Drag medicines into the package box, or press + to add them.'}
               </div>
             </div>
 
-            {filteredMedicines.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Input method"
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+            >
+              {INPUT_METHODS.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={inputMethod === id}
+                  onClick={() => setInputMethod(id)}
+                  className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                    inputMethod === id
+                      ? 'bg-white text-blue-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon size={13} aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {inputMethod === 'checkbox' && filteredMedicines.length > 0 && (
               <button
                 type="button"
                 onClick={toggleSelectAllFiltered}
@@ -511,6 +555,7 @@ export default function CreateEditPackageModal({
                 <span>{allFilteredSelected ? 'Deselect Filtered' : 'Select All Filtered'}</span>
               </button>
             )}
+            </div>
           </div>
 
           {/* Common Filter Bar for Search & Filters */}
@@ -530,7 +575,22 @@ export default function CreateEditPackageModal({
             }}
           />
 
-          {/* Medicines Checklist Table */}
+          {inputMethod === 'drag' ? (
+            <MedicineDragDropPicker
+              medicines={filteredMedicines}
+              selected={selectedMedicines}
+              loading={loadingMedicines}
+              emptyText={
+                medicines.length === 0
+                  ? 'No medicines available in the Pharmacy module yet.'
+                  : 'No medicines match your search criteria.'
+              }
+              onAdd={(ids) => setSelectedIds((prev) => [...new Set([...prev, ...ids])])}
+              onRemove={(id) => setSelectedIds((prev) => prev.filter((x) => x !== id))}
+              onClear={() => setSelectedIds([])}
+            />
+          ) : (
+          /* Medicines Checklist Table */
           <div
             onWheel={handleTableWheel}
             className="package-table-scroll max-h-[380px] overflow-y-auto overscroll-auto"
@@ -657,6 +717,7 @@ export default function CreateEditPackageModal({
               </table>
             )}
           </div>
+          )}
         </div>
       </div>
       </div>

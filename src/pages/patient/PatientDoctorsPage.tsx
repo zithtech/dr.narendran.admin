@@ -159,6 +159,7 @@ export default function PatientDoctorsPage() {
       dateOf={(d) => d.created_at}
       columns={columns}
       nameOf={(d) => d.name}
+      view="drawer"
       onRowClick={openBookingPage}
       rowActions={(d) => (
         <button

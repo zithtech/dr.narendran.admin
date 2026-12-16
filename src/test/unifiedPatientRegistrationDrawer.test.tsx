@@ -154,8 +154,8 @@ describe('Unified Register New Patient Drawer with Save & Next Workflow', () => 
 
     // Drawer should transition to Step 2 (Past Medical History) in the same drawer
     await waitFor(() => {
-      expect(screen.getByText('Common Chronic Diseases')).toBeInTheDocument();
-      expect(screen.getByText(/Physical Vitals & Biometrics/i)).toBeInTheDocument();
+      expect(screen.getByText('Common chronic diseases')).toBeInTheDocument();
+      expect(screen.getByText(/Physical vitals & biometrics/i)).toBeInTheDocument();
     });
 
     // Step 2 has Previous and Save & Next
@@ -197,8 +197,8 @@ describe('Unified Register New Patient Drawer with Save & Next Workflow', () => 
 
     // Should transition to Step 2 (Past Medical History) without calling api
     await waitFor(() => {
-      expect(screen.getByText('Common Chronic Diseases')).toBeInTheDocument();
-      expect(screen.getByText(/Physical Vitals & Biometrics/i)).toBeInTheDocument();
+      expect(screen.getByText('Common chronic diseases')).toBeInTheDocument();
+      expect(screen.getByText(/Physical vitals & biometrics/i)).toBeInTheDocument();
     });
     expect(api).not.toHaveBeenCalled();
 

@@ -324,13 +324,13 @@ export default function ReferralModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'grid',
               placeItems: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             {referral ? <UserCheck size={18} /> : <UserPlus size={18} />}
@@ -408,12 +408,12 @@ export default function ReferralModal({
             width: 32px;
             height: 32px;
             border-radius: 8px;
-            background: #eff6ff;
-            color: #2563eb;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
             display: grid;
             place-items: center;
             flex-shrink: 0;
-            border: 1px solid #bfdbfe;
+            border: 1px solid var(--color-blue-200);
           }
           .referral-drawer-modal .ui-input,
           .referral-drawer-modal .ui-select,

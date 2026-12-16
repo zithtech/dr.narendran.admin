@@ -102,7 +102,7 @@ describe('AssignShiftDrawer: a separate shift per person of a role', { timeout: 
     await screen.findByTestId('assign-roster');
     choose('Shift for Dr. Kavin', 'night');
     fireEvent.click(screen.getByRole('button', { name: 'Save assignment' }));
-    expect(await screen.findByText(/for each person in the list/)).toBeInTheDocument();
+    expect(await screen.findByText(/or one for each person below\.$/)).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });
 });
@@ -132,7 +132,7 @@ describe('AssignShiftDrawer: consent to replace existing assignments', { timeout
 
   it.each([
     ['the type', () => choose('Assignment type', 'DATE_RANGE')],
-    ['the shift', () => choose('Shift for everyone', 'night')],
+    ['the shift', () => choose('Shift', 'night')],
     ['the date', () => fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-12-16' } })],
   ])('is dropped when %s changes, and must be given again', async (_what, change) => {
     change();
@@ -143,8 +143,8 @@ describe('AssignShiftDrawer: consent to replace existing assignments', { timeout
   });
 
   it('does not come back when the change is undone', async () => {
-    choose('Shift for everyone', 'night');
-    choose('Shift for everyone', 'morning');
+    choose('Shift', 'night');
+    choose('Shift', 'morning');
     fireEvent.click(screen.getByRole('button', { name: 'Check for conflicts' }));
     expect(await consent()).not.toBeChecked();
   });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import PatientFormPage from '../pages/PatientFormPage';
 import api from '../utils/api';
@@ -93,7 +93,7 @@ describe('PatientFormPage - Dedicated Full Page Registration & Editing', () => {
 
     expect(screen.getByText('Register New Patient')).toBeInTheDocument();
     expect(
-      screen.getByText('Enter personal details, hospital assignment, health vitals, and emergency contact info.'),
+      screen.getByText('Enter personal details, hospital assignment and emergency contact.'),
     ).toBeInTheDocument();
 
     // Verify step buttons
@@ -102,6 +102,12 @@ describe('PatientFormPage - Dedicated Full Page Registration & Editing', () => {
     expect(screen.getByTestId('drawer-step-plan')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-step-prescription')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-step-appointment')).toBeInTheDocument();
+
+    // Gender is a one-click choice, starting at "Not specified"
+    const male = screen.getByRole('button', { name: 'Male' });
+    expect(screen.getByRole('button', { name: 'Not specified', pressed: true })).toBeInTheDocument();
+    fireEvent.click(male);
+    expect(male).toHaveAttribute('aria-pressed', 'true');
 
     // Form inputs are visible
     expect(screen.getByPlaceholderText('e.g. John Doe')).toBeInTheDocument();
@@ -122,6 +128,7 @@ describe('PatientFormPage - Dedicated Full Page Registration & Editing', () => {
       const nameInput = screen.getByPlaceholderText('e.g. John Doe') as HTMLInputElement;
       expect(nameInput.value).toBe('Jane Doe');
     });
+    expect(screen.getByRole('button', { name: 'Female', pressed: true })).toBeInTheDocument();
 
     expect(screen.getByText('Back to Patients')).toBeInTheDocument();
   });

@@ -19,6 +19,7 @@ import { useNow } from '../hooks/useNow';
 import type { AppointmentSlot, DateSlotSummary } from '../types/appointment';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { toMobileInput, validateMobile } from '../utils/mobileInput';
 import { istDateKey, isPastSlot, PAST_SLOT_MESSAGE } from '../utils/slotTime';
 import type { Doctor } from './DoctorModal';
 import type { Patient } from './PatientModal';
@@ -57,24 +58,10 @@ export function validateAppointmentPatientName(val: string): string | undefined 
 }
 
 export function validateAppointmentPatientPhone(val: string, isRequired = true): string | undefined {
-  const trimmed = val.trim();
-  if (!trimmed) {
+  if (!val.trim()) {
     return isRequired ? 'Patient phone number is required.' : undefined;
   }
-  if (/[a-zA-Z]/.test(val)) {
-    return 'Letters are not allowed in phone number.';
-  }
-  if (/[^0-9+\s-]/.test(val)) {
-    return 'Special characters are not allowed in phone number.';
-  }
-  const digits = val.replace(/\D/g, '');
-  if (digits.length < 7) {
-    return 'Phone number must be at least 7 digits.';
-  }
-  if (digits.length > 15) {
-    return 'Phone number cannot exceed 15 digits.';
-  }
-  return undefined;
+  return validateMobile(val);
 }
 
 export function validateAppointmentPurpose(val: string): string | undefined {
@@ -425,16 +412,16 @@ export default function ScheduleAppointmentModal({
 
     const timeLabel = slot.start_time
       ? new Date(`2000-01-01T${slot.start_time}`).toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
+      : slot.slotTime
+        ? new Date(slot.slotTime).toLocaleTimeString('en-US', {
           hour: 'numeric',
           minute: '2-digit',
           hour12: true,
         })
-      : slot.slotTime
-        ? new Date(slot.slotTime).toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true,
-          })
         : slot.id;
 
     return (
@@ -455,21 +442,21 @@ export default function ScheduleAppointmentModal({
           fontSize: 12.5,
           fontWeight: isSelected ? 700 : 500,
           border: isSelected
-            ? '1.5px solid #2563eb'
+            ? '1.5px solid var(--color-blue-600)'
             : unavailable
               ? '1px dashed #cbd5e1'
               : '1px solid #e2e8f0',
           background: isSelected
-            ? '#eff6ff'
+            ? 'var(--color-blue-50)'
             : unavailable
               ? '#f1f5f9'
               : '#ffffff',
           color: isSelected
-            ? '#1d4ed8'
+            ? 'var(--color-blue-700)'
             : unavailable
               ? '#94a3b8'
               : '#1e293b',
-          boxShadow: isSelected ? '0 2px 6px rgba(37, 99, 235, 0.18)' : 'none',
+          boxShadow: isSelected ? '0 2px 6px color-mix(in srgb, var(--color-blue-600) 18%, transparent)' : 'none',
           cursor: unavailable ? 'not-allowed' : 'pointer',
           opacity: unavailable ? 0.6 : 1,
           display: 'flex',
@@ -512,13 +499,13 @@ export default function ScheduleAppointmentModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'grid',
               placeItems: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <CalendarPlus size={18} />
@@ -587,9 +574,9 @@ export default function ScheduleAppointmentModal({
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -614,19 +601,19 @@ export default function ScheduleAppointmentModal({
             transition: all 0.15s ease;
           }
           .schedule-appointment-drawer-modal .ui-input:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .sched-submit-btn {
-            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+            background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
+            box-shadow: 0 2px 8px color-mix(in srgb, var(--color-blue-600) 28%, transparent) !important;
             border: none !important;
             color: #ffffff !important;
           }
           .sched-submit-btn:hover:not(:disabled) {
-            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36) !important;
+            background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
+            box-shadow: 0 4px 12px color-mix(in srgb, var(--color-blue-600) 36%, transparent) !important;
           }
           @media (max-width: 640px) {
             .schedule-appointment-drawer-modal {
@@ -708,8 +695,8 @@ export default function ScheduleAppointmentModal({
                   height: 34,
                   fontSize: 12.5,
                   fontWeight: 600,
-                  boxShadow: patientMode === 'existing' ? '0 1px 3px rgba(37, 99, 235, 0.2)' : 'none',
-                  background: patientMode === 'existing' ? '#2563eb' : 'transparent',
+                  boxShadow: patientMode === 'existing' ? '0 1px 3px color-mix(in srgb, var(--color-blue-600) 20%, transparent)' : 'none',
+                  background: patientMode === 'existing' ? 'var(--color-blue-600)' : 'transparent',
                   color: patientMode === 'existing' ? '#ffffff' : '#475569',
                   border: 'none',
                   cursor: 'pointer',
@@ -738,8 +725,8 @@ export default function ScheduleAppointmentModal({
                   height: 34,
                   fontSize: 12.5,
                   fontWeight: 600,
-                  boxShadow: patientMode === 'new' ? '0 1px 3px rgba(37, 99, 235, 0.2)' : 'none',
-                  background: patientMode === 'new' ? '#2563eb' : 'transparent',
+                  boxShadow: patientMode === 'new' ? '0 1px 3px color-mix(in srgb, var(--color-blue-600) 20%, transparent)' : 'none',
+                  background: patientMode === 'new' ? 'var(--color-blue-600)' : 'transparent',
                   color: patientMode === 'new' ? '#ffffff' : '#475569',
                   border: 'none',
                   cursor: 'pointer',
@@ -792,9 +779,9 @@ export default function ScheduleAppointmentModal({
                               width: 32,
                               height: 32,
                               borderRadius: '50%',
-                              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-                              border: '1px solid #bfdbfe',
-                              color: '#2563eb',
+                              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                              border: '1px solid var(--color-blue-200)',
+                              color: 'var(--color-blue-600)',
                               display: 'grid',
                               placeItems: 'center',
                               fontWeight: 700,
@@ -827,7 +814,7 @@ export default function ScheduleAppointmentModal({
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, fontSize: 11.5, color: '#64748b' }}>
                               {pat?.phone && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3.5, color: '#2563eb', fontWeight: 500 }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3.5, color: 'var(--color-blue-600)', fontWeight: 500 }}>
                                   <Phone size={11} />
                                   <span>{pat.phone}</span>
                                 </span>
@@ -887,7 +874,7 @@ export default function ScheduleAppointmentModal({
                               width: 22,
                               height: 22,
                               borderRadius: '50%',
-                              background: '#2563eb',
+                              background: 'var(--color-blue-600)',
                               color: '#ffffff',
                               display: 'grid',
                               placeItems: 'center',
@@ -946,13 +933,13 @@ export default function ScheduleAppointmentModal({
                           width: 34,
                           height: 34,
                           borderRadius: '50%',
-                          background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                          background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
                           color: '#ffffff',
                           display: 'grid',
                           placeItems: 'center',
                           fontWeight: 700,
                           fontSize: 13,
-                          boxShadow: '0 2px 4px rgba(37, 99, 235, 0.2)',
+                          boxShadow: '0 2px 4px color-mix(in srgb, var(--color-blue-600) 20%, transparent)',
                           flexShrink: 0,
                         }}
                       >
@@ -1022,6 +1009,7 @@ export default function ScheduleAppointmentModal({
                   <input
                     type="tel"
                     className="ui-input"
+                    inputMode="numeric"
                     placeholder="Enter contact number"
                     value={newPatientPhone}
                     style={{
@@ -1029,7 +1017,7 @@ export default function ScheduleAppointmentModal({
                       boxShadow: errors.newPatientPhone ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
                     }}
                     onChange={(e) => {
-                      const sanitized = e.target.value.replace(/[^0-9+\s-]/g, '').slice(0, 16);
+                      const sanitized = toMobileInput(e.target.value);
                       setNewPatientPhone(sanitized);
                       setErrors((prev) => ({ ...prev, newPatientPhone: validateAppointmentPatientPhone(sanitized, true) }));
                     }}
@@ -1119,7 +1107,7 @@ export default function ScheduleAppointmentModal({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <Stethoscope size={15} style={{ color: '#2563eb' }} />
+                  <Stethoscope size={15} style={{ color: 'var(--color-blue-600)' }} />
                   <span style={{ fontWeight: 600, color: '#0f172a' }}>
                     {selectedDoctor.name.startsWith('Dr.') ? selectedDoctor.name : `Dr. ${selectedDoctor.name}`}
                   </span>
@@ -1162,7 +1150,7 @@ export default function ScheduleAppointmentModal({
                   gap: 8,
                 }}
               >
-                <Loader2 size={16} className="is-spinning" style={{ color: '#2563eb' }} />
+                <Loader2 size={16} className="is-spinning" style={{ color: 'var(--color-blue-600)' }} />
                 <span>Checking doctor availability...</span>
               </div>
             ) : dateBlockedReason ? (
@@ -1253,7 +1241,7 @@ export default function ScheduleAppointmentModal({
                         letterSpacing: '0.04em',
                       }}
                     >
-                      <Clock size={13} style={{ color: '#2563eb' }} />
+                      <Clock size={13} style={{ color: 'var(--color-blue-600)' }} />
                       <span>Afternoon Slots</span>
                     </div>
                     <div
@@ -1284,7 +1272,7 @@ export default function ScheduleAppointmentModal({
                         letterSpacing: '0.04em',
                       }}
                     >
-                      <Sunset size={13} style={{ color: '#1d4ed8' }} />
+                      <Sunset size={13} style={{ color: 'var(--color-blue-700)' }} />
                       <span>Evening Slots</span>
                     </div>
                     <div
@@ -1328,9 +1316,9 @@ export default function ScheduleAppointmentModal({
                         padding: '0 10px',
                         borderRadius: 6,
                         fontWeight: purpose === p ? 600 : 500,
-                        background: purpose === p ? '#eff6ff' : '#f8fafc',
-                        border: purpose === p ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                        color: purpose === p ? '#1d4ed8' : '#475569',
+                        background: purpose === p ? 'var(--color-blue-50)' : '#f8fafc',
+                        border: purpose === p ? '1.5px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                        color: purpose === p ? 'var(--color-blue-700)' : '#475569',
                         cursor: 'pointer',
                         transition: 'all 0.15s ease',
                       }}

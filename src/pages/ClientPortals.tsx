@@ -1,18 +1,133 @@
 import { App } from 'antd';
-import { Calendar, Copy, ExternalLink, Mail, Pencil, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Copy, ExternalLink, Globe, Mail } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import ClientPortalModal, { type ClientPortalUser } from '../components/ClientPortalModal';
-import { type Column, DataView, PrimaryCell } from '../components/ui/DataView';
-import { cx, StatusDot } from '../components/ui/primitives';
+import { NetworkNameCell } from '../components/NetworkListParts';
+import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
+import { type Column, DataView, type Facet } from '../components/ui/DataView';
+import { addedFacet, statusFacet } from '../components/ui/facets';
+import { ActivityCell, StatusDot } from '../components/ui/primitives';
+import { activeStatus } from '../components/ui/ProfileDrawer';
+import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
-import { formatDate } from '../lib/format';
+import { filled, formatDate, formatExportDate, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { getAppOrigin, getClientPortalLoginUrl } from '../utils/appUrl';
+import { copyText } from '../utils/copyText';
+import { getErrorMessage } from '../utils/errors';
+import { portalStats } from './adminStats';
+
+const LOGIN_LABEL: Record<string, string> = {
+  used: 'Has logged in',
+  never: 'Never logged in',
+  unknown: 'Not recorded',
+};
+const loginStateOf = (u: ClientPortalUser) =>
+  u.last_login_at ? 'used' : u.legacy ? 'unknown' : 'never';
+
+const roleOf = (u: ClientPortalUser) => u.role || 'Lab Admin';
+const nameOf = (u: ClientPortalUser) => filled(u.lab_name) ?? u.email;
+const portalUrlOf = (u: ClientPortalUser) =>
+  filled(u.login_url) ?? getClientPortalLoginUrl(u.portal_token);
+
+const FACETS: Facet<ClientPortalUser>[] = [
+  { ...statusFacet<ClientPortalUser>(), quick: true },
+  {
+    id: 'login',
+    label: 'Login',
+    allLabel: 'Any login',
+    quick: true,
+    value: loginStateOf,
+    optionLabel: (v) => LOGIN_LABEL[v] ?? v,
+    order: ['used', 'never', 'unknown'],
+  },
+  { id: 'role', label: 'Role', allLabel: 'All roles', value: roleOf },
+  addedFacet<ClientPortalUser>(),
+];
+
+const COLUMN_GROUPS = [
+  {
+    id: 'portal',
+    label: 'Portal details',
+    description: 'The lab and the account it logs in with.',
+  },
+  { id: 'record', label: 'Status & logins', description: 'Whether it is active and in use.' },
+];
+
+const makeColumns = (onEdit: ((u: ClientPortalUser) => void) | undefined): Column<ClientPortalUser>[] => [
+  {
+    id: 'email',
+    header: 'Linked lab',
+    group: 'portal',
+    hideable: false,
+    sort: (u) => nameOf(u).toLowerCase(),
+    exportAs: [
+      { header: 'Linked Lab', value: (u) => u.lab_name },
+      { header: 'Email', value: (u) => u.email },
+    ],
+    cell: (u) => (
+      <NetworkNameCell
+        name={nameOf(u)}
+        sub={u.lab_name ? u.email : 'No linked lab'}
+        {...(onEdit ? { onOpen: () => onEdit(u) } : {})}
+      />
+    ),
+  },
+  {
+    id: 'role',
+    header: 'Username & role',
+    group: 'portal',
+    sort: (u) => (filled(u.username) ?? roleOf(u)).toLowerCase(),
+    exportAs: [
+      { header: 'Username', value: (u) => u.username },
+      { header: 'Role', value: roleOf },
+    ],
+    cell: (u) => <TwoLineCell main={u.username} sub={roleOf(u)} empty="No username" />,
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    group: 'record',
+    sort: (u) => u.status,
+    exportValue: (u) => (u.status === 'ACTIVE' ? 'Active' : 'Inactive'),
+    cell: (u) => <StatusDot active={u.status === 'ACTIVE'} />,
+  },
+  {
+    id: 'login',
+    header: 'Last login',
+    group: 'record',
+    hideBelow: 'lg',
+    sort: (u) => (u.last_login_at ? new Date(u.last_login_at).getTime() : 0),
+    exportValue: (u) =>
+      u.last_login_at
+        ? formatExportDate(u.last_login_at, true)
+        : (LOGIN_LABEL[loginStateOf(u)] ?? ''),
+    cell: (u) =>
+      u.last_login_at ? (
+        <ActivityCell label={formatDate(u.last_login_at)} when={timeAgo(u.last_login_at)} />
+      ) : (
+        <span className="ui-muted">{LOGIN_LABEL[loginStateOf(u)]}</span>
+      ),
+  },
+  {
+    id: 'created',
+    header: 'Created on',
+    group: 'record',
+    hideBelow: 'xl',
+    sort: (u) => new Date(u.created_at).getTime(),
+    exportValue: (u) => formatExportDate(u.created_at),
+    cell: (u) => formatDate(u.created_at),
+  },
+];
 
 export default function ClientPortals() {
   const resource = useResource<ClientPortalUser>('client-portals', 'client portals');
+  const stats = useMemo(
+    () => portalStats(resource.items, new Date(resource.syncedAt ?? 0)),
+    [resource.items, resource.syncedAt],
+  );
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
   const isUpdatable = canUpdate('CLIENT_PORTALS');
@@ -28,251 +143,121 @@ export default function ClientPortals() {
     setEditorOpen(true);
   };
 
-  const getPortalUrl = (u: ClientPortalUser) =>
-    u.login_url || getClientPortalLoginUrl(u.portal_token);
+  const columns = useMemo(
+    () => makeColumns(isUpdatable ? (u) => openEditor(u) : undefined),
+    [isUpdatable],
+  );
 
-  const copyPortalLink = (u: ClientPortalUser) => {
-    const url = getPortalUrl(u);
-    void navigator.clipboard.writeText(url);
-    void message.success(`Copied unique Client Portal link for ${u.email}`);
+  const copyPortalLink = async (u: ClientPortalUser) => {
+    if (await copyText(portalUrlOf(u))) {
+      void message.success(`Copied the Client Portal link for ${u.email}`);
+    } else {
+      void message.error('The link could not be copied.');
+    }
   };
 
   const resendInvite = async (u: ClientPortalUser) => {
     try {
-      await api.post(`client-portals/${u.id}/resend-invite`, {
-        portalBaseUrl: getAppOrigin(),
-      });
-      void message.success(`Invitation email with unique login link resent to ${u.email}`);
+      await api.post(`client-portals/${u.id}/resend-invite`, { portalBaseUrl: getAppOrigin() });
+      void message.success(`Invitation email with the login link resent to ${u.email}`);
       void resource.refresh();
-    } catch (err: any) {
-      void message.error(err.response?.data?.error || 'Failed to resend invitation email');
+    } catch (err: unknown) {
+      void message.error(getErrorMessage(err, 'Failed to resend invitation email'));
     }
   };
 
-  const columns: Column<ClientPortalUser>[] = [
-    {
-      id: 'email',
-      header: 'Linked Lab & Email',
-      sort: (u) => (u.lab_name || u.email).toLowerCase(),
-      cell: (u) => (
-        <PrimaryCell
-          name={u.lab_name || u.email}
-          sub={`${u.email}${u.username ? ` · Username: ${u.username}` : ''}`}
-          {...(isUpdatable ? { onOpen: () => openEditor(u) } : {})}
+  const actionsFor = (u: ClientPortalUser) => (
+    <span className="inline-flex items-center gap-1">
+      <RecordAction
+        icon={Copy}
+        label={`Copy login link for ${nameOf(u)}`}
+        text="Copy link"
+        onClick={() => {
+          void copyPortalLink(u);
+        }}
+      />
+      {isUpdatable && (
+        <RecordAction
+          icon={Mail}
+          label={`Resend invitation email to ${nameOf(u)}`}
+          text="Resend email"
+          onClick={() => {
+            void resendInvite(u);
+          }}
         />
-      ),
-    },
-    {
-      id: 'role',
-      header: 'Portal Username / Role',
-      sort: (u) => u.username || u.role,
-      cell: (u) => (
-        <div className="flex flex-col gap-0.5">
-          {u.username && <span className="font-mono text-xs text-slate-800">{u.username}</span>}
-          <span className="inline-block w-fit rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">
-            {u.role || 'Lab Admin'}
-          </span>
-        </div>
-      ),
-    },
-    {
-      id: 'portal_link',
-      header: 'Unique Portal Login Link',
-      cell: (u) => {
-        const url = getPortalUrl(u);
-        return (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => copyPortalLink(u)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-100"
-              title="Copy unique login URL"
-            >
-              <Copy size={13} />
-              <span>Copy Link</span>
-            </button>
-
-            {isUpdatable && (
-              <button
-                type="button"
-                onClick={() => void resendInvite(u)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100"
-                title="Resend invitation email"
-              >
-                <Mail size={13} />
-                <span>Resend Email</span>
-              </button>
-            )}
-
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center p-1 text-gray-400 transition-colors hover:text-sky-600"
-              title="Open client portal login in new tab"
-            >
-              <ExternalLink size={14} />
-            </a>
-          </div>
-        );
-      },
-    },
-    {
-      id: 'status',
-      header: 'Status',
-      sort: (u) => u.status,
-      cell: (u) => <StatusDot active={u.status === 'ACTIVE'} />,
-    },
-    {
-      id: 'created',
-      header: 'Created On',
-      hideBelow: 'lg',
-      sort: (u) => new Date(u.created_at).getTime(),
-      cell: (u) => formatDate(u.created_at),
-    },
-  ];
+      )}
+      <RecordAction
+        icon={ExternalLink}
+        label={`Open the login page of ${nameOf(u)} in a new tab`}
+        onClick={() => window.open(portalUrlOf(u), '_blank', 'noopener,noreferrer')}
+      />
+    </span>
+  );
 
   return (
     <>
       <DataView
         moduleSlug="CLIENT_PORTALS"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Client portal summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
         title="Client Portals"
-        subtitle="Create and manage dedicated client portals for your Linked Labs."
-        icon={ExternalLink}
+        subtitle="Manage dedicated client portals linked to your Linked Labs."
+        icon={Globe}
         noun="portal access"
         nounPlural="portal credentials"
-        resource={resource}
-        searchPlaceholder="Search lab name, username, or email..."
-        searchFields={(u) => [u.lab_name || '', u.email, u.username || '', u.role]}
-        facets={[]}
-        dateOf={(u) => u.created_at}
-        columns={columns}
         createLabel="Create Client Portal"
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={(u) => api.delete(`client-portals/${u.id}`)}
         deleteWarning="The lab will no longer be able to sign in to its Client Portal. The Linked Lab itself is kept, and a new portal can be created for it later."
-        nameOf={(u) => u.lab_name || u.email}
+        resource={resource}
+        searchPlaceholder="Search lab, username, email…"
+        searchFields={(u) => [u.lab_name, u.email, u.username, u.role]}
+        facets={FACETS}
+        dateOf={(u) => u.created_at}
+        dateLabel="Created"
+        columns={columns}
+        nameOf={nameOf}
+        viewProfile={(u) => ({
+          name: nameOf(u),
+          sub: roleOf(u),
+          status: activeStatus(u.status === 'ACTIVE'),
+        })}
         minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(
-          u,
-          { isSel, toggleRow, onEdit, onDelete, isUpdateAllowed, isDeleteAllowed, showCheckCol },
-        ) => {
-          const portalUrl = getPortalUrl(u);
-          return (
-            <div
-              key={u.id}
-              data-testid={`client-portal-card-${u.id}`}
-              className={cx(
-                'flex h-full min-w-0 flex-col gap-2.5 rounded-xl border border-slate-200/90 bg-white p-3.5 text-xs shadow-2xs transition-all sm:p-4',
-                isSel
-                  ? 'border-blue-400 bg-blue-50/20 ring-1 ring-blue-300'
-                  : 'hover:border-slate-300',
-              )}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                  {showCheckCol && (
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                      checked={isSel}
-                      onChange={toggleRow}
-                      aria-label={`Select ${u.email}`}
-                    />
-                  )}
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
-                    <Mail size={15} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="min-w-0 text-left text-sm leading-snug font-semibold tracking-tight break-all text-slate-900">
-                      {u.lab_name || u.email}
-                    </div>
-                    <div className="text-[11px] break-all text-slate-500">
-                      {u.email}
-                      {u.username ? ` · ${u.username}` : ''}
-                    </div>
-                    {u.role && (
-                      <span className="mt-1 inline-block rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                        {u.role}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <StatusDot active={u.status === 'ACTIVE'} />
-                  {isUpdateAllowed && onEdit && (
-                    <button
-                      type="button"
-                      className="cursor-pointer rounded-lg border border-transparent p-1.5 text-slate-400 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
-                      onClick={onEdit}
-                      aria-label={`Edit portal for ${u.lab_name?.trim() ? u.lab_name : u.email}`}
-                      title="Edit Client Portal"
-                    >
-                      <Pencil size={13} />
-                    </button>
-                  )}
-                  {isDeleteAllowed && onDelete && (
-                    <button
-                      type="button"
-                      className="cursor-pointer rounded-lg border border-transparent p-1.5 text-slate-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                      onClick={onDelete}
-                      aria-label={`Delete portal for ${u.lab_name?.trim() ? u.lab_name : u.email}`}
-                      title="Delete Client Portal"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {portalUrl && (
-                <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/80 p-2">
-                  <span
-                    className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600"
-                    title={portalUrl}
-                  >
-                    {portalUrl}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(portalUrl);
-                      void message.success('Portal URL copied');
-                    }}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                    title="Copy Portal URL"
-                    aria-label={`Copy portal URL for ${u.email}`}
-                  >
-                    <Copy size={11} />
-                    <span>Copy</span>
-                  </button>
-                </div>
-              )}
-
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
-                <div className="flex items-center gap-1 text-[11px] text-slate-500">
-                  <Calendar size={12} className="shrink-0 text-slate-400" />
-                  <span>Created {formatDate(u.created_at)}</span>
-                </div>
-                {isUpdateAllowed && (
-                  <button
-                    type="button"
-                    onClick={() => void resendInvite(u)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-[11px] font-medium text-gray-700 transition-colors hover:bg-gray-100"
-                    title="Resend invitation email"
-                  >
-                    <Mail size={11} />
-                    <span>Resend Email</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        }}
+        rowActions={actionsFor}
+        renderMobileCard={(u) => (
+          <RecordCard
+            key={u.id}
+            testId={`client-portal-card-${u.id}`}
+            icon={Globe}
+            name={nameOf(u)}
+            sub={u.lab_name ? u.email : 'No linked lab'}
+            badge={<StatusDot active={u.status === 'ACTIVE'} />}
+            onOpen={isUpdatable ? () => openEditor(u) : undefined}
+            details={[
+              { label: 'Username', value: filled(u.username) ?? 'No username', sub: roleOf(u) },
+              {
+                label: 'Last login',
+                value: u.last_login_at
+                  ? formatDate(u.last_login_at)
+                  : (LOGIN_LABEL[loginStateOf(u)] ?? ''),
+              },
+            ]}
+            footer={`Created ${formatDate(u.created_at)}`}
+            actions={actionsFor(u)}
+          />
+        )}
       />
+
       <ClientPortalModal
         isOpen={editorOpen}
         onClose={() => setEditorOpen(false)}

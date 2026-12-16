@@ -11,9 +11,11 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
 
+import { validateMapLink } from '../lib/mapLink';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
+import { MapLinkPreview } from './ui/MapLinkPreview';
 import { Modal } from './ui/Modal';
 import { Alert, Badge } from './ui/primitives';
 
@@ -27,6 +29,7 @@ export interface Hospital {
   city?: string | null;
   state?: string | null;
   pincode?: string | null;
+  map_link?: string | null;
   phone: string | null;
   email: string | null;
   status: 'ACTIVE' | 'INACTIVE';
@@ -144,6 +147,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [pincode, setPincode] = useState('');
+  const [mapLink, setMapLink] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
@@ -180,6 +184,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
         setCity(hospital.city || '');
         setState(hospital.state || '');
         setPincode(hospital.pincode || '');
+        setMapLink(hospital.map_link || '');
         setPhone(hospital.phone || '');
         setEmail(hospital.email || '');
         setStatus(hospital.status || 'ACTIVE');
@@ -190,6 +195,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
         setCity('');
         setState('');
         setPincode('');
+        setMapLink('');
         setPhone('');
         setEmail('');
         setStatus('ACTIVE');
@@ -264,6 +270,14 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
     }
   };
 
+  const handleMapLinkChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setMapLink(val);
+    if (touched.mapLink) {
+      setErrors((prev) => ({ ...prev, mapLink: validateMapLink(val) }));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading || submittingRef.current) return;
@@ -276,6 +290,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
     const cityErr = validateHospitalCity(city);
     const stateErr = validateHospitalState(state);
     const pincodeErr = validateHospitalPincode(pincode);
+    const mapLinkErr = validateMapLink(mapLink);
 
     const newErrors: Record<string, string | undefined> = {
       name: nameErr,
@@ -286,6 +301,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
       city: cityErr,
       state: stateErr,
       pincode: pincodeErr,
+      mapLink: mapLinkErr,
     };
 
     setTouched({
@@ -297,10 +313,11 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
       city: true,
       state: true,
       pincode: true,
+      mapLink: true,
     });
     setErrors(newErrors);
 
-    if (nameErr || emailErr || phoneErr || addr1Err || addr2Err || cityErr || stateErr || pincodeErr) {
+    if (Object.values(newErrors).some(Boolean)) {
       setError('Please correct the highlighted fields before saving.');
       bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
@@ -324,6 +341,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
           city: city.trim() || null,
           state: state.trim() || null,
           pincode: pincode.trim() || null,
+          map_link: mapLink.trim() || null,
           address:
             [addressLine1.trim(), addressLine2.trim(), city.trim(), state.trim(), pincode.trim()]
               .filter(Boolean)
@@ -359,13 +377,13 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'grid',
               placeItems: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <Building2 size={19} />
@@ -443,9 +461,9 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -470,8 +488,8 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
             transition: all 0.15s ease;
           }
           .hospital-drawer-modal .ui-input:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .hosp-status-btn {
@@ -487,9 +505,9 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
             position: relative;
           }
           .hosp-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .hosp-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -500,14 +518,14 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
             border-color: #cbd5e1;
           }
           .hosp-submit-btn {
-            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
+            background: linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%) !important;
+            box-shadow: 0 2px 8px color-mix(in srgb, var(--color-blue-600) 28%, transparent) !important;
             border: none !important;
             color: #ffffff !important;
           }
           .hosp-submit-btn:hover:not(:disabled) {
-            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36) !important;
+            background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
+            box-shadow: 0 4px 12px color-mix(in srgb, var(--color-blue-600) 36%, transparent) !important;
           }
           @media (max-width: 640px) {
             .hospital-drawer-modal {
@@ -650,7 +668,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: '#475569' }}>
-                  <Info size={14} style={{ color: '#2563eb', flexShrink: 0 }} />
+                  <Info size={14} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
                   <span>Hospital System Code:</span>
                 </div>
                 <div>
@@ -661,11 +679,11 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                       style={{
                         fontSize: 11,
                         fontWeight: 600,
-                        color: '#1d4ed8',
-                        background: '#eff6ff',
+                        color: 'var(--color-blue-700)',
+                        background: 'var(--color-blue-50)',
                         padding: '2px 8px',
                         borderRadius: 6,
-                        border: '1px solid #dbeafe',
+                        border: '1px solid var(--color-blue-100)',
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -1114,6 +1132,62 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                     )}
                   </div>
                 </div>
+
+                <div>
+                  <label
+                    htmlFor="hospital-map-link"
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: '#334155',
+                      display: 'block',
+                      marginBottom: 5,
+                    }}
+                  >
+                    Map link
+                  </label>
+                  <input
+                    id="hospital-map-link"
+                    className="ui-input"
+                    type="url"
+                    maxLength={2048}
+                    value={mapLink}
+                    onChange={handleMapLinkChange}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, mapLink: true }));
+                      setErrors((prev) => ({ ...prev, mapLink: validateMapLink(mapLink) }));
+                    }}
+                    placeholder="Paste the Google Maps link, e.g. https://maps.app.goo.gl/..."
+                    aria-invalid={!!errors.mapLink}
+                    aria-describedby={errors.mapLink ? 'hospital-map-link-error' : undefined}
+                    style={{
+                      borderColor: errors.mapLink ? '#ef4444' : undefined,
+                      boxShadow: errors.mapLink ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                    }}
+                  />
+                  {errors.mapLink && (
+                    <div
+                      id="hospital-map-link-error"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        marginTop: 4,
+                        color: '#dc2626',
+                        fontSize: 11,
+                      }}
+                    >
+                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                      <span>{errors.mapLink}</span>
+                    </div>
+                  )}
+                  <div style={{ marginTop: 10 }}>
+                    <MapLinkPreview
+                      link={mapLink}
+                      title={`Map of ${name.trim() || 'the hospital location'}`}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1152,7 +1226,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                     style={{
                       fontSize: 12.5,
                       fontWeight: 600,
-                      color: status === 'ACTIVE' ? '#1d4ed8' : '#1e293b',
+                      color: status === 'ACTIVE' ? 'var(--color-blue-700)' : '#1e293b',
                     }}
                   >
                     Active & Operational
@@ -1164,7 +1238,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                 {status === 'ACTIVE' && (
                   <CheckCircle2
                     size={16}
-                    style={{ color: '#2563eb', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
+                    style={{ color: 'var(--color-blue-600)', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
                   />
                 )}
               </button>
@@ -1190,7 +1264,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                     style={{
                       fontSize: 12.5,
                       fontWeight: 600,
-                      color: status === 'INACTIVE' ? '#1d4ed8' : '#1e293b',
+                      color: status === 'INACTIVE' ? 'var(--color-blue-700)' : '#1e293b',
                     }}
                   >
                     Inactive / Suspended
@@ -1202,7 +1276,7 @@ export default function HospitalModal({ isOpen, onClose, onSave, hospital }: Hos
                 {status === 'INACTIVE' && (
                   <CheckCircle2
                     size={16}
-                    style={{ color: '#2563eb', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
+                    style={{ color: 'var(--color-blue-600)', marginLeft: 'auto', flexShrink: 0, marginTop: 2 }}
                   />
                 )}
               </button>

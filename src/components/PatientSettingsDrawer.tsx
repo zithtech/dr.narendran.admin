@@ -31,12 +31,14 @@ export interface HospitalPatientSettingsResponse {
 }
 
 export interface PatientSettingsDrawerProps {
+  className?: string;
   open: boolean;
   onClose: () => void;
   onSettingsSaved?: () => void;
 }
 
 export default function PatientSettingsDrawer({
+  className,
   open,
   onClose,
   onSettingsSaved,
@@ -131,6 +133,7 @@ export default function PatientSettingsDrawer({
 
   return (
     <Drawer
+      className={className}
       open={open}
       onClose={saving ? () => undefined : onClose}
       size="md"
@@ -307,7 +310,7 @@ export default function PatientSettingsDrawer({
               <label className="text-xs font-semibold text-slate-800 block mb-1.5">
                 Generated Code Preview
               </label>
-              <div className="p-3.5 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50/90 via-sky-50/60 to-blue-50/40 flex items-center justify-between gap-3 shadow-2xs">
+              <div className="p-3.5 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50/90 via-blue-50/60 to-blue-50/40 flex items-center justify-between gap-3 shadow-2xs">
                 <div>
                   <div className="text-[10px] uppercase font-bold tracking-wider text-blue-600 mb-0.5">
                     {isLocked ? 'Next Sequence Code' : 'First Patient Preview'}

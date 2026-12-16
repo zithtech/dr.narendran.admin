@@ -1,5 +1,11 @@
 import api from '../../../utils/api';
-import type { ChatConversation, ChatMessage, ChatRecipient } from '../types/chat';
+import type {
+  ChatConversation,
+  ChatMessage,
+  ChatMessagePage,
+  ChatRecipient,
+  DeleteMessageType,
+} from '../types/chat';
 
 
 /** One row of GET chat/my-patients (see the backend's ChatContact). */
@@ -17,6 +23,12 @@ interface MyPatientRow {
   unread_count?: number | string | null;
   is_online?: boolean | null;
 }
+
+/** Messages loaded when a chat opens, and by each "Load Previous Messages". */
+export const MESSAGES_PER_PAGE = 30;
+
+/** Fired on window once the server has marked a conversation as read. */
+export const CHAT_READ_EVENT = 'chat-conversation-read';
 
 export const chatApi = {
   /**
@@ -222,6 +234,19 @@ export const chatApi = {
   },
 
   /**
+   * Unread messages across all conversations. Unlike getConversations this
+   * throws, so a failed request keeps the last known count instead of showing 0.
+   */
+  getUnreadCount: async (signal?: AbortSignal): Promise<number> => {
+    const res = await api.get<{ data?: { unread_count?: number | string | null }[] }>(
+      'chat/conversations',
+      signal ? { signal } : undefined,
+    );
+    const rows = Array.isArray(res.data.data) ? res.data.data : [];
+    return rows.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+  },
+
+  /**
    * Get list of conversations
    */
   getConversations: async (): Promise<ChatConversation[]> => {
@@ -283,11 +308,41 @@ export const chatApi = {
   },
 
   /**
+   * One page of history: the newest messages, or those just older than message
+   * `before`. Unlike getMessages it throws when the request fails, so the
+   * caller can offer a retry instead of showing an empty chat.
+   */
+  getMessagePage: async (
+    conversationId: string,
+    { limit = MESSAGES_PER_PAGE, before }: { limit?: number; before?: string | undefined } = {},
+  ): Promise<ChatMessagePage> => {
+    const { data: body } = await api.get<{
+      data?: ChatMessage[];
+      pagination?: { has_more?: boolean };
+    }>(`chat/conversations/${conversationId}/messages`, { params: { limit, before } });
+    const messages = Array.isArray(body.data) ? body.data : [];
+    // A server without paging details: a full page suggests there are more.
+    return { messages, hasMore: body.pagination?.has_more ?? messages.length >= limit };
+  },
+
+  /** Deletes a message for this user only, or for everyone. Throws when it fails. */
+  deleteMessage: async (
+    conversationId: string,
+    messageId: string,
+    deleteType: DeleteMessageType,
+  ): Promise<void> => {
+    await api.delete(`chat/conversations/${conversationId}/messages/${messageId}`, {
+      params: { deleteType },
+    });
+  },
+
+  /**
    * Mark messages as read in conversation
    */
   markAsRead: async (conversationId: string): Promise<void> => {
     try {
       await api.post(`chat/conversations/${conversationId}/read`);
+      window.dispatchEvent(new Event(CHAT_READ_EVENT));
     } catch {
       // Ignore background read receipt failure
     }

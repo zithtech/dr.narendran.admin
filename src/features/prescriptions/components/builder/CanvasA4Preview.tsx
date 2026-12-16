@@ -1,5 +1,6 @@
 import {
   Download,
+  FilePlus2,
   FileText,
   Loader2,
   ZoomIn,
@@ -74,6 +75,8 @@ export interface CanvasA4PreviewProps {
   onDropToken?: (token: string, target: { sectionId: string; field?: string; row?: number; col?: number }) => void;
   /** The placeholder selected on the canvas (null when none), so the picker can replace it. */
   onPlaceholderSelect?: (selection: CanvasPlaceholderSelection | null) => void;
+  /** Adds a page at the end; without it the canvas has no Add Page button. */
+  onAddPage?: () => void;
 }
 
 export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
@@ -87,13 +90,20 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
   onUpdateSectionField,
   onDropToken,
   onPlaceholderSelect,
+  onAddPage,
 }) => {
   const [zoomLevel, setZoomLevel] = useState<number>(0.75);
   const [useSampleData, setUseSampleData] = useState<boolean>(true);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
+  /** The sheet's full height in px, so every page shows; undefined until measured. */
+  const [sheetHeight, setSheetHeight] = useState<number>();
+
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  /** The selected page already in view, so it is scrolled to only once. */
+  const pageInView = useRef<string | null>(null);
   const latestHandlers = useRef<{
     click?: (e: MouseEvent) => void;
     dragover?: (e: DragEvent) => void;
@@ -136,16 +146,38 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
         transition: outline 0.12s ease-in-out;
       }
       [data-section-id]:hover {
-        outline: 1.5px dashed #3b82f6 !important;
+        outline: 1.5px dashed #0d9488 !important;
         outline-offset: 1px;
       }
       ${
         selectedSectionId
           ? `[data-section-id="${selectedSectionId}"] {
-              outline: 2px solid #2563eb !important;
+              outline: 2px solid #0f766e !important;
               outline-offset: 2px;
             }`
           : ''
+      }
+      .rx-page[data-section-id]:hover {
+        outline: none !important;
+      }
+      .rx-page[data-section-id="${selectedSectionId}"] {
+        outline: 2px solid #0f766e !important;
+        outline-offset: -2px;
+      }
+      .rx-page + .rx-page {
+        border-top-color: #243b4a;
+      }
+      .rx-page-empty::before {
+        content: 'Empty page. Select it, then add elements from the left panel.';
+        display: block;
+        margin: 10mm 0;
+        padding: 30mm 10mm;
+        border: 2px dashed #cbd5e1;
+        border-radius: 8px;
+        background: #f8fafc;
+        color: #64748b;
+        font-size: 12px;
+        text-align: center;
       }
       [contenteditable="true"] .${PLACEHOLDER_CHIP_CLASS} {
         display: inline;
@@ -159,26 +191,43 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
         -webkit-user-select: all;
       }
       [contenteditable="true"] .${PLACEHOLDER_CHIP_CLASS}.is-selected {
-        background-color: rgba(37, 99, 235, 0.22);
-        outline: 1px solid #2563eb;
+        background-color: rgba(15, 118, 110, 0.22);
+        outline: 1px solid #0f766e;
       }
       .rx-table-cell {
         cursor: text;
         transition: background-color 0.12s ease-in-out, outline 0.12s ease-in-out;
       }
       .rx-table-cell:hover {
-        outline: 1.5px dashed #60a5fa !important;
-        background-color: rgba(59, 130, 246, 0.08) !important;
+        outline: 1.5px dashed #2dd4bf !important;
+        background-color: rgba(13, 148, 136, 0.08) !important;
       }
       ${
         activeCellTarget && selectedSectionId === activeCellTarget.sectionId
           ? `[data-section-id="${activeCellTarget.sectionId}"][data-cell-row="${activeCellTarget.row}"][data-cell-col="${activeCellTarget.col}"] {
-              outline: 2px solid #2563eb !important;
-              background-color: rgba(37, 99, 235, 0.14) !important;
+              outline: 2px solid #0f766e !important;
+              background-color: rgba(15, 118, 110, 0.14) !important;
             }`
           : ''
       }
     `;
+
+    setSheetHeight(doc.body.offsetHeight || undefined);
+
+    // A page chosen in the Layers panel, or just added, is brought into view.
+    const page =
+      selectedSectionId && pageInView.current !== selectedSectionId
+        ? doc.querySelector<HTMLElement>(`.rx-page[data-section-id="${selectedSectionId}"]`)
+        : null;
+    if (page) {
+      pageInView.current = selectedSectionId ?? null;
+      // After the sheet has grown to its new height.
+      setTimeout(() => {
+        viewportRef.current?.scrollTo?.({ top: page.offsetTop * zoomLevel, behavior: 'smooth' });
+      }, 50);
+    } else if (!doc.querySelector(`.rx-page[data-section-id="${selectedSectionId}"]`)) {
+      pageInView.current = null;
+    }
 
     // Click handler: select section and table cell
     const handleClick = (e: MouseEvent) => {
@@ -197,6 +246,7 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
       const secEl = target.closest('[data-section-id]') as HTMLElement;
       if (secEl) {
         const secId = secEl.getAttribute('data-section-id') || '';
+        pageInView.current = secId;
         onSelectSection?.(secId);
       }
     };
@@ -412,21 +462,19 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
         cell.onblur = () => saveEditable(cell);
       });
 
-      const heading = doc.querySelector<HTMLElement>('.rx-heading');
-      if (heading) {
+      doc.querySelectorAll<HTMLElement>('.rx-heading').forEach((heading) => {
         heading.contentEditable = 'true';
         heading.spellcheck = false;
         protectPlaceholders(heading);
         heading.onblur = () => saveEditable(heading);
-      }
+      });
 
-      const paragraph = doc.querySelector<HTMLElement>('.rx-paragraph');
-      if (paragraph) {
+      doc.querySelectorAll<HTMLElement>('.rx-paragraph').forEach((paragraph) => {
         paragraph.contentEditable = 'true';
         paragraph.spellcheck = false;
         protectPlaceholders(paragraph);
         paragraph.onblur = () => saveEditable(paragraph);
-      }
+      });
 
       // Text fields such as the letterhead's doctor name, qualification,
       // specialization, registration number and logo placeholder, and a
@@ -476,26 +524,40 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full min-w-0 bg-slate-900/90 text-slate-100 select-none overflow-hidden box-border">
+    <div className="flex flex-col h-full w-full min-w-0 @container bg-slate-100 text-slate-800 select-none overflow-hidden box-border">
       {/* Top Preview Controls Bar */}
-      <div className="h-11 px-4 border-b border-slate-700/80 bg-slate-900 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2">
-          <FileText size={15} className="text-blue-400" />
-          <span className="text-xs font-bold text-white">A4 Canvas Virtual Sheet</span>
-          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 font-mono">
+      <div className="h-11 px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
+          <FileText size={15} className="text-blue-300" />
+          <span
+            className={`hidden text-xs font-bold whitespace-nowrap text-white ${onAddPage ? '@[880px]:inline' : '@[760px]:inline'}`}
+          >A4 Canvas Virtual Sheet</span>
+          <span className="hidden @[980px]:inline-block whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] bg-white/10 text-slate-300 font-mono">
             210 × 297 mm
           </span>
+          {onAddPage && (
+            <button
+              type="button"
+              onClick={onAddPage}
+              title="Add a page at the end"
+              aria-label="Add page"
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 text-[11px] font-semibold whitespace-nowrap text-white hover:bg-white/20 cursor-pointer"
+            >
+              <FilePlus2 size={13} />
+              <span className="hidden @[680px]:inline">Add Page</span>
+            </button>
+          )}
         </div>
 
         {/* Center Mode Switch */}
-        <div className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+        <div className="flex shrink-0 items-center bg-white/10 p-0.5 rounded-lg border border-white/15">
           <button
             type="button"
             onClick={() => setUseSampleData(true)}
-            className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 text-[11px] rounded-md font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               useSampleData
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             Sample Patient Data
@@ -503,10 +565,10 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
           <button
             type="button"
             onClick={() => setUseSampleData(false)}
-            className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 text-[11px] rounded-md font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               !useSampleData
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-white text-blue-700 shadow-xs'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             Raw Placeholders
@@ -514,23 +576,23 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
         </div>
 
         {/* Right Zoom & PDF actions */}
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center bg-slate-800 rounded-lg border border-slate-700 px-1">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex items-center bg-white/10 rounded-lg border border-white/15 px-1">
             <button
               type="button"
               onClick={() => setZoomLevel((prev) => Math.max(0.4, Number((prev - 0.1).toFixed(2))))}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="p-1 text-slate-300 hover:text-white cursor-pointer"
               title="Zoom Out"
             >
               <ZoomOut size={13} />
             </button>
-            <span className="text-[11px] font-mono text-slate-300 px-1.5 min-w-[42px] text-center">
+            <span className="text-[11px] font-mono text-white px-1.5 min-w-[42px] text-center">
               {Math.round(zoomLevel * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoomLevel((prev) => Math.min(1.4, Number((prev + 0.1).toFixed(2))))}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="p-1 text-slate-300 hover:text-white cursor-pointer"
               title="Zoom In"
             >
               <ZoomIn size={13} />
@@ -540,7 +602,7 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
           <button
             type="button"
             onClick={() => setZoomLevel(0.75)}
-            className="px-2 py-1 text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700 cursor-pointer hidden md:inline-block"
+            className="px-2 py-1 text-[11px] font-medium bg-white/10 hover:bg-white/20 text-white rounded-lg border border-white/15 cursor-pointer hidden md:inline-block"
             title="Reset Zoom to 75%"
           >
             Fit
@@ -550,27 +612,31 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
             type="button"
             onClick={() => void handleDownloadPdf()}
             disabled={isGeneratingPdf}
-            className="h-7.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="h-7.5 px-3 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             title="Verify real Puppeteer PDF output"
+            aria-label="Test PDF"
           >
             {isGeneratingPdf ? (
               <Loader2 size={13} className="animate-spin" />
             ) : (
               <Download size={13} />
             )}
-            <span className="hidden sm:inline">Test PDF</span>
+            <span className="hidden whitespace-nowrap @[680px]:inline">Test PDF</span>
           </button>
         </div>
       </div>
 
       {pdfError && (
-        <div className="px-4 py-1.5 bg-rose-950/80 border-b border-rose-800 text-rose-300 text-xs">
+        <div className="px-4 py-1.5 bg-rose-50 border-b border-rose-200 text-rose-700 text-xs">
           PDF Error: {pdfError}
         </div>
       )}
 
       {/* Sheet Viewport */}
-      <div className="flex-1 overflow-auto p-6 flex justify-center items-start bg-slate-950/80">
+      <div
+        ref={viewportRef}
+        className="flex-1 overflow-auto p-6 flex justify-center items-start bg-(--ui-sidebar-bg) [scrollbar-color:#6b818e_transparent]"
+      >
         <div
           style={{
             transform: `scale(${zoomLevel})`,
@@ -578,8 +644,11 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
             transition: 'transform 0.15s ease-out',
             width: '210mm',
             minHeight: '297mm',
+            // Scaling does not shrink the layout, which would leave empty space below.
+            marginBottom:
+              sheetHeight && zoomLevel < 1 ? -(1 - zoomLevel) * sheetHeight : undefined,
             backgroundColor: '#ffffff',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+            boxShadow: '0 12px 32px -12px rgba(0, 0, 0, 0.45)',
           }}
           className="rounded-xs overflow-hidden shrink-0 border border-slate-300"
         >
@@ -589,14 +658,14 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
             title="Prescription Sheet Preview"
             srcDoc={compiledHtml}
             className="w-[210mm] min-h-[297mm] border-none block bg-white"
-            style={{ width: '210mm', minHeight: '297mm' }}
+            style={{ width: '210mm', minHeight: '297mm', height: sheetHeight }}
             sandbox="allow-same-origin"
           />
         </div>
       </div>
 
       {/* Footer Info */}
-      <div className="h-7 px-4 border-t border-slate-800 bg-slate-900/90 flex items-center justify-between text-[10px] text-slate-400">
+      <div className="h-7 px-4 border-t border-slate-200 bg-white flex items-center justify-between gap-3 overflow-hidden whitespace-nowrap text-[10px] text-slate-500">
         <span>Render Engine: Headless Print A4 standard</span>
         <span className="font-mono">CSS: @page &#123; size: A4 portrait; margin: 0; &#125;</span>
       </div>

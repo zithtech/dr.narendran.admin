@@ -188,6 +188,7 @@ describe('Hospital Create/Edit Drawer', () => {
           city: 'Bangalore',
           state: null,
           pincode: null,
+          map_link: null,
           address: '45 Lake View Road, Bangalore',
           status: 'INACTIVE',
         },

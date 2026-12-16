@@ -169,6 +169,7 @@ export interface Role {
   description: string;
   is_system_role: boolean;
   permissions: Permission[];
+  created_at?: string | null;
 }
 
 export interface ModuleDef {
@@ -218,6 +219,17 @@ const DEFAULT_CATEGORIES: Record<string, string> = {
 };
 
 export const INITIAL_MODULES: ModuleDef[] = TOP_NAV_DATA.list;
+
+/** Modules left out of this drawer for now; a role keeps the permission it has on them. */
+const HIDDEN_SLUGS = new Set(
+  NAVIGATION_CATEGORIES.flatMap((c) => c.modules)
+    .filter((m) => m.hiddenFromRoles)
+    .map((m) => m.slug.toUpperCase()),
+);
+const isHiddenModule = (slug: string | null | undefined) =>
+  HIDDEN_SLUGS.has((slug ?? '').toUpperCase());
+const hiddenPermissionsOf = (permissions: Record<string, NormalizedPermission>) =>
+  Object.fromEntries(Object.entries(permissions).filter(([slug]) => isHiddenModule(slug)));
 
 export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalProps) {
   const [name, setName] = useState('');
@@ -365,7 +377,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     const allowedSlugs = new Set(INITIAL_MODULES.map((m) => m.slug.toUpperCase()));
     const navNameMap = new Map(INITIAL_MODULES.map((m) => [m.slug.toUpperCase(), m]));
     return modules
-      .filter((m) => allowedSlugs.has((m.slug || '').toUpperCase()))
+      .filter((m) => allowedSlugs.has((m.slug || '').toUpperCase()) && !isHiddenModule(m.slug))
       .map((m) => {
         const upperSlug = (m.slug || '').toUpperCase();
         const navMod = navNameMap.get(upperSlug);
@@ -527,7 +539,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
 
   // Quick batch actions for permissions
   const handleGrantFullAccess = () => {
-    const next: Record<string, NormalizedPermission> = {};
+    const next: Record<string, NormalizedPermission> = hiddenPermissionsOf(permissions);
     // Only the modules listed in the matrix (the role's Default Package applies).
     resolvedModules.forEach((m) => {
       next[m.slug] = {
@@ -544,7 +556,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   };
 
   const handleClearAll = () => {
-    setPermissions({});
+    setPermissions(hiddenPermissionsOf);
   };
 
   // Category-specific batch actions
@@ -583,6 +595,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const activePermissionsCount = useMemo(() => {
     let count = 0;
     Object.values(permissions).forEach((raw) => {
+      if (isHiddenModule(raw.module_slug)) return;
       const p = normalizeModulePermission(raw, raw.module_slug);
       if (p.can_create) count++;
       if (p.can_read) count++;
@@ -678,14 +691,14 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <Shield size={19} style={{ display: 'block', margin: 'auto' }} />
@@ -765,9 +778,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -800,8 +813,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
           }
           .role-drawer-modal .ui-input:focus,
           .role-drawer-modal .ui-textarea:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .role-perm-checkbox {
@@ -809,7 +822,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             height: 17px;
             border-radius: 5px;
             border: 1.5px solid #cbd5e1;
-            accent-color: #2563eb;
+            accent-color: var(--color-blue-600);
             cursor: pointer;
             transition: all 0.15s ease;
           }
@@ -1299,7 +1312,11 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 <div className="space-y-2">
                   <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white">
                     {modules
-                      .filter((mod) => (portalConfigurable[portalTab] ?? []).includes(mod.slug))
+                      .filter(
+                        (mod) =>
+                          !isHiddenModule(mod.slug) &&
+                          (portalConfigurable[portalTab] ?? []).includes(mod.slug),
+                      )
                       .map((mod) => {
                         const entry = portalConfigs[portalTab]?.find((e) => e.module_slug === mod.slug) ?? {
                           module_slug: mod.slug,

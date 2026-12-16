@@ -440,14 +440,14 @@ export default function UserModal({
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
-              color: '#2563eb',
-              border: '1px solid #bfdbfe',
+              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              color: 'var(--color-blue-600)',
+              border: '1px solid var(--color-blue-200)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.16)',
+              boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
             }}
           >
             <UserCog size={19} style={{ display: 'block', margin: 'auto' }} />
@@ -526,9 +526,9 @@ export default function UserModal({
             width: 26px;
             height: 26px;
             border-radius: 7px;
-            background: #eff6ff;
-            color: #2563eb;
-            border: 1px solid #dbeafe;
+            background: var(--color-blue-50);
+            color: var(--color-blue-600);
+            border: 1px solid var(--color-blue-100);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -559,8 +559,8 @@ export default function UserModal({
             transition: all 0.15s ease;
           }
           .user-drawer-modal .ui-input:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+            border-color: var(--color-blue-600) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
             outline: none;
           }
           .user-drawer-modal .ui-input.has-error {
@@ -579,9 +579,9 @@ export default function UserModal({
             position: relative;
           }
           .user-role-card.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .user-role-card:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -604,9 +604,9 @@ export default function UserModal({
             position: relative;
           }
           .user-status-btn.is-active {
-            border: 1.5px solid #2563eb !important;
-            background: #eff6ff !important;
-            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+            border: 1.5px solid var(--color-blue-600) !important;
+            background: var(--color-blue-50) !important;
+            box-shadow: 0 2px 6px color-mix(in srgb, var(--color-blue-600) 12%, transparent);
           }
           .user-status-btn:not(.is-active) {
             border: 1px solid #e2e8f0;
@@ -630,8 +630,8 @@ export default function UserModal({
           }
           .user-status-btn.is-active .user-radio-circle,
           .user-role-card.is-active .user-radio-circle {
-            border-color: #2563eb;
-            background: #2563eb;
+            border-color: var(--color-blue-600);
+            background: var(--color-blue-600);
           }
           .user-radio-inner {
             width: 6px;
@@ -770,7 +770,7 @@ export default function UserModal({
 
                 {showForgotPanel && (
                   <div
-                    className="mt-3 rounded-xl border border-blue-200 bg-gradient-to-b from-blue-50/80 to-indigo-50/40 p-3.5 text-xs text-slate-700 shadow-sm"
+                    className="mt-3 rounded-xl border border-blue-200 bg-gradient-to-b from-blue-50/80 to-blue-50/40 p-3.5 text-xs text-slate-700 shadow-sm"
                     data-testid="forgot-password-panel"
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -965,8 +965,8 @@ export default function UserModal({
                           width: 32,
                           height: 32,
                           borderRadius: 8,
-                          background: isSelected ? '#eff6ff' : '#f1f5f9',
-                          color: isSelected ? '#2563eb' : '#64748b',
+                          background: isSelected ? 'var(--color-blue-50)' : '#f1f5f9',
+                          color: isSelected ? 'var(--color-blue-600)' : '#64748b',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1076,7 +1076,7 @@ export default function UserModal({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-600 bg-gradient-to-r from-purple-600 to-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:from-purple-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <>

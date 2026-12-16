@@ -1,9 +1,11 @@
-import { App, Button, Space } from 'antd';
+import { App, Badge, Button, Space } from 'antd';
+import { MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import api from '../utils/api';
 import { isPatientRole, usePermission } from '../context/PermissionContext';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
   buildPatientNavCategories,
@@ -15,6 +17,7 @@ import {
   removeHiddenModules,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
+import { useChatUnreadCount } from '../features/chat/hooks/useChatUnreadCount';
 import { chatSocket } from '../features/chat/services/chatSocket';
 import { TopNavbar } from './navigation/TopNavbar';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
@@ -38,6 +41,7 @@ import {
 import { displayTitle } from '../features/notifications/components/NotificationItem';
 import type { AppNotification } from '../features/notifications/api/notificationsApi';
 
+const SIDEBAR_ID = 'admin-sidebar';
 const DESKTOP_PROMPTED_KEY = 'hmsDesktopAlertsPrompted';
 
 export default function SidebarLayout() {
@@ -202,6 +206,7 @@ export default function SidebarLayout() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const [isSidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
 
@@ -247,6 +252,13 @@ export default function SidebarLayout() {
     () => removeHiddenModules(visibleCategories),
     [visibleCategories],
   );
+
+  // The chat shortcut beside the bell: only for people whose menu has the Chat page.
+  const chatModule = useMemo(
+    () => menuCategories.flatMap((c) => c.modules).find((m) => m.slug === 'CHAT'),
+    [menuCategories],
+  );
+  const chatUnread = useChatUnreadCount(Boolean(chatModule));
 
   // Determine active category and active module based on current URL path
   const { activeCategory: matchedCategory, activeModule } = useMemo(
@@ -412,9 +424,11 @@ export default function SidebarLayout() {
     (location.pathname.startsWith('/patients/') && location.pathname !== '/patients');
 
   return (
-    <div className="ui-app-layout">
+    <div className="ui-app-layout ui-nav-dark">
       {/* 1. Left Full-Height Sidebar with Brand Header at Top and User Profile + Sign Out at Bottom */}
       <SubNavbar
+        id={SIDEBAR_ID}
+        collapsed={isSidebarCollapsed}
         activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
@@ -441,7 +455,30 @@ export default function SidebarLayout() {
           onLogout={handleLogout}
           isMobileMenuOpen={isMobileMenuOpen}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
-          trailingActions={<NotificationBell />}
+          sidebarToggle={{
+            collapsed: isSidebarCollapsed,
+            onToggle: toggleSidebar,
+            controls: SIDEBAR_ID,
+          }}
+          trailingActions={
+            <>
+              {chatModule && (
+                <button
+                  type="button"
+                  className="ui-notification-bell"
+                  onClick={() => handleSelectModule(chatModule)}
+                  aria-label={chatUnread > 0 ? `Open chat, ${chatUnread} unread` : 'Open chat'}
+                  aria-current={activeModule?.slug === 'CHAT' ? 'page' : undefined}
+                  title="Chat"
+                >
+                  <Badge count={chatUnread} size="small" overflowCount={99}>
+                    <MessageSquare size={18} aria-hidden="true" />
+                  </Badge>
+                </button>
+              )}
+              <NotificationBell />
+            </>
+          }
         />
 
         <main className={`ui-main ${isSeamlessMain ? 'ui-main-seamless' : ''}`}>

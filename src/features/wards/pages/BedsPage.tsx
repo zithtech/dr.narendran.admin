@@ -127,6 +127,7 @@ export default function BedsPage() {
         onEdit={(bed) => setEditing({ bed })}
         onDelete={(b) => api.delete(`beds/${b.id}`)}
         nameOf={(b) => `bed ${b.bed_number}`}
+        view="own"
         rowActions={(b) => (
           <RowAction
             label={`View bed ${b.bed_number}`}

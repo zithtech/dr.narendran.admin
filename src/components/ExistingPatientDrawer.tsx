@@ -1,56 +1,55 @@
 import {
-  CalendarOutlined,
-  EditOutlined,
-  EnvironmentOutlined,
-  PaperClipOutlined,
-  PhoneOutlined,
-  PlusOutlined,
-  UploadOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
+  Button,
+  ConfigProvider,
+  DatePicker,
+  Form,
+  Input,
+  message,
+  Popconfirm,
+  Select,
+  Tabs,
+  Upload,
+} from 'antd';
+import dayjs from 'dayjs';
 import {
   Activity,
-  AlertCircle,
-  Building2,
   Calendar,
   Download,
   FileText,
   Loader2,
   Paperclip,
   Pencil,
-  Pill,
+  Plus,
   Stethoscope,
   Trash2,
+  Upload as UploadIcon,
+  User,
+  UserPen,
 } from 'lucide-react';
-import {
-  Button,
-  Col,
-  DatePicker,
-  Form,
-  Input,
-  InputNumber,
-  message,
-  Modal,
-  Popconfirm,
-  Row,
-  Select,
-  Space,
-  Tabs,
-  Tag,
-  Tooltip,
-  Upload,
-} from 'antd';
-import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import {
   type CreatePreviousVisitPayload,
   type ExistingPatientDetailResponse,
   existingPatientsApi,
+  type PatientMedicalDocument,
   type PatientPreviousVisit,
 } from '../api/existingPatientsApi';
-import { formatPatientAge, titleCase } from '../lib/format';
-import { Drawer } from './ui/Drawer';
+import { formatDate, formatPatientAge, titleCase } from '../lib/format';
+import { ExistingPatientFields } from './ExistingPatientFields';
+import { DEPARTMENTS, DOCUMENT_TYPES, FORM_THEME, requiredMark } from './existingPatientForm';
+import { StatusPill } from './ui/CommonTable';
+import { FormDrawerSection, FormDrawerTitle } from './ui/FormDrawerParts';
+import { Modal } from './ui/Modal';
+import { Badge } from './ui/primitives';
+import {
+  activeStatus,
+  addressRow,
+  emailRow,
+  phoneRow,
+  ProfileHero,
+  ProfileSection,
+} from './ui/ProfileDrawer';
 
 export interface ExistingPatientDrawerProps {
   patientId: string | null;
@@ -62,30 +61,157 @@ export interface ExistingPatientDrawerProps {
   autoOpenAddVisit?: boolean;
 }
 
-const DOCUMENT_TYPES = [
-  'Previous Prescription',
-  'Lab Report',
-  'Scan Report',
-  'X-Ray Report',
-  'Discharge Summary',
-  'Other Medical Document',
-];
+const iconButton =
+  'ui-tap inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors disabled:cursor-not-allowed disabled:opacity-60';
 
-const DEPARTMENTS = [
-  'General Medicine',
-  'Cardiology',
-  'Oncology',
-  'Orthopedics',
-  'Pediatrics',
-  'Gynecology & Obstetrics',
-  'Dermatology',
-  'Neurology',
-  'ENT',
-  'Ophthalmology',
-  'Urology',
-  'General Surgery',
-  'Dental',
-];
+function DocumentRow({
+  doc,
+  downloading,
+  onDownload,
+  onDelete,
+}: {
+  doc: PatientMedicalDocument;
+  downloading: boolean;
+  onDownload: () => void;
+  onDelete: () => Promise<void>;
+}) {
+  const name = doc.title || doc.file_name;
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+      <FileText size={14} className="shrink-0 text-blue-600" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-xs font-semibold text-slate-900" title={name}>
+          {name}
+        </div>
+        <div className="truncate text-[11px] text-slate-500">
+          {[doc.document_type, doc.document_date && formatDate(doc.document_date)]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      </div>
+      <button
+        type="button"
+        className={`${iconButton} hover:bg-blue-50 hover:text-blue-600`}
+        disabled={downloading}
+        onClick={onDownload}
+        aria-label={`Download ${name}`}
+        title="Download"
+      >
+        {downloading ? (
+          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <Download size={13} aria-hidden="true" />
+        )}
+      </button>
+      <Popconfirm
+        title="Delete this medical document?"
+        onConfirm={onDelete}
+        okText="Delete"
+        okButtonProps={{ danger: true }}
+      >
+        <button
+          type="button"
+          className={`${iconButton} hover:bg-rose-50 hover:text-rose-600`}
+          aria-label={`Delete ${name}`}
+          title="Delete"
+        >
+          <Trash2 size={13} aria-hidden="true" />
+        </button>
+      </Popconfirm>
+    </div>
+  );
+}
+
+function VisitItem({
+  visit: v,
+  number,
+  isLatest,
+  documents,
+  onEdit,
+  onDelete,
+}: {
+  visit: PatientPreviousVisit;
+  /** 1 for the oldest visit. */
+  number: number;
+  isLatest: boolean;
+  documents: ReactNode[] | undefined;
+  onEdit: () => void;
+  onDelete: () => Promise<void>;
+}) {
+  const date = formatDate(v.visit_date);
+  const notes = (
+    [
+      ['Diagnosis', v.diagnosis],
+      ['Symptoms / Complaints', v.symptoms],
+      ['Treatment Details', v.treatment_details],
+      ['Consultation Notes', v.consultation_notes],
+    ] as [string, string | null][]
+  ).filter(([, value]) => value);
+  return (
+    <li className={isLatest ? 'is-latest' : undefined}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong className="text-[13px] font-semibold text-slate-900">{date}</strong>
+            {isLatest ? (
+              <StatusPill label="Most recent" tone="green" />
+            ) : (
+              <span className="text-[11px] text-slate-500">Visit #{number}</span>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <span>
+              {v.doctor_name
+                ? `Dr. ${titleCase(v.doctor_name.replace(/^Dr\.?\s*/i, ''))}`
+                : 'Doctor not specified'}
+            </span>
+            {v.department && <Badge tone="neutral">{v.department}</Badge>}
+          </div>
+        </div>
+        <div className="flex gap-1">
+          <button
+            type="button"
+            className={`${iconButton} hover:bg-blue-50 hover:text-blue-600`}
+            onClick={onEdit}
+            aria-label={`Edit the visit of ${date}`}
+            title="Edit visit"
+          >
+            <Pencil size={13} aria-hidden="true" />
+          </button>
+          <Popconfirm
+            title="Delete visit record?"
+            description="Are you sure you want to delete this historical visit?"
+            onConfirm={onDelete}
+            okText="Delete"
+            okButtonProps={{ danger: true }}
+          >
+            <button
+              type="button"
+              className={`${iconButton} hover:bg-rose-50 hover:text-rose-600`}
+              aria-label={`Delete the visit of ${date}`}
+              title="Delete visit"
+            >
+              <Trash2 size={13} aria-hidden="true" />
+            </button>
+          </Popconfirm>
+        </div>
+      </div>
+      {notes.length > 0 && (
+        <div className="mt-2.5 border-t border-slate-100 pt-2.5">
+          <dl className="row-view-list">
+            {notes.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {documents && documents.length > 0 && <div className="mt-2.5 space-y-1.5">{documents}</div>}
+    </li>
+  );
+}
 
 export function ExistingPatientDrawer({
   patientId,
@@ -115,20 +241,23 @@ export function ExistingPatientDrawer({
   const [uploadDocType, setUploadDocType] = useState('Previous Prescription');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
 
-  // Calculate age from date of birth
-  const handleDobChange = (date: dayjs.Dayjs | null) => {
-    if (date) {
-      const years = dayjs().diff(date, 'year');
-      patientForm.setFieldsValue({ age: years });
-    }
+  const fillPatientForm = (patient: ExistingPatientDetailResponse['patient']) => {
+    const dob = patient.date_of_birth ? dayjs(patient.date_of_birth) : null;
+    patientForm.setFieldsValue({
+      ...patient,
+      date_of_birth: dob,
+      age: dob ? dayjs().diff(dob, 'year') : null,
+    });
   };
 
-  // Calculate approximate date of birth from age
-  const handleAgeChange = (age: number | null) => {
-    if (age && age > 0) {
-      const approxDob = dayjs().subtract(age, 'year').startOf('year');
-      patientForm.setFieldsValue({ date_of_birth: approxDob });
-    }
+  const startEditing = () => {
+    setIsEditing(true);
+    setActiveTab('basic');
+  };
+  /** Back to the details, dropping what was typed. */
+  const cancelEditing = () => {
+    if (data) fillPatientForm(data.patient);
+    setIsEditing(false);
   };
 
   const loadPatientData = async (id: string, shouldOpenVisitModal = false) => {
@@ -141,22 +270,7 @@ export function ExistingPatientDrawer({
       );
       setData({ ...res, previous_visits: sortedVisits });
 
-      const dob = res.patient.date_of_birth ? dayjs(res.patient.date_of_birth) : null;
-      const ageVal = dob ? dayjs().diff(dob, 'year') : null;
-      patientForm.setFieldsValue({
-        name: res.patient.name,
-        phone: res.patient.phone,
-        email: res.patient.email,
-        date_of_birth: dob,
-        age: ageVal,
-        gender: res.patient.gender,
-        blood_group: res.patient.blood_group,
-        address_line_1: res.patient.address_line_1,
-        address_line_2: res.patient.address_line_2,
-        city: res.patient.city,
-        state: res.patient.state,
-        pincode: res.patient.pincode,
-      });
+      fillPatientForm(res.patient);
 
       if (shouldOpenVisitModal) {
         setEditingVisit(null);
@@ -196,7 +310,9 @@ export function ExistingPatientDrawer({
         date_of_birth: values.date_of_birth ? values.date_of_birth.format('YYYY-MM-DD') : null,
         gender: values.gender || null,
         blood_group: values.blood_group || null,
-        address: [values.address_line_1, values.address_line_2, values.city].filter(Boolean).join(', ') || null,
+        address:
+          [values.address_line_1, values.address_line_2, values.city].filter(Boolean).join(', ') ||
+          null,
         address_line_1: values.address_line_1?.trim() || null,
         address_line_2: values.address_line_2?.trim() || null,
         city: values.city?.trim() || null,
@@ -208,6 +324,8 @@ export function ExistingPatientDrawer({
       void loadPatientData(patientId);
       onRefreshList?.();
     } catch (err: any) {
+      // Missing fields are marked in the form itself.
+      if (err?.errorFields) return;
       message.error(err?.response?.data?.error || 'Failed to update patient');
     } finally {
       setIsUpdatingPatient(false);
@@ -220,11 +338,11 @@ export function ExistingPatientDrawer({
   const isFirstVisit = editingVisit
     ? Boolean(
         editingVisit.diagnosis ||
-          editingVisit.symptoms ||
-          editingVisit.treatment_details ||
-          editingVisit.consultation_notes ||
-          editingVisit.department ||
-          (visits.length > 0 && editingVisit.id === visits[visits.length - 1]?.id),
+        editingVisit.symptoms ||
+        editingVisit.treatment_details ||
+        editingVisit.consultation_notes ||
+        editingVisit.department ||
+        (visits.length > 0 && editingVisit.id === visits[visits.length - 1]?.id),
       )
     : visits.length === 0;
 
@@ -263,11 +381,19 @@ export function ExistingPatientDrawer({
       const payload: CreatePreviousVisitPayload = {
         visit_date: visitDateStr,
         doctor_name: values.doctor_name ? values.doctor_name.trim() : null,
-        department: isFirstVisit ? (values.department || null) : null,
+        department: isFirstVisit ? values.department || null : null,
         diagnosis: isFirstVisit ? (values.diagnosis ? values.diagnosis.trim() : null) : null,
         symptoms: isFirstVisit ? (values.symptoms ? values.symptoms.trim() : null) : null,
-        treatment_details: isFirstVisit ? (values.treatment_details ? values.treatment_details.trim() : null) : null,
-        consultation_notes: isFirstVisit ? (values.consultation_notes ? values.consultation_notes.trim() : null) : null,
+        treatment_details: isFirstVisit
+          ? values.treatment_details
+            ? values.treatment_details.trim()
+            : null
+          : null,
+        consultation_notes: isFirstVisit
+          ? values.consultation_notes
+            ? values.consultation_notes.trim()
+            : null
+          : null,
       };
 
       let targetVisitId: string | undefined = editingVisit?.id;
@@ -277,7 +403,9 @@ export function ExistingPatientDrawer({
       } else {
         const createRes = await existingPatientsApi.addVisit(patientId, payload);
         targetVisitId = createRes?.id;
-        message.success(isFirstVisit ? 'First visit added successfully' : 'Subsequent visit added successfully');
+        message.success(
+          isFirstVisit ? 'First visit added successfully' : 'Subsequent visit added successfully',
+        );
       }
 
       // If a document was attached in the visit section, upload it directly with this visit
@@ -294,7 +422,8 @@ export function ExistingPatientDrawer({
         } catch (uploadErr: unknown) {
           console.error('Failed to upload document with visit:', uploadErr);
           // The visit is saved; say plainly that its document is not.
-          const reason = (uploadErr as { response?: { data?: { error?: string } } })?.response?.data?.error;
+          const reason = (uploadErr as { response?: { data?: { error?: string } } })?.response?.data
+            ?.error;
           message.warning(
             `Visit saved, but the document "${uploadFile.name}" could not be uploaded${
               reason ? `: ${reason}` : ''
@@ -308,6 +437,8 @@ export function ExistingPatientDrawer({
       void loadPatientData(patientId);
       onRefreshList?.();
     } catch (err: any) {
+      // Missing fields are marked in the form itself.
+      if (err?.errorFields) return;
       message.error(err?.response?.data?.error || 'Failed to save visit record');
     } finally {
       setIsSubmittingVisit(false);
@@ -371,1542 +502,370 @@ export function ExistingPatientDrawer({
 
   const p = data?.patient;
   const docs = data?.medical_documents || [];
-  const previousVisitDate = visits.length > 0 && visits[0]?.visit_date ? visits[0].visit_date : null;
+  const looseDocs = docs.filter(
+    (doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id)),
+  );
+  const lastVisit = visits[0];
+  const visitKind = isFirstVisit ? 'First Visit' : 'Subsequent Visit';
+  const documentRow = (doc: PatientMedicalDocument) => (
+    <DocumentRow
+      key={doc.id}
+      doc={doc}
+      downloading={downloadingDocId === doc.id}
+      onDownload={() => void handleDownloadDocument(doc)}
+      onDelete={() => handleDeleteDocument(doc.id)}
+    />
+  );
 
   return (
     <>
-      <Drawer
+      <Modal
         open={open}
-        onClose={onClose}
-        width={820}
-        size="xl"
-        label={
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#2563eb', fontWeight: 600, fontSize: 11.5 }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#2563eb' }} />
-            {isEditing ? 'Edit Existing Patient' : 'Existing Patient Profile'}
-          </span>
-        }
-        headerActions={
-          !isEditing ? (
-            <Button
-              size="small"
-              icon={<EditOutlined />}
-              onClick={() => {
-                setIsEditing(true);
-                setActiveTab('basic');
-              }}
-              style={{ fontSize: 12, borderColor: '#bfdbfe', color: '#1d4ed8', background: '#eff6ff' }}
-            >
-              Edit
-            </Button>
+        // Escape must close only the visit drawer while that one is on top.
+        onClose={isUpdatingPatient || isVisitModalOpen ? () => undefined : onClose}
+        variant="drawer"
+        size="lg"
+        className={isEditing ? 'ui-form-drawer' : 'ui-form-drawer profile-drawer'}
+        title={
+          isEditing ? (
+            <FormDrawerTitle
+              icon={<UserPen size={19} />}
+              title="Edit Existing Patient"
+              subtitle={p ? `${p.name} · ${p.patient_id}` : 'Loading the patient…'}
+            />
           ) : (
-            <Button
-              size="small"
-              onClick={() => setIsEditing(false)}
-              style={{ fontSize: 12 }}
-            >
-              Cancel Edit
-            </Button>
+            <>
+              <span className="profile-eyebrow">Existing patient details</span>
+              <ProfileHero
+                name={p?.name ?? 'Loading…'}
+                sub={p?.patient_id}
+                status={p?.status ? activeStatus(p.status === 'ACTIVE') : undefined}
+              />
+            </>
           )
         }
-        hero={
-          p ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <div
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                  color: '#fff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 700,
-                  fontSize: 18,
-                  boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)',
-                  flexShrink: 0,
-                }}
-              >
-                {p.name.slice(0, 2).toUpperCase()}
+      >
+        <ConfigProvider theme={FORM_THEME} form={{ requiredMark }}>
+          <div className="ui-modal-form">
+            {loading || !p ? (
+              <div className="ui-modal-body" role="status">
+                <p className="m-0 py-16 text-center text-xs font-medium text-slate-500">
+                  <Loader2 size={22} className="mx-auto mb-2 animate-spin text-blue-600" />
+                  Loading existing patient records…
+                </p>
               </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
-                    {p.name}
-                  </h2>
-                  <span
-                    style={{
-                      fontFamily: 'monospace',
-                      fontWeight: 700,
-                      fontSize: 12,
-                      color: '#0284c7',
-                      background: '#f0f9ff',
-                      border: '1px solid #bae6fd',
-                      padding: '2px 8px',
-                      borderRadius: 4,
-                    }}
+            ) : (
+              <Tabs
+                activeKey={activeTab}
+                onChange={setActiveTab}
+                items={[
+                  {
+                    key: 'basic',
+                    label: (
+                      <span className="ui-form-tab">
+                        <User size={14} aria-hidden="true" /> Basic Details
+                      </span>
+                    ),
+                    children: isEditing ? (
+                      <Form form={patientForm} layout="vertical" className="ui-form-stack">
+                        <ExistingPatientFields form={patientForm} />
+                      </Form>
+                    ) : (
+                      <div className="ui-form-stack">
+                        <ProfileSection
+                          title="Reach out"
+                          rows={[phoneRow(p.phone), emailRow(p.email), addressRow(p)]}
+                        />
+                        <ProfileSection
+                          title="Personal details"
+                          rows={[
+                            { label: 'Gender', value: p.gender && titleCase(p.gender) },
+                            {
+                              label: 'Date of birth',
+                              mark: 'Db',
+                              value: p.date_of_birth && formatDate(p.date_of_birth),
+                              sub: p.date_of_birth && formatPatientAge(p.date_of_birth),
+                            },
+                            { label: 'Blood group', value: p.blood_group },
+                          ]}
+                        />
+                        <ProfileSection
+                          title="Record"
+                          rows={[
+                            { label: 'Added on', value: p.created_at && formatDate(p.created_at) },
+                            { label: 'Previous visits', value: String(visits.length) },
+                          ]}
+                        />
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'visits',
+                    label: (
+                      <span className="ui-form-tab">
+                        <Calendar size={14} aria-hidden="true" /> Previous Visit
+                      </span>
+                    ),
+                    children: (
+                      <div className="ui-form-stack">
+                        <FormDrawerSection
+                          icon={<Calendar size={13} />}
+                          title={`Previous Visits (${visits.length})`}
+                          extra={
+                            <button
+                              type="button"
+                              className="ui-btn ui-btn-soft"
+                              onClick={() => handleOpenVisitModal()}
+                            >
+                              <Plus size={14} aria-hidden="true" />
+                              {visits.length === 0 ? 'Add First Visit' : 'Add Visit'}
+                            </button>
+                          }
+                        >
+                          {lastVisit ? (
+                            <ol className="visit-history">
+                              {visits.map((v, idx) => (
+                                <VisitItem
+                                  key={v.id}
+                                  visit={v}
+                                  number={visits.length - idx}
+                                  isLatest={idx === 0}
+                                  documents={v.documents?.map(documentRow)}
+                                  onEdit={() => handleOpenVisitModal(v)}
+                                  onDelete={() => handleDeleteVisit(v.id)}
+                                />
+                              ))}
+                            </ol>
+                          ) : (
+                            <p className="m-0 py-4 text-center text-xs text-slate-500">
+                              No previous visits recorded for this patient yet.
+                            </p>
+                          )}
+                        </FormDrawerSection>
+                        {looseDocs.length > 0 && (
+                          <FormDrawerSection
+                            icon={<Paperclip size={13} />}
+                            title={`Other Documents (${looseDocs.length})`}
+                          >
+                            <div className="space-y-1.5">{looseDocs.map(documentRow)}</div>
+                          </FormDrawerSection>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            )}
+
+            <div className="ui-modal-foot">
+              <div className="ui-form-foot-note">
+                {p && (
+                  <>
+                    Last visit:{' '}
+                    <strong className="text-slate-900">
+                      {lastVisit ? formatDate(lastVisit.visit_date) : 'None'}
+                    </strong>
+                    {' · '}Documents: <strong className="text-slate-900">{docs.length}</strong>
+                  </>
+                )}
+              </div>
+              <div className="ui-form-foot-actions">
+                {isEditing ? (
+                  <>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-neutral"
+                      onClick={cancelEditing}
+                      disabled={isUpdatingPatient}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-primary"
+                      onClick={() => void handleUpdatePatient()}
+                      disabled={isUpdatingPatient || !p}
+                    >
+                      {isUpdatingPatient && (
+                        <Loader2 size={14} className="is-spinning" aria-hidden="true" />
+                      )}
+                      {isUpdatingPatient ? 'Saving…' : 'Save Changes'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-primary"
+                      onClick={startEditing}
+                      disabled={!p}
+                    >
+                      Edit Patient
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </ConfigProvider>
+      </Modal>
+
+      <Modal
+        open={open && isVisitModalOpen}
+        onClose={isSubmittingVisit ? () => undefined : () => setIsVisitModalOpen(false)}
+        variant="drawer"
+        size="lg"
+        className="ui-form-drawer"
+        title={
+          <FormDrawerTitle
+            icon={<Stethoscope size={19} />}
+            title={`${editingVisit ? 'Edit' : 'Add'} ${visitKind}`}
+            subtitle={
+              p
+                ? `${p.name} · ${
+                    isFirstVisit
+                      ? 'date, doctor, clinical details and a document'
+                      : 'date, doctor and a document'
+                  }`
+                : ''
+            }
+          />
+        }
+      >
+        <ConfigProvider theme={FORM_THEME} form={{ requiredMark }}>
+          <Form
+            form={visitForm}
+            layout="vertical"
+            className="ui-modal-form"
+            onFinish={() => void handleSaveVisit()}
+          >
+            <div className="ui-modal-body">
+              <FormDrawerSection icon={<Stethoscope size={13} />} title="Visit Details">
+                <div className={isFirstVisit ? 'ui-form-grid is-3' : 'ui-form-grid'}>
+                  <Form.Item
+                    label="Visit Date"
+                    name="visit_date"
+                    rules={[{ required: true, message: 'Please select visit date' }]}
                   >
-                    {p.patient_id}
-                  </span>
-                  {p.blood_group && <Tag color="volcano" style={{ fontWeight: 600 }}>{p.blood_group}</Tag>}
-                  {p.gender && <Tag color="blue">{p.gender}</Tag>}
-                  {p.date_of_birth && (
-                    <span style={{ fontSize: 12, color: '#64748b' }}>
-                      {formatPatientAge(p.date_of_birth)}
-                    </span>
+                    <DatePicker
+                      style={{ width: '100%' }}
+                      format="YYYY-MM-DD"
+                      disabledDate={(d) => d.isAfter(dayjs())}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    label="Doctor"
+                    name="doctor_name"
+                    rules={[{ required: true, message: 'Please enter doctor name' }]}
+                  >
+                    <Input placeholder="e.g. Dr. S. Narendran" />
+                  </Form.Item>
+                  {isFirstVisit && (
+                    <Form.Item label="Department (Optional)" name="department">
+                      <Select
+                        placeholder="Select department"
+                        showSearch
+                        allowClear
+                        options={DEPARTMENTS.map((d) => ({ label: d, value: d }))}
+                      />
+                    </Form.Item>
                   )}
                 </div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-                  {p.phone && <span>{p.phone} · </span>}
-                  {p.email && <span>{p.email} · </span>}
-                  <span>Added {p.created_at ? dayjs(p.created_at).format('MMM D, YYYY') : 'Recently'}</span>
+              </FormDrawerSection>
+
+              {/* Clinical fields only on the first visit */}
+              {isFirstVisit && (
+                <FormDrawerSection icon={<Activity size={13} />} title="Clinical Details">
+                  <div className="ui-form-grid">
+                    <Form.Item label="Diagnosis (Optional)" name="diagnosis">
+                      <Input placeholder="e.g. Hypertension, Gastritis" />
+                    </Form.Item>
+                    <Form.Item label="Symptoms / Complaints (Optional)" name="symptoms">
+                      <Input placeholder="e.g. Chest tightness, dizziness" />
+                    </Form.Item>
+                    <Form.Item label="Treatment Details (Optional)" name="treatment_details">
+                      <Input.TextArea
+                        rows={3}
+                        placeholder="Medications, procedures or therapy given"
+                      />
+                    </Form.Item>
+                    <Form.Item label="Consultation Notes (Optional)" name="consultation_notes">
+                      <Input.TextArea
+                        rows={3}
+                        placeholder="Doctor remarks or follow-up instructions"
+                      />
+                    </Form.Item>
+                  </div>
+                </FormDrawerSection>
+              )}
+
+              <FormDrawerSection
+                icon={<Paperclip size={13} />}
+                title="Attach Medical Document (Optional)"
+              >
+                <div className="ui-form-grid">
+                  <div>
+                    <label className="ui-form-label" htmlFor="existing-visit-document-type">
+                      Document Type
+                    </label>
+                    <Select
+                      id="existing-visit-document-type"
+                      style={{ width: '100%' }}
+                      value={uploadDocType}
+                      onChange={setUploadDocType}
+                      options={DOCUMENT_TYPES.map((t) => ({ label: t, value: t }))}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="ui-form-label">Document</div>
+                    <Upload
+                      beforeUpload={(file) => {
+                        setUploadFile(file);
+                        return false;
+                      }}
+                      maxCount={1}
+                      fileList={
+                        uploadFile ? [{ uid: '-1', name: uploadFile.name, status: 'done' }] : []
+                      }
+                      onRemove={() => setUploadFile(null)}
+                    >
+                      <Button icon={<UploadIcon size={14} />}>
+                        {uploadFile ? 'Change Document' : 'Select Document from Computer'}
+                      </Button>
+                    </Upload>
+                  </div>
                 </div>
+              </FormDrawerSection>
+            </div>
+
+            <div className="ui-modal-foot">
+              <span className="ui-form-foot-note">Fields marked * are required.</span>
+              <div className="ui-form-foot-actions">
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-neutral"
+                  onClick={() => setIsVisitModalOpen(false)}
+                  disabled={isSubmittingVisit}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="ui-btn ui-btn-primary"
+                  disabled={isSubmittingVisit}
+                >
+                  {isSubmittingVisit && (
+                    <Loader2 size={14} className="is-spinning" aria-hidden="true" />
+                  )}
+                  {isSubmittingVisit ? 'Saving…' : 'Save Visit'}
+                </button>
               </div>
             </div>
-          ) : undefined
-        }
-        stats={
-          p ? [
-            { label: 'Previous Visits', value: visits.length, icon: <CalendarOutlined style={{ color: '#2563eb', fontSize: 12 }} /> },
-            { label: 'Previous Visit Date', value: previousVisitDate || 'None', icon: <CalendarOutlined style={{ color: '#059669', fontSize: 12 }} /> },
-            { label: 'Attached Documents', value: `${docs.length} files`, icon: <PaperClipOutlined style={{ color: '#7c3aed', fontSize: 12 }} /> },
-          ] : undefined
-        }
-        loading={loading}
-        loadingText="Loading existing patient records..."
-        footer={
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              width: '100%',
-              flexWrap: 'wrap',
-              gap: 10,
-            }}
-          >
-            <div>
-              {isEditing ? (
-                <span style={{ fontSize: 12, color: '#d97706', fontWeight: 600 }}>
-                  Editing Basic Details
-                </span>
-              ) : (
-                <span style={{ fontSize: 12, color: '#64748b' }}>
-                  Patient ID: <strong style={{ color: '#0284c7', fontFamily: 'monospace' }}>{p?.patient_id || '—'}</strong>
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {isEditing ? (
-                <>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn-neutral"
-                    onClick={() => setIsEditing(false)}
-                    disabled={isUpdatingPatient}
-                    style={{ fontSize: 12.5, height: 35, padding: '0 14px' }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn"
-                    onClick={handleUpdatePatient}
-                    disabled={isUpdatingPatient}
-                    style={{
-                      fontSize: 12.5,
-                      height: 35,
-                      padding: '0 16px',
-                      background: '#2563eb',
-                      color: '#ffffff',
-                      border: '1px solid #2563eb',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontWeight: 600,
-                      boxShadow: '0 1px 3px rgba(37, 99, 235, 0.24)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <EditOutlined style={{ fontSize: 14 }} />
-                    <span>{isUpdatingPatient ? 'Saving…' : 'Save Changes'}</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn-neutral"
-                    onClick={onClose}
-                    style={{ fontSize: 12.5, height: 35, padding: '0 14px' }}
-                  >
-                    Close
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn-neutral"
-                    onClick={() => handleOpenVisitModal()}
-                    style={{
-                      fontSize: 12.5,
-                      height: 35,
-                      padding: '0 14px',
-                      color: '#1d4ed8',
-                      background: '#eff6ff',
-                      border: '1px solid #dbeafe',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      cursor: 'pointer',
-                    }}
-                    title="Add Subsequent Visit"
-                  >
-                    <CalendarOutlined style={{ fontSize: 14 }} />
-                    <span>Add Visit</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn"
-                    onClick={() => {
-                      setIsEditing(true);
-                      setActiveTab('basic');
-                    }}
-                    style={{
-                      fontSize: 12.5,
-                      height: 35,
-                      padding: '0 16px',
-                      background: '#2563eb',
-                      color: '#ffffff',
-                      border: '1px solid #2563eb',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontWeight: 600,
-                      boxShadow: '0 1px 3px rgba(37, 99, 235, 0.24)',
-                      cursor: 'pointer',
-                    }}
-                    title="Edit Patient Details"
-                  >
-                    <EditOutlined style={{ fontSize: 14 }} />
-                    <span>Edit Patient</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        }
-      >
-        {loading || !p ? (
-          <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>
-            Loading existing patient records...
-          </div>
-        ) : (
-          /* Tab Sequence: 1. Basic Details, 2. Previous Visit, 3. Medical History */
-          <Tabs
-            activeKey={activeTab}
-            onChange={(key) => setActiveTab(key)}
-            items={[
-              /* 1. Basic Details (Keep all existing fields) */
-              {
-                key: 'basic',
-                label: (
-                  <span>
-                    <UserOutlined /> Basic Details
-                  </span>
-                ),
-                children: (
-                  <div>
-                    {!isEditing ? (
-                      /* Read-Only View Mode */
-                      <div style={{ marginTop: 12 }}>
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            marginBottom: 16,
-                            paddingBottom: 12,
-                            borderBottom: '1px solid #e2e8f0',
-                          }}
-                        >
-                          <div>
-                            <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>
-                              Patient Personal & Contact Information
-                            </div>
-                            <div style={{ fontSize: 12, color: '#64748b' }}>
-                              Registered demographics and address details.
-                            </div>
-                          </div>
-                          <Button
-                            type="primary"
-                            icon={<EditOutlined />}
-                            onClick={() => setIsEditing(true)}
-                            style={{ background: '#2563eb' }}
-                          >
-                            Edit Basic Details
-                          </Button>
-                        </div>
-
-                        {/* Card 1: Personal Details */}
-                        <div
-                          style={{
-                            background: '#ffffff',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: 10,
-                            padding: '16px 18px',
-                            marginBottom: 14,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                            <UserOutlined style={{ color: '#2563eb', fontSize: 14 }} />
-                            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                              Personal Details
-                            </span>
-                          </div>
-
-                          <div
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                              gap: 14,
-                            }}
-                          >
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                Full Name
-                              </div>
-                              <div style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', marginTop: 2 }}>
-                                {p.name}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                Patient ID
-                              </div>
-                              <div style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 700, color: '#0284c7', marginTop: 2 }}>
-                                {p.patient_id}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                Date of Birth / Age
-                              </div>
-                              <div style={{ fontSize: 13, color: '#1e293b', marginTop: 2 }}>
-                                {p.date_of_birth ? `${p.date_of_birth} (${formatPatientAge(p.date_of_birth)})` : 'Not specified'}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                Gender
-                              </div>
-                              <div style={{ fontSize: 13, color: '#1e293b', marginTop: 2 }}>
-                                {p.gender ? titleCase(p.gender) : 'Not specified'}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                Blood Group
-                              </div>
-                              <div style={{ fontSize: 13, fontWeight: 600, color: '#dc2626', marginTop: 2 }}>
-                                {p.blood_group || 'Not specified'}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Card 2: Contact Information */}
-                        <div
-                          style={{
-                            background: '#ffffff',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: 10,
-                            padding: '16px 18px',
-                            marginBottom: 14,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                            <PhoneOutlined style={{ color: '#2563eb', fontSize: 14 }} />
-                            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                              Contact Information
-                            </span>
-                          </div>
-
-                          <div
-                            style={{
-                              display: 'grid',
-                              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                              gap: 14,
-                            }}
-                          >
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                Phone Number
-                              </div>
-                              <div style={{ fontSize: 13, color: '#1e293b', marginTop: 2 }}>
-                                {p.phone || 'No phone number'}
-                              </div>
-                            </div>
-
-                            <div>
-                              <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                                Email Address
-                              </div>
-                              <div style={{ fontSize: 13, color: '#1e293b', marginTop: 2 }}>
-                                {p.email || 'No email address'}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Card 3: Residential Address */}
-                        <div
-                          style={{
-                            background: '#ffffff',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: 10,
-                            padding: '16px 18px',
-                            marginBottom: 14,
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                            <EnvironmentOutlined style={{ color: '#2563eb', fontSize: 14 }} />
-                            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                              Residential Address
-                            </span>
-                          </div>
-
-                          <div>
-                            <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                              Address
-                            </div>
-                            <div style={{ fontSize: 13, color: '#1e293b', marginTop: 2 }}>
-                              {[p.address_line_1, p.address_line_2, p.city, p.state, p.pincode].filter(Boolean).join(', ') || 'No address provided'}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      /* Editable Form Mode (Keep all existing fields) */
-                      <div style={{ marginTop: 12 }}>
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            marginBottom: 16,
-                            paddingBottom: 12,
-                            borderBottom: '1px solid #e2e8f0',
-                          }}
-                        >
-                          <div>
-                            <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>
-                              Edit Patient Basic Details
-                            </div>
-                            <div style={{ fontSize: 12, color: '#64748b' }}>
-                              Update demographic, contact, and address details.
-                            </div>
-                          </div>
-                          <Button onClick={() => setIsEditing(false)}>
-                            Cancel Edit
-                          </Button>
-                        </div>
-
-                        <Form form={patientForm} layout="vertical">
-                          {/* Card 1: Personal Details */}
-                          <div
-                            style={{
-                              background: '#ffffff',
-                              border: '1px solid #e2e8f0',
-                              borderRadius: 10,
-                              padding: '16px 18px',
-                              marginBottom: 14,
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                              <UserOutlined style={{ color: '#2563eb', fontSize: 14 }} />
-                              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                Personal Details
-                              </span>
-                            </div>
-
-                            <Row gutter={16}>
-                              <Col xs={24} sm={12}>
-                                <Form.Item
-                                  label="Patient Name"
-                                  name="name"
-                                  rules={[{ required: true, message: 'Please enter patient name' }]}
-                                >
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={6}>
-                                <Form.Item label="Gender" name="gender">
-                                  <Select
-                                    size="large"
-                                    options={[
-                                      { label: 'Male', value: 'MALE' },
-                                      { label: 'Female', value: 'FEMALE' },
-                                      { label: 'Other', value: 'OTHER' },
-                                    ]}
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={6}>
-                                <Form.Item label="Blood Group" name="blood_group">
-                                  <Select
-                                    size="large"
-                                    allowClear
-                                    options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(
-                                      (g) => ({ label: g, value: g }),
-                                    )}
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </Row>
-                            <Row gutter={16}>
-                              <Col xs={24} sm={12}>
-                                <Form.Item label="Date of Birth" name="date_of_birth">
-                                  <DatePicker
-                                    style={{ width: '100%' }}
-                                    size="large"
-                                    format="YYYY-MM-DD"
-                                    onChange={handleDobChange}
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={12}>
-                                <Form.Item label="Age (Years)" name="age">
-                                  <InputNumber
-                                    style={{ width: '100%' }}
-                                    size="large"
-                                    min={0}
-                                    max={130}
-                                    placeholder="Age in years"
-                                    onChange={handleAgeChange}
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </Row>
-                          </div>
-
-                          {/* Card 2: Contact Information */}
-                          <div
-                            style={{
-                              background: '#ffffff',
-                              border: '1px solid #e2e8f0',
-                              borderRadius: 10,
-                              padding: '16px 18px',
-                              marginBottom: 14,
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                              <PhoneOutlined style={{ color: '#2563eb', fontSize: 14 }} />
-                              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                Contact Information
-                              </span>
-                            </div>
-
-                            <Row gutter={16}>
-                              <Col xs={24} sm={12}>
-                                <Form.Item label="Phone Number" name="phone">
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={12}>
-                                <Form.Item label="Email Address" name="email">
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                            </Row>
-                          </div>
-
-                          {/* Card 3: Residential Address */}
-                          <div
-                            style={{
-                              background: '#ffffff',
-                              border: '1px solid #e2e8f0',
-                              borderRadius: 10,
-                              padding: '16px 18px',
-                              marginBottom: 14,
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 8, borderBottom: '1px solid #f1f5f9' }}>
-                              <EnvironmentOutlined style={{ color: '#2563eb', fontSize: 14 }} />
-                              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                Residential Address
-                              </span>
-                            </div>
-
-                            <Row gutter={16}>
-                              <Col xs={24} sm={12}>
-                                <Form.Item label="Address Line 1" name="address_line_1">
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={12}>
-                                <Form.Item label="Address Line 2" name="address_line_2">
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                            </Row>
-                            <Row gutter={16}>
-                              <Col xs={24} sm={8}>
-                                <Form.Item label="City" name="city">
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={8}>
-                                <Form.Item label="State" name="state">
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={8}>
-                                <Form.Item label="Pincode" name="pincode">
-                                  <Input size="large" />
-                                </Form.Item>
-                              </Col>
-                            </Row>
-                          </div>
-
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
-                            <Button onClick={() => setIsEditing(false)}>
-                              Cancel
-                            </Button>
-                            <Button
-                              type="primary"
-                              onClick={handleUpdatePatient}
-                              loading={isUpdatingPatient}
-                              style={{ background: '#2563eb' }}
-                            >
-                              Save Patient Changes
-                            </Button>
-                          </div>
-                        </Form>
-                      </div>
-                    )}
-                  </div>
-                ),
-              },
-
-              /* 2. Previous Visit (Includes Document Type and Document Upload fields inside it) */
-              {
-                key: 'visits',
-                label: (
-                  <span>
-                    <CalendarOutlined /> Previous Visit
-                  </span>
-                ),
-                children: (
-                  <div style={{ marginTop: 12 }}>
-                    {/* Previous Visit Date Highlight Banner */}
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 18,
-                        padding: '14px 18px',
-                        background: '#eff6ff',
-                        borderRadius: 10,
-                        border: '1px solid #bfdbfe',
-                        flexWrap: 'wrap',
-                        gap: 12,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                        <div
-                          style={{
-                            width: 40,
-                            height: 40,
-                            borderRadius: 10,
-                            background: '#2563eb',
-                            color: '#ffffff',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)',
-                          }}
-                        >
-                          <Calendar className="w-5 h-5 text-white" />
-                        </div>
-                        <div>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                            Previous Visit Date
-                          </div>
-                          <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginTop: 1 }}>
-                            {previousVisitDate ? (
-                              <span>
-                                {previousVisitDate}
-                                {visits[0]?.doctor_name && (
-                                  <span style={{ fontSize: 13, fontWeight: 500, color: '#475569', marginLeft: 8 }}>
-                                    (with Dr. {titleCase(visits[0].doctor_name.replace(/^Dr\.?\s*/i, ''))})
-                                  </span>
-                                )}
-                              </span>
-                            ) : (
-                              <span style={{ color: '#64748b', fontSize: 13, fontWeight: 400 }}>
-                                No previous visits recorded
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => handleOpenVisitModal()}
-                        style={{ background: '#2563eb', boxShadow: '0 2px 6px rgba(37, 99, 235, 0.28)' }}
-                      >
-                        {visits.length === 0 ? '+ Add First Visit' : '+ Add Subsequent Visit'}
-                      </Button>
-                    </div>
-
-                    {/* Visit History Timeline UI */}
-                    {visits.length === 0 ? (
-                      <div
-                        style={{
-                          padding: 36,
-                          textAlign: 'center',
-                          background: '#f8fafc',
-                          borderRadius: 10,
-                          border: '1px dashed #cbd5e1',
-                        }}
-                      >
-                        <Calendar className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                        <p style={{ color: '#64748b', marginBottom: 14, fontSize: 13 }}>
-                          No previous visits recorded for this patient yet.
-                        </p>
-                        <Button
-                          type="primary"
-                          icon={<PlusOutlined />}
-                          onClick={() => handleOpenVisitModal()}
-                          style={{ background: '#2563eb' }}
-                        >
-                          Add First Visit
-                        </Button>
-                      </div>
-                    ) : (
-                      <div style={{ position: 'relative', paddingLeft: 44, marginTop: 16 }}>
-                        {/* Continuous Vertical Rail Line passing directly through the center of every node */}
-                        <div
-                          style={{
-                            position: 'absolute',
-                            left: 17,
-                            top: 26,
-                            bottom: 26,
-                            width: 2,
-                            background: '#e2e8f0',
-                            zIndex: 1,
-                          }}
-                        />
-
-                        {visits.map((v, idx) => (
-                          <div key={v.id} style={{ position: 'relative', marginBottom: 18 }}>
-                            {/* Timeline Node Dot Marker: Guaranteed 100% round circle */}
-                            <div
-                              style={{
-                                position: 'absolute',
-                                left: -42,
-                                top: 12,
-                                width: 32,
-                                height: 32,
-                                minWidth: 32,
-                                minHeight: 32,
-                                borderRadius: '50%',
-                                background: idx === 0 ? '#2563eb' : '#ffffff',
-                                color: idx === 0 ? '#ffffff' : '#64748b',
-                                border: idx === 0 ? '2px solid #1d4ed8' : '2px solid #94a3b8',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.35)' : '0 1px 3px rgba(0,0,0,0.06)',
-                                zIndex: 2,
-                                outline: '3px solid #ffffff',
-                                boxSizing: 'border-box',
-                              }}
-                            >
-                              <Calendar className={`w-3.5 h-3.5 ${idx === 0 ? 'text-white' : 'text-slate-500'}`} />
-                            </div>
-
-                            <div
-                              style={{
-                                background: '#ffffff',
-                                border: idx === 0 ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
-                                borderRadius: 12,
-                                padding: '16px 18px',
-                                boxShadow: idx === 0 ? '0 2px 8px rgba(37, 99, 235, 0.06)' : '0 1px 3px rgba(0,0,0,0.03)',
-                              }}
-                            >
-                                {/* Timeline Node Header: Visit Date & Doctor Details */}
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'flex-start',
-                                    gap: 12,
-                                    paddingBottom: 12,
-                                    borderBottom: '1px solid #f1f5f9',
-                                    flexWrap: 'wrap',
-                                  }}
-                                >
-                                  <div>
-                                    {/* Date & Tag */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                      <span
-                                        style={{
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: 6,
-                                          padding: '3px 10px',
-                                          borderRadius: 6,
-                                          fontSize: 12,
-                                          fontWeight: 700,
-                                          background: '#eff6ff',
-                                          color: '#1d4ed8',
-                                          border: '1px solid #bfdbfe',
-                                          fontFamily: 'monospace',
-                                        }}
-                                      >
-                                        <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                                        {v.visit_date}
-                                      </span>
-                                      {idx === 0 ? (
-                                        <span
-                                          style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 5,
-                                            padding: '2px 9px',
-                                            borderRadius: 12,
-                                            fontSize: 11,
-                                            fontWeight: 600,
-                                            background: '#ecfdf5',
-                                            color: '#047857',
-                                            border: '1px solid #a7f3d0',
-                                          }}
-                                        >
-                                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
-                                          Most Recent Visit
-                                        </span>
-                                      ) : (
-                                        <span
-                                          style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            padding: '2px 8px',
-                                            borderRadius: 12,
-                                            fontSize: 11,
-                                            fontWeight: 500,
-                                            background: '#f8fafc',
-                                            color: '#64748b',
-                                            border: '1px solid #e2e8f0',
-                                          }}
-                                        >
-                                          Visit #{visits.length - idx}
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {/* Doctor Details */}
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                                      <div
-                                        style={{
-                                          width: 26,
-                                          height: 26,
-                                          borderRadius: '50%',
-                                          background: '#eff6ff',
-                                          border: '1px solid #bfdbfe',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          color: '#2563eb',
-                                          flexShrink: 0,
-                                        }}
-                                      >
-                                        <Stethoscope className="w-3.5 h-3.5" />
-                                      </div>
-                                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>
-                                        Dr. {titleCase((v.doctor_name || 'Doctor not specified').replace(/^Dr\.?\s*/i, ''))}
-                                      </span>
-                                      {v.department && (
-                                        <span
-                                          style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 4,
-                                            padding: '2px 8px',
-                                            borderRadius: 6,
-                                            fontSize: 11,
-                                            fontWeight: 500,
-                                            background: '#f1f5f9',
-                                            color: '#334155',
-                                            border: '1px solid #e2e8f0',
-                                          }}
-                                        >
-                                          <Building2 className="w-3 h-3 text-slate-400" />
-                                          {v.department}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Actions */}
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <Tooltip title="Edit Visit Details">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleOpenVisitModal(v)}
-                                        style={{
-                                          width: 30,
-                                          height: 30,
-                                          borderRadius: 6,
-                                          border: '1px solid #e2e8f0',
-                                          background: '#ffffff',
-                                          color: '#d97706',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                          transition: 'all 0.15s ease',
-                                        }}
-                                        onMouseEnter={(e) => {
-                                          e.currentTarget.style.background = '#fef3c7';
-                                          e.currentTarget.style.borderColor = '#fde68a';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                          e.currentTarget.style.background = '#ffffff';
-                                          e.currentTarget.style.borderColor = '#e2e8f0';
-                                        }}
-                                      >
-                                        <Pencil className="w-3.5 h-3.5" />
-                                      </button>
-                                    </Tooltip>
-                                    <Popconfirm
-                                      title="Delete visit record?"
-                                      description="Are you sure you want to delete this historical visit?"
-                                      onConfirm={() => handleDeleteVisit(v.id)}
-                                      okText="Delete"
-                                      okButtonProps={{ danger: true }}
-                                    >
-                                      <Tooltip title="Delete Visit">
-                                        <button
-                                          type="button"
-                                          style={{
-                                            width: 30,
-                                            height: 30,
-                                            borderRadius: 6,
-                                            border: '1px solid #e2e8f0',
-                                            background: '#ffffff',
-                                            color: '#ef4444',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            cursor: 'pointer',
-                                            transition: 'all 0.15s ease',
-                                          }}
-                                          onMouseEnter={(e) => {
-                                            e.currentTarget.style.background = '#fee2e2';
-                                            e.currentTarget.style.borderColor = '#fecaca';
-                                          }}
-                                          onMouseLeave={(e) => {
-                                            e.currentTarget.style.background = '#ffffff';
-                                            e.currentTarget.style.borderColor = '#e2e8f0';
-                                          }}
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                      </Tooltip>
-                                    </Popconfirm>
-                                  </div>
-                                </div>
-
-                                {/* Visit Clinical Details Grid */}
-                                {(v.diagnosis || v.symptoms || v.treatment_details || v.consultation_notes) && (
-                                  <div
-                                    style={{
-                                      display: 'grid',
-                                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                                      gap: 10,
-                                      marginTop: 12,
-                                    }}
-                                  >
-                                    {v.diagnosis && (
-                                      <div
-                                        style={{
-                                          background: '#fffbeb',
-                                          border: '1px solid #fef3c7',
-                                          borderRadius: 8,
-                                          padding: '8px 12px',
-                                        }}
-                                      >
-                                        <div
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: 5,
-                                            fontSize: 11,
-                                            fontWeight: 700,
-                                            color: '#b45309',
-                                            textTransform: 'uppercase',
-                                            letterSpacing: '0.03em',
-                                          }}
-                                        >
-                                          <Activity className="w-3.5 h-3.5 text-amber-600" />
-                                          Diagnosis
-                                        </div>
-                                        <div style={{ marginTop: 3, fontWeight: 600, color: '#1e293b', fontSize: 13 }}>
-                                          {v.diagnosis}
-                                        </div>
-                                      </div>
-                                    )}
-
-                                    {v.symptoms && (
-                                      <div
-                                        style={{
-                                          background: '#f8fafc',
-                                          border: '1px solid #f1f5f9',
-                                          borderRadius: 8,
-                                          padding: '8px 12px',
-                                        }}
-                                      >
-                                        <div
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: 5,
-                                            fontSize: 11,
-                                            fontWeight: 700,
-                                            color: '#64748b',
-                                            textTransform: 'uppercase',
-                                            letterSpacing: '0.03em',
-                                          }}
-                                        >
-                                          <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
-                                          Symptoms / Complaints
-                                        </div>
-                                        <div style={{ marginTop: 3, color: '#334155', fontSize: 13 }}>
-                                          {v.symptoms}
-                                        </div>
-                                      </div>
-                                    )}
-
-                                    {v.treatment_details && (
-                                      <div
-                                        style={{
-                                          gridColumn: '1 / -1',
-                                          background: '#f0fdf4',
-                                          border: '1px solid #dcfce7',
-                                          borderRadius: 8,
-                                          padding: '8px 12px',
-                                        }}
-                                      >
-                                        <div
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: 5,
-                                            fontSize: 11,
-                                            fontWeight: 700,
-                                            color: '#15803d',
-                                            textTransform: 'uppercase',
-                                            letterSpacing: '0.03em',
-                                          }}
-                                        >
-                                          <Pill className="w-3.5 h-3.5 text-emerald-600" />
-                                          Treatment Details
-                                        </div>
-                                        <div style={{ marginTop: 3, color: '#1e293b', fontSize: 13 }}>
-                                          {v.treatment_details}
-                                        </div>
-                                      </div>
-                                    )}
-
-                                    {v.consultation_notes && (
-                                      <div
-                                        style={{
-                                          gridColumn: '1 / -1',
-                                          background: '#f8fafc',
-                                          border: '1px solid #e2e8f0',
-                                          borderRadius: 8,
-                                          padding: '8px 12px',
-                                        }}
-                                      >
-                                        <div
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: 5,
-                                            fontSize: 11,
-                                            fontWeight: 700,
-                                            color: '#475569',
-                                            textTransform: 'uppercase',
-                                            letterSpacing: '0.03em',
-                                          }}
-                                        >
-                                          <FileText className="w-3.5 h-3.5 text-blue-500" />
-                                          Consultation Notes
-                                        </div>
-                                        <div style={{ marginTop: 3, color: '#475569', fontSize: 12.5, lineHeight: 1.5 }}>
-                                          {v.consultation_notes}
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-
-                                {/* Attached Medical Documents for this visit */}
-                                {v.documents && v.documents.length > 0 && (
-                                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
-                                    <div
-                                      style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 6,
-                                        fontSize: 11,
-                                        fontWeight: 700,
-                                        color: '#64748b',
-                                        textTransform: 'uppercase',
-                                        letterSpacing: '0.03em',
-                                        marginBottom: 8,
-                                      }}
-                                    >
-                                      <Paperclip className="w-3.5 h-3.5 text-blue-600" />
-                                      Attached Documents ({v.documents.length})
-                                    </div>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                      {v.documents.map((doc) => (
-                                        <div
-                                          key={doc.id}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            padding: '7px 12px',
-                                            background: '#f8fafc',
-                                            border: '1px solid #e2e8f0',
-                                            borderRadius: 8,
-                                          }}
-                                        >
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                                            <div
-                                              style={{
-                                                width: 26,
-                                                height: 26,
-                                                borderRadius: 6,
-                                                background: '#eff6ff',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                color: '#2563eb',
-                                                flexShrink: 0,
-                                              }}
-                                            >
-                                              <FileText className="w-3.5 h-3.5" />
-                                            </div>
-                                            <span
-                                              style={{
-                                                fontSize: 12.5,
-                                                fontWeight: 600,
-                                                color: '#0f172a',
-                                                overflow: 'hidden',
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap',
-                                              }}
-                                            >
-                                              {doc.title || doc.file_name}
-                                            </span>
-                                            <Tag color="purple" style={{ fontSize: 10.5, borderRadius: 4, margin: 0 }}>
-                                              {doc.document_type}
-                                            </Tag>
-                                            {doc.document_date && (
-                                              <span style={{ fontSize: 11, color: '#64748b' }}>Dated: {doc.document_date}</span>
-                                            )}
-                                          </div>
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                                            <Tooltip title="Download Document">
-                                              <button
-                                                type="button"
-                                                disabled={downloadingDocId === doc.id}
-                                                onClick={() => void handleDownloadDocument(doc)}
-                                                style={{
-                                                  width: 26,
-                                                  height: 26,
-                                                  borderRadius: 6,
-                                                  border: '1px solid #e2e8f0',
-                                                  background: '#ffffff',
-                                                  color: '#0284c7',
-                                                  display: 'flex',
-                                                  alignItems: 'center',
-                                                  justifyContent: 'center',
-                                                  cursor: downloadingDocId === doc.id ? 'not-allowed' : 'pointer',
-                                                  opacity: downloadingDocId === doc.id ? 0.6 : 1,
-                                                }}
-                                              >
-                                                {downloadingDocId === doc.id ? (
-                                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                                                ) : (
-                                                  <Download className="w-3.5 h-3.5" />
-                                                )}
-                                              </button>
-                                            </Tooltip>
-                                            <Popconfirm
-                                              title="Delete this medical document?"
-                                              onConfirm={() => handleDeleteDocument(doc.id)}
-                                              okText="Delete"
-                                              okButtonProps={{ danger: true }}
-                                            >
-                                              <Tooltip title="Delete Document">
-                                                <button
-                                                  type="button"
-                                                  style={{
-                                                    width: 26,
-                                                    height: 26,
-                                                    borderRadius: 6,
-                                                    border: '1px solid #e2e8f0',
-                                                    background: '#ffffff',
-                                                    color: '#ef4444',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    cursor: 'pointer',
-                                                  }}
-                                                >
-                                                  <Trash2 className="w-3.5 h-3.5" />
-                                                </button>
-                                              </Tooltip>
-                                            </Popconfirm>
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                    {/* Any other unassigned patient documents if present */}
-                    {docs.filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id))).length > 0 && (
-                      <div
-                        style={{
-                          marginTop: 18,
-                          padding: '14px 18px',
-                          background: '#ffffff',
-                          borderRadius: 10,
-                          border: '1px solid #e2e8f0',
-                          boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            color: '#475569',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.04em',
-                            marginBottom: 10,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <Paperclip className="w-4 h-4 text-blue-600" />
-                            <span>Other Attached Documents</span>
-                          </div>
-                          <Tag color="default" style={{ fontSize: 11, borderRadius: 10, margin: 0 }}>
-                            {docs.filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id))).length}
-                          </Tag>
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {docs
-                            .filter((doc) => !visits.some((v) => v.documents?.some((vd) => vd.id === doc.id)))
-                            .map((doc) => (
-                              <div
-                                key={doc.id}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  padding: '7px 12px',
-                                  background: '#f8fafc',
-                                  border: '1px solid #e2e8f0',
-                                  borderRadius: 8,
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                                  <div
-                                    style={{
-                                      width: 26,
-                                      height: 26,
-                                      borderRadius: 6,
-                                      background: '#eff6ff',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      color: '#2563eb',
-                                      flexShrink: 0,
-                                    }}
-                                  >
-                                    <FileText className="w-3.5 h-3.5" />
-                                  </div>
-                                  <span
-                                    style={{
-                                      fontSize: 12.5,
-                                      fontWeight: 600,
-                                      color: '#0f172a',
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      whiteSpace: 'nowrap',
-                                    }}
-                                  >
-                                    {doc.title || doc.file_name}
-                                  </span>
-                                  <Tag color="purple" style={{ fontSize: 10.5, borderRadius: 4, margin: 0 }}>
-                                    {doc.document_type}
-                                  </Tag>
-                                  {doc.document_date && (
-                                    <span style={{ fontSize: 11, color: '#64748b' }}>Dated: {doc.document_date}</span>
-                                  )}
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                                  <Tooltip title="Download Document">
-                                    <button
-                                      type="button"
-                                      disabled={downloadingDocId === doc.id}
-                                      onClick={() => void handleDownloadDocument(doc)}
-                                      style={{
-                                        width: 26,
-                                        height: 26,
-                                        borderRadius: 6,
-                                        border: '1px solid #e2e8f0',
-                                        background: '#ffffff',
-                                        color: '#0284c7',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        cursor: downloadingDocId === doc.id ? 'not-allowed' : 'pointer',
-                                        opacity: downloadingDocId === doc.id ? 0.6 : 1,
-                                      }}
-                                    >
-                                      {downloadingDocId === doc.id ? (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                                      ) : (
-                                        <Download className="w-3.5 h-3.5" />
-                                      )}
-                                    </button>
-                                  </Tooltip>
-                                  <Popconfirm
-                                    title="Delete this medical document?"
-                                    onConfirm={() => handleDeleteDocument(doc.id)}
-                                    okText="Delete"
-                                    okButtonProps={{ danger: true }}
-                                  >
-                                    <Tooltip title="Delete Document">
-                                      <button
-                                        type="button"
-                                        style={{
-                                          width: 26,
-                                          height: 26,
-                                          borderRadius: 6,
-                                          border: '1px solid #e2e8f0',
-                                          background: '#ffffff',
-                                          color: '#ef4444',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                        }}
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </Tooltip>
-                                  </Popconfirm>
-                                </div>
-                              </div>
-                            ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ),
-              },
-            ]}
-          />
-        )}
-      </Drawer>
-
-      {/* Add / Edit Visit Modal with Embedded Document Type & Upload Fields */}
-      <Modal
-        title={
-          editingVisit
-            ? isFirstVisit
-              ? 'Edit First Visit Record'
-              : 'Edit Subsequent Visit'
-            : isFirstVisit
-            ? 'Add First Visit'
-            : 'Add Subsequent Visit'
-        }
-        open={isVisitModalOpen}
-        onCancel={() => setIsVisitModalOpen(false)}
-        footer={null}
-        width={620}
-      >
-        <div
-          style={{
-            marginBottom: 16,
-            padding: '10px 14px',
-            background: isFirstVisit ? '#eff6ff' : '#f0fdf4',
-            borderRadius: 8,
-            border: `1px solid ${isFirstVisit ? '#bfdbfe' : '#bbf7d0'}`,
-            fontSize: 12.5,
-            color: '#334155',
-          }}
-        >
-          {isFirstVisit ? (
-            <div>
-              <span style={{ fontWeight: 700, color: '#1d4ed8' }}>First Visit:</span> Recording initial visit for{' '}
-              <strong style={{ color: '#0f172a' }}>{p?.name}</strong> ({p?.patient_id}). All medical history and document upload fields are available.
-            </div>
-          ) : (
-            <div>
-              <span style={{ fontWeight: 700, color: '#15803d' }}>Subsequent Visit:</span> Recording new visit for existing patient{' '}
-              <strong style={{ color: '#0f172a' }}>{p?.name}</strong> ({p?.patient_id}). Showing only Visit Date, Doctor, and document upload fields.
-            </div>
-          )}
-        </div>
-
-        <Form form={visitForm} layout="vertical" onFinish={handleSaveVisit}>
-          <Row gutter={12}>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                label="Visit Date"
-                name="visit_date"
-                rules={[{ required: true, message: 'Please select visit date' }]}
-              >
-                <DatePicker
-                  style={{ width: '100%' }}
-                  format="YYYY-MM-DD"
-                  disabledDate={(d) => d && d.isAfter(dayjs())}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                label="Doctor"
-                name="doctor_name"
-                rules={[{ required: true, message: 'Please enter doctor name' }]}
-              >
-                <Input placeholder="e.g. Dr. S. Narendran" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {/* Conditional Field Display: Only display remaining fields on First Visit */}
-          {isFirstVisit && (
-            <>
-              <Form.Item label="Department (Optional)" name="department">
-                <Select
-                  placeholder="Select department (Optional)"
-                  showSearch
-                  allowClear
-                  options={DEPARTMENTS.map((d) => ({ label: d, value: d }))}
-                />
-              </Form.Item>
-
-              <Form.Item label="Diagnosis (Optional)" name="diagnosis">
-                <Input placeholder="e.g. Hypertension, Gastritis (Optional)" />
-              </Form.Item>
-
-              <Form.Item label="Symptoms / Complaints (Optional)" name="symptoms">
-                <Input placeholder="e.g. Chest tightness, dizziness (Optional)" />
-              </Form.Item>
-
-              <Form.Item label="Treatment Details (Optional)" name="treatment_details">
-                <Input.TextArea rows={2} placeholder="Medications, procedures, or therapy given (Optional)" />
-              </Form.Item>
-
-              <Form.Item label="Consultation Notes (Optional)" name="consultation_notes">
-                <Input.TextArea rows={2} placeholder="Any doctor remarks or follow-up instructions (Optional)" />
-              </Form.Item>
-            </>
-          )}
-
-          {/* Document Type & Document Upload directly inside the Previous Visit section */}
-          <div
-            style={{
-              marginTop: 10,
-              marginBottom: 16,
-              padding: '12px 14px',
-              background: '#f8fafc',
-              borderRadius: 8,
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 600,
-                fontSize: 12.5,
-                color: '#1e293b',
-                marginBottom: 10,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <PaperClipOutlined style={{ color: '#2563eb' }} />
-              Attach Medical Document (Optional)
-            </div>
-            <Row gutter={12}>
-              <Col xs={24} sm={10}>
-                <div style={{ marginBottom: 4, fontWeight: 500, fontSize: 12, color: '#475569' }}>
-                  Document Type
-                </div>
-                <Select
-                  value={uploadDocType}
-                  onChange={setUploadDocType}
-                  style={{ width: '100%' }}
-                  options={DOCUMENT_TYPES.map((t) => ({ label: t, value: t }))}
-                />
-              </Col>
-              <Col xs={24} sm={14}>
-                <div style={{ marginBottom: 4, fontWeight: 500, fontSize: 12, color: '#475569' }}>
-                  Document Upload (from Local Computer)
-                </div>
-                <Upload
-                  beforeUpload={(file) => {
-                    setUploadFile(file);
-                    return false;
-                  }}
-                  maxCount={1}
-                  fileList={uploadFile ? [{ uid: '-1', name: uploadFile.name, status: 'done' }] : []}
-                  onRemove={() => setUploadFile(null)}
-                >
-                  <Button icon={<UploadOutlined />}>
-                    {uploadFile ? `Selected: ${uploadFile.name}` : 'Select Document from Computer'}
-                  </Button>
-                </Upload>
-              </Col>
-            </Row>
-          </div>
-
-          <div style={{ textAlign: 'right', marginTop: 16 }}>
-            <Space>
-              <Button onClick={() => setIsVisitModalOpen(false)}>Cancel</Button>
-              <Button type="primary" htmlType="submit" loading={isSubmittingVisit} style={{ background: '#2563eb' }}>
-                Save Visit
-              </Button>
-            </Space>
-          </div>
-        </Form>
+          </Form>
+        </ConfigProvider>
       </Modal>
     </>
   );

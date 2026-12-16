@@ -21,6 +21,7 @@ export interface ClientPortalUser {
   last_login_at?: string | null;
   portal_token?: string;
   login_url?: string;
+  /** An older account without a lab; its logins are not recorded. */
   legacy?: boolean;
   created_at: string;
 }

@@ -97,10 +97,9 @@ describe('Appointment validation functions', () => {
     });
 
     it('enforces 7 to 15 digits', () => {
-      expect(validateAppointmentPatientPhone('123456')).toBe('Phone number must be at least 7 digits.');
-      expect(validateAppointmentPatientPhone('1234567')).toBeUndefined();
-      expect(validateAppointmentPatientPhone('+919876543210')).toBeUndefined();
-      expect(validateAppointmentPatientPhone('1234567890123456')).toBe('Phone number cannot exceed 15 digits.');
+      expect(validateAppointmentPatientPhone('7657575777')).toBeUndefined();
+      expect(validateAppointmentPatientPhone('765757577')).toBe('Phone number must be exactly 10 digits.');
+      expect(validateAppointmentPatientPhone('76575757777')).toBe('Phone number must be exactly 10 digits.');
     });
 
     it('rejects letters and special characters', () => {
@@ -192,7 +191,7 @@ describe('ScheduleAppointmentModal Real-time Typing Sanitization and Form Valida
     fireEvent.change(phoneInput, { target: { value: 'abc+91#98765$43210' } });
 
     // Sanitizer removes abc, #, $ but keeps + and digits
-    expect(phoneInput.value).toBe('+919876543210');
+    expect(phoneInput.value).toBe('9876543210');
   });
 
   it('strips numbers and invalid symbols typed into new patient name', async () => {
@@ -234,7 +233,7 @@ describe('ScheduleAppointmentModal Real-time Typing Sanitization and Form Valida
     });
   });
 
-  it('shows inline error when phone number has fewer than 7 digits on submit', async () => {
+  it('shows inline error when phone number does not have 10 digits on submit', async () => {
     renderWithProviders(
       <ScheduleAppointmentModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />,
     );
@@ -259,7 +258,7 @@ describe('ScheduleAppointmentModal Real-time Typing Sanitization and Form Valida
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(screen.getAllByText('Phone number must be at least 7 digits.').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Phone number must be exactly 10 digits.').length).toBeGreaterThanOrEqual(1);
     });
   });
 });
@@ -306,10 +305,10 @@ describe('EditAppointmentModal Real-time Typing Sanitization and Form Validation
 
     const phoneInput = screen.getByPlaceholderText('Contact phone number') as HTMLInputElement;
     fireEvent.change(phoneInput, { target: { value: 'call+91#98765' } });
-    expect(phoneInput.value).toBe('+9198765');
+    expect(phoneInput.value).toBe('98765');
   });
 
-  it('shows error if edited phone number has fewer than 7 digits on submit', async () => {
+  it('shows error if edited phone number does not have 10 digits on submit', async () => {
     renderWithProviders(
       <EditAppointmentModal
         isOpen={true}
@@ -326,7 +325,7 @@ describe('EditAppointmentModal Real-time Typing Sanitization and Form Validation
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(screen.getAllByText('Phone number must be at least 7 digits.').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Phone number must be exactly 10 digits.').length).toBeGreaterThanOrEqual(1);
       expect(api.put).not.toHaveBeenCalled();
     });
   });

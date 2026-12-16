@@ -1,27 +1,167 @@
-import { Table } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { CalendarPlus, RefreshCw, Users } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { CalendarPlus, Users } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
-import { Alert, Badge, cx } from '../../components/ui/primitives';
-import { SearchableSelect } from '../../components/ui/SearchableSelect';
+import { type Column, DataView, type Facet } from '../../components/ui/DataView';
+import { headerButtonClass } from '../../components/ui/PageHeader';
+import { StatusDot } from '../../components/ui/primitives';
+import { activeStatus } from '../../components/ui/ProfileDrawer';
+import { StatStrip } from '../../components/ui/StatStrip';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import type { AssignPreset } from './AssignShiftDrawer';
-import { filterQuery, type PeopleFilterState, type PersonWithShift, type ShiftMeta } from './shiftTypes';
-import { Panel, PanelBar, PeopleFilters, ResolutionChip, SummaryChips } from './shiftUi';
+import { inScope, type PeopleScope, peopleStats } from './shiftStats';
+import { type PersonWithShift, type ShiftMeta, SHORT_TYPE_LABEL } from './shiftTypes';
+import { controlClass, ResolutionChip } from './shiftUi';
 
-type StatusFilter = 'ALL' | 'ASSIGNED' | 'UNASSIGNED' | 'WEEK_OFF' | 'CONFLICT' | 'INACTIVE';
+type Row = PersonWithShift & { id: string };
 
-const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: 'ALL', label: 'Any shift status' },
-  { value: 'ASSIGNED', label: 'Assigned' },
-  { value: 'UNASSIGNED', label: 'Unassigned' },
-  { value: 'WEEK_OFF', label: 'Weekly off' },
-  { value: 'CONFLICT', label: 'Conflicts' },
-  { value: 'INACTIVE', label: 'Inactive people' },
+const FACETS: Facet<Row>[] = [
+  { id: 'role', label: 'Role', allLabel: 'All roles', quick: true, value: (p) => p.role },
+  {
+    id: 'department',
+    label: 'Department',
+    allLabel: 'All departments',
+    quick: true,
+    value: (p) => p.department,
+  },
+  {
+    id: 'branch',
+    label: 'Branch',
+    allLabel: 'All branches',
+    quick: true,
+    value: (p) => p.branch_name,
+  },
+  {
+    id: 'shift',
+    label: 'Shift',
+    allLabel: 'All shifts',
+    value: (p) => p.today.shift?.name,
+  },
 ];
+
+const COLUMN_GROUPS = [
+  { id: 'person', label: 'Person', description: 'Who they are and where they work.' },
+  { id: 'shift', label: 'Shift', description: 'What they work on the chosen date.' },
+];
+
+const shiftText = (p: Row) =>
+  p.today.shift?.name ?? (p.today.status === 'WEEK_OFF' ? 'Weekly off' : 'Unassigned');
+
+const plain = (value: string | null) => value ?? <span className="ui-muted">—</span>;
+
+const COLUMNS: Column<Row>[] = [
+  {
+    id: 'name',
+    header: 'Person',
+    group: 'person',
+    hideable: false,
+    sort: (p) => p.name.toLowerCase(),
+    exportAs: [
+      { header: 'Name', value: (p) => p.name },
+      { header: 'Email', value: (p) => p.email },
+    ],
+    cell: (p) => (
+      <div className="flex min-w-0 flex-col">
+        <span className="truncate font-medium text-slate-800">{p.name}</span>
+        <span className="ui-cell-sub truncate">{p.email ?? 'No email'}</span>
+      </div>
+    ),
+  },
+  {
+    id: 'role',
+    header: 'Role',
+    group: 'person',
+    sort: (p) => p.role ?? '',
+    cell: (p) => plain(p.role),
+  },
+  {
+    id: 'department',
+    header: 'Department',
+    group: 'person',
+    hideBelow: 'xl',
+    sort: (p) => p.department ?? '',
+    cell: (p) => plain(p.department),
+  },
+  {
+    id: 'branch_name',
+    header: 'Branch',
+    group: 'person',
+    hideBelow: 'lg',
+    sort: (p) => p.branch_name ?? '',
+    cell: (p) => plain(p.branch_name),
+  },
+  {
+    id: 'shift',
+    header: 'Shift',
+    group: 'shift',
+    sort: shiftText,
+    exportAs: [
+      { header: 'Shift', value: shiftText },
+      {
+        header: 'Assignment type',
+        value: (p) => (p.today.source ? SHORT_TYPE_LABEL[p.today.source] : ''),
+      },
+      { header: 'Conflict', value: (p) => p.today.conflict },
+    ],
+    cell: (p) => <ResolutionChip r={p.today} />,
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    group: 'person',
+    hideBelow: 'md',
+    exportValue: (p) => (p.active ? 'Active' : 'Inactive'),
+    cell: (p) => <StatusDot active={p.active} />,
+  },
+];
+
+interface Loaded {
+  items: Row[];
+  error: string;
+  syncedAt: number | null;
+}
+
+/** Everyone with the shift they work on one date. */
+function usePeople(date: string, reloadKey: number) {
+  const [loaded, setLoaded] = useState<Loaded>({ items: [], error: '', syncedAt: null });
+  const [loading, setLoading] = useState(false);
+  // Stepping quickly through dates: only the answer to the last request counts.
+  const lastRequest = useRef(0);
+
+  const load = useMemo(
+    () => async () => {
+      if (!date) return;
+      lastRequest.current += 1;
+      const request = lastRequest.current;
+      setLoading(true);
+      let next: (prev: Loaded) => Loaded;
+      try {
+        const res = await api.get<{ data: { users: PersonWithShift[] } }>('shifts/users', {
+          params: { date },
+        });
+        const items = res.data.data.users.map((p) => ({ ...p, id: p.user_id }));
+        next = () => ({ items, error: '', syncedAt: Date.now() });
+      } catch (err) {
+        // The people of another date must not stand under this one.
+        next = () => ({
+          items: [],
+          error: getErrorMessage(err, 'Could not load people.'),
+          syncedAt: null,
+        });
+      }
+      if (request !== lastRequest.current) return;
+      setLoaded(next);
+      setLoading(false);
+    },
+    [date],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load, reloadKey]);
+
+  return { ...loaded, loading, refresh: load };
+}
 
 export default function PeopleTab({
   tabs,
@@ -38,218 +178,90 @@ export default function PeopleTab({
 }) {
   const [pickedDate, setDate] = useState('');
   const date = pickedDate || (meta?.today ?? '');
-  const [filters, setFilters] = useState<PeopleFilterState>({});
-  const [status, setStatus] = useState<StatusFilter>('ALL');
-  const [rows, setRows] = useState<PersonWithShift[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-
-  const load = useCallback(async () => {
-    if (!date) return;
-    setLoading(true);
-    try {
-      const qs = filterQuery(filters);
-      const res = await api.get<{ data: { users: PersonWithShift[] } }>(`shifts/users?date=${date}${qs ? `&${qs}` : ''}`);
-      setRows(res.data.data.users);
-      setError(null);
-    } catch (err) {
-      setError(getErrorMessage(err, 'Could not load people.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [date, filters]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetches when the query changes; the loading flag is part of that request.
-    void load();
-  }, [load, reloadKey]);
-
-  const visible = useMemo(
-    () =>
-      rows.filter((p) => {
-        if (status === 'INACTIVE') return !p.active;
-        if (!p.active) return false;
-        if (status === 'ALL') return true;
-        return status === 'CONFLICT' ? p.today.conflict : p.today.status === status;
-      }),
-    [rows, status]
-  );
-  const counts = useMemo(() => {
-    const act = rows.filter((p) => p.active);
-    return {
-      assigned: act.filter((p) => p.today.status === 'ASSIGNED').length,
-      unassigned: act.filter((p) => p.today.status === 'UNASSIGNED').length,
-      off: act.filter((p) => p.today.status === 'WEEK_OFF').length,
-      conflicts: act.filter((p) => p.today.conflict).length,
-    };
-  }, [rows]);
-
-  const columns: ColumnsType<PersonWithShift> = [
-    {
-      title: 'Person',
-      dataIndex: 'name',
-      sorter: (a, b) => a.name.localeCompare(b.name),
-      render: (_, p) => (
-        <div className="flex flex-col min-w-0">
-          <span className="text-[13px] font-medium text-slate-800 truncate">{p.name}</span>
-          <span className="text-[11.5px] text-slate-500 truncate">{p.email ?? '—'}</span>
-        </div>
-      ),
-    },
-    {
-      title: 'Role',
-      dataIndex: 'role',
-      sorter: (a, b) => (a.role ?? '').localeCompare(b.role ?? ''),
-      render: (_, p) => <span className="text-xs text-slate-700">{p.role ?? '—'}</span>,
-    },
-    {
-      title: 'Department',
-      dataIndex: 'department',
-      responsive: ['xl'],
-      render: (_, p) => <span className="text-xs text-slate-700">{p.department ?? '—'}</span>,
-    },
-    {
-      title: 'Branch',
-      dataIndex: 'branch_name',
-      responsive: ['lg'],
-      render: (_, p) => <span className="text-xs text-slate-700">{p.branch_name ?? '—'}</span>,
-    },
-    { title: 'Shift', key: 'today', render: (_, p) => <ResolutionChip r={p.today} /> },
-    {
-      title: 'Status',
-      key: 'status',
-      responsive: ['md'],
-      render: (_, p) => (p.active ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>),
-    },
-    ...(canAssign
-      ? [
-          {
-            title: <span className="sr-only">Actions</span>,
-            key: 'act',
-            align: 'right' as const,
-            width: 96,
-            render: (_: unknown, p: PersonWithShift) =>
-              p.active ? (
-                <button
-                  type="button"
-                  className="ui-tap inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer"
-                  onClick={() => onAssign({ userIds: [p.user_id], date })}
-                  aria-label={`Assign shift to ${p.name}`}
-                >
-                  <CalendarPlus size={12} aria-hidden="true" /> Assign
-                </button>
-              ) : null,
-          },
-        ]
-      : []),
-  ];
+  const [scope, setScope] = useState<PeopleScope>('ACTIVE');
+  const resource = usePeople(date, reloadKey);
 
   return (
-    <div className="ui-page space-y-3">
-      <PageHeader
-        overline="Workforce"
-        title="Shift Management"
-        subtitle="Who works which shift on the chosen date, and who still has none."
-        icon={Users}
-        actions={
-          <button type="button" className={headerButtonClass.icon} onClick={() => {
-            void load();
-          }} aria-label="Refresh" title="Refresh">
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          </button>
-        }
-        primaryAction={
-          canAssign ? (
-            <button type="button" className={headerButtonClass.primary} onClick={() => onAssign({ date })}>
-              <CalendarPlus size={13} aria-hidden="true" />
-              <span>Assign shift</span>
+    <DataView
+      moduleSlug="SHIFT_ASSIGNMENTS"
+      prefsKey="SHIFT_ASSIGNMENT_PEOPLE"
+      canCreate={canAssign}
+      canUpdate={false}
+      canDelete={false}
+      layout="workspace"
+      accent="teal"
+      title="Shift Management"
+      subtitle="Who works which shift on the chosen date, and who still has none."
+      icon={Users}
+      noun="person"
+      nounPlural="people"
+      columnGroups={COLUMN_GROUPS}
+      summary={
+        resource.error ? null : (
+          <StatStrip
+            label="Shift assignments summary"
+            items={peopleStats(resource.items, scope, setScope)}
+            loading={!resource.syncedAt}
+          />
+        )
+      }
+      panelTop={tabs}
+      resource={resource}
+      scope={date}
+      activeTab={scope}
+      tabFilter={inScope}
+      searchPlaceholder="Search name, email, role…"
+      searchFields={(p) => [p.name, p.email, p.role, p.department, p.branch_name, shiftText(p)]}
+      facets={FACETS}
+      columns={COLUMNS}
+      nameOf={(p) => p.name}
+      viewProfile={(p) => ({ name: p.name, sub: p.role, status: activeStatus(p.active) })}
+      minTableWidth={720}
+      emptyTitle="No people yet"
+      emptyHint="Doctors and staff appear here once they are added."
+      extraActions={
+        <input
+          type="date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          aria-label="Shift date"
+          title="Shift date"
+          className={`${controlClass} w-40! shrink-0 cursor-pointer font-semibold md:w-32!`}
+        />
+      }
+      createLabel="Assign shift"
+      {...(canAssign && {
+        onCreate: () => onAssign({ date }),
+        rowActions: (p: Row) =>
+          p.active && (
+            <button
+              type="button"
+              className="ui-tap inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+              onClick={() => onAssign({ userIds: [p.user_id], date })}
+              aria-label={`Assign shift to ${p.name}`}
+            >
+              <CalendarPlus size={12} aria-hidden="true" /> Assign
             </button>
-          ) : undefined
-        }
-      />
-      {error && <Alert>{error}</Alert>}
-
-      <Panel>
-        {tabs}
-        <PanelBar>
-          <PeopleFilters meta={meta} value={filters} onChange={setFilters}>
-            <SearchableSelect
-              size="sm"
-              aria-label="Shift status"
-              value={status}
-              onChange={(v) => setStatus((v || 'ALL') as StatusFilter)}
-              options={STATUS_OPTIONS}
-              searchable={false}
-              isSet={status !== 'ALL'}
-            />
-            <div className="flex items-center gap-1.5 h-10 md:h-8 px-2.5 rounded-lg border border-slate-200 bg-white shadow-2xs min-w-0">
-              <span className="text-[11px] font-medium text-slate-500 shrink-0">Date</span>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                aria-label="Shift date"
-                className="flex-1 min-w-0 bg-transparent text-base md:text-xs text-slate-700 outline-none cursor-pointer"
-              />
-            </div>
-          </PeopleFilters>
-        </PanelBar>
-
-        <div
-          className={cx(
-            'flex flex-wrap items-center justify-between gap-2 px-3 sm:px-3.5 py-2 border-b border-slate-100',
-            selected.length > 0 ? 'bg-blue-50/60' : 'bg-slate-50/60'
-          )}
-        >
-          {selected.length > 0 ? (
-            <>
-              <span className="text-xs font-semibold text-blue-800">{selected.length} selected</span>
-              <div className="flex items-center gap-2">
-                <button type="button" className="ui-tap h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white cursor-pointer" onClick={() => setSelected([])}>
-                  Clear
-                </button>
-                <button type="button" className={cx(headerButtonClass.primary, 'w-auto')} onClick={() => onAssign({ userIds: selected, date })}>
-                  <CalendarPlus size={13} aria-hidden="true" />
+          ),
+        // Inactive people cannot be given a shift.
+        ...(scope !== 'INACTIVE' && {
+          bulkActions: (items: Row[]) => {
+            const userIds = items.filter((p) => p.active).map((p) => p.user_id);
+            return (
+              userIds.length > 0 && (
+                <button
+                  type="button"
+                  className={`${headerButtonClass.primary} h-7! w-auto!`}
+                  onClick={() => onAssign({ userIds, date })}
+                >
+                  <CalendarPlus size={12} aria-hidden="true" />
                   <span>Assign to selected</span>
                 </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <SummaryChips
-                items={[
-                  { label: 'assigned', count: counts.assigned, tone: 'green' },
-                  { label: 'unassigned', count: counts.unassigned, tone: 'amber' },
-                  { label: 'weekly off', count: counts.off, tone: 'violet' },
-                  { label: 'conflicts', count: counts.conflicts, tone: 'red', hideZero: true },
-                ]}
-              />
-              {canAssign && <span className="text-[11.5px] text-slate-500">Tick people to assign them together.</span>}
-            </>
-          )}
-        </div>
-
-        <Table<PersonWithShift>
-          rowKey="user_id"
-          size="middle"
-          loading={loading}
-          dataSource={visible}
-          columns={columns}
-          pagination={{ pageSize: 25, showSizeChanger: true, size: 'small', style: { padding: '0 14px' } }}
-          scroll={{ x: 'max-content' }}
-          locale={{ emptyText: 'No people match these filters.' }}
-          {...(canAssign
-            ? {
-                rowSelection: {
-                  selectedRowKeys: selected,
-                  onChange: (keys) => setSelected(keys.map(String)),
-                  getCheckboxProps: (p: PersonWithShift) => ({ disabled: !p.active }),
-                },
-              }
-            : {})}
-        />
-      </Panel>
-    </div>
+              )
+            );
+          },
+        }),
+      })}
+    />
   );
 }

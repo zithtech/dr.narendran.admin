@@ -298,7 +298,7 @@ export const OrderDeliveryManager: React.FC<OrderDeliveryManagerProps> = ({
             onClick={() => setIsEditing(true)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
           >
-            <Edit3 size={12} className="text-indigo-600" />
+            <Edit3 size={12} className="text-blue-600" />
             <span>{savedMethod ? 'Edit Details' : 'Configure Delivery'}</span>
           </button>
         )}
@@ -396,7 +396,7 @@ export const OrderDeliveryManager: React.FC<OrderDeliveryManagerProps> = ({
                     href={savedTrackingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 hover:underline"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 hover:underline"
                   >
                     <span>Track on Courier Portal</span>
                     <ExternalLink size={12} />
@@ -483,12 +483,12 @@ export const OrderDeliveryManager: React.FC<OrderDeliveryManagerProps> = ({
                   setFormErrors({});
                 }}
                 className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all cursor-pointer ${selectedMethod === 'courier'
-                    ? 'border-indigo-600 bg-indigo-50/50 text-indigo-950 ring-2 ring-indigo-500/20 dark:bg-indigo-950/40 dark:text-indigo-200'
+                    ? 'border-blue-600 bg-blue-50/50 text-blue-950 ring-2 ring-blue-500/20 dark:bg-blue-950/40 dark:text-blue-200'
                     : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-850'
                   }`}
               >
                 <div className="flex items-center gap-1.5 font-bold">
-                  <Truck size={15} className="text-indigo-600" />
+                  <Truck size={15} className="text-blue-600" />
                   <span>Third-party Courier</span>
                 </div>
                 <span className="text-[11px] text-slate-500 leading-tight">
@@ -520,9 +520,9 @@ export const OrderDeliveryManager: React.FC<OrderDeliveryManagerProps> = ({
 
           {/* Conditional Form: Third-party Courier */}
           {selectedMethod === 'courier' && (
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50/30 p-3.5 space-y-3 dark:border-indigo-950 dark:bg-indigo-950/20">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                <Truck size={14} className="text-indigo-600" />
+            <div className="rounded-xl border border-blue-100 bg-blue-50/30 p-3.5 space-y-3 dark:border-blue-950 dark:bg-blue-950/20">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-blue-900 dark:text-blue-200">
+                <Truck size={14} className="text-blue-600" />
                 <span>Third-party Courier Details</span>
               </div>
 
@@ -656,7 +656,7 @@ export const OrderDeliveryManager: React.FC<OrderDeliveryManagerProps> = ({
           {/* ETA & Delay Remarks Form Section */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 space-y-3 dark:border-slate-800 dark:bg-slate-900/40">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <Calendar size={14} className="text-indigo-600" />
+              <Calendar size={14} className="text-blue-600" />
               <span>Estimated Delivery (ETA) & Remarks</span>
             </div>
 
