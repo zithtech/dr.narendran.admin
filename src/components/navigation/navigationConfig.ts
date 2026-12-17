@@ -14,6 +14,7 @@ import {
   History,
   Hotel,
   LayoutDashboard,
+  LayoutGrid,
   LifeBuoy,
   type LucideIcon,
   MapPin,
@@ -67,7 +68,7 @@ export interface NavCategory {
 /**
  * Top Navigation Restructuring:
  * 1. Dashboard: Dashboard
- * 2. Clinical: Doctors, Availability & Slots, Patients, Appointments, Today's Schedule, Rooms, Beds, Bed Booking, Ratings & Reviews
+ * 2. Clinical: Doctors, Availability & Slots, Patients, Appointments, Today's Schedule, Wards, Rooms, Beds, Bed Booking, Ratings & Reviews
  * 3. Network: Hospitals, Branches, Linked Labs, Linked Medicals
  * 4. Operations: Pharmacy, Medicine Inventory, Medicine Package, Prescription, Orders, Lab Services
  * 5. Administration: Client Portals, User Accounts, Staff Management, Roles & Permissions
@@ -179,6 +180,13 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         slug: 'DOCTOR_ATTENDANCE',
         description: 'Doctor personal shift, check-in/out and duty history',
         hiddenFromMenu: true,
+      },
+      {
+        name: 'Ward Management',
+        path: '/wards',
+        icon: LayoutGrid,
+        slug: 'ROOMS',
+        description: 'Wards in each branch, with their rooms and bed occupancy',
       },
       {
         name: 'Room Management',

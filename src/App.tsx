@@ -21,6 +21,7 @@ import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
 import BedBookingsPage from './features/wards/pages/BedBookingsPage';
 import BedsPage from './features/wards/pages/BedsPage';
 import RoomsPage from './features/wards/pages/RoomsPage';
+import WardsPage from './features/wards/pages/WardsPage';
 import Branches from './pages/Branches';
 import ChatPage from './pages/ChatPage';
 import LabAccountPage from './pages/client/LabAccountPage';
@@ -284,6 +285,14 @@ function App() {
             element={
               <ModuleRouteGuard module="BRANCHES" title="Hospital Branches">
                 <Branches />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/wards"
+            element={
+              <ModuleRouteGuard module="ROOMS" title="Ward Management">
+                <WardsPage />
               </ModuleRouteGuard>
             }
           />
