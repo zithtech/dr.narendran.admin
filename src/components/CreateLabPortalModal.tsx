@@ -63,13 +63,14 @@ export default function CreateLabPortalModal({
       initialUsername={suggestPortalUsername(lab.name || 'lab')}
       initialEmail={lab.email ?? ''}
       onCreateAccount={async (payload) => {
-        await api.post(`labs/${lab.id}/portal-account`, {
+        const res = await api.post<unknown>(`labs/${lab.id}/portal-account`, {
           username: payload.username,
           email: payload.email,
           password: payload.password,
           sendEmail: payload.sendEmail,
           portalBaseUrl: getAppOrigin(),
         });
+        return res.data;
       }}
       onUpdateAccount={async (payload) => {
         const res = await api.put<{ account?: Partial<ExistingPortalAccount> }>(
@@ -84,16 +85,18 @@ export default function CreateLabPortalModal({
         return res.data?.account;
       }}
       onResetPassword={async (payload) => {
-        await api.post(`labs/${lab.id}/portal-account/reset-password`, {
+        const res = await api.post<unknown>(`labs/${lab.id}/portal-account/reset-password`, {
           newPassword: payload.newPassword,
           sendEmail: payload.sendEmail,
           portalBaseUrl: getAppOrigin(),
         });
+        return res.data;
       }}
       onResendInvite={async () => {
-        await api.post(`labs/${lab.id}/portal-account/resend-invite`, {
+        const res = await api.post<unknown>(`labs/${lab.id}/portal-account/resend-invite`, {
           portalBaseUrl: getAppOrigin(),
         });
+        return res.data;
       }}
       onAfterMutate={onSuccess}
     />

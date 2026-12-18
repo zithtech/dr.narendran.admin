@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
+import { getLinkableAccounts, type LinkableAccount } from '../api/linkableAccountsApi';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -24,7 +25,6 @@ import { Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
 import { ImageUploadField } from './ui/ImageUploadField';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
-import { type UserAccount } from './UserModal';
 import {
   UserAccountPrerequisiteSection,
   validateRequiredUserAccountLink,
@@ -300,7 +300,7 @@ export default function DoctorModal({
 
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [users, setUsers] = useState<LinkableAccount[]>([]);
   const [totalDoctorAccountsCount, setTotalDoctorAccountsCount] = useState(0);
   const [checkingAccounts, setCheckingAccounts] = useState(false);
   const [existingDoctors, setExistingDoctors] = useState<Doctor[]>([]);
@@ -312,20 +312,14 @@ export default function DoctorModal({
       const fetchData = async () => {
         setCheckingAccounts(true);
         try {
-          const [hRes, bRes, uRes, docsRes] = await Promise.all([
+          const [hRes, bRes, linkable, docsRes] = await Promise.all([
             api.get('hospitals'),
             api.get('branches'),
-            api.get('user-accounts'),
+            getLinkableAccounts('doctors', doctor?.id),
             api.get('doctors').catch(() => ({ data: [] })),
           ]);
           setHospitals(hRes.data);
           setBranches(bRes.data);
-          const rawUsers = uRes.data;
-          const allUsers: UserAccount[] = Array.isArray(rawUsers)
-            ? rawUsers
-            : Array.isArray((rawUsers as any)?.data)
-              ? (rawUsers as any).data
-              : [];
           const rawDocs = docsRes.data;
           const parsedDocs: Doctor[] = Array.isArray(rawDocs)
             ? rawDocs
@@ -334,24 +328,9 @@ export default function DoctorModal({
               : [];
           setExistingDoctors(parsedDocs);
 
-          const activeDoctorUsers = allUsers.filter(
-            (u) => (u.role || '').trim().toUpperCase() === 'DOCTOR' && u.status === 'ACTIVE',
-          );
-          setTotalDoctorAccountsCount(activeDoctorUsers.length);
-
-          const linkedByOtherDoctors = new Set(
-            parsedDocs
-              .filter((d) => (!doctor || d.id !== doctor.id) && d.user_account_id)
-              .map((d) => String(d.user_account_id)),
-          );
-          const availableDoctorUsers = allUsers.filter(
-            (u) =>
-              (doctor?.user_account_id && u.id === doctor.user_account_id) ||
-              ((u.role || '').trim().toUpperCase() === 'DOCTOR' &&
-                u.status === 'ACTIVE' &&
-                !linkedByOtherDoctors.has(u.id)),
-          );
-          setUsers(availableDoctorUsers);
+          // Active doctor accounts not linked to another doctor, and this doctor's own.
+          setTotalDoctorAccountsCount(linkable.total_active);
+          setUsers(linkable.accounts);
         } catch (err) {
           console.error('Failed to fetch required data for doctor modal', err);
         } finally {

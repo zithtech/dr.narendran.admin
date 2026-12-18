@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { getLinkableAccounts, type LinkableAccount } from '../api/linkableAccountsApi';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -42,7 +43,6 @@ import { Modal, SwitchRow } from './ui/Modal';
 import { Alert } from './ui/primitives';
 import { ImageUploadField } from './ui/ImageUploadField';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
-import { type UserAccount } from './UserModal';
 import {
   UserAccountPrerequisiteSection,
   validateRequiredUserAccountLink,
@@ -855,7 +855,7 @@ export default function PatientModal({
 
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [users, setUsers] = useState<LinkableAccount[]>([]);
   const [totalPatientAccountsCount, setTotalPatientAccountsCount] = useState(0);
   const [checkingAccounts, setCheckingAccounts] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -933,11 +933,11 @@ export default function PatientModal({
       const fetchData = async () => {
         setCheckingAccounts(true);
         try {
-          const [hRes, bRes, uRes, patRes, docRes, refRes, allianceRes] = await Promise.all([
+          const currentPatient = activePatient || patient;
+          const [hRes, bRes, linkable, docRes, refRes, allianceRes] = await Promise.all([
             api.get('hospitals'),
             api.get('branches'),
-            api.get('user-accounts'),
-            api.get('patients').catch(() => ({ data: [] })),
+            getLinkableAccounts('patients', currentPatient?.id),
             // All doctors: active ones are offered below; an inactive one is kept only as
             // the patient's unchanged historical referrer.
             api.get('doctors').catch(() => ({ data: [] })),
@@ -946,37 +946,9 @@ export default function PatientModal({
           ]);
           setHospitals(hRes.data);
           setBranches(bRes.data);
-          const rawUsers = uRes.data;
-          const allUsers: UserAccount[] = Array.isArray(rawUsers)
-            ? rawUsers
-            : Array.isArray((rawUsers as any)?.data)
-              ? (rawUsers as any).data
-              : [];
-          const rawPatients = patRes.data;
-          const parsedPatients: Patient[] = Array.isArray(rawPatients)
-            ? rawPatients
-            : Array.isArray((rawPatients as any)?.data)
-              ? (rawPatients as any).data
-              : [];
-          const currentPatient = activePatient || patient;
-          const activePatientUsers = allUsers.filter(
-            (u) => (u.role || '').trim().toUpperCase() === 'PATIENT' && u.status === 'ACTIVE',
-          );
-          setTotalPatientAccountsCount(activePatientUsers.length);
-
-          const linkedByOtherPatients = new Set(
-            parsedPatients
-              .filter((p) => (!currentPatient || p.id !== currentPatient.id) && p.user_account_id)
-              .map((p) => String(p.user_account_id)),
-          );
-          const availablePatientUsers = allUsers.filter(
-            (u) =>
-              (currentPatient?.user_account_id && u.id === currentPatient.user_account_id) ||
-              ((u.role || '').trim().toUpperCase() === 'PATIENT' &&
-                u.status === 'ACTIVE' &&
-                !linkedByOtherPatients.has(u.id)),
-          );
-          setUsers(availablePatientUsers);
+          // Active patient accounts not linked to another patient, and this patient's own.
+          setTotalPatientAccountsCount(linkable.total_active);
+          setUsers(linkable.accounts);
           const rawDocs = docRes.data as typeof doctorList | { data?: typeof doctorList } | null;
           const parsedDocs: typeof doctorList = Array.isArray(rawDocs) ? rawDocs : (rawDocs?.data ?? []);
           const isActiveDoc = (d: { status?: string | null; is_active?: boolean | null }) =>

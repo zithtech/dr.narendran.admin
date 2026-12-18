@@ -2,6 +2,12 @@ import { App } from 'antd';
 import { Copy, KeyRound, Mail, Pencil, RefreshCw, Send, ShieldCheck, User } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 
+import {
+  actionWithEmailNotice,
+  type Notice,
+  readEmailDelivery,
+  resendNotice,
+} from '../lib/emailDelivery';
 import { getClientPortalLoginUrl } from '../utils/appUrl';
 import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -63,14 +69,15 @@ export interface PortalAccountDrawerProps {
     email: string;
     password: string;
     sendEmail: boolean;
-  }) => Promise<void>;
+  }) => Promise<unknown>;
   onUpdateAccount: (payload: {
     username: string;
     email: string;
     status: 'ACTIVE' | 'INACTIVE';
   }) => Promise<Partial<ExistingPortalAccount> | void>;
-  onResetPassword: (payload: { newPassword: string; sendEmail: boolean }) => Promise<void>;
-  onResendInvite: () => Promise<void>;
+  /** Each resolves to the response body, which says what happened to the email. */
+  onResetPassword: (payload: { newPassword: string; sendEmail: boolean }) => Promise<unknown>;
+  onResendInvite: () => Promise<unknown>;
   onAfterMutate?: () => void;
 }
 
@@ -139,6 +146,9 @@ function PortalAccountDrawerBody({
   const notifySuccess = (text: string) => {
     Promise.resolve(message.success(text)).catch(() => undefined);
   };
+  const notify = ({ type, text }: Notice) => {
+    Promise.resolve(message[type](text)).catch(() => undefined);
+  };
 
   const copyToClipboard = (text: string, label: string) => {
     if (navigator.clipboard) {
@@ -172,17 +182,19 @@ function PortalAccountDrawerBody({
     setError('');
 
     try {
-      await onCreateAccount({
+      const created = await onCreateAccount({
         username: cleanUsername,
         email: cleanEmail,
         password: cleanPassword,
         sendEmail,
       });
 
-      notifySuccess(
-        sendEmail
-          ? 'Client portal created and invitation email sent!'
-          : 'Client portal created successfully!',
+      notify(
+        actionWithEmailNotice(
+          'Client portal created',
+          'invitation email',
+          sendEmail ? readEmailDelivery(created) : 'not_requested',
+        ),
       );
       onAfterMutate?.();
       onClose();
@@ -205,9 +217,11 @@ function PortalAccountDrawerBody({
     setError('');
 
     try {
-      await onResetPassword({ newPassword: cleanNewPassword, sendEmail: true });
+      const reset = await onResetPassword({ newPassword: cleanNewPassword, sendEmail: true });
       setAccountView((prev) => (prev ? { ...prev, must_change_password: true } : prev));
-      notifySuccess('Password reset successfully and email sent!');
+      notify(
+        actionWithEmailNotice('Password reset', 'login details email', readEmailDelivery(reset)),
+      );
       setShowResetSection(false);
       onAfterMutate?.();
     } catch (err) {
@@ -269,8 +283,9 @@ function PortalAccountDrawerBody({
     setError('');
 
     try {
-      await onResendInvite();
-      notifySuccess('Portal invitation email resent successfully!');
+      const notice = resendNotice(readEmailDelivery(await onResendInvite()));
+      if (notice.type === 'error') setError(notice.text);
+      else notify(notice);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to resend invitation email.'));
     } finally {

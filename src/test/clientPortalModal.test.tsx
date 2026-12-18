@@ -171,6 +171,28 @@ describe('ClientPortalModal – edit', () => {
     vi.clearAllMocks();
   });
 
+  it('says when the invitation or login email could not be sent, instead of claiming it was', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      data: { success: false, email_delivery: 'failed' },
+    });
+    renderWithProviders(
+      <ClientPortalModal isOpen={true} onClose={vi.fn()} user={existing} onSave={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Resend Login Link/i }));
+    expect(await screen.findByText(/The invitation email could not be sent/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Invitation email resent/i)).not.toBeInTheDocument();
+
+    vi.mocked(api.post).mockResolvedValue({
+      data: { success: true, email_delivery: 'not_configured' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Reset Password/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & Send Email/i }));
+    expect(
+      await screen.findByText(/Password reset, but no login details email was sent/i),
+    ).toBeInTheDocument();
+  });
+
   it('opens directly in edit mode without displaying portal login URL, and saves changes', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { success: true } });
     vi.mocked(api).mockResolvedValueOnce({

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PatientModal, { type Patient } from '../components/PatientModal';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
+import { linkableReply } from './linkableAccounts';
 
 vi.mock('../utils/api', () => {
   const fn = vi.fn();
@@ -78,6 +79,7 @@ describe('Patient Create/Edit Modal - Residential Address fields', () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url === 'hospitals') return Promise.resolve({ data: mockHospitals });
       if (url === 'branches') return Promise.resolve({ data: mockBranches });
+      if (url === 'patients/linkable-accounts') return Promise.resolve(linkableReply([{ id: 'usr-pat-1', username: 'karthik.pat', role: 'PATIENT', status: 'ACTIVE' }], 'PATIENT'));
       if (url === 'user-accounts') {
         return Promise.resolve({
           data: [{ id: 'usr-pat-1', username: 'karthik.pat', role: 'PATIENT', status: 'ACTIVE' }],
