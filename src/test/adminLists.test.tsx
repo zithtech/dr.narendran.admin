@@ -144,7 +144,12 @@ describe('figures above the lists', () => {
   });
 
   it('counts staff by workplace, documents and status when shifts are not known', () => {
-    const other = { ...staff, id: 's2', status: 'INACTIVE' as const, hospitalName: 'Demo Hospital' };
+    const other = {
+      ...staff,
+      id: 's2',
+      status: 'INACTIVE' as const,
+      hospitalName: 'Demo Hospital',
+    };
     const stats = staffStats([staff, other], now);
     expect(values(stats)).toMatchObject({ hospitals: 1, inactive: 1, 'no-documents': 2 });
     expect(stats.find((s) => s.id === 'inactive')?.note).toBe('1 active');
@@ -152,7 +157,14 @@ describe('figures above the lists', () => {
   });
 
   it("counts staff without a shift today from Shift Management's answer", () => {
-    const shift = { id: 'sh1', name: 'Morning', code: 'M', start_time: '08:00', end_time: '16:00', color_code: '#0f766e' };
+    const shift = {
+      id: 'sh1',
+      name: 'Morning',
+      code: 'M',
+      start_time: '08:00',
+      end_time: '16:00',
+      color_code: '#0f766e',
+    };
     const resolution = (status: 'ASSIGNED' | 'WEEK_OFF' | 'UNASSIGNED') => ({
       status,
       source: null,
@@ -212,6 +224,20 @@ describe('Administration lists', () => {
     renderWithProviders(<ClientPortals />);
     expect(await screen.findByRole('button', { name: /Copy login link/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Resend/ })).not.toBeInTheDocument();
+  });
+
+  it('Client Portals: clicking a portal opens its view drawer, like the View button', async () => {
+    serve({ 'client-portals': [portal, unusedPortal] });
+    renderWithProviders(<ClientPortals />);
+    const table = within(screen.getByRole('table'));
+    // A row button keeps its own action and opens nothing.
+    fireEvent.click(await screen.findByRole('button', { name: /Copy login link for Demo Lab/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(table.getByText('Second Lab'));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getAllByText('Second Lab').length).toBeGreaterThan(0);
+    expect(within(drawer).getAllByText('second@example.com').length).toBeGreaterThan(0);
   });
 
   it('User Accounts: shows six figures and opens the edit form from the name', async () => {

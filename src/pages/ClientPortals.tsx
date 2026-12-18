@@ -209,7 +209,9 @@ export default function ClientPortals() {
       enableDesktopCardView
       desktopViewModePlacement="header"
       rowActions={actionsFor}
-      renderMobileCard={(u) => (
+      // A portal has no page of its own: clicking it opens its details, as View does.
+      rowOpensView
+      renderMobileCard={(u, h) => (
         <RecordCard
           key={u.id}
           testId={`client-portal-card-${u.id}`}
@@ -228,6 +230,7 @@ export default function ClientPortals() {
           ]}
           footer={`Created ${formatDate(u.created_at)}`}
           actions={actionsFor(u)}
+          onOpen={h.onView}
         />
       )}
     />

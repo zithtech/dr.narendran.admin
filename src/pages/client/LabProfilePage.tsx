@@ -1,15 +1,11 @@
 import { App } from 'antd';
 import type { LucideIcon } from 'lucide-react';
 import {
-  ArrowUpDown,
   Building2,
   Calendar,
   Camera,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Compass,
   Edit3,
@@ -17,21 +13,17 @@ import {
   Eye,
   EyeOff,
   FlaskConical,
-  IndianRupee,
   Loader2,
   Mail,
   MapPin,
   Phone,
   RefreshCw,
-  RotateCcw,
-  Search,
   ShieldCheck,
-  Tag,
   TestTube2,
   Trash2,
-  X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 
 import {
@@ -43,6 +35,9 @@ import {
   validateLabPincode,
   validateLabState,
 } from '../../components/LabModal';
+import { NetworkNameCell } from '../../components/NetworkListParts';
+import { CopyableCode } from '../../components/ui/CopyableCode';
+import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import {
   FormDrawerField,
   FormDrawerSection,
@@ -50,7 +45,18 @@ import {
 } from '../../components/ui/FormDrawerParts';
 import { Modal } from '../../components/ui/Modal';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
-import { Badge, cx } from '../../components/ui/primitives';
+import { Badge, cx, StatusDot } from '../../components/ui/primitives';
+import { activeStatus, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
+import { StatStrip } from '../../components/ui/StatStrip';
+import type { Resource } from '../../hooks/useResource';
+import {
+  filled,
+  formatDate,
+  formatExportDate,
+  formatRupees,
+  tenure,
+  timeAgo,
+} from '../../lib/format';
 import api from '../../utils/api';
 import {
   handleEmailPaste,
@@ -59,6 +65,7 @@ import {
 } from '../../utils/emailInput';
 import { getErrorMessage } from '../../utils/errors';
 import { getUploadSizeError } from '../../utils/uploadLimits';
+import { labServiceStats } from '../operationsStats';
 
 /** A titled card (same look as the Web App's Settings sections). */
 function InfoCard({
@@ -130,47 +137,38 @@ export interface LabServiceItem {
   status: 'ACTIVE' | 'INACTIVE';
   description?: string | null;
   created_at?: string;
+  updated_at?: string;
 }
 
-type ServiceSort = 'name' | 'price-desc' | 'price-asc' | 'newest';
-const SERVICE_PAGE_SIZE = 10;
+const SERVICE_FACETS: Facet<LabServiceItem>[] = [
+  {
+    id: 'category',
+    label: 'Category',
+    allLabel: 'All categories',
+    quick: true,
+    value: (s) => filled(s.category) ?? 'Uncategorized',
+  },
+  {
+    id: 'sample',
+    label: 'Sample type',
+    allLabel: 'All sample types',
+    value: (s) => filled(s.sample_type) ?? 'Not specified',
+  },
+];
+
+const SERVICE_COLUMN_GROUPS = [
+  { id: 'details', label: 'Service details', description: 'What is tested and what it costs.' },
+  {
+    id: 'record',
+    label: 'Status & added',
+    description: 'Whether it is active, and when it was added.',
+  },
+];
 
 const servicePriceOf = (s: LabServiceItem) => {
   const n = Number(s.price);
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
-const formatRupee = (n: number) =>
-  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const formatServicePrice = (s: LabServiceItem) => formatRupee(servicePriceOf(s));
-
-/** Test tube tile in front of a service name. */
-function ServiceIcon() {
-  return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-gradient-to-br from-blue-50 to-white text-blue-600">
-      <TestTube2 size={14} aria-hidden="true" />
-    </span>
-  );
-}
-
-/** Active / Inactive status with a dot. */
-function StatusPill({ active }: { active: boolean }) {
-  return (
-    <span
-      className={cx(
-        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
-        active
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-          : 'border-slate-200 bg-slate-100 text-slate-600',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cx('h-1.5 w-1.5 rounded-full', active ? 'bg-emerald-500' : 'bg-slate-400')}
-      />
-      {active ? 'Active' : 'Inactive'}
-    </span>
-  );
-}
 
 const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -193,13 +191,11 @@ export default function LabProfilePage() {
   const [services, setServices] = useState<LabServiceItem[]>([]);
   const [servicesLoading, setServicesLoading] = useState(false);
   const [servicesLoaded, setServicesLoaded] = useState(false);
-  const [serviceSearch, setServiceSearch] = useState('');
+  const [servicesError, setServicesError] = useState('');
+  const [servicesSyncedAt, setServicesSyncedAt] = useState<number | null>(null);
   const [serviceStatusFilter, setServiceStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>(
     'ALL',
   );
-  const [serviceCategoryFilter, setServiceCategoryFilter] = useState('');
-  const [serviceSort, setServiceSort] = useState<ServiceSort>('name');
-  const [servicePage, setServicePage] = useState(1);
   const [viewingService, setViewingService] = useState<LabServiceItem | null>(null);
 
   // Edit Drawer State
@@ -255,9 +251,12 @@ export default function LabProfilePage() {
       const res = await api.get<LabServiceItem[]>('lab-portal/services');
       const list = Array.isArray(res.data) ? res.data : [];
       setServices(list);
+      setServicesError('');
+      setServicesSyncedAt(Date.now());
       setServicesLoaded(true);
-    } catch {
+    } catch (err: unknown) {
       setServices([]);
+      setServicesError(getErrorMessage(err, 'Failed to load services.'));
       setServicesLoaded(true);
     } finally {
       setServicesLoading(false);
@@ -421,37 +420,25 @@ export default function LabProfilePage() {
     }
   };
 
-  // Filtered and sorted services for the Services & Catalog tab
-  const filteredServices = useMemo(() => {
-    const term = serviceSearch.trim().toLowerCase();
-    const list = services.filter((s) => {
-      const matchesSearch =
-        !term ||
-        s.name.toLowerCase().includes(term) ||
-        Boolean(s.service_code?.toLowerCase().includes(term)) ||
-        Boolean(s.category?.toLowerCase().includes(term));
-      const matchesStatus = serviceStatusFilter === 'ALL' || s.status === serviceStatusFilter;
-      const matchesCategory =
-        !serviceCategoryFilter || (s.category ?? 'Uncategorized') === serviceCategoryFilter;
-      return matchesSearch && matchesStatus && matchesCategory;
-    });
-    const byName = (x: LabServiceItem, y: LabServiceItem) => x.name.localeCompare(y.name);
-    return [...list].sort((x, y) => {
-      if (serviceSort === 'price-desc')
-        return servicePriceOf(y) - servicePriceOf(x) || byName(x, y);
-      if (serviceSort === 'price-asc') return servicePriceOf(x) - servicePriceOf(y) || byName(x, y);
-      if (serviceSort === 'newest')
-        return (y.created_at ?? '').localeCompare(x.created_at ?? '') || byName(x, y);
-      return byName(x, y);
-    });
-  }, [services, serviceSearch, serviceStatusFilter, serviceCategoryFilter, serviceSort]);
-
-  const serviceCategories = useMemo(
+  // Services & Catalog tab: the same list, filters and summary as the Web App's lists.
+  const servicesResource: Resource<LabServiceItem> = {
+    items: services,
+    loading: servicesLoading,
+    error: servicesError,
+    syncedAt: servicesSyncedAt,
+    refresh: fetchServices,
+  };
+  const serviceStats = useMemo(
     () =>
-      Array.from(new Set(services.map((s) => s.category ?? 'Uncategorized'))).sort((x, y) =>
-        x.localeCompare(y),
+      labServiceStats(
+        services.map((s) => ({
+          ...s,
+          created_at: s.created_at ?? '',
+          updated_at: s.updated_at ?? s.created_at ?? '',
+        })),
+        new Date(servicesSyncedAt ?? 0),
       ),
-    [services],
+    [services, servicesSyncedAt],
   );
 
   if (loading) {
@@ -498,65 +485,91 @@ export default function LabProfilePage() {
     { value: 'location', label: 'Location & Coordinates', icon: Compass },
   ];
 
-  const statusCount = (st: 'ALL' | 'ACTIVE' | 'INACTIVE') =>
-    st === 'ALL' ? services.length : services.filter((s) => s.status === st).length;
-
-  const hasServiceFilters =
-    Boolean(serviceSearch) || serviceStatusFilter !== 'ALL' || Boolean(serviceCategoryFilter);
-  const resetServiceFilters = () => {
-    setServiceSearch('');
-    setServiceStatusFilter('ALL');
-    setServiceCategoryFilter('');
-    setServicePage(1);
-  };
-  const servicePageCount = Math.max(1, Math.ceil(filteredServices.length / SERVICE_PAGE_SIZE));
-  const currentServicePage = Math.min(servicePage, servicePageCount);
-  const pagedServices = filteredServices.slice(
-    (currentServicePage - 1) * SERVICE_PAGE_SIZE,
-    currentServicePage * SERVICE_PAGE_SIZE,
-  );
-  const pricedServices = services.map(servicePriceOf).filter((v) => v > 0);
-  const serviceSummary: {
-    id: string;
-    label: string;
-    value: string | number;
-    note: string;
-    icon: LucideIcon;
-    tone: string;
-  }[] = [
+  const serviceColumns: Column<LabServiceItem>[] = [
     {
-      id: 'total',
-      label: 'Listed tests',
-      value: services.length,
-      note: 'In your catalog',
-      icon: FlaskConical,
-      tone: 'border-blue-100 bg-blue-50 text-blue-700',
+      id: 'name',
+      header: 'Service Name',
+      group: 'details',
+      hideable: false,
+      sort: (s) => s.name.toLowerCase(),
+      exportAs: [
+        { header: 'Service Name', value: (s) => s.name },
+        { header: 'Service Code', value: (s) => s.service_code },
+      ],
+      cell: (s) => (
+        <NetworkNameCell
+          name={s.name}
+          {...(s.service_code
+            ? { code: s.service_code, codeLabel: 'service code' }
+            : { sub: 'No code' })}
+          onOpen={() => setViewingService(s)}
+        />
+      ),
     },
     {
-      id: 'active',
-      label: 'Active',
-      value: statusCount('ACTIVE'),
-      note: 'Open to doctor referrals',
-      icon: Check,
-      tone: 'border-emerald-100 bg-emerald-50 text-emerald-700',
+      id: 'category',
+      header: 'Service Category',
+      group: 'details',
+      sort: (s) => (s.category ?? '').toLowerCase(),
+      exportValue: (s) => s.category,
+      cell: (s) =>
+        s.category ? (
+          <span className="font-medium text-slate-900">{s.category}</span>
+        ) : (
+          <span className="ui-muted">Uncategorized</span>
+        ),
     },
     {
-      id: 'categories',
-      label: 'Categories',
-      value: new Set(services.map((s) => s.category).filter(Boolean)).size,
-      note: 'Distinct test groups',
-      icon: Tag,
-      tone: 'border-violet-100 bg-violet-50 text-violet-700',
+      id: 'sample_type',
+      header: 'Sample Type',
+      group: 'details',
+      hideBelow: 'lg',
+      sort: (s) => (s.sample_type ?? '').toLowerCase(),
+      exportValue: (s) => s.sample_type,
+      cell: (s) =>
+        s.sample_type ? (
+          <span className="inline-flex items-center gap-1.5 text-slate-700">
+            <TestTube2 size={12} className="shrink-0 text-slate-400" aria-hidden="true" />
+            {s.sample_type}
+          </span>
+        ) : (
+          <span className="ui-muted">Not specified</span>
+        ),
     },
     {
       id: 'price',
-      label: 'Average price',
-      value: pricedServices.length
-        ? formatRupee(pricedServices.reduce((x, y) => x + y, 0) / pricedServices.length)
-        : '—',
-      note: pricedServices.length ? 'Of priced tests' : 'No prices set yet',
-      icon: IndianRupee,
-      tone: 'border-amber-100 bg-amber-50 text-amber-700',
+      header: 'Service Price',
+      group: 'details',
+      sort: servicePriceOf,
+      exportValue: servicePriceOf,
+      cell: (s) => (
+        <span
+          className={
+            servicePriceOf(s) > 0
+              ? 'font-semibold text-slate-900 tabular-nums'
+              : 'ui-muted tabular-nums'
+          }
+        >
+          {formatRupees(servicePriceOf(s))}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      group: 'record',
+      sort: (s) => s.status,
+      exportValue: (s) => (s.status === 'ACTIVE' ? 'Active' : 'Inactive'),
+      cell: (s) => <StatusDot active={s.status === 'ACTIVE'} />,
+    },
+    {
+      id: 'tenure',
+      header: 'Added',
+      group: 'record',
+      hideBelow: 'xl',
+      sort: (s) => -new Date(s.created_at ?? 0).getTime(),
+      exportValue: (s) => formatExportDate(s.created_at),
+      cell: (s) => tenure(s.created_at, 'New service'),
     },
   ];
 
@@ -849,390 +862,66 @@ export default function LabProfilePage() {
 
       {/* ── TAB 2: Services & Test Catalog ── */}
       {activeTab === 'services' && (
-        <InfoCard
-          icon={FlaskConical}
-          title="Listed Laboratory Services & Diagnostic Tests"
-          description="Diagnostic menu offered by this center for doctor referrals and patient sample collections."
-          action={
-            <button
-              type="button"
-              onClick={() => {
-                void navigate('/client/services');
-              }}
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:self-auto"
-            >
-              <span>Edit Services in Catalog</span>
-              <ExternalLink size={11} />
-            </button>
-          }
-        >
-          <div className="space-y-3">
-            {/* Summary tiles */}
-            <ul
-              aria-label="Catalog summary"
-              className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 lg:grid-cols-4"
-            >
-              {serviceSummary.map(({ id, label, value, note, icon: Icon, tone }) => (
-                <li
-                  key={id}
-                  className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50/80 px-3.5 py-3 shadow-2xs"
-                >
-                  <span
-                    className={cx(
-                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
-                      tone,
-                    )}
-                  >
-                    <Icon size={16} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[11px] font-medium text-slate-500">
-                      {label}
-                    </span>
-                    <span className="block text-lg leading-6 font-bold text-slate-900 tabular-nums">
-                      {servicesLoaded ? value : '…'}
-                    </span>
-                    <span className="block truncate text-[10.5px] text-slate-400">{note}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            {/* Toolbar: status segments, search, category, sort */}
-            <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5">
-              <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
-                <div
-                  role="tablist"
-                  aria-label="Service status"
-                  className="ui-scroll-x flex shrink-0 gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs"
-                >
-                  {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((st) => {
-                    const on = serviceStatusFilter === st;
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        role="tab"
-                        aria-selected={on}
-                        onClick={() => {
-                          setServiceStatusFilter(st);
-                          setServicePage(1);
-                        }}
-                        className={cx(
-                          'inline-flex h-7.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors',
-                          on
-                            ? 'bg-blue-600 text-white shadow-2xs'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                        )}
-                      >
-                        {st === 'ALL' ? 'All' : st === 'ACTIVE' ? 'Active' : 'Inactive'}
-                        <span
-                          className={cx(
-                            'rounded-full px-1.5 text-[10px] tabular-nums',
-                            on ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500',
-                          )}
-                        >
-                          {servicesLoaded ? statusCount(st) : '…'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <label className="relative block min-w-0 flex-1">
-                  <span className="sr-only">Search services</span>
-                  <Search
-                    size={14}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
-                  />
-                  <input
-                    type="search"
-                    value={serviceSearch}
-                    onChange={(e) => {
-                      setServiceSearch(e.target.value);
-                      setServicePage(1);
-                    }}
-                    placeholder="Search tests by name, code or category…"
-                    className="h-8.5 w-full rounded-lg border border-slate-200 bg-white pr-8 pl-8.5 text-xs text-slate-800 shadow-2xs transition-all placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-                  />
-                  {serviceSearch && (
-                    <button
-                      type="button"
-                      aria-label="Clear search"
-                      onClick={() => setServiceSearch('')}
-                      className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </label>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="relative">
-                    <span className="sr-only">Category</span>
-                    <select
-                      value={serviceCategoryFilter}
-                      onChange={(e) => {
-                        setServiceCategoryFilter(e.target.value);
-                        setServicePage(1);
-                      }}
-                      className={cx(
-                        'h-8.5 cursor-pointer appearance-none rounded-lg border pr-7 pl-3 text-xs font-medium shadow-2xs focus:ring-2 focus:ring-blue-100 focus:outline-none',
-                        serviceCategoryFilter
-                          ? 'border-blue-300 bg-blue-50 text-blue-700'
-                          : 'border-slate-200 bg-white text-slate-700',
-                      )}
-                    >
-                      <option value="">All categories</option>
-                      {serviceCategories.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={13}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-slate-400"
-                    />
-                  </label>
-                  <label className="relative">
-                    <span className="sr-only">Sort by</span>
-                    <ArrowUpDown
-                      size={13}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400"
-                    />
-                    <select
-                      value={serviceSort}
-                      onChange={(e) => setServiceSort(e.target.value as ServiceSort)}
-                      className="h-8.5 cursor-pointer appearance-none rounded-lg border border-slate-200 bg-white pr-7 pl-7.5 text-xs font-medium text-slate-700 shadow-2xs focus:ring-2 focus:ring-blue-100 focus:outline-none"
-                    >
-                      <option value="name">Name A–Z</option>
-                      <option value="price-desc">Price: high to low</option>
-                      <option value="price-asc">Price: low to high</option>
-                      <option value="newest">Newest first</option>
-                    </select>
-                    <ChevronDown
-                      size={13}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-slate-400"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                <span aria-live="polite">
-                  Showing{' '}
-                  <strong className="font-semibold text-slate-800 tabular-nums">
-                    {filteredServices.length}
-                  </strong>{' '}
-                  of <span className="tabular-nums">{services.length}</span> services
-                </span>
-                {serviceCategoryFilter && (
-                  <button
-                    type="button"
-                    onClick={() => setServiceCategoryFilter('')}
-                    aria-label={`Remove category filter ${serviceCategoryFilter}`}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-100"
-                  >
-                    {serviceCategoryFilter} <X size={10} />
-                  </button>
-                )}
-                {hasServiceFilters && (
-                  <button
-                    type="button"
-                    onClick={resetServiceFilters}
-                    className="ml-auto inline-flex cursor-pointer items-center gap-1 font-semibold text-blue-600 hover:text-blue-700"
-                  >
-                    <RotateCcw size={11} /> Reset filters
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Table (cards on phones) */}
-            <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs">
-              {servicesLoading ? (
-                <div className="space-y-2 p-3" aria-busy="true" aria-label="Loading services">
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="h-11 animate-pulse rounded-lg bg-slate-100" />
-                  ))}
-                </div>
-              ) : filteredServices.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
-                    <TestTube2 size={20} />
-                  </span>
-                  <span className="text-sm font-semibold text-slate-800">No services found</span>
-                  <p className="max-w-xs text-[11.5px] text-slate-500">
-                    {hasServiceFilters
-                      ? 'No diagnostic tests match these filters.'
-                      : 'No services are currently configured for this facility.'}
-                  </p>
-                  {hasServiceFilters && (
-                    <button
-                      type="button"
-                      onClick={resetServiceFilters}
-                      className="mt-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
-                    >
-                      <RotateCcw size={12} /> Clear filters
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <ul className="m-0 list-none divide-y divide-slate-100 p-0 md:hidden">
-                    {pagedServices.map((svc) => (
-                      <li key={svc.id}>
-                        <button
-                          type="button"
-                          onClick={() => setViewingService(svc)}
-                          className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left hover:bg-slate-50"
-                        >
-                          <ServiceIcon />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-xs font-semibold text-slate-900">
-                              {svc.name}
-                            </span>
-                            <span className="block truncate text-[11px] text-slate-500">
-                              {svc.category ?? 'Uncategorized'} · {formatServicePrice(svc)}
-                            </span>
-                          </span>
-                          <StatusPill active={svc.status === 'ACTIVE'} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="hidden overflow-x-auto md:block">
-                    <table className="w-full text-left text-xs" aria-label="Listed services">
-                      <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase">
-                          <th scope="col" className="px-4 py-2.5">
-                            Service / Test
-                          </th>
-                          <th scope="col" className="px-4 py-2.5">
-                            Category
-                          </th>
-                          <th scope="col" className="hidden px-4 py-2.5 lg:table-cell">
-                            Sample
-                          </th>
-                          <th scope="col" className="px-4 py-2.5 text-right">
-                            Price
-                          </th>
-                          <th scope="col" className="px-4 py-2.5">
-                            Status
-                          </th>
-                          <th scope="col" className="px-4 py-2.5 text-right">
-                            <span className="sr-only">Actions</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {pagedServices.map((svc) => (
-                          <tr
-                            key={svc.id}
-                            onClick={() => setViewingService(svc)}
-                            className="group cursor-pointer transition-colors hover:bg-blue-50/40"
-                          >
-                            <td className="px-4 py-2.5">
-                              <span className="flex min-w-0 items-center gap-2.5">
-                                <ServiceIcon />
-                                <span className="min-w-0">
-                                  <span className="block truncate font-semibold text-slate-900">
-                                    {svc.name}
-                                  </span>
-                                  <span className="block font-mono text-[10.5px] text-slate-400">
-                                    {svc.service_code ?? 'No code'}
-                                  </span>
-                                </span>
-                              </span>
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {svc.category ? (
-                                <span className="inline-flex items-center gap-1 rounded-md border border-blue-100 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                                  <Tag size={10} />
-                                  <span>{svc.category}</span>
-                                </span>
-                              ) : (
-                                <span className="text-slate-400">Uncategorized</span>
-                              )}
-                            </td>
-                            <td className="hidden px-4 py-2.5 text-slate-600 lg:table-cell">
-                              {svc.sample_type ? (
-                                <span className="inline-flex items-center gap-1.5">
-                                  <TestTube2 size={12} className="text-slate-400" />
-                                  {svc.sample_type}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400">Not specified</span>
-                              )}
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-semibold text-slate-900 tabular-nums">
-                              {formatServicePrice(svc)}
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <StatusPill active={svc.status === 'ACTIVE'} />
-                            </td>
-                            <td className="px-4 py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setViewingService(svc);
-                                }}
-                                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 text-[11px] font-semibold text-slate-500 transition-colors group-hover:border-slate-200 group-hover:bg-white hover:text-blue-700"
-                                aria-label={`View details of ${svc.name}`}
-                              >
-                                <Eye size={13} />
-                                <span className="hidden xl:inline">View</span>
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <nav
-                    aria-label="Service pages"
-                    className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-2 text-[11px] text-slate-500"
-                  >
-                    <span className="tabular-nums">
-                      {(currentServicePage - 1) * SERVICE_PAGE_SIZE + 1}–
-                      {Math.min(currentServicePage * SERVICE_PAGE_SIZE, filteredServices.length)} of{' '}
-                      {filteredServices.length}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label="Previous page"
-                        disabled={currentServicePage <= 1}
-                        onClick={() => setServicePage(currentServicePage - 1)}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <ChevronLeft size={14} />
-                      </button>
-                      <span className="px-1.5 font-medium text-slate-700 tabular-nums">
-                        {currentServicePage} / {servicePageCount}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Next page"
-                        disabled={currentServicePage >= servicePageCount}
-                        onClick={() => setServicePage(currentServicePage + 1)}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <ChevronRight size={14} />
-                      </button>
-                    </span>
-                  </nav>
-                </>
-              )}
-            </div>
-          </div>
-        </InfoCard>
+        <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs">
+          <DataView<LabServiceItem>
+            layout="workspace"
+            accent="teal"
+            prefsKey="lab-client-profile-services"
+            canCreate={false}
+            canUpdate={false}
+            canDelete={false}
+            columnGroups={SERVICE_COLUMN_GROUPS}
+            summary={
+              // Nothing to count when the list itself failed to load; the table shows the error.
+              servicesError && !servicesSyncedAt ? null : (
+                <StatStrip
+                  label="Listed services summary"
+                  items={serviceStats}
+                  loading={!servicesSyncedAt}
+                />
+              )
+            }
+            title="Listed Laboratory Services"
+            titleTag="Diagnostic Tests"
+            subtitle="Diagnostic menu offered by this center for doctor referrals and patient sample collections."
+            icon={FlaskConical}
+            noun="service"
+            nounPlural="services"
+            resource={servicesResource}
+            tabs={(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((st) => ({
+              id: st,
+              label: st === 'ALL' ? 'All Services' : st === 'ACTIVE' ? 'Active' : 'Inactive',
+              count:
+                st === 'ALL' ? services.length : services.filter((s) => s.status === st).length,
+            }))}
+            activeTab={serviceStatusFilter}
+            onTabChange={(id) => setServiceStatusFilter(id as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+            tabFilter={(s, tab) => s.status === tab}
+            searchPlaceholder="Search tests by name, code or category…"
+            searchFields={(s) => [s.name, s.service_code, s.category, s.sample_type, s.description]}
+            facets={SERVICE_FACETS}
+            dateOf={(s) => s.created_at}
+            dateLabel="Added"
+            columns={serviceColumns}
+            extraActions={
+              <button
+                type="button"
+                onClick={() => {
+                  void navigate('/client/services');
+                }}
+                className={headerButtonClass.secondary}
+              >
+                <ExternalLink size={13} className="text-blue-600" />
+                <span>Edit Services in Catalog</span>
+              </button>
+            }
+            onRowClick={(svc) => setViewingService(svc)}
+            activeId={viewingService?.id ?? null}
+            nameOf={(s) => s.name}
+            emptyTitle="No services are configured for this facility"
+            emptyHint='Add diagnostic tests from "Edit Services in Catalog".'
+          />
+        </div>
       )}
 
       {/* ── TAB 3: Operating Schedule ── */}
@@ -1696,116 +1385,25 @@ export default function LabProfilePage() {
         </form>
       </Modal>
 
-      {/* ── View Service Details drawer ── */}
-      <Modal
-        variant="drawer"
-        size="xl"
-        open={Boolean(viewingService)}
-        onClose={() => setViewingService(null)}
-        className="ui-form-drawer"
-        title={
-          <FormDrawerTitle
-            icon={<FlaskConical size={19} />}
-            title={viewingService?.name ?? 'Service Details'}
-            subtitle="Facility diagnostic catalog item"
-          />
-        }
-      >
-        {viewingService && (
-          <div className="ui-modal-form">
-            <div className="ui-modal-body text-xs">
-              {/* Status & Price */}
-              <div className="ui-form-card flex-row! items-center justify-between">
-                <div>
-                  <span className="block text-[11px] font-medium text-slate-500">
-                    Standard Rate
-                  </span>
-                  <span className="flex items-center text-lg font-bold text-slate-900">
-                    <IndianRupee size={15} className="mr-0.5 text-slate-500" />
-                    {viewingService.price !== undefined && viewingService.price !== null
-                      ? Number(viewingService.price).toFixed(2)
-                      : '0.00'}
-                  </span>
-                </div>
-                <Badge tone={viewingService.status === 'ACTIVE' ? 'green' : 'neutral'}>
-                  <span
-                    className={cx(
-                      'mr-1 inline-block h-1.5 w-1.5 rounded-full',
-                      viewingService.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400',
-                    )}
-                  />
-                  <span>
-                    {viewingService.status === 'ACTIVE' ? 'Active in Catalog' : 'Inactive'}
-                  </span>
-                </Badge>
-              </div>
-
-              <FormDrawerSection icon={<Tag size={13} />} title="Specifications">
-                <div className="ui-form-grid">
-                  <div>
-                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
-                      Service Code
-                    </span>
-                    <span className="font-mono font-semibold text-slate-800">
-                      {viewingService.service_code ?? '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
-                      Category
-                    </span>
-                    <span className="font-medium text-slate-800">
-                      {viewingService.category ?? 'General'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
-                      Sample Specimen
-                    </span>
-                    <span className="font-medium text-slate-800">
-                      {viewingService.sample_type ?? '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
-                      Catalog ID
-                    </span>
-                    <span className="font-mono text-[11px] text-slate-600">
-                      {viewingService.id}
-                    </span>
-                  </div>
-                </div>
-              </FormDrawerSection>
-
-              <FormDrawerSection
-                icon={<TestTube2 size={13} />}
-                title="Description & Clinical Notes"
-              >
-                <p className="leading-relaxed whitespace-pre-wrap text-slate-700">
-                  {viewingService.description ?? (
-                    <span className="text-slate-400 italic">
-                      No description provided for this diagnostic service.
-                    </span>
-                  )}
-                </p>
-              </FormDrawerSection>
-
-              {viewingService.created_at && (
-                <div className="px-1 text-[11px] text-slate-400">
-                  Added to catalog on{' '}
-                  {new Date(viewingService.created_at).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="ui-modal-foot">
-              <span className="ui-form-foot-note" />
-              <div className="ui-form-foot-actions">
-                <button type="button" className="ui-btn" onClick={() => setViewingService(null)}>
+      {/* ── View Service Details drawer (the Web App's view drawer) ── */}
+      {viewingService &&
+        createPortal(
+          <ProfileDrawer
+            open
+            onClose={() => setViewingService(null)}
+            label="Service details"
+            profile={{
+              name: viewingService.name,
+              sub: filled(viewingService.service_code) ?? 'Lab catalog service',
+              status: activeStatus(viewingService.status === 'ACTIVE'),
+            }}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-neutral"
+                  onClick={() => setViewingService(null)}
+                >
                   Close
                 </button>
                 <button
@@ -1816,13 +1414,60 @@ export default function LabProfilePage() {
                     void navigate('/client/services');
                   }}
                 >
-                  <span>Manage in Services & Tests</span>
+                  Manage in Services & Tests
                 </button>
-              </div>
-            </div>
-          </div>
+              </>
+            }
+          >
+            <ProfileSection
+              title="Service details"
+              rows={[
+                {
+                  label: 'Standard rate',
+                  mark: '₹',
+                  value: formatRupees(servicePriceOf(viewingService)),
+                },
+                {
+                  label: 'Category',
+                  value: filled(viewingService.category),
+                  empty: 'Uncategorized',
+                },
+                {
+                  label: 'Sample specimen',
+                  value: filled(viewingService.sample_type),
+                  empty: 'Not specified',
+                },
+                {
+                  label: 'Catalog ID',
+                  mark: 'ID',
+                  value: <CopyableCode code={viewingService.id} label="catalog ID" />,
+                },
+                {
+                  label: 'Description',
+                  empty: 'No description added',
+                  value: filled(viewingService.description) && (
+                    <span className="profile-row-note">{viewingService.description}</span>
+                  ),
+                },
+              ]}
+            />
+            <ProfileSection
+              title="Status & changes"
+              rows={[
+                {
+                  label: 'Status',
+                  value: <StatusDot active={viewingService.status === 'ACTIVE'} />,
+                },
+                {
+                  label: 'Added on',
+                  value: viewingService.created_at && formatDate(viewingService.created_at),
+                  sub: viewingService.created_at && timeAgo(viewingService.created_at),
+                },
+              ]}
+            />
+          </ProfileDrawer>,
+          document.body,
         )}
-      </Modal>
     </div>
   );
 }

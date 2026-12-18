@@ -10,7 +10,6 @@ import {
   EyeOff,
   FileCheck2,
   FlaskConical,
-  IndianRupee,
   ListChecks,
   Mail,
   MapPin,
@@ -19,12 +18,15 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 
-import { Modal } from '../../components/ui/Modal';
+import { CopyableCode } from '../../components/ui/CopyableCode';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
-import { Badge, cx, StatusDot } from '../../components/ui/primitives';
+import { cx, StatusDot } from '../../components/ui/primitives';
+import { activeStatus, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { filled, formatDate, formatRupees, timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 
@@ -596,120 +598,82 @@ export default function LabDashboardPage() {
         </div>
       </div>
 
-      {/* ── View Investigation Details Drawer ── */}
-      <Modal
-        variant="drawer"
-        size="xl"
-        open={Boolean(viewingRecentService)}
-        onClose={() => setViewingRecentService(null)}
-        title={
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
-              <FlaskConical size={16} />
-            </div>
-            <div>
-              <div className="text-sm leading-snug font-semibold text-slate-900">
-                {viewingRecentService?.name ?? 'Investigation Details'}
-              </div>
-              <div className="text-[11px] font-normal text-slate-500">
-                Laboratory catalog service details
-              </div>
-            </div>
-          </div>
-        }
-      >
-        {viewingRecentService && (
-          <div className="space-y-4 overflow-y-auto p-5 text-xs sm:p-6">
-            {/* Header Status & Price Banner */}
-            <div className="flex items-center justify-between rounded-lg border border-slate-200/90 bg-slate-50 p-3.5">
-              <div>
-                <span className="block text-[11px] font-medium text-slate-500">Catalog Price</span>
-                <span className="flex items-center text-lg font-bold text-slate-900">
-                  <IndianRupee size={15} className="mr-0.5 text-slate-500" />
-                  {Number(viewingRecentService.price) > 0
-                    ? Number(viewingRecentService.price).toFixed(2)
-                    : 'Standard'}
-                </span>
-              </div>
-              <Badge tone={viewingRecentService.status === 'ACTIVE' ? 'green' : 'neutral'}>
-                <span
-                  className={cx(
-                    'mr-1 inline-block h-1.5 w-1.5 rounded-full',
-                    viewingRecentService.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400',
-                  )}
-                />
-                <span>
-                  {viewingRecentService.status === 'ACTIVE' ? 'Active in Catalog' : 'Inactive'}
-                </span>
-              </Badge>
-            </div>
-
-            {/* Service Information Grid */}
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-100 bg-white p-3">
-              <div>
-                <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
-                  Investigation Name
-                </span>
-                <span className="font-semibold text-slate-800">{viewingRecentService.name}</span>
-              </div>
-              <div>
-                <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
-                  Investigation ID
-                </span>
-                <span className="font-mono text-[11px] text-slate-600">
-                  {viewingRecentService.id}
-                </span>
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="rounded-lg border border-slate-100 bg-white p-3">
-              <span className="mb-1 block text-[11px] font-medium text-slate-400">Description</span>
-              <p className="leading-relaxed text-slate-700">
-                {viewingRecentService.description ?? (
-                  <span className="text-slate-400 italic">
-                    No description provided for this diagnostic service.
-                  </span>
-                )}
-              </p>
-            </div>
-
-            {/* Created Timestamp */}
-            {viewingRecentService.created_at && (
-              <div className="px-1 text-[11px] text-slate-400">
-                Added on{' '}
-                {new Date(viewingRecentService.created_at).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'short',
-                  day: 'numeric',
-                })}
-              </div>
-            )}
-
-            {/* Footer Actions */}
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
-              <button
-                type="button"
-                onClick={() => setViewingRecentService(null)}
-                className="h-8 cursor-pointer rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setViewingRecentService(null);
-                  void navigate('/client/services');
-                }}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700"
-              >
-                <span>Manage in Catalog</span>
-                <ArrowRight size={12} />
-              </button>
-            </div>
-          </div>
+      {/* ── View Investigation Details Drawer (the Web App's view drawer) ── */}
+      {viewingRecentService &&
+        createPortal(
+          <ProfileDrawer
+            open
+            onClose={() => setViewingRecentService(null)}
+            label="Investigation details"
+            profile={{
+              name: viewingRecentService.name,
+              sub: 'Lab catalog service',
+              status: activeStatus(viewingRecentService.status === 'ACTIVE'),
+            }}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-neutral"
+                  onClick={() => setViewingRecentService(null)}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-primary"
+                  onClick={() => {
+                    setViewingRecentService(null);
+                    void navigate('/client/services');
+                  }}
+                >
+                  Manage in Catalog
+                </button>
+              </>
+            }
+          >
+            <ProfileSection
+              title="Service details"
+              rows={[
+                {
+                  label: 'Catalog price',
+                  mark: '₹',
+                  value:
+                    Number(viewingRecentService.price) > 0
+                      ? formatRupees(viewingRecentService.price)
+                      : 'Standard rate',
+                },
+                {
+                  label: 'Catalog ID',
+                  mark: 'ID',
+                  value: <CopyableCode code={viewingRecentService.id} label="catalog ID" />,
+                },
+                {
+                  label: 'Description',
+                  empty: 'No description added',
+                  value: filled(viewingRecentService.description) && (
+                    <span className="profile-row-note">{viewingRecentService.description}</span>
+                  ),
+                },
+              ]}
+            />
+            <ProfileSection
+              title="Status & changes"
+              rows={[
+                {
+                  label: 'Status',
+                  value: <StatusDot active={viewingRecentService.status === 'ACTIVE'} />,
+                },
+                {
+                  label: 'Added on',
+                  value: formatDate(viewingRecentService.created_at),
+                  sub: timeAgo(viewingRecentService.created_at),
+                },
+              ]}
+            />
+          </ProfileDrawer>,
+          document.body,
         )}
-      </Modal>
     </div>
   );
 }

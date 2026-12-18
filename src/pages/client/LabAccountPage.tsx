@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Hash,
   KeyRound,
   Loader2,
   Lock,
@@ -26,6 +27,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { CopyableCode } from '../../components/ui/CopyableCode';
 import {
   FormDrawerField,
   FormDrawerSection,
@@ -33,7 +35,8 @@ import {
 } from '../../components/ui/FormDrawerParts';
 import { Modal } from '../../components/ui/Modal';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
-import { Badge, cx } from '../../components/ui/primitives';
+import { Badge, cx, StatusDot } from '../../components/ui/primitives';
+import { timeAgo, titleCase } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { getUploadSizeError } from '../../utils/uploadLimits';
@@ -53,7 +56,7 @@ function InfoCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-slate-200/80 bg-white shadow-2xs">
+    <section className="flex flex-col rounded-xl border border-slate-200/80 bg-white shadow-2xs transition-colors hover:border-slate-300/80">
       <div className="flex flex-col justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700">
@@ -66,18 +69,46 @@ function InfoCard({
         </div>
         {action}
       </div>
-      <div className="p-4">{children}</div>
+      <div className="flex-1 px-4 py-3">{children}</div>
     </section>
   );
 }
 
 /** One label / value line inside an InfoCard. */
-function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+function InfoRow({
+  label,
+  icon: Icon,
+  children,
+}: {
+  label: string;
+  icon?: LucideIcon;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-slate-100 py-2.5 text-xs first:pt-0 last:border-b-0 last:pb-0">
-      <span className="shrink-0 font-medium text-slate-500">{label}</span>
+    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-slate-100 py-2.5 text-xs last:border-b-0">
+      <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-slate-500">
+        {Icon && <Icon size={13} className="text-slate-400" aria-hidden="true" />}
+        {label}
+      </span>
       <span className="min-w-0 text-right">{children}</span>
     </div>
+  );
+}
+
+/** A date with how long ago it was underneath, e.g. "Dec 18, 2026, 12:16 PM" / "2 hours ago". */
+function WhenValue({
+  iso,
+  format,
+}: {
+  iso: string | null | undefined;
+  format: (iso?: string | null) => string;
+}) {
+  if (!iso) return <span className="text-slate-400 italic">Not recorded</span>;
+  return (
+    <span className="flex flex-col items-end leading-tight">
+      <span className="font-semibold text-slate-900">{format(iso)}</span>
+      <span className="mt-0.5 text-[11px] text-slate-400">{timeAgo(iso)}</span>
+    </span>
   );
 }
 
@@ -284,7 +315,17 @@ export default function LabAccountPage() {
     );
   }
 
-  const initials = account?.username ? account.username.slice(0, 2).toUpperCase() : 'LA';
+  // Same letters as the avatar in the top bar: first letters of the first two name parts.
+  const [firstPart, secondPart] = (account?.username ?? '').split(/[\s@._-]+/).filter(Boolean);
+  const initials = (
+    firstPart?.[0] && secondPart?.[0]
+      ? firstPart[0] + secondPart[0]
+      : (firstPart?.slice(0, 2) ?? 'LU')
+  ).toUpperCase();
+  const statusLabel = titleCase(account?.status ?? 'ACTIVE');
+  const memberSince = account?.created_at
+    ? new Date(account.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    : null;
   const isActive = (account?.status ?? 'ACTIVE').toUpperCase() === 'ACTIVE';
 
   const openPasswordDrawer = () => {
@@ -403,20 +444,24 @@ export default function LabAccountPage() {
               <h2 className="text-base leading-tight font-bold tracking-tight text-slate-900">
                 {account?.username ?? 'Laboratory User'}
               </h2>
-              <Badge tone={isActive ? 'green' : 'neutral'}>
-                <CheckCircle2 size={11} className="mr-1 inline" />
-                <span>{account?.status ?? 'ACTIVE'}</span>
-              </Badge>
+              <StatusDot active={isActive} label={statusLabel} />
               <Badge tone="blue">
                 <ShieldCheck size={11} className="mr-1 inline" />
                 <span>Verified Lab Client</span>
               </Badge>
-              <Badge tone="green">Active Session</Badge>
-              <Badge mono>CLIENT_PORTAL</Badge>
+              <Badge mono>Client Portal</Badge>
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-slate-500">
-              <Mail size={11} className="text-slate-400" />
-              <span>{account?.email ?? 'No email associated'}</span>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <Mail size={12} className="shrink-0 text-slate-400" />
+                <span className="truncate">{account?.email ?? 'No email associated'}</span>
+              </span>
+              {memberSince && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar size={12} className="text-slate-400" />
+                  <span>Member since {memberSince}</span>
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -430,11 +475,14 @@ export default function LabAccountPage() {
               {account?.lab_name ?? '—'}
             </strong>
           </div>
-          <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700">
+          <div
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700"
+            title={formatDate(account?.last_login_at)}
+          >
             <Clock size={13} className="text-blue-600" />
             <span>Last Login:</span>
             <span className="ml-0.5 font-medium text-slate-800">
-              {formatDate(account?.last_login_at)}
+              {account?.last_login_at ? timeAgo(account.last_login_at) : 'Not recorded'}
             </span>
           </div>
         </div>
@@ -469,13 +517,17 @@ export default function LabAccountPage() {
       {/* ── TAB 1: Account Overview (3 Structured Cards) ── */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-          <InfoCard icon={User} title="Identity & Credentials">
-            <InfoRow label="Portal Username">
+          <InfoCard
+            icon={User}
+            title="Identity & Credentials"
+            description="How you sign in to this portal."
+          >
+            <InfoRow label="Portal Username" icon={User}>
               <span className="truncate font-semibold text-slate-900">
                 {account?.username ?? '—'}
               </span>
             </InfoRow>
-            <InfoRow label="Official Email">
+            <InfoRow label="Official Email" icon={Mail}>
               {account?.email ? (
                 <a
                   href={`mailto:${account.email}`}
@@ -488,31 +540,39 @@ export default function LabAccountPage() {
                 <span className="text-slate-400 italic">Not configured</span>
               )}
             </InfoRow>
-            <InfoRow label="Account Status">
-              <Badge tone={isActive ? 'green' : 'neutral'}>{account?.status ?? 'ACTIVE'}</Badge>
+            <InfoRow label="Account Status" icon={CheckCircle2}>
+              <StatusDot active={isActive} label={statusLabel} />
             </InfoRow>
-            <InfoRow label="Password Status">
+            <InfoRow label="Password" icon={KeyRound}>
               {account?.must_change_password ? (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-                  <ShieldAlert size={11} className="text-amber-600" />
-                  <span>Update Required</span>
-                </span>
+                <button
+                  type="button"
+                  onClick={openPasswordDrawer}
+                  className="inline-flex cursor-pointer items-center gap-1 font-semibold text-amber-700 hover:underline"
+                >
+                  <ShieldAlert size={12} className="text-amber-600" />
+                  <span>Temporary · change now</span>
+                </button>
               ) : (
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                  <CheckCircle2 size={11} className="text-emerald-600" />
-                  <span>Custom Active</span>
+                  <CheckCircle2 size={12} className="text-emerald-600" />
+                  <span>Personal password set</span>
                 </span>
               )}
             </InfoRow>
           </InfoCard>
 
-          <InfoCard icon={Building2} title="Linked Facility">
-            <InfoRow label="Facility Name">
+          <InfoCard
+            icon={Building2}
+            title="Linked Facility"
+            description="The laboratory this account works for."
+          >
+            <InfoRow label="Facility Name" icon={Building2}>
               <span className="truncate font-semibold text-slate-900">
                 {account?.lab_name ?? '—'}
               </span>
             </InfoRow>
-            <InfoRow label="Contact Phone">
+            <InfoRow label="Contact Phone" icon={Phone}>
               {account?.lab_phone ? (
                 <a
                   href={`tel:${account.lab_phone}`}
@@ -525,12 +585,18 @@ export default function LabAccountPage() {
                 <span className="text-slate-400 italic">Not set</span>
               )}
             </InfoRow>
-            <InfoRow label="Facility Identifier">
-              <span className="max-w-[160px] truncate font-mono text-[11px] text-slate-600">
-                {account?.lab_id ?? '—'}
-              </span>
+            <InfoRow label="Facility ID" icon={Hash}>
+              {account?.lab_id ? (
+                <CopyableCode
+                  code={account.lab_id}
+                  label="facility ID"
+                  codeClassName="max-w-[150px] truncate"
+                />
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
             </InfoRow>
-            <InfoRow label="Profile Management">
+            <InfoRow label="Facility Profile" icon={ExternalLink}>
               <button
                 type="button"
                 onClick={() => {
@@ -544,25 +610,22 @@ export default function LabAccountPage() {
             </InfoRow>
           </InfoCard>
 
-          <InfoCard icon={Calendar} title="Session & Audit Log">
-            <InfoRow label="Account Created">
-              <span className="font-semibold text-slate-900">
-                {formatDate(account?.created_at)}
-              </span>
+          <InfoCard
+            icon={Calendar}
+            title="Session & Audit Log"
+            description="Sign-in activity and how it is protected."
+          >
+            <InfoRow label="Account Created" icon={Calendar}>
+              <WhenValue iso={account?.created_at} format={formatDate} />
             </InfoRow>
-            <InfoRow label="Last Active Login">
-              <span className="font-semibold text-slate-900">
-                {formatDate(account?.last_login_at)}
-              </span>
+            <InfoRow label="Last Login" icon={Clock}>
+              <WhenValue iso={account?.last_login_at} format={formatDate} />
             </InfoRow>
-            <InfoRow label="Encryption Type">
+            <InfoRow label="Sign-in Security" icon={Lock}>
               <span className="font-semibold text-slate-800">Argon2id + JWT Bearer</span>
             </InfoRow>
-            <InfoRow label="Protection Status">
-              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                <Shield size={11} className="text-emerald-600" />
-                <span>Active Protection</span>
-              </span>
+            <InfoRow label="Protection" icon={Shield}>
+              <StatusDot active label="Protected" />
             </InfoRow>
           </InfoCard>
         </div>

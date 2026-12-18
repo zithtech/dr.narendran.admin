@@ -13,20 +13,22 @@ import {
   Phone,
   RefreshCw,
   Search,
-  Stethoscope,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
 
 import { TwoLineCell } from '../../components/RecordCard';
 import type { ColumnGroup } from '../../components/ui/ColumnsPanel';
+import { CopyableCode } from '../../components/ui/CopyableCode';
 import { type Column, DataView, type DataViewTab, type Facet } from '../../components/ui/DataView';
 import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Avatar, Badge, cx } from '../../components/ui/primitives';
+import { phoneRow, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import { formatDate, monthKey, monthLabel, titleCase } from '../../lib/format';
 import api from '../../utils/api';
@@ -158,6 +160,15 @@ function openReportFile(e: React.MouseEvent<HTMLAnchorElement>, report: LabRepor
   if (!isProtectedFileUrl(report.documentUrl)) return;
   e.preventDefault();
   void openFile(report.documentUrl, report.fileName);
+}
+
+/** Opens a report from the drawer: protected files through the API, others in a new tab. */
+function viewReportFile(report: LabReport): void {
+  if (isProtectedFileUrl(report.documentUrl)) {
+    void openFile(report.documentUrl, report.fileName);
+  } else {
+    window.open(report.documentUrl, '_blank', 'noopener,noreferrer');
+  }
 }
 
 // Format file size helper
@@ -1084,211 +1095,139 @@ export default function LabReportsPage() {
         </form>
       </Modal>
 
-      {/* ── View Prescribed Investigation Details Drawer ── */}
-      <Modal
-        variant="drawer"
-        size="xl"
-        open={Boolean(viewingTest)}
-        onClose={() => setViewingTest(null)}
-        title={
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-              <FlaskConical size={16} />
-            </div>
-            <div>
-              <div className="text-sm leading-snug font-semibold text-slate-900">
-                {viewingTest?.testName ?? 'Investigation Details'}
-              </div>
-              <div className="text-[11px] font-normal text-slate-500">
-                Prescribed laboratory test order details
-              </div>
-            </div>
-          </div>
-        }
-      >
-        {viewingTest && (
-          <div className="space-y-4 overflow-y-auto p-5 text-xs sm:p-6">
-            {/* Status */}
-            <div className="flex items-center justify-between rounded-lg border border-slate-200/90 bg-slate-50 p-3.5">
-              <div>
-                <span className="block text-[11px] font-medium text-slate-500">Report Status</span>
-                <span className="text-sm font-bold text-slate-900">
-                  {isDone(viewingTest) ? 'Report Uploaded' : 'Pending Lab Upload'}
-                </span>
-              </div>
-              <Badge tone={isDone(viewingTest) ? 'green' : 'amber'}>
-                {isDone(viewingTest) ? 'Completed' : 'Pending'}
-              </Badge>
-            </div>
-
-            {/* Patient Info Card */}
+      {/* ── View Prescribed Investigation Details Drawer (the Web App's view drawer) ── */}
+      {viewingTest &&
+        createPortal(
+          <ProfileDrawer
+            open
+            onClose={() => setViewingTest(null)}
+            label="Investigation details"
+            profile={{
+              name: viewingTest.testName,
+              sub: selectedPatient?.name ?? 'Prescribed investigation',
+              status: {
+                label: isDone(viewingTest) ? 'Report uploaded' : 'Pending upload',
+                active: isDone(viewingTest),
+              },
+            }}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-neutral"
+                  onClick={() => setViewingTest(null)}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-primary"
+                  onClick={() => {
+                    const t = viewingTest;
+                    setViewingTest(null);
+                    openUploadModal(t);
+                  }}
+                >
+                  <Upload size={13} aria-hidden="true" />
+                  {isDone(viewingTest) ? 'Re-upload Report' : 'Upload Report'}
+                </button>
+              </>
+            }
+          >
+            <ProfileSection
+              title="Reach out"
+              rows={selectedPatient ? [phoneRow(selectedPatient.phone, 'Patient phone')] : []}
+            />
             {selectedPatient && (
-              <div className="rounded-lg border border-slate-200/90 bg-white p-3.5">
-                <span className="mb-2 block text-[11px] font-medium tracking-wider text-slate-500 uppercase">
-                  Patient Information
-                </span>
-                <div className="flex items-start gap-3">
-                  <Avatar name={selectedPatient.name} size={40} />
-                  <div className="flex-1 space-y-1">
-                    <div className="text-xs font-semibold text-slate-900">
-                      {selectedPatient.name}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                      {selectedPatient.gender && <span>{titleCase(selectedPatient.gender)}</span>}
-                      {selectedPatient.dateOfBirth && (
-                        <span>DOB: {selectedPatient.dateOfBirth}</span>
-                      )}
-                      {selectedPatient.bloodGroup && (
-                        <Badge tone="red">{selectedPatient.bloodGroup}</Badge>
-                      )}
-                      {selectedPatient.phone && (
-                        <span className="flex items-center gap-1">
-                          <Phone size={10} className="text-slate-400" />
-                          {selectedPatient.phone}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ProfileSection
+                title="Patient"
+                rows={[
+                  {
+                    label: 'Patient name',
+                    value: selectedPatient.name,
+                    sub: [
+                      selectedPatient.gender && titleCase(selectedPatient.gender),
+                      selectedPatient.dateOfBirth && `DOB ${selectedPatient.dateOfBirth}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  },
+                  {
+                    label: 'Blood group',
+                    value: selectedPatient.bloodGroup,
+                    empty: 'Not recorded',
+                  },
+                ]}
+              />
             )}
-
-            {/* Prescription & Doctor Specifications */}
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200/90 bg-white p-3">
-              <div>
-                <span className="mb-0.5 block text-[11px] font-medium text-slate-500">
-                  Prescribing Doctor
-                </span>
-                <div className="flex items-center gap-1 font-semibold text-slate-800">
-                  <Stethoscope size={12} className="shrink-0 text-slate-400" />
-                  <span>{doctorOf(viewingTest)}</span>
-                </div>
-                {viewingTest.doctorSpecialization && (
-                  <span className="mt-0.5 block text-[10.5px] text-slate-500">
-                    {viewingTest.doctorSpecialization}
-                  </span>
-                )}
-              </div>
-              <div>
-                <span className="mb-0.5 block text-[11px] font-medium text-slate-500">
-                  Prescription Date
-                </span>
-                <div className="flex items-center gap-1 font-medium text-slate-800">
-                  <Calendar size={12} className="shrink-0 text-slate-400" />
-                  <span>
-                    {viewingTest.prescriptionDate ? showDate(viewingTest.prescriptionDate) : '—'}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <span className="mb-0.5 block text-[11px] font-medium text-slate-500">
-                  Order / Test ID
-                </span>
-                <span className="font-mono text-[11px] text-slate-600">{viewingTest.id}</span>
-              </div>
-              <div>
-                <span className="mb-0.5 block text-[11px] font-medium text-slate-500">
-                  Prescription ID
-                </span>
-                <span className="font-mono text-[11px] text-slate-600">
-                  {viewingTest.prescriptionId}
-                </span>
-              </div>
-            </div>
-
-            {/* Doctor Instructions */}
-            <div className="rounded-lg border border-slate-200/90 bg-white p-3">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                Doctor's Clinical Instructions
-              </span>
-              <p className="leading-relaxed text-slate-700">
-                {viewingTest.instructions ?? (
-                  <span className="ui-muted">
-                    No special instructions provided by the prescribing doctor.
-                  </span>
-                )}
-              </p>
-            </div>
-
-            {/* Uploaded Files Section */}
-            <div className="rounded-lg border border-slate-200/90 bg-white p-3">
-              <span className="mb-2 block text-[11px] font-medium text-slate-500">
-                Uploaded Diagnostic Reports ({viewingTest.reports?.length ?? 0})
-              </span>
-              {viewingTest.reports && viewingTest.reports.length > 0 ? (
-                <div className="space-y-2">
-                  {viewingTest.reports.map((rpt) => (
-                    <div
-                      key={rpt.id}
-                      className="flex items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-slate-50 p-2.5"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-blue-50 text-blue-600">
-                          <Paperclip size={13} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <a
-                            href={rpt.documentUrl}
-                            onClick={(e) => openReportFile(e, rpt)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="block truncate text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline"
-                            title={rpt.fileName}
-                          >
-                            {rpt.fileName}
-                          </a>
-                          <div className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-500">
-                            <span>{formatFileSize(rpt.fileSize)}</span>
-                            {rpt.reportDate && <span>· Date: {showDate(rpt.reportDate)}</span>}
-                            <span>· By: {rpt.uploadedBy}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <a
-                        href={rpt.documentUrl}
-                        onClick={(e) => openReportFile(e, rpt)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded p-1 text-slate-400 transition-colors hover:text-blue-600"
-                        title="Open report in new tab"
-                      >
-                        <ExternalLink size={13} />
-                      </a>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="ui-muted py-1 text-[11px]">
-                  No report files have been uploaded yet for this investigation.
-                </div>
-              )}
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
-              <button
-                type="button"
-                onClick={() => setViewingTest(null)}
-                className={headerButtonClass.secondary}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const t = viewingTest;
-                  setViewingTest(null);
-                  openUploadModal(t);
-                }}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700"
-              >
-                <Upload size={12} />
-                <span>{isDone(viewingTest) ? 'Re-upload Report' : 'Upload Report'}</span>
-              </button>
-            </div>
-          </div>
+            <ProfileSection
+              title="Prescription"
+              rows={[
+                {
+                  label: 'Prescribing doctor',
+                  value: doctorOf(viewingTest),
+                  sub: viewingTest.doctorSpecialization,
+                },
+                {
+                  label: 'Prescription date',
+                  value: viewingTest.prescriptionDate && showDate(viewingTest.prescriptionDate),
+                },
+                {
+                  label: 'Prescription ID',
+                  mark: 'ID',
+                  value: viewingTest.prescriptionId && (
+                    <CopyableCode code={viewingTest.prescriptionId} label="prescription ID" />
+                  ),
+                },
+                {
+                  label: 'Order / Test ID',
+                  mark: 'Or',
+                  value: <CopyableCode code={viewingTest.id} label="test ID" />,
+                },
+                {
+                  label: "Doctor's instructions",
+                  mark: 'In',
+                  empty: 'No special instructions',
+                  value: viewingTest.instructions && (
+                    <span className="profile-row-note">{viewingTest.instructions}</span>
+                  ),
+                },
+              ]}
+            />
+            <ProfileSection
+              title={`Uploaded reports (${viewingTest.reports?.length ?? 0})`}
+              rows={
+                viewingTest.reports && viewingTest.reports.length > 0
+                  ? viewingTest.reports.map((rpt, i) => ({
+                      label: `Report ${i + 1}`,
+                      mark: 'Rp',
+                      value: <span className="break-all">{rpt.fileName}</span>,
+                      sub: [
+                        formatFileSize(rpt.fileSize),
+                        rpt.reportDate && `Dated ${showDate(rpt.reportDate)}`,
+                        `By ${rpt.uploaderName ?? titleCase(rpt.uploadedBy)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · '),
+                      action: {
+                        label: 'Open',
+                        name: `Open ${rpt.fileName}`,
+                        onClick: () => viewReportFile(rpt),
+                      },
+                    }))
+                  : [
+                      {
+                        label: 'Report files',
+                        mark: 'Rp',
+                        value: null,
+                        empty: 'No report uploaded yet',
+                      },
+                    ]
+              }
+            />
+          </ProfileDrawer>,
+          document.body,
         )}
-      </Modal>
 
       {/* ── Delete Confirmation Dialog ── */}
       <ConfirmDialog

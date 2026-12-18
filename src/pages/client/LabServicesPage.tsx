@@ -3,6 +3,7 @@ import {
   Activity,
   AlertCircle,
   Check,
+  Eye,
   FileText,
   FlaskConical,
   IndianRupee,
@@ -24,16 +25,18 @@ import {
 } from '../../components/LabServiceModal';
 import { ChangeCell, lastChangeOf, NetworkNameCell } from '../../components/NetworkListParts';
 import { RecordAction, RecordCard } from '../../components/RecordCard';
+import { CopyableCode } from '../../components/ui/CopyableCode';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { addedFacet } from '../../components/ui/facets';
 import { Modal } from '../../components/ui/Modal';
 import { StatusDot } from '../../components/ui/primitives';
+import { activeStatus, ProfileSection } from '../../components/ui/ProfileDrawer';
 import SearchableSelect, {
   type SearchableSelectOption,
 } from '../../components/ui/SearchableSelect';
 import { StatStrip } from '../../components/ui/StatStrip';
 import type { Resource } from '../../hooks/useResource';
-import { filled, formatDate, formatExportDate, tenure, timeAgo } from '../../lib/format';
+import { filled, formatExportDate, tenure, timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { labServiceStats } from '../operationsStats';
@@ -467,30 +470,29 @@ export default function LabServicesPage() {
         }}
         deleteWarning="This will disassociate the test from your facility."
         nameOf={(s) => s.name}
+        viewProfile={(s) => ({
+          name: s.name,
+          sub: filled(s.service_code) ?? categoryOf(s) ?? 'Lab catalog service',
+          status: activeStatus(s.status === 'ACTIVE'),
+        })}
         viewExtra={(s) => (
-          <div className="space-y-3 text-xs">
-            <div>
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                Description & Clinical Notes
-              </span>
-              <p className="leading-relaxed whitespace-pre-wrap text-slate-700">
-                {filled(s.description) ?? (
-                  <span className="ui-muted">
-                    No description provided for this diagnostic service.
-                  </span>
-                )}
-              </p>
-            </div>
-            <div>
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">Catalog ID</span>
-              <span className="font-mono text-[11px] text-slate-600">{s.id}</span>
-            </div>
-            {s.created_at && (
-              <div className="text-[11px] text-slate-500">
-                Added to facility catalog on {formatDate(s.created_at)}
-              </div>
-            )}
-          </div>
+          <ProfileSection
+            title="Catalog record"
+            rows={[
+              {
+                label: 'Description',
+                empty: 'No description added',
+                value: filled(s.description) && (
+                  <span className="profile-row-note">{s.description}</span>
+                ),
+              },
+              {
+                label: 'Catalog ID',
+                mark: 'ID',
+                value: <CopyableCode code={s.id} label="catalog ID" />,
+              },
+            ]}
+          />
         )}
         minTableWidth={760}
         enableDesktopCardView
@@ -513,6 +515,9 @@ export default function LabServicesPage() {
             footer={`${lastChangeOf(s) === s.created_at ? 'Added' : 'Updated'} ${timeAgo(lastChangeOf(s))}`}
             actions={
               <>
+                {h.onView && (
+                  <RecordAction icon={Eye} label={`View ${s.name}`} onClick={h.onView} />
+                )}
                 {h.isUpdateAllowed && h.onEdit && (
                   <RecordAction icon={Pencil} label={`Edit ${s.name}`} onClick={h.onEdit} />
                 )}

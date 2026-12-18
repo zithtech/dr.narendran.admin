@@ -5,21 +5,28 @@ import {
   Eye,
   FileText,
   FlaskConical,
-  Stethoscope,
   Upload,
   UploadCloud,
-  User,
   Users,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { TwoLineCell } from '../../components/AppointmentListParts';
+import { CopyableCode } from '../../components/ui/CopyableCode';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../components/ui/DataView';
 import { Modal } from '../../components/ui/Modal';
 import { Avatar, Badge, type BadgeTone } from '../../components/ui/primitives';
+import {
+  emailRow,
+  phoneRow,
+  ProfileDrawer,
+  ProfileSection,
+} from '../../components/ui/ProfileDrawer';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import type { Resource } from '../../hooks/useResource';
+import { titleCase } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../../utils/uploadLimits';
@@ -877,164 +884,117 @@ export default function LabUpcomingTestsPage() {
         )}
       />
 
-      {/* ── Slide-in Right Drawer: View Test Details ── */}
-      <Modal
-        open={Boolean(selectedTest)}
-        onClose={() => setSelectedTest(null)}
-        variant="drawer"
-        size="xl"
-        title="Upcoming Test Details"
-        description="Prescription order and diagnostic investigation requirements"
-      >
-        {selectedTest && (
-          <div className="space-y-4 overflow-y-auto p-5 sm:p-6">
-            {/* Status Banner */}
-            <div className="flex items-center justify-between rounded-lg border border-slate-200/90 bg-slate-50/70 p-3">
-              <div className="flex items-center gap-2">
-                <Badge tone={getStatusTone(selectedTest.status)}>{selectedTest.status}</Badge>
-                <span className="text-xs font-semibold text-slate-800">
-                  {selectedTest.test_name}
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="block text-[11px] text-slate-500">Expected Date</span>
-                <span className="text-xs font-bold text-slate-900">
-                  {formatDate(selectedTest.scheduled_date)}
-                </span>
-              </div>
-            </div>
-
-            {/* Patient Information Section */}
-            <div className="space-y-3 rounded-lg border border-slate-200/90 bg-white p-3.5">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2 text-xs font-bold tracking-wider text-slate-500 uppercase">
-                <User size={13} className="text-slate-400" />
-                <span>Patient Demographics</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="block text-[11px] text-slate-400">Full Name</span>
-                  <span className="font-semibold text-slate-900">{selectedTest.patient_name}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-400">Patient ID</span>
-                  <span className="font-mono font-medium text-slate-800">
-                    #{selectedTest.patient_id}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-400">Contact Number</span>
-                  <span className="font-medium text-slate-800">
-                    {selectedTest.patient_phone ?? 'Not provided'}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-400">Gender & DOB</span>
-                  <span className="font-medium text-slate-800">
-                    {selectedTest.patient_gender ?? '—'}
-                    {selectedTest.patient_dob ? ` • ${selectedTest.patient_dob}` : ''}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Prescribing Doctor Section */}
-            <div className="space-y-3 rounded-lg border border-slate-200/90 bg-white p-3.5">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2 text-xs font-bold tracking-wider text-slate-500 uppercase">
-                <Stethoscope size={13} className="text-slate-400" />
-                <span>Prescribing Physician</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="block text-[11px] text-slate-400">Doctor Name</span>
-                  <span className="font-semibold text-slate-900">{selectedTest.doctor_name}</span>
-                </div>
-                <div>
-                  <span className="block text-[11px] text-slate-400">Specialization</span>
-                  <span className="font-medium text-slate-800">
-                    {selectedTest.doctor_specialization ?? 'General Medicine'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Prescribed Test Details */}
-            <div className="space-y-3 rounded-lg border border-slate-200/90 bg-white p-3.5">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-2 text-xs font-bold tracking-wider text-slate-500 uppercase">
-                <FlaskConical size={13} className="text-slate-400" />
-                <span>Investigation Details</span>
-              </div>
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Test Category</span>
-                  <span className="font-semibold text-slate-800">
-                    {selectedTest.test_category ?? 'General Diagnostic'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Prescription Date</span>
-                  <span className="font-medium text-slate-800">
-                    {formatDate(selectedTest.prescription_date)}
-                  </span>
-                </div>
-                {selectedTest.instructions && (
-                  <div className="mt-2.5 rounded-lg border border-amber-200/70 bg-amber-50/80 p-2.5 text-amber-900">
-                    <span className="mb-0.5 block text-[11px] font-bold tracking-wider text-amber-800 uppercase">
-                      Doctor's Clinical Instructions:
-                    </span>
-                    <p className="text-xs leading-relaxed italic">"{selectedTest.instructions}"</p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Prescription Clinical Notes */}
-            {(selectedTest.diagnosis ?? selectedTest.notes) && (
-              <div className="space-y-2 rounded-lg border border-slate-200/90 bg-white p-3.5">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-2 text-xs font-bold tracking-wider text-slate-500 uppercase">
-                  <FileText size={13} className="text-slate-400" />
-                  <span>Clinical Prescription Notes</span>
-                </div>
-                {selectedTest.diagnosis && (
-                  <div className="text-xs">
-                    <span className="block text-[11px] text-slate-400">Diagnosis</span>
-                    <span className="font-medium text-slate-800">{selectedTest.diagnosis}</span>
-                  </div>
-                )}
-                {selectedTest.notes && (
-                  <div className="text-xs">
-                    <span className="block text-[11px] text-slate-400">Additional Notes</span>
-                    <span className="leading-relaxed text-slate-700">{selectedTest.notes}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Action Buttons in Drawer */}
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-2">
-              <button
-                type="button"
-                onClick={() => setSelectedTest(null)}
-                className="h-8 cursor-pointer rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const target = selectedTest;
-                  if (target) {
+      {/* ── View Test Details drawer (the Web App's view drawer) ── */}
+      {selectedTest &&
+        createPortal(
+          <ProfileDrawer
+            open
+            onClose={() => setSelectedTest(null)}
+            label="Upcoming test details"
+            profile={{
+              name: selectedTest.test_name,
+              sub: selectedTest.patient_name,
+              status: {
+                label: titleCase(selectedTest.status),
+                active: getStatusTone(selectedTest.status) === 'blue',
+              },
+            }}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-neutral"
+                  onClick={() => setSelectedTest(null)}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-primary"
+                  onClick={() => {
+                    const target = selectedTest;
+                    setSelectedTest(null);
                     handleOpenUploadModal(target);
-                  }
-                }}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700"
-              >
-                <UploadCloud size={13} />
-                <span>Upload Lab Report</span>
-              </button>
-            </div>
-          </div>
+                  }}
+                >
+                  <UploadCloud size={13} aria-hidden="true" />
+                  Upload Lab Report
+                </button>
+              </>
+            }
+          >
+            <ProfileSection
+              title="Reach out"
+              rows={[
+                phoneRow(selectedTest.patient_phone, 'Patient phone'),
+                emailRow(selectedTest.patient_email, 'Patient email'),
+              ]}
+            />
+            <ProfileSection
+              title="Patient"
+              rows={[
+                {
+                  label: 'Patient name',
+                  value: selectedTest.patient_name,
+                  sub: [
+                    selectedTest.patient_gender && titleCase(selectedTest.patient_gender),
+                    selectedTest.patient_dob && `DOB ${selectedTest.patient_dob}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                },
+                {
+                  label: 'Patient ID',
+                  mark: 'ID',
+                  value: <CopyableCode code={selectedTest.patient_id} label="patient ID" />,
+                },
+              ]}
+            />
+            <ProfileSection
+              title="Investigation"
+              rows={[
+                { label: 'Expected date', value: formatDate(selectedTest.scheduled_date) },
+                {
+                  label: 'Test category',
+                  value: selectedTest.test_category,
+                  empty: 'General diagnostic',
+                },
+                {
+                  label: 'Prescribing doctor',
+                  value: selectedTest.doctor_name,
+                  sub: selectedTest.doctor_specialization,
+                },
+                { label: 'Prescription date', value: formatDate(selectedTest.prescription_date) },
+                {
+                  label: "Doctor's instructions",
+                  mark: 'In',
+                  empty: 'No special instructions',
+                  value: selectedTest.instructions && (
+                    <span className="profile-row-note">{selectedTest.instructions}</span>
+                  ),
+                },
+              ]}
+            />
+            <ProfileSection
+              title="Clinical notes"
+              rows={[
+                ...(selectedTest.diagnosis
+                  ? [{ label: 'Diagnosis', value: selectedTest.diagnosis }]
+                  : []),
+                ...(selectedTest.notes
+                  ? [
+                      {
+                        label: 'Additional notes',
+                        mark: 'No',
+                        value: <span className="profile-row-note">{selectedTest.notes}</span>,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </ProfileDrawer>,
+          document.body,
         )}
-      </Modal>
 
       {/* ── Direct Upload Report Modal ── */}
       <Modal
