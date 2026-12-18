@@ -39,11 +39,15 @@ function mockApi() {
     }
     return Promise.resolve({ data: [] });
   });
-  vi.mocked(api.put).mockResolvedValue({ data: {} } as never);
-  vi.mocked(api).mockResolvedValue({ data: {} } as never);
+  vi.mocked(api.put).mockResolvedValue({ data: {} });
+  vi.mocked(api).mockResolvedValue({ data: {} });
 }
 
-type Row = { module_slug: string; can_read: boolean; can_create: boolean };
+interface Row {
+  module_slug: string;
+  can_read: boolean;
+  can_create: boolean;
+}
 
 async function saveAndReadRows(): Promise<Row[]> {
   fireEvent.click(await screen.findByRole('button', { name: /Save Configuration/i }));
@@ -60,7 +64,7 @@ async function saveAndReadRows(): Promise<Row[]> {
   return (call![0] as unknown as { data: { permissions: Row[] } }).data.permissions;
 }
 
-const doctor = (permissions: Array<Partial<Row> & { module_slug: string }>) =>
+const doctor = (permissions: (Partial<Row> & { module_slug: string })[]) =>
   ({ name: 'DOCTOR', description: '', permissions }) as unknown as Role;
 
 describe('RoleModal saves only the rows the role has or the admin changed', () => {
@@ -108,4 +112,102 @@ describe('RoleModal saves only the rows the role has or the admin changed', () =
     expect(bySlug.APPOINTMENTS).toMatchObject({ can_read: false, can_create: false });
     expect(bySlug.PRESCRIPTIONS).toMatchObject({ can_read: false, can_create: false });
   }, 20000);
+});
+
+/** Saves, then reopens the drawer with what was saved and saves again untouched. */
+async function saveReopenSave(view: ReturnType<typeof renderWithProviders>) {
+  const first = await saveAndReadRows();
+  vi.mocked(api).mockClear();
+  view.unmount();
+  renderWithProviders(<RoleModal isOpen onClose={vi.fn()} onSave={vi.fn()} role={doctor(first)} />);
+  await screen.findByText('Appointments');
+  const second = await saveAndReadRows();
+  return { first, second };
+}
+
+const allOff = { can_read: false, can_create: false };
+
+describe('RoleModal Clear saves explicit denials; Reset to default removes rows', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.get).mockReset();
+    mockApi();
+  });
+
+  it('Clear all denies every listed module, mandatory ones included, and stays denied after reopening', async () => {
+    const view = renderWithProviders(
+      <RoleModal
+        isOpen
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        // Lower-case slug, as older rows store it.
+        role={doctor([
+          { module_slug: 'appointments', can_read: true },
+          { module_slug: 'INVENTORY', can_read: true },
+        ])}
+      />,
+    );
+    await screen.findByText('Appointments');
+    fireEvent.click(screen.getByRole('button', { name: /^Clear all$/ }));
+
+    const { first, second } = await saveReopenSave(view);
+    expect(second).toEqual(first);
+    const slugs = first.map((r) => r.module_slug);
+    // APPOINTMENTS is mandatory in the Doctor package: left out, it would come back.
+    expect(slugs).toEqual(expect.arrayContaining(['APPOINTMENTS', 'INVENTORY', 'PRESCRIPTIONS']));
+    expect(new Set(slugs).size).toBe(slugs.length); // one row per module, upper-case
+    for (const row of first) {
+      expect(row.module_slug).toBe(row.module_slug.toUpperCase());
+      expect(row).toMatchObject(allOff);
+    }
+  }, 40000);
+
+  it('category Clear denies that category only, and an old lower-case copy never comes back', async () => {
+    const view = renderWithProviders(
+      <RoleModal
+        isOpen
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        role={doctor([
+          { module_slug: 'prescriptions', can_read: true, can_create: true },
+          { module_slug: 'APPOINTMENTS', can_read: true },
+        ])}
+      />,
+    );
+    await screen.findByText('Appointments');
+    fireEvent.click(screen.getByRole('button', { name: /^Operations/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Clear all$/ }));
+
+    const { first, second } = await saveReopenSave(view);
+    expect(second).toEqual(first);
+    const bySlug = Object.fromEntries(first.map((r) => [r.module_slug, r]));
+    expect(first).toHaveLength(Object.keys(bySlug).length); // no second casing of a module
+    expect(bySlug.PRESCRIPTIONS).toMatchObject(allOff);
+    expect(bySlug.INVENTORY).toMatchObject(allOff);
+    // Outside Operations nothing changed: Appointments keeps its grant.
+    expect(bySlug.APPOINTMENTS).toMatchObject({ can_read: true });
+    for (const row of first.filter((r) => r.module_slug !== 'APPOINTMENTS')) {
+      expect(row).toMatchObject(allOff);
+    }
+  }, 40000);
+
+  it('Reset to default removes the rows, so each module follows its package again after reopening', async () => {
+    const view = renderWithProviders(
+      <RoleModal
+        isOpen
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        role={doctor([
+          { module_slug: 'APPOINTMENTS', can_read: false, can_create: false },
+          { module_slug: 'INVENTORY', can_read: true },
+        ])}
+      />,
+    );
+    await screen.findByText('Appointments');
+    fireEvent.click(screen.getByRole('button', { name: /Reset to default/ }));
+
+    const { first, second } = await saveReopenSave(view);
+    expect(first).toEqual([]);
+    expect(second).toEqual([]);
+  }, 40000);
 });

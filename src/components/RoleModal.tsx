@@ -9,9 +9,10 @@ import {
   Lock,
   Minus,
   Plus,
+  RotateCcw,
   Search,
-  ShieldCheck,
   Shield,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -228,6 +229,24 @@ const HIDDEN_SLUGS = new Set(
 );
 const isHiddenModule = (slug: string | null | undefined) =>
   HIDDEN_SLUGS.has((slug ?? '').toUpperCase());
+/**
+ * Permissions are kept under one key per module: its upper-case slug. The API and
+ * older rows may use any casing; a second copy under another casing could bring a
+ * cleared permission back on save.
+ */
+const keyOf = (slug: string) => slug.trim().toUpperCase();
+
+/** An explicit denial: saved as an all-off row, which hides the module even when its Default Package would show it. */
+const deniedPermission = (slug: string): NormalizedPermission => ({
+  module_slug: keyOf(slug),
+  can_create: false,
+  can_read: false,
+  can_update: false,
+  can_delete: false,
+  can_manage: false,
+  can_write: false,
+});
+
 const hiddenPermissionsOf = (permissions: Record<string, NormalizedPermission>) =>
   Object.fromEntries(Object.entries(permissions).filter(([slug]) => isHiddenModule(slug)));
 
@@ -367,10 +386,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
       const permMap: Record<string, NormalizedPermission> = {};
       role.permissions?.forEach((p) => {
         if (p?.module_slug) {
-          const norm = normalizeModulePermission(p, p.module_slug);
-          permMap[p.module_slug] = norm;
-          permMap[p.module_slug.toUpperCase()] = norm;
-          permMap[p.module_slug.toLowerCase()] = norm;
+          const key = keyOf(p.module_slug);
+          // First row wins if the API ever sends one module under two casings.
+          permMap[key] ??= normalizeModulePermission(p, key);
         }
       });
       setPermissions(permMap);
@@ -466,10 +484,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         : resolvedModules.filter((m) => m.category === selectedCategory);
     let count = 0;
     for (const m of base) {
-      const p =
-        permissions[m.slug] ||
-        permissions[m.slug.toUpperCase()] ||
-        permissions[m.slug.toLowerCase()];
+      const p = permissions[keyOf(m.slug)];
       if (!p) continue;
       if (p.can_create) count++;
       if (p.can_read) count++;
@@ -500,15 +515,16 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     moduleSlug: string,
     field: 'can_create' | 'can_read' | 'can_update' | 'can_delete' | 'can_manage',
   ) => {
+    const key = keyOf(moduleSlug);
     setPermissions((prev) => {
-      const current = normalizeModulePermission(prev[moduleSlug], moduleSlug);
+      const current = normalizeModulePermission(prev[key], key);
 
       if (field === 'can_manage') {
         const nextManage = !current.can_manage;
         return {
           ...prev,
-          [moduleSlug]: {
-            module_slug: moduleSlug,
+          [key]: {
+            module_slug: key,
             can_create: nextManage,
             can_read: nextManage,
             can_update: nextManage,
@@ -538,14 +554,15 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
 
       return {
         ...prev,
-        [moduleSlug]: updated,
+        [key]: updated,
       };
     });
   };
 
   const handleToggleModuleAll = (moduleSlug: string) => {
+    const key = keyOf(moduleSlug);
     setPermissions((prev) => {
-      const current = normalizeModulePermission(prev[moduleSlug], moduleSlug);
+      const current = normalizeModulePermission(prev[key], key);
       const nextAll = !(
         current.can_create &&
         current.can_read &&
@@ -555,8 +572,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
       );
       return {
         ...prev,
-        [moduleSlug]: {
-          module_slug: moduleSlug,
+        [key]: {
+          module_slug: key,
           can_create: nextAll,
           can_read: nextAll,
           can_update: nextAll,
@@ -580,8 +597,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     const next: Record<string, NormalizedPermission> = hiddenPermissionsOf(permissions);
     // Only the modules listed in the matrix (the role's Default Package applies).
     resolvedModules.forEach((m) => {
-      next[m.slug] = {
-        module_slug: m.slug,
+      next[keyOf(m.slug)] = {
+        module_slug: keyOf(m.slug),
         can_create: true,
         can_read: true,
         can_update: true,
@@ -593,8 +610,31 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     setPermissions(next);
   };
 
+  /**
+   * Clear: every listed module gets an explicit all-off row, so the role loses it
+   * even where its Default Package would grant it. Leaving the rows out instead
+   * would hand those modules back their package default.
+   */
   const handleClearAll = () => {
-    setPermissions(hiddenPermissionsOf);
+    setPermissions((prev) => {
+      const next = hiddenPermissionsOf(prev);
+      resolvedModules.forEach((m) => {
+        next[keyOf(m.slug)] = deniedPermission(m.slug);
+      });
+      return next;
+    });
+  };
+
+  /** Reset to default: the listed modules lose their rows and follow the Default Package again. */
+  const handleResetToDefault = (categoryName: string) => {
+    const keys = new Set(
+      resolvedModules
+        .filter((m) => categoryName === 'ALL' || m.category === categoryName)
+        .map((m) => keyOf(m.slug)),
+    );
+    setPermissions((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => !keys.has(keyOf(key)))),
+    );
   };
 
   // Category-specific batch actions
@@ -603,20 +643,21 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     setPermissions((prev) => {
       const next: Record<string, NormalizedPermission> = { ...prev };
       categoryModules.forEach((m) => {
+        const key = keyOf(m.slug);
         if (action === 'clear') {
-          delete next[m.slug];
+          next[key] = deniedPermission(key);
         } else if (action === 'read') {
-          const curr = normalizeModulePermission(next[m.slug], m.slug);
+          const curr = normalizeModulePermission(next[key], key);
           const allFour = curr.can_create && true && curr.can_update && curr.can_delete;
-          next[m.slug] = {
+          next[key] = {
             ...curr,
             can_read: true,
             can_manage: allFour,
             can_write: curr.can_create || curr.can_update || allFour,
           };
         } else if (action === 'full') {
-          next[m.slug] = {
-            module_slug: m.slug,
+          next[key] = {
+            module_slug: key,
             can_create: true,
             can_read: true,
             can_update: true,
@@ -660,16 +701,14 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
       const url = existingName ? `rbac/roles/${encodeURIComponent(existingName)}` : `rbac/roles`;
       const method = existingName ? 'PUT' : 'POST';
 
-      // Only the modules the role already had a row for or the admin changed here.
-      // An all-off row is an explicit denial, even of a Default Package module, so
-      // a module nobody touched is left out and keeps its package default. The
-      // upper-case key is the one the toggles update; the others are load-time copies.
+      // One row per module the role has a row for: granted, or an explicit all-off
+      // denial (Clear). A module without a row (never set, or Reset to default)
+      // is left out and follows its Default Package. Keys are already one per module.
       const payloadMap = new Map<string, NormalizedPermission>();
       Object.entries(permissions).forEach(([key, p]) => {
-        if (!p?.module_slug) return;
-        const slug = key.toUpperCase();
-        if (payloadMap.has(slug) && key !== slug) return;
-        payloadMap.set(slug, normalizeModulePermission(p, slug));
+        if (!p) return;
+        const slug = keyOf(key);
+        if (!payloadMap.has(slug)) payloadMap.set(slug, normalizeModulePermission(p, slug));
       });
 
       const saveRes = await api({
@@ -1123,6 +1162,16 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                   <span className="inline-block h-3.5 w-3.5 rounded border border-slate-300" />
                   <span>Clear all</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleResetToDefault(selectedCategory)}
+                  title="Remove these modules' settings from the role, so each follows its Default Package again"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50"
+                >
+                  <RotateCcw size={13} className="text-slate-500" />
+                  <span>Reset to default</span>
+                </button>
               </div>
 
               <div className="h-[2px] w-full overflow-hidden rounded-full bg-slate-100">
@@ -1159,12 +1208,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 </div>
               ) : (
                 filteredModules.map((m) => {
-                  const perm = normalizeModulePermission(
-                    permissions[m.slug] ||
-                      permissions[(m.slug || '').toUpperCase()] ||
-                      permissions[(m.slug || '').toLowerCase()],
-                    m.slug,
-                  );
+                  const perm = normalizeModulePermission(permissions[keyOf(m.slug || '')], m.slug);
                   const nouns = getModuleNouns(m);
                   const selectedCount =
                     (perm.can_create ? 1 : 0) +
@@ -1176,12 +1220,12 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                   const hasAll = selectedCount === 5;
                   const isExpanded = Boolean(expandedModules[m.slug]);
 
-                  const actionItems: Array<{
+                  const actionItems: {
                     field: 'can_create' | 'can_read' | 'can_update' | 'can_delete' | 'can_manage';
                     label: string;
                     sub: string;
                     checked: boolean;
-                  }> = [
+                  }[] = [
                     {
                       field: 'can_create',
                       label: 'Create',
@@ -1276,7 +1320,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                   title={
                                     hasAny
                                       ? 'In the Default Package; these permissions set its actions'
-                                      : 'In the Default Package: included with its default access'
+                                      : permissions[keyOf(m.slug)]
+                                        ? 'In the Default Package, but denied to this role (Reset to default restores it)'
+                                        : 'In the Default Package: included with its default access'
                                   }
                                 >
                                   Default Package
