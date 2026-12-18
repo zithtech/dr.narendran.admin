@@ -23,6 +23,8 @@ interface SubNavbarProps {
   collapsed?: boolean;
   /** Element id, for the button that collapses it. */
   id?: string;
+  /** Where the brand leads: the portal's own home page. */
+  homePath?: string;
 }
 
 export function SubNavbar({
@@ -36,6 +38,7 @@ export function SubNavbar({
   brandLogoUrl,
   collapsed = false,
   id,
+  homePath = '/',
 }: SubNavbarProps) {
   const navigate = useNavigate();
   const profilePath = getProfilePath(currentRole);
@@ -54,9 +57,7 @@ export function SubNavbar({
       : localStorage.getItem('adminLastName') || 'Cancer Center';
 
   const logoUrl =
-    brandLogoUrl !== undefined
-      ? brandLogoUrl
-      : localStorage.getItem('adminLogoUrl') || '';
+    brandLogoUrl !== undefined ? brandLogoUrl : localStorage.getItem('adminLogoUrl') || '';
 
   useEffect(() => {
     setLogoError(false);
@@ -68,7 +69,7 @@ export function SubNavbar({
 
   const handleBrandClick = () => {
     if (navigate) {
-      void navigate('/');
+      void navigate(homePath);
     }
   };
 
@@ -95,7 +96,7 @@ export function SubNavbar({
           <img
             src={activeDisplayLogo}
             alt="Hospital Logo"
-            className="w-12 h-12 object-contain shrink-0"
+            className="h-12 w-12 shrink-0 object-contain"
             onError={() => setLogoError(true)}
           />
         ) : (
@@ -151,7 +152,7 @@ export function SubNavbar({
             type="button"
             className="ui-sidebar-logout-btn"
             onClick={onLogout}
-            title="Sign out of Admin Portal"
+            title="Sign out"
             aria-label="Sign out"
           >
             <LogOut size={15} />

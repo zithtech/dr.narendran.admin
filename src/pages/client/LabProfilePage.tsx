@@ -1,11 +1,15 @@
 import { App } from 'antd';
+import type { LucideIcon } from 'lucide-react';
 import {
-  AlertCircle,
+  ArrowUpDown,
   Building2,
   Calendar,
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Compass,
   Edit3,
@@ -19,11 +23,13 @@ import {
   MapPin,
   Phone,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Tag,
   TestTube2,
   Trash2,
+  X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -37,12 +43,65 @@ import {
   validateLabPincode,
   validateLabState,
 } from '../../components/LabModal';
+import {
+  FormDrawerField,
+  FormDrawerSection,
+  FormDrawerTitle,
+} from '../../components/ui/FormDrawerParts';
 import { Modal } from '../../components/ui/Modal';
+import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { Badge, cx } from '../../components/ui/primitives';
 import api from '../../utils/api';
-import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../../utils/emailInput';
+import {
+  handleEmailPaste,
+  preventEmailSpaceKeyDown,
+  stripEmailSpaces,
+} from '../../utils/emailInput';
 import { getErrorMessage } from '../../utils/errors';
 import { getUploadSizeError } from '../../utils/uploadLimits';
+
+/** A titled card (same look as the Web App's Settings sections). */
+function InfoCard({
+  icon: Icon,
+  title,
+  description,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-xl border border-slate-200/80 bg-white shadow-2xs">
+      <div className="flex flex-col justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700">
+            <Icon size={15} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm leading-5 font-bold text-slate-900">{title}</h2>
+            {description && <p className="text-[11.5px] leading-4 text-slate-500">{description}</p>}
+          </div>
+        </div>
+        {action}
+      </div>
+      <div className="p-4">{children}</div>
+    </section>
+  );
+}
+
+/** One label / value line inside an InfoCard. */
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3 border-b border-slate-100 py-2.5 text-xs first:pt-0 last:border-b-0 last:pb-0">
+      <span className="shrink-0 font-medium text-slate-500">{label}</span>
+      <span className="min-w-0 text-right">{children}</span>
+    </div>
+  );
+}
 
 export interface LabProfile {
   id: string;
@@ -73,15 +132,47 @@ export interface LabServiceItem {
   created_at?: string;
 }
 
-const DAYS_OF_WEEK = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
+type ServiceSort = 'name' | 'price-desc' | 'price-asc' | 'newest';
+const SERVICE_PAGE_SIZE = 10;
+
+const servicePriceOf = (s: LabServiceItem) => {
+  const n = Number(s.price);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const formatRupee = (n: number) =>
+  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const formatServicePrice = (s: LabServiceItem) => formatRupee(servicePriceOf(s));
+
+/** Test tube tile in front of a service name. */
+function ServiceIcon() {
+  return (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-gradient-to-br from-blue-50 to-white text-blue-600">
+      <TestTube2 size={14} aria-hidden="true" />
+    </span>
+  );
+}
+
+/** Active / Inactive status with a dot. */
+function StatusPill({ active }: { active: boolean }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+        active
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+          : 'border-slate-200 bg-slate-100 text-slate-600',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cx('h-1.5 w-1.5 rounded-full', active ? 'bg-emerald-500' : 'bg-slate-400')}
+      />
+      {active ? 'Active' : 'Inactive'}
+    </span>
+  );
+}
+
+const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export default function LabProfilePage() {
   const { message } = App.useApp();
@@ -89,7 +180,9 @@ export default function LabProfilePage() {
 
   const [profile, setProfile] = useState<LabProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'schedule' | 'location'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'services' | 'schedule' | 'location'>(
+    'overview',
+  );
 
   // Custom Logo State & File Input Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -101,7 +194,12 @@ export default function LabProfilePage() {
   const [servicesLoading, setServicesLoading] = useState(false);
   const [servicesLoaded, setServicesLoaded] = useState(false);
   const [serviceSearch, setServiceSearch] = useState('');
-  const [serviceStatusFilter, setServiceStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [serviceStatusFilter, setServiceStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>(
+    'ALL',
+  );
+  const [serviceCategoryFilter, setServiceCategoryFilter] = useState('');
+  const [serviceSort, setServiceSort] = useState<ServiceSort>('name');
+  const [servicePage, setServicePage] = useState(1);
   const [viewingService, setViewingService] = useState<LabServiceItem | null>(null);
 
   // Edit Drawer State
@@ -323,28 +421,44 @@ export default function LabProfilePage() {
     }
   };
 
-  // Filtered services for the Services & Catalog tab
+  // Filtered and sorted services for the Services & Catalog tab
   const filteredServices = useMemo(() => {
-    return services.filter((s) => {
-      const term = serviceSearch.trim().toLowerCase();
+    const term = serviceSearch.trim().toLowerCase();
+    const list = services.filter((s) => {
       const matchesSearch =
         !term ||
         s.name.toLowerCase().includes(term) ||
         Boolean(s.service_code?.toLowerCase().includes(term)) ||
         Boolean(s.category?.toLowerCase().includes(term));
-
-      const matchesStatus =
-        serviceStatusFilter === 'ALL' || s.status === serviceStatusFilter;
-
-      return matchesSearch && matchesStatus;
+      const matchesStatus = serviceStatusFilter === 'ALL' || s.status === serviceStatusFilter;
+      const matchesCategory =
+        !serviceCategoryFilter || (s.category ?? 'Uncategorized') === serviceCategoryFilter;
+      return matchesSearch && matchesStatus && matchesCategory;
     });
-  }, [services, serviceSearch, serviceStatusFilter]);
+    const byName = (x: LabServiceItem, y: LabServiceItem) => x.name.localeCompare(y.name);
+    return [...list].sort((x, y) => {
+      if (serviceSort === 'price-desc')
+        return servicePriceOf(y) - servicePriceOf(x) || byName(x, y);
+      if (serviceSort === 'price-asc') return servicePriceOf(x) - servicePriceOf(y) || byName(x, y);
+      if (serviceSort === 'newest')
+        return (y.created_at ?? '').localeCompare(x.created_at ?? '') || byName(x, y);
+      return byName(x, y);
+    });
+  }, [services, serviceSearch, serviceStatusFilter, serviceCategoryFilter, serviceSort]);
+
+  const serviceCategories = useMemo(
+    () =>
+      Array.from(new Set(services.map((s) => s.category ?? 'Uncategorized'))).sort((x, y) =>
+        x.localeCompare(y),
+      ),
+    [services],
+  );
 
   if (loading) {
     return (
-      <div className="py-24 flex flex-col items-center justify-center gap-2.5 text-slate-400">
-        <div className="animate-spin rounded-full h-7 w-7 border-2 border-blue-600 border-t-transparent" />
-        <span className="text-xs text-slate-500 font-medium">Loading laboratory profile…</span>
+      <div className="flex flex-col items-center justify-center gap-2.5 py-24 text-slate-400">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+        <span className="text-xs font-medium text-slate-500">Loading laboratory profile…</span>
       </div>
     );
   }
@@ -355,7 +469,7 @@ export default function LabProfilePage() {
   const operatingHours =
     profile?.start_time && profile?.end_time
       ? `${profile.start_time} — ${profile.end_time}`
-      : profile?.start_time ?? (profile?.end_time ?? 'Schedule not configured');
+      : (profile?.start_time ?? profile?.end_time ?? 'Schedule not configured');
 
   const fullStreetAddress = [profile?.address_line_1, profile?.address_line_2]
     .filter(Boolean)
@@ -367,88 +481,144 @@ export default function LabProfilePage() {
 
   const initials = profile?.name ? profile.name.slice(0, 2).toUpperCase() : 'LP';
 
+  const tabs: {
+    value: 'overview' | 'services' | 'schedule' | 'location';
+    label: string;
+    icon: LucideIcon;
+    count?: string;
+  }[] = [
+    { value: 'overview', label: 'Overview & Credentials', icon: Building2 },
+    {
+      value: 'services',
+      label: 'Services & Catalog',
+      icon: FlaskConical,
+      count: `${profile?.total_services ?? services.length} Tests`,
+    },
+    { value: 'schedule', label: 'Operating Schedule', icon: Calendar },
+    { value: 'location', label: 'Location & Coordinates', icon: Compass },
+  ];
+
+  const statusCount = (st: 'ALL' | 'ACTIVE' | 'INACTIVE') =>
+    st === 'ALL' ? services.length : services.filter((s) => s.status === st).length;
+
+  const hasServiceFilters =
+    Boolean(serviceSearch) || serviceStatusFilter !== 'ALL' || Boolean(serviceCategoryFilter);
+  const resetServiceFilters = () => {
+    setServiceSearch('');
+    setServiceStatusFilter('ALL');
+    setServiceCategoryFilter('');
+    setServicePage(1);
+  };
+  const servicePageCount = Math.max(1, Math.ceil(filteredServices.length / SERVICE_PAGE_SIZE));
+  const currentServicePage = Math.min(servicePage, servicePageCount);
+  const pagedServices = filteredServices.slice(
+    (currentServicePage - 1) * SERVICE_PAGE_SIZE,
+    currentServicePage * SERVICE_PAGE_SIZE,
+  );
+  const pricedServices = services.map(servicePriceOf).filter((v) => v > 0);
+  const serviceSummary: {
+    id: string;
+    label: string;
+    value: string | number;
+    note: string;
+    icon: LucideIcon;
+    tone: string;
+  }[] = [
+    {
+      id: 'total',
+      label: 'Listed tests',
+      value: services.length,
+      note: 'In your catalog',
+      icon: FlaskConical,
+      tone: 'border-blue-100 bg-blue-50 text-blue-700',
+    },
+    {
+      id: 'active',
+      label: 'Active',
+      value: statusCount('ACTIVE'),
+      note: 'Open to doctor referrals',
+      icon: Check,
+      tone: 'border-emerald-100 bg-emerald-50 text-emerald-700',
+    },
+    {
+      id: 'categories',
+      label: 'Categories',
+      value: new Set(services.map((s) => s.category).filter(Boolean)).size,
+      note: 'Distinct test groups',
+      icon: Tag,
+      tone: 'border-violet-100 bg-violet-50 text-violet-700',
+    },
+    {
+      id: 'price',
+      label: 'Average price',
+      value: pricedServices.length
+        ? formatRupee(pricedServices.reduce((x, y) => x + y, 0) / pricedServices.length)
+        : '—',
+      note: pricedServices.length ? 'Of priced tests' : 'No prices set yet',
+      icon: IndianRupee,
+      tone: 'border-amber-100 bg-amber-50 text-amber-700',
+    },
+  ];
+
   return (
-    <div className="ui-page space-y-3">
-      {/* ── Executive Page Header Matching HMS Admin Pattern ── */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
-        <div className="flex flex-col min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
-              {profile?.name ?? 'Laboratory Profile'}
-            </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Verified Facility
-            </span>
-            {profile?.city && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium border border-slate-200/60">
-                <MapPin size={11} className="text-slate-400" />
-                <span>{profile.city}</span>
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal leading-normal">
-            Diagnostic facility operational profile, contact credentials, operating schedule, and laboratory services.
-          </p>
-        </div>
-
-        {/* Right Header Actions */}
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              void fetchProfile();
-              if (activeTab === 'services') {
-                void fetchServices();
-              }
-            }}
-            disabled={loading}
-            aria-label="Refresh"
-            title="Refresh profile details"
-            className="w-7.5 h-7.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              void navigate('/client/services');
-            }}
-            className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-          >
-            <FlaskConical size={13} className="text-blue-600" />
-            <span>Manage Catalog</span>
-          </button>
-
-          {profile?.map_link && (
-            <a
-              href={profile.map_link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors"
+    <div className="ui-page ui-theme-teal w-full space-y-3 pb-12">
+      <PageHeader
+        icon={Building2}
+        title={profile?.name ?? 'Laboratory Profile'}
+        subtitle="Diagnostic facility operational profile, contact credentials, operating schedule, and laboratory services."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                void fetchProfile();
+                if (activeTab === 'services') {
+                  void fetchServices();
+                }
+              }}
+              disabled={loading}
+              aria-label="Refresh"
+              title="Refresh profile details"
+              className={headerButtonClass.icon}
             >
-              <span>Google Maps</span>
-              <ExternalLink size={12} className="text-slate-400" />
-            </a>
-          )}
-
-          <button
-            type="button"
-            onClick={openEditModal}
-            className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-          >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void navigate('/client/services');
+              }}
+              className={headerButtonClass.secondary}
+            >
+              <FlaskConical size={13} className="text-blue-600" />
+              <span>Manage Catalog</span>
+            </button>
+            {profile?.map_link && (
+              <a
+                href={profile.map_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={headerButtonClass.secondary}
+              >
+                <span>Google Maps</span>
+                <ExternalLink size={12} className="text-slate-400" />
+              </a>
+            )}
+          </>
+        }
+        primaryAction={
+          <button type="button" onClick={openEditModal} className={headerButtonClass.primary}>
             <Edit3 size={13} />
             <span>Edit Profile</span>
           </button>
-        </div>
-      </header>
+        }
+      />
 
-      {/* ── Executive Facility Profile Header Card with Logo Upload Interface ── */}
-      <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-        <div className="flex items-center gap-3.5 min-w-0">
+      {/* ── Facility summary card with logo upload ── */}
+      <section className="flex flex-col justify-between gap-3.5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs md:flex-row md:items-center">
+        <div className="flex min-w-0 items-center gap-3.5">
           {/* Logo / Monogram Avatar with Inline Upload Overlay */}
-          <div className="relative group shrink-0">
+          <div className="group relative shrink-0">
             <input
               type="file"
               ref={fileInputRef}
@@ -462,23 +632,23 @@ export default function LabProfilePage() {
               <img
                 src={customLogo}
                 alt={profile?.name ?? 'Laboratory'}
-                className="w-13 h-13 rounded-xl object-cover border border-slate-200 shadow-2xs bg-white"
+                className="h-13 w-13 rounded-xl border border-slate-200 bg-white object-cover shadow-2xs"
               />
             ) : (
-              <div className="w-13 h-13 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center text-lg font-bold select-none shadow-2xs">
+              <div className="flex h-13 w-13 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-lg font-bold text-blue-700 shadow-2xs select-none">
                 {initials}
               </div>
             )}
 
             {/* Logo Hover / Action Button */}
-            <div className="absolute inset-0 bg-slate-900/60 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+            <div className="absolute inset-0 flex items-center justify-center gap-1 rounded-xl bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingLogo}
                 title={customLogo ? 'Change Logo' : 'Upload Logo'}
                 aria-label="Upload or Change Logo"
-                className="p-1 rounded-md bg-white text-slate-800 hover:bg-slate-100 transition-colors shadow-xs cursor-pointer"
+                className="cursor-pointer rounded-md bg-white p-1 text-slate-800 shadow-xs transition-colors hover:bg-slate-100"
               >
                 {isUploadingLogo ? (
                   <Loader2 size={12} className="animate-spin" />
@@ -493,7 +663,7 @@ export default function LabProfilePage() {
                   disabled={isUploadingLogo}
                   title="Remove Logo"
                   aria-label="Remove Custom Logo"
-                  className="p-1 rounded-md bg-white text-rose-600 hover:bg-rose-50 transition-colors shadow-xs cursor-pointer"
+                  className="cursor-pointer rounded-md bg-white p-1 text-rose-600 shadow-xs transition-colors hover:bg-rose-50"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -502,10 +672,11 @@ export default function LabProfilePage() {
           </div>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base leading-tight font-bold tracking-tight text-slate-900">
                 {profile?.name ?? 'Diagnostic Laboratory'}
               </h2>
+              <Badge tone="green">Verified Facility</Badge>
               <Badge tone={isPublic ? 'green' : 'neutral'}>
                 {isPublic ? (
                   <>
@@ -523,529 +694,670 @@ export default function LabProfilePage() {
                 <ShieldCheck size={11} className="mr-1 inline" />
                 <span>Accredited Partner</span>
               </Badge>
+              {profile?.city && (
+                <Badge>
+                  <MapPin size={11} className="mr-1 inline" />
+                  <span>{profile.city}</span>
+                </Badge>
+              )}
             </div>
-            <div className="text-xs text-slate-500 mt-0.5 truncate">
-              {fullStreetAddress || (cityStatePincode || 'Complete diagnostic center profile')}
+            <div className="mt-0.5 truncate text-xs text-slate-500">
+              {fullStreetAddress || cityStatePincode || 'Complete diagnostic center profile'}
             </div>
           </div>
         </div>
 
         {/* Right Status Summary Pills */}
-        <div className="flex items-center gap-2 self-start md:self-auto shrink-0 flex-wrap">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 self-start md:self-auto">
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700">
             <FlaskConical size={13} className="text-blue-600" />
             <span>Configured Tests:</span>
-            <strong className="text-slate-900 font-bold ml-0.5">
+            <strong className="ml-0.5 font-bold text-slate-900">
               {profile?.total_services ?? 0}
             </strong>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
-            <Clock size={13} className="text-amber-600" />
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700">
+            <Clock size={13} className="text-blue-600" />
             <span>Hours:</span>
-            <span className="text-slate-800 font-medium ml-0.5">{operatingHours}</span>
+            <span className="ml-0.5 font-medium text-slate-800">{operatingHours}</span>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ── Section Navigation Tabs Matching Admin Design ── */}
-      <div className="border-b border-slate-200 flex items-center gap-1 overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={() => setActiveTab('overview')}
-          className={cx(
-            'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer shrink-0',
-            activeTab === 'overview'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-          )}
-        >
-          <Building2 size={13} />
-          <span>Overview & Credentials</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('services')}
-          className={cx(
-            'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer shrink-0',
-            activeTab === 'services'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-          )}
-        >
-          <FlaskConical size={13} />
-          <span>Services & Catalog</span>
-          <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-[10px] text-slate-600 border border-slate-200">
-            {profile?.total_services ?? services.length} Tests
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('schedule')}
-          className={cx(
-            'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer shrink-0',
-            activeTab === 'schedule'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-          )}
-        >
-          <Calendar size={13} />
-          <span>Operating Schedule</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('location')}
-          className={cx(
-            'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer shrink-0',
-            activeTab === 'location'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-          )}
-        >
-          <Compass size={13} />
-          <span>Location & Coordinates</span>
-        </button>
+      {/* ── Section tabs (Web App tab style) ── */}
+      <div
+        className="ui-scroll-x flex shrink-0 gap-1 border-b border-slate-200"
+        role="tablist"
+        aria-label="Laboratory profile sections"
+      >
+        {tabs.map(({ value, label, icon: Icon, count }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === value}
+            onClick={() => setActiveTab(value)}
+            className={cx(
+              'ui-tap inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
+              activeTab === value
+                ? 'border-blue-600 text-blue-700'
+                : 'border-transparent text-slate-500 hover:text-slate-800',
+            )}
+          >
+            <Icon size={13} />
+            <span>{label}</span>
+            {count && (
+              <span className="rounded-full border border-slate-200 bg-slate-100 px-1.5 text-[10px] text-slate-600">
+                {count}
+              </span>
+            )}
+          </button>
+        ))}
       </div>
 
       {/* ── TAB 1: Overview & Credentials (3 Structured Cards) ── */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {/* Card 1: General & Contact Information */}
-          <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
-                <div className="p-1 rounded-md bg-blue-50 text-blue-600">
-                  <Building2 size={14} />
-                </div>
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  General & Communication
-                </h3>
-              </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <InfoCard icon={Building2} title="General & Communication">
+            <InfoRow label="Laboratory Name">
+              <span className="truncate font-semibold text-slate-900">{profile?.name ?? '—'}</span>
+            </InfoRow>
+            <InfoRow label="Contact Phone">
+              {profile?.phone ? (
+                <a
+                  href={`tel:${profile.phone}`}
+                  className="inline-flex items-center gap-1 truncate font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                >
+                  <Phone size={11} className="text-slate-400" />
+                  <span>{profile.phone}</span>
+                </a>
+              ) : (
+                <span className="text-slate-400 italic">Not configured</span>
+              )}
+            </InfoRow>
+            <InfoRow label="Official Email">
+              {profile?.email ? (
+                <a
+                  href={`mailto:${profile.email}`}
+                  className="inline-flex items-center gap-1 truncate font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                >
+                  <Mail size={11} className="text-slate-400" />
+                  <span>{profile.email}</span>
+                </a>
+              ) : (
+                <span className="text-slate-400 italic">Not configured</span>
+              )}
+            </InfoRow>
+            <InfoRow label="Directory Presence">
+              <span className="font-semibold text-slate-900">
+                {isPublic ? 'Public in Doctor Referral List' : 'Direct Referrals Only'}
+              </span>
+            </InfoRow>
+          </InfoCard>
 
-              <div className="divide-y divide-slate-100 text-xs pt-1">
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Laboratory Name</span>
-                  <span className="text-slate-900 font-semibold text-right truncate">
-                    {profile?.name ?? '—'}
-                  </span>
-                </div>
+          <InfoCard icon={Clock} title="Hours & Clinical Capacity">
+            <InfoRow label="Opening Time">
+              <span className="font-semibold text-slate-900">{profile?.start_time ?? '—'}</span>
+            </InfoRow>
+            <InfoRow label="Closing Time">
+              <span className="font-semibold text-slate-900">{profile?.end_time ?? '—'}</span>
+            </InfoRow>
+            <InfoRow label="Schedule Summary">
+              <span className="font-semibold text-slate-900">{operatingHours}</span>
+            </InfoRow>
+            <InfoRow label="Clinical Tests">
+              <span className="font-bold text-blue-700">
+                {profile?.total_services ?? 0} Listed Services
+              </span>
+            </InfoRow>
+          </InfoCard>
 
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Contact Phone</span>
-                  <span className="font-semibold text-right truncate">
-                    {profile?.phone ? (
-                      <a
-                        href={`tel:${profile.phone}`}
-                        className="text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
-                      >
-                        <Phone size={11} className="text-slate-400" />
-                        <span>{profile.phone}</span>
-                      </a>
-                    ) : (
-                      <span className="text-slate-400 italic font-normal">Not configured</span>
-                    )}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Official Email</span>
-                  <span className="font-semibold text-right truncate">
-                    {profile?.email ? (
-                      <a
-                        href={`mailto:${profile.email}`}
-                        className="text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
-                      >
-                        <Mail size={11} className="text-slate-400" />
-                        <span>{profile.email}</span>
-                      </a>
-                    ) : (
-                      <span className="text-slate-400 italic font-normal">Not configured</span>
-                    )}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Directory Presence</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {isPublic ? 'Public in Doctor Referral List' : 'Direct Referrals Only'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Operating Hours & Capacity */}
-          <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
-                <div className="p-1 rounded-md bg-amber-50 text-amber-600">
-                  <Clock size={14} />
-                </div>
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Hours & Clinical Capacity
-                </h3>
-              </div>
-
-              <div className="divide-y divide-slate-100 text-xs pt-1">
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Opening Time</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {profile?.start_time ?? '—'}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Closing Time</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {profile?.end_time ?? '—'}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Schedule Summary</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {operatingHours}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Clinical Tests</span>
-                  <span className="text-blue-700 font-bold text-right">
-                    {profile?.total_services ?? 0} Listed Services
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Address & Coordinates */}
-          <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
-                <div className="p-1 rounded-md bg-rose-50 text-rose-600">
-                  <MapPin size={14} />
-                </div>
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Physical Facility & Navigation
-                </h3>
-              </div>
-
-              <div className="divide-y divide-slate-100 text-xs pt-1">
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Street Address</span>
-                  <span className="text-slate-900 font-semibold text-right max-w-[200px] truncate">
-                    {fullStreetAddress || <span className="text-slate-400 italic font-normal">Not provided</span>}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">City & State</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {[profile?.city, profile?.state].filter(Boolean).join(', ') || '—'}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Postal Code</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {profile?.pincode ?? '—'}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Maps Navigation</span>
-                  <span className="text-right">
-                    {profile?.map_link ? (
-                      <a
-                        href={profile.map_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1 font-semibold"
-                      >
-                        <span>Open Link</span>
-                        <ExternalLink size={11} className="text-slate-400" />
-                      </a>
-                    ) : (
-                      <span className="text-slate-400 italic font-normal">No link added</span>
-                    )}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <InfoCard icon={MapPin} title="Physical Facility & Navigation">
+            <InfoRow label="Street Address">
+              <span className="block max-w-[200px] truncate font-semibold text-slate-900">
+                {fullStreetAddress || (
+                  <span className="font-normal text-slate-400 italic">Not provided</span>
+                )}
+              </span>
+            </InfoRow>
+            <InfoRow label="City & State">
+              <span className="font-semibold text-slate-900">
+                {[profile?.city, profile?.state].filter(Boolean).join(', ') || '—'}
+              </span>
+            </InfoRow>
+            <InfoRow label="Postal Code">
+              <span className="font-semibold text-slate-900">{profile?.pincode ?? '—'}</span>
+            </InfoRow>
+            <InfoRow label="Maps Navigation">
+              {profile?.map_link ? (
+                <a
+                  href={profile.map_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                >
+                  <span>Open Link</span>
+                  <ExternalLink size={11} className="text-slate-400" />
+                </a>
+              ) : (
+                <span className="text-slate-400 italic">No link added</span>
+              )}
+            </InfoRow>
+          </InfoCard>
         </div>
       )}
 
       {/* ── TAB 2: Services & Test Catalog ── */}
       {activeTab === 'services' && (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <FlaskConical size={15} className="text-blue-600" />
-                <span>Listed Laboratory Services & Diagnostic Tests</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Diagnostic menu offered by this center for doctor referrals and patient sample collections.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  void navigate('/client/services');
-                }}
-                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              >
-                <span>Edit Services in Catalog</span>
-                <ExternalLink size={11} />
-              </button>
-            </div>
-          </div>
-
-          {/* Filters Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-            <div className="relative flex-1 max-w-sm">
-              <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search tests by name, code or category…"
-                value={serviceSearch}
-                onChange={(e) => setServiceSearch(e.target.value)}
-                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-2xs"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 self-start sm:self-auto">
-              {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setServiceStatusFilter(st)}
-                  className={cx(
-                    'h-7 px-2.5 rounded-md text-xs font-medium border transition-colors cursor-pointer',
-                    serviceStatusFilter === st
-                      ? 'bg-blue-50 text-blue-700 border-blue-200 font-semibold'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
-                  )}
+        <InfoCard
+          icon={FlaskConical}
+          title="Listed Laboratory Services & Diagnostic Tests"
+          description="Diagnostic menu offered by this center for doctor referrals and patient sample collections."
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                void navigate('/client/services');
+              }}
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:self-auto"
+            >
+              <span>Edit Services in Catalog</span>
+              <ExternalLink size={11} />
+            </button>
+          }
+        >
+          <div className="space-y-3">
+            {/* Summary tiles */}
+            <ul
+              aria-label="Catalog summary"
+              className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 lg:grid-cols-4"
+            >
+              {serviceSummary.map(({ id, label, value, note, icon: Icon, tone }) => (
+                <li
+                  key={id}
+                  className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50/80 px-3.5 py-3 shadow-2xs"
                 >
-                  {st === 'ALL' ? 'All Status' : st === 'ACTIVE' ? 'Active Only' : 'Inactive'}
-                </button>
+                  <span
+                    className={cx(
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border',
+                      tone,
+                    )}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[11px] font-medium text-slate-500">
+                      {label}
+                    </span>
+                    <span className="block text-lg leading-6 font-bold text-slate-900 tabular-nums">
+                      {servicesLoaded ? value : '…'}
+                    </span>
+                    <span className="block truncate text-[10.5px] text-slate-400">{note}</span>
+                  </span>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
 
-          {/* Services List Table */}
-          {servicesLoading ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
-              <Loader2 size={20} className="animate-spin text-blue-600" />
-              <span className="text-xs text-slate-500">Loading catalog tests…</span>
-            </div>
-          ) : filteredServices.length === 0 ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-center text-slate-400 border border-dashed border-slate-200 rounded-lg">
-              <TestTube2 size={24} className="text-slate-300" />
-              <span className="text-xs font-semibold text-slate-700">No Services Found</span>
-              <p className="text-[11px] text-slate-500 max-w-xs">
-                {serviceSearch
-                  ? 'No diagnostic tests matched your search criteria.'
-                  : 'No services are currently configured for this facility.'}
-              </p>
-            </div>
-          ) : (
-            <div className="border border-slate-200/90 rounded-lg overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                  <tr>
-                    <th className="py-2 px-3">Service / Test Name</th>
-                    <th className="py-2 px-3">Code</th>
-                    <th className="py-2 px-3">Category</th>
-                    <th className="py-2 px-3">Sample</th>
-                    <th className="py-2 px-3">Price</th>
-                    <th className="py-2 px-3 text-center">Status</th>
-                    <th className="py-2 px-3 text-right whitespace-nowrap sticky top-0 right-0 z-20 bg-[#f8fafc] shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredServices.map((svc) => (
-                    <tr key={svc.id} className="group hover:bg-slate-50/70 transition-colors">
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">{svc.name}</td>
-                      <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px]">
-                        {svc.service_code ?? '—'}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {svc.category ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-medium border border-blue-100">
-                            <Tag size={10} />
-                            <span>{svc.category}</span>
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
+            {/* Toolbar: status segments, search, category, sort */}
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5">
+              <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
+                <div
+                  role="tablist"
+                  aria-label="Service status"
+                  className="ui-scroll-x flex shrink-0 gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs"
+                >
+                  {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((st) => {
+                    const on = serviceStatusFilter === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        onClick={() => {
+                          setServiceStatusFilter(st);
+                          setServicePage(1);
+                        }}
+                        className={cx(
+                          'inline-flex h-7.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors',
+                          on
+                            ? 'bg-blue-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                         )}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-600">{svc.sample_type ?? '—'}</td>
-                      <td className="py-2.5 px-3 font-semibold text-slate-800">
-                        {svc.price !== undefined && svc.price !== null ? (
-                          <span className="inline-flex items-center">
-                            <IndianRupee size={11} className="mr-0.5 text-slate-400" />
-                            <span>{svc.price}</span>
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                        <Badge tone={svc.status === 'ACTIVE' ? 'green' : 'neutral'}>
-                          {svc.status === 'ACTIVE' ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </td>
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors">
+                      >
+                        {st === 'ALL' ? 'All' : st === 'ACTIVE' ? 'Active' : 'Inactive'}
+                        <span
+                          className={cx(
+                            'rounded-full px-1.5 text-[10px] tabular-nums',
+                            on ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500',
+                          )}
+                        >
+                          {servicesLoaded ? statusCount(st) : '…'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="relative block min-w-0 flex-1">
+                  <span className="sr-only">Search services</span>
+                  <Search
+                    size={14}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
+                  />
+                  <input
+                    type="search"
+                    value={serviceSearch}
+                    onChange={(e) => {
+                      setServiceSearch(e.target.value);
+                      setServicePage(1);
+                    }}
+                    placeholder="Search tests by name, code or category…"
+                    className="h-8.5 w-full rounded-lg border border-slate-200 bg-white pr-8 pl-8.5 text-xs text-slate-800 shadow-2xs transition-all placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                  />
+                  {serviceSearch && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => setServiceSearch('')}
+                      className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </label>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="relative">
+                    <span className="sr-only">Category</span>
+                    <select
+                      value={serviceCategoryFilter}
+                      onChange={(e) => {
+                        setServiceCategoryFilter(e.target.value);
+                        setServicePage(1);
+                      }}
+                      className={cx(
+                        'h-8.5 cursor-pointer appearance-none rounded-lg border pr-7 pl-3 text-xs font-medium shadow-2xs focus:ring-2 focus:ring-blue-100 focus:outline-none',
+                        serviceCategoryFilter
+                          ? 'border-blue-300 bg-blue-50 text-blue-700'
+                          : 'border-slate-200 bg-white text-slate-700',
+                      )}
+                    >
+                      <option value="">All categories</option>
+                      {serviceCategories.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={13}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-slate-400"
+                    />
+                  </label>
+                  <label className="relative">
+                    <span className="sr-only">Sort by</span>
+                    <ArrowUpDown
+                      size={13}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400"
+                    />
+                    <select
+                      value={serviceSort}
+                      onChange={(e) => setServiceSort(e.target.value as ServiceSort)}
+                      className="h-8.5 cursor-pointer appearance-none rounded-lg border border-slate-200 bg-white pr-7 pl-7.5 text-xs font-medium text-slate-700 shadow-2xs focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                    >
+                      <option value="name">Name A–Z</option>
+                      <option value="price-desc">Price: high to low</option>
+                      <option value="price-asc">Price: low to high</option>
+                      <option value="newest">Newest first</option>
+                    </select>
+                    <ChevronDown
+                      size={13}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-slate-400"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                <span aria-live="polite">
+                  Showing{' '}
+                  <strong className="font-semibold text-slate-800 tabular-nums">
+                    {filteredServices.length}
+                  </strong>{' '}
+                  of <span className="tabular-nums">{services.length}</span> services
+                </span>
+                {serviceCategoryFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setServiceCategoryFilter('')}
+                    aria-label={`Remove category filter ${serviceCategoryFilter}`}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-100"
+                  >
+                    {serviceCategoryFilter} <X size={10} />
+                  </button>
+                )}
+                {hasServiceFilters && (
+                  <button
+                    type="button"
+                    onClick={resetServiceFilters}
+                    className="ml-auto inline-flex cursor-pointer items-center gap-1 font-semibold text-blue-600 hover:text-blue-700"
+                  >
+                    <RotateCcw size={11} /> Reset filters
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Table (cards on phones) */}
+            <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs">
+              {servicesLoading ? (
+                <div className="space-y-2 p-3" aria-busy="true" aria-label="Loading services">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="h-11 animate-pulse rounded-lg bg-slate-100" />
+                  ))}
+                </div>
+              ) : filteredServices.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
+                    <TestTube2 size={20} />
+                  </span>
+                  <span className="text-sm font-semibold text-slate-800">No services found</span>
+                  <p className="max-w-xs text-[11.5px] text-slate-500">
+                    {hasServiceFilters
+                      ? 'No diagnostic tests match these filters.'
+                      : 'No services are currently configured for this facility.'}
+                  </p>
+                  {hasServiceFilters && (
+                    <button
+                      type="button"
+                      onClick={resetServiceFilters}
+                      className="mt-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                    >
+                      <RotateCcw size={12} /> Clear filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <ul className="m-0 list-none divide-y divide-slate-100 p-0 md:hidden">
+                    {pagedServices.map((svc) => (
+                      <li key={svc.id}>
                         <button
                           type="button"
                           onClick={() => setViewingService(svc)}
-                          className="inline-flex items-center gap-1 text-slate-400 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition-colors cursor-pointer"
-                          title="View Service Details"
-                          aria-label="View Service Details"
+                          className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left hover:bg-slate-50"
                         >
-                          <Eye size={13} />
+                          <ServiceIcon />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-semibold text-slate-900">
+                              {svc.name}
+                            </span>
+                            <span className="block truncate text-[11px] text-slate-500">
+                              {svc.category ?? 'Uncategorized'} · {formatServicePrice(svc)}
+                            </span>
+                          </span>
+                          <StatusPill active={svc.status === 'ACTIVE'} />
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-xs" aria-label="Listed services">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase">
+                          <th scope="col" className="px-4 py-2.5">
+                            Service / Test
+                          </th>
+                          <th scope="col" className="px-4 py-2.5">
+                            Category
+                          </th>
+                          <th scope="col" className="hidden px-4 py-2.5 lg:table-cell">
+                            Sample
+                          </th>
+                          <th scope="col" className="px-4 py-2.5 text-right">
+                            Price
+                          </th>
+                          <th scope="col" className="px-4 py-2.5">
+                            Status
+                          </th>
+                          <th scope="col" className="px-4 py-2.5 text-right">
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {pagedServices.map((svc) => (
+                          <tr
+                            key={svc.id}
+                            onClick={() => setViewingService(svc)}
+                            className="group cursor-pointer transition-colors hover:bg-blue-50/40"
+                          >
+                            <td className="px-4 py-2.5">
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <ServiceIcon />
+                                <span className="min-w-0">
+                                  <span className="block truncate font-semibold text-slate-900">
+                                    {svc.name}
+                                  </span>
+                                  <span className="block font-mono text-[10.5px] text-slate-400">
+                                    {svc.service_code ?? 'No code'}
+                                  </span>
+                                </span>
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              {svc.category ? (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-blue-100 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                                  <Tag size={10} />
+                                  <span>{svc.category}</span>
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">Uncategorized</span>
+                              )}
+                            </td>
+                            <td className="hidden px-4 py-2.5 text-slate-600 lg:table-cell">
+                              {svc.sample_type ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <TestTube2 size={12} className="text-slate-400" />
+                                  {svc.sample_type}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">Not specified</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-semibold text-slate-900 tabular-nums">
+                              {formatServicePrice(svc)}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <StatusPill active={svc.status === 'ACTIVE'} />
+                            </td>
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setViewingService(svc);
+                                }}
+                                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 text-[11px] font-semibold text-slate-500 transition-colors group-hover:border-slate-200 group-hover:bg-white hover:text-blue-700"
+                                aria-label={`View details of ${svc.name}`}
+                              >
+                                <Eye size={13} />
+                                <span className="hidden xl:inline">View</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <nav
+                    aria-label="Service pages"
+                    className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-2 text-[11px] text-slate-500"
+                  >
+                    <span className="tabular-nums">
+                      {(currentServicePage - 1) * SERVICE_PAGE_SIZE + 1}–
+                      {Math.min(currentServicePage * SERVICE_PAGE_SIZE, filteredServices.length)} of{' '}
+                      {filteredServices.length}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="Previous page"
+                        disabled={currentServicePage <= 1}
+                        onClick={() => setServicePage(currentServicePage - 1)}
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span className="px-1.5 font-medium text-slate-700 tabular-nums">
+                        {currentServicePage} / {servicePageCount}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Next page"
+                        disabled={currentServicePage >= servicePageCount}
+                        onClick={() => setServicePage(currentServicePage + 1)}
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </span>
+                  </nav>
+                </>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        </InfoCard>
       )}
 
       {/* ── TAB 3: Operating Schedule ── */}
       {activeTab === 'schedule' && (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 space-y-4">
-          <div className="pb-2.5 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <Clock size={15} className="text-amber-600" />
-              <span>Facility Operating Hours & Availability</span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Weekly schedule when the facility is open for sample collection, report generation, and inquiries.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-lg bg-amber-50/60 border border-amber-100 flex items-start gap-3">
-              <Clock size={18} className="text-amber-600 mt-0.5 shrink-0" />
-              <div>
-                <div className="text-xs font-bold text-slate-800">Standard Daily Timings</div>
-                <div className="text-xs text-amber-900 font-semibold mt-0.5">
-                  {operatingHours}
+        <InfoCard
+          icon={Clock}
+          title="Facility Operating Hours & Availability"
+          description="Weekly schedule when the facility is open for sample collection, report generation, and inquiries."
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="flex items-start gap-3 rounded-lg border border-slate-200/80 bg-slate-50 p-3.5">
+                <Clock size={18} className="mt-0.5 shrink-0 text-blue-600" />
+                <div>
+                  <div className="text-xs font-bold text-slate-800">Standard Daily Timings</div>
+                  <div className="mt-0.5 text-xs font-semibold text-slate-900">
+                    {operatingHours}
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500">
+                    Patients can walk in or schedule home collection during these active operational
+                    hours.
+                  </div>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  Patients can walk in or schedule home collection during these active operational hours.
+              </div>
+
+              <div className="flex items-start gap-3 rounded-lg border border-slate-200/80 bg-slate-50 p-3.5">
+                <ShieldCheck size={18} className="mt-0.5 shrink-0 text-blue-600" />
+                <div>
+                  <div className="text-xs font-bold text-slate-800">Directory Schedule Note</div>
+                  <div className="mt-0.5 text-xs font-semibold text-blue-700">
+                    Verified Operational Slot
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500">
+                    These hours are communicated on patient prescription slips and doctor
+                    recommendation views.
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-blue-50/60 border border-blue-100 flex items-start gap-3">
-              <ShieldCheck size={18} className="text-blue-600 mt-0.5 shrink-0" />
-              <div>
-                <div className="text-xs font-bold text-slate-800">Directory Schedule Note</div>
-                <div className="text-xs text-blue-900 font-semibold mt-0.5">
-                  Verified Operational Slot
+            <div className="divide-y divide-slate-100 rounded-lg border border-slate-200/90 text-xs">
+              {DAYS_OF_WEEK.map((day) => (
+                <div key={day} className="flex items-center justify-between px-3.5 py-2.5">
+                  <span className="font-semibold text-slate-800">{day}</span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                    <CheckCircle2 size={12} className="text-emerald-600" />
+                    <span>{operatingHours}</span>
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  These hours are communicated on patient prescription slips and doctor recommendation views.
-                </div>
-              </div>
+              ))}
             </div>
           </div>
-
-          <div className="border border-slate-200/90 rounded-lg divide-y divide-slate-100 text-xs">
-            {DAYS_OF_WEEK.map((day) => (
-              <div key={day} className="py-2.5 px-3 flex items-center justify-between">
-                <span className="font-semibold text-slate-800">{day}</span>
-                <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                  <CheckCircle2 size={12} className="text-emerald-600" />
-                  <span>{operatingHours}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+        </InfoCard>
       )}
 
       {/* ── TAB 4: Location & Coordinates ── */}
       {activeTab === 'location' && (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 space-y-4">
-          <div className="pb-2.5 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <MapPin size={15} className="text-rose-600" />
-              <span>Physical Center Location & Navigation</span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Full address details and external navigation links for physical patient visits.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <InfoCard
+          icon={MapPin}
+          title="Physical Center Location & Navigation"
+          description="Full address details and external navigation links for physical patient visits."
+        >
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-3">
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70 text-xs space-y-2">
-                <div className="font-bold text-slate-800 uppercase text-[11px] tracking-wider text-slate-400">
+              <div className="space-y-2 rounded-lg border border-slate-200/70 bg-slate-50 p-3 text-xs">
+                <div className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
                   Registered Address
                 </div>
-                <div className="text-slate-800 font-medium leading-relaxed">
+                <div className="leading-relaxed font-medium text-slate-800">
                   {fullStreetAddress || 'No street address provided.'}
                 </div>
                 <div className="text-slate-600">
-                  {[profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(', ') || '—'}
+                  {[profile?.city, profile?.state, profile?.pincode].filter(Boolean).join(', ') ||
+                    '—'}
                 </div>
               </div>
 
               {profile?.map_link ? (
-                <div className="p-3 rounded-lg bg-blue-50/60 border border-blue-100 flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-blue-100 bg-blue-50/60 p-3">
                   <div className="text-xs">
-                    <span className="font-bold text-blue-900 block">Verified Google Maps Coordinates</span>
+                    <span className="block font-bold text-slate-900">
+                      Verified Google Maps Coordinates
+                    </span>
                     <span className="text-[11px] text-blue-700">Direct directions link active</span>
                   </div>
                   <a
                     href={profile.map_link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 h-7 px-3 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-2xs"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700"
                   >
                     <span>Open Maps</span>
                     <ExternalLink size={11} />
                   </a>
                 </div>
               ) : (
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
                   No Google Maps coordinates registered. Add a link in the Edit Profile drawer.
                 </div>
               )}
             </div>
 
-            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/70 flex flex-col justify-center items-center text-center gap-2">
-              <Compass size={32} className="text-slate-400" />
+            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-slate-200/70 bg-slate-50 p-4 text-center">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <Compass size={20} />
+              </span>
               <div className="text-xs font-bold text-slate-800">Quick Navigation Tips</div>
-              <p className="text-[11px] text-slate-500 max-w-xs leading-normal">
-                Ensuring an accurate Google Maps link allows doctor prescriptions and patient booking confirmations to include one-click directions.
+              <p className="max-w-xs text-[11px] leading-normal text-slate-500">
+                Ensuring an accurate Google Maps link allows doctor prescriptions and patient
+                booking confirmations to include one-click directions.
               </p>
               <button
                 type="button"
                 onClick={openEditModal}
-                className="mt-1 inline-flex items-center gap-1.5 h-7 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                className="mt-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
               >
                 <Edit3 size={12} />
                 <span>Update Address</span>
               </button>
             </div>
           </div>
-        </div>
+        </InfoCard>
       )}
 
-      {/* ── Edit Laboratory Profile Drawer Matching Admin LabModal Pattern ── */}
+      {/* ── Edit Laboratory Profile drawer (Web App form-drawer pattern) ── */}
       <Modal
         open={isEditModalOpen}
         onClose={() => {
@@ -1053,42 +1365,13 @@ export default function LabProfilePage() {
         }}
         variant="drawer"
         size="lg"
-        className="lab-drawer-modal"
+        className="ui-form-drawer"
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
-                color: 'var(--color-blue-600)',
-                border: '1px solid var(--color-blue-200)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
-              }}
-            >
-              <FlaskConical size={19} style={{ display: 'block', margin: 'auto' }} />
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 16.5,
-                  fontWeight: 700,
-                  color: 'var(--ui-text, #0f172a)',
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                Edit Laboratory Profile
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
-                Update facility operational details, contact channels, operating schedule, and location.
-              </div>
-            </div>
-          </div>
+          <FormDrawerTitle
+            icon={<FlaskConical size={19} />}
+            title="Edit Laboratory Profile"
+            subtitle="Update facility operational details, contact channels, operating schedule, and location."
+          />
         }
       >
         <form
@@ -1097,129 +1380,26 @@ export default function LabProfilePage() {
             void handleSave(e);
           }}
           className="ui-modal-form"
-          style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
         >
-          <style>{`
-            .lab-drawer-modal {
-              width: min(740px, 100vw) !important;
-              max-width: 740px !important;
-              background: #ffffff;
-              box-shadow: -12px 0 36px rgba(15, 23, 42, 0.14) !important;
-            }
-            .lab-drawer-modal .ui-modal-head {
-              padding: 18px 24px;
-              background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-              border-bottom: 1px solid #f1f5f9;
-            }
-            .lab-drawer-modal .ui-modal-body {
-              padding: 20px 24px;
-              background: #f8fafc;
-              display: flex;
-              flex-direction: column;
-              gap: 14px;
-              overflow-y: auto;
-            }
-            .lab-section-card {
-              background: #ffffff;
-              border: 1px solid #e2e8f0;
-              border-radius: 12px;
-              padding: 18px 20px;
-              box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-              display: flex;
-              flex-direction: column;
-              gap: 14px;
-              transition: border-color 0.15s ease;
-            }
-            .lab-section-card:hover {
-              border-color: #cbd5e1;
-            }
-            .lab-section-header {
-              display: flex;
-              align-items: center;
-              gap: 8px;
-              padding-bottom: 8px;
-              border-bottom: 1px solid #f1f5f9;
-            }
-            .lab-section-badge {
-              width: 26px;
-              height: 26px;
-              border-radius: 7px;
-              background: var(--color-blue-50);
-              color: var(--color-blue-600);
-              border: 1px solid var(--color-blue-100);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              flex-shrink: 0;
-            }
-            .lab-section-badge svg {
-              display: block;
-              margin: auto;
-            }
-            .lab-section-tag {
-              font-size: 11px;
-              font-weight: 700;
-              letter-spacing: 0.06em;
-              color: #475569;
-              text-transform: uppercase;
-            }
-            .lab-section-subtitle {
-              font-size: 12px;
-              color: #64748b;
-              margin-left: auto;
-            }
-            .lab-drawer-modal .ui-input {
-              height: 38px;
-              border-radius: 8px;
-              border: 1px solid #e2e8f0;
-              font-size: 13px;
-              padding: 0 12px;
-              transition: all 0.15s ease;
-              background: #ffffff;
-              color: #0f172a;
-            }
-            .lab-drawer-modal .ui-input:focus {
-              border-color: var(--color-blue-600) !important;
-              box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-blue-600) 12%, transparent) !important;
-              outline: none;
-            }
-            .lab-drawer-modal .ui-input.has-error {
-              border-color: #ef4444 !important;
-              box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
-            }
-            .lab-drawer-modal .ui-modal-foot {
-              padding: 14px 24px;
-              background: #ffffff;
-              border-top: 1px solid #f1f5f9;
-              display: flex;
-              align-items: center;
-              justify-content: flex-end;
-              gap: 10px;
-            }
-          `}</style>
-
           <div className="ui-modal-body">
-            {/* Section 1: General & Communication */}
-            <div className="lab-section-card">
-              <div className="lab-section-header">
-                <div className="lab-section-badge">
-                  <FlaskConical size={14} />
-                </div>
-                <span className="lab-section-tag">General & Communication</span>
-                <span className="lab-section-subtitle hidden sm:inline">
+            <FormDrawerSection
+              icon={<FlaskConical size={13} />}
+              title="General & Communication"
+              extra={
+                <span className="hidden text-[11px] text-slate-400 sm:inline">
                   Facility identity & contact channels
                 </span>
-              </div>
-
-              <div className="space-y-3.5">
-                <div>
-                  <label
-                    htmlFor="labNameInput"
-                    className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-slate-800 cursor-pointer"
-                  >
-                    <span>Laboratory Name</span>
-                    <span className="font-bold text-rose-500">*</span>
-                  </label>
+              }
+            >
+              <div className="ui-form-grid">
+                <FormDrawerField
+                  label="Laboratory Name"
+                  htmlFor="labNameInput"
+                  icon={<Building2 size={15} />}
+                  required
+                  full
+                  error={fieldErrors.name}
+                >
                   <input
                     id="labNameInput"
                     type="text"
@@ -1232,192 +1412,153 @@ export default function LabProfilePage() {
                       }
                     }}
                     placeholder="e.g. City Central Lab"
-                    className={cx('ui-input w-full', fieldErrors.name && 'has-error')}
+                    className="ui-input"
                   />
-                  {fieldErrors.name && (
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                      <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                      <span>{fieldErrors.name}</span>
-                    </div>
-                  )}
-                </div>
+                </FormDrawerField>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label htmlFor="labPhoneInput" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                      Contact Phone
-                    </label>
-                    <div className="relative flex items-center">
-                      <Phone size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                      <input
-                        id="labPhoneInput"
-                        type="tel"
-                        value={phone}
-                        onChange={(e) => {
-                          setPhone(e.target.value);
-                          if (fieldErrors.phone) {
-                            setFieldErrors((prev) => ({ ...prev, phone: '' }));
-                          }
-                        }}
-                        placeholder="e.g. +91 98765 43210"
-                        style={{ paddingLeft: '34px' }}
-                        className={cx('ui-input w-full', fieldErrors.phone && 'has-error')}
-                      />
-                    </div>
-                    {fieldErrors.phone && (
-                      <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                        <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                        <span>{fieldErrors.phone}</span>
-                      </div>
-                    )}
-                  </div>
+                <FormDrawerField
+                  label="Contact Phone"
+                  htmlFor="labPhoneInput"
+                  icon={<Phone size={15} />}
+                  error={fieldErrors.phone}
+                >
+                  <input
+                    id="labPhoneInput"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      if (fieldErrors.phone) {
+                        setFieldErrors((prev) => ({ ...prev, phone: '' }));
+                      }
+                    }}
+                    placeholder="e.g. +91 98765 43210"
+                    className="ui-input"
+                  />
+                </FormDrawerField>
 
-                  <div>
-                    <label htmlFor="labEmailInput" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                      Official Email
-                    </label>
-                    <div className="relative flex items-center">
-                      <Mail size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                      <input
-                        id="labEmailInput"
-                        type="email"
-                        value={email}
-                        onKeyDown={preventEmailSpaceKeyDown}
-                        onPaste={(e) =>
-                          handleEmailPaste(e, (cleaned) => {
-                            setEmail(cleaned);
-                            if (fieldErrors.email) {
-                              setFieldErrors((prev) => ({ ...prev, email: '' }));
-                            }
-                          })
+                <FormDrawerField
+                  label="Official Email"
+                  htmlFor="labEmailInput"
+                  icon={<Mail size={15} />}
+                  error={fieldErrors.email}
+                >
+                  <input
+                    id="labEmailInput"
+                    type="email"
+                    value={email}
+                    onKeyDown={preventEmailSpaceKeyDown}
+                    onPaste={(e) =>
+                      handleEmailPaste(e, (cleaned) => {
+                        setEmail(cleaned);
+                        if (fieldErrors.email) {
+                          setFieldErrors((prev) => ({ ...prev, email: '' }));
                         }
-                        onChange={(e) => {
-                          setEmail(stripEmailSpaces(e.target.value));
-                          if (fieldErrors.email) {
-                            setFieldErrors((prev) => ({ ...prev, email: '' }));
-                          }
-                        }}
-                        placeholder="e.g. lab@example.com"
-                        style={{ paddingLeft: '34px' }}
-                        className={cx('ui-input w-full', fieldErrors.email && 'has-error')}
-                      />
-                    </div>
-                    {fieldErrors.email && (
-                      <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                        <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                        <span>{fieldErrors.email}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                      })
+                    }
+                    onChange={(e) => {
+                      setEmail(stripEmailSpaces(e.target.value));
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({ ...prev, email: '' }));
+                      }
+                    }}
+                    placeholder="e.g. lab@example.com"
+                    className="ui-input"
+                  />
+                </FormDrawerField>
               </div>
-            </div>
+            </FormDrawerSection>
 
-            {/* Section 2: Operating Hours & Directory Presence */}
-            <div className="lab-section-card">
-              <div className="lab-section-header">
-                <div className="lab-section-badge">
-                  <Clock size={14} />
-                </div>
-                <span className="lab-section-tag">Operating Hours & Timing</span>
-                <span className="lab-section-subtitle hidden sm:inline">
+            <FormDrawerSection
+              icon={<Clock size={13} />}
+              title="Operating Hours & Timing"
+              extra={
+                <span className="hidden text-[11px] text-slate-400 sm:inline">
                   Operating schedule & clinical shifts
                 </span>
+              }
+            >
+              <div className="ui-form-grid">
+                <FormDrawerField
+                  label="Opening Time"
+                  htmlFor="labStartTimeInput"
+                  icon={<Clock size={15} />}
+                  hint="Earliest sample drop-off or walk-in hour"
+                >
+                  <input
+                    id="labStartTimeInput"
+                    type="text"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    placeholder="e.g. 07:30 AM"
+                    className="ui-input"
+                  />
+                </FormDrawerField>
+
+                <FormDrawerField
+                  label="Closing Time"
+                  htmlFor="labEndTimeInput"
+                  icon={<Clock size={15} />}
+                  hint="Center closure and last sample acceptance"
+                >
+                  <input
+                    id="labEndTimeInput"
+                    type="text"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    placeholder="e.g. 09:30 PM"
+                    className="ui-input"
+                  />
+                </FormDrawerField>
               </div>
 
-              <div className="space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label htmlFor="labStartTimeInput" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                      Opening Time
-                    </label>
-                    <div className="relative flex items-center">
-                      <Clock size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                      <input
-                        id="labStartTimeInput"
-                        type="text"
-                        value={startTime}
-                        onChange={(e) => setStartTime(e.target.value)}
-                        placeholder="e.g. 07:30 AM"
-                        style={{ paddingLeft: '34px' }}
-                        className="ui-input w-full"
-                      />
-                    </div>
-                    <span className="mt-1 block text-[11px] text-slate-400">
-                      Earliest sample drop-off or walk-in hour
-                    </span>
-                  </div>
-
-                  <div>
-                    <label htmlFor="labEndTimeInput" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                      Closing Time
-                    </label>
-                    <div className="relative flex items-center">
-                      <Clock size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                      <input
-                        id="labEndTimeInput"
-                        type="text"
-                        value={endTime}
-                        onChange={(e) => setEndTime(e.target.value)}
-                        placeholder="e.g. 09:30 PM"
-                        style={{ paddingLeft: '34px' }}
-                        className="ui-input w-full"
-                      />
-                    </div>
-                    <span className="mt-1 block text-[11px] text-slate-400">
-                      Center closure and last sample acceptance
-                    </span>
-                  </div>
+              {/* Public Referral Visibility Toggle */}
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3">
+                <div>
+                  <span className="block text-xs font-semibold text-slate-800">
+                    Public Referral Directory Visibility
+                  </span>
+                  <span className="text-[11px] leading-tight text-slate-500">
+                    Display contact details on doctor referral sheets and patient receipts
+                  </span>
                 </div>
-
-                {/* Public Referral Visibility Toggle */}
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3 shadow-2xs">
-                  <div>
-                    <span className="text-xs font-bold text-slate-800 block">
-                      Public Referral Directory Visibility
-                    </span>
-                    <span className="text-[11px] text-slate-500 leading-tight">
-                      Display contact details on doctor referral sheets and patient receipts
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setContactVisibility(!contactVisibility)}
+                <button
+                  type="button"
+                  onClick={() => setContactVisibility(!contactVisibility)}
+                  className={cx(
+                    'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+                    contactVisibility ? 'bg-blue-600' : 'bg-slate-300',
+                  )}
+                  role="switch"
+                  aria-checked={contactVisibility}
+                  aria-label="Public Referral Directory Visibility"
+                >
+                  <span
                     className={cx(
-                      'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-                      contactVisibility ? 'bg-blue-600' : 'bg-slate-300',
+                      'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out',
+                      contactVisibility ? 'translate-x-4' : 'translate-x-0',
                     )}
-                    role="switch"
-                    aria-checked={contactVisibility}
-                  >
-                    <span
-                      className={cx(
-                        'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out',
-                        contactVisibility ? 'translate-x-4' : 'translate-x-0',
-                      )}
-                    />
-                  </button>
-                </div>
+                  />
+                </button>
               </div>
-            </div>
+            </FormDrawerSection>
 
-            {/* Section 3: Physical Address & Location */}
-            <div className="lab-section-card">
-              <div className="lab-section-header">
-                <div className="lab-section-badge">
-                  <MapPin size={14} />
-                </div>
-                <span className="lab-section-tag">Location & Physical Address</span>
-                <span className="lab-section-subtitle hidden sm:inline">
+            <FormDrawerSection
+              icon={<MapPin size={13} />}
+              title="Location & Physical Address"
+              extra={
+                <span className="hidden text-[11px] text-slate-400 sm:inline">
                   Facility address & navigation link
                 </span>
-              </div>
-
-              <div className="space-y-3.5">
-                <div>
-                  <label htmlFor="labAddress1Input" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                    Address Line 1
-                  </label>
+              }
+            >
+              <div className="ui-form-grid is-3">
+                <FormDrawerField
+                  label="Address Line 1"
+                  htmlFor="labAddress1Input"
+                  full
+                  error={fieldErrors.addressLine1}
+                >
                   <input
                     id="labAddress1Input"
                     type="text"
@@ -1429,20 +1570,16 @@ export default function LabProfilePage() {
                       }
                     }}
                     placeholder="Building / Street address"
-                    className={cx('ui-input w-full', fieldErrors.addressLine1 && 'has-error')}
+                    className="ui-input"
                   />
-                  {fieldErrors.addressLine1 && (
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                      <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                      <span>{fieldErrors.addressLine1}</span>
-                    </div>
-                  )}
-                </div>
+                </FormDrawerField>
 
-                <div>
-                  <label htmlFor="labAddress2Input" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                    Address Line 2 (Optional)
-                  </label>
+                <FormDrawerField
+                  label="Address Line 2 (Optional)"
+                  htmlFor="labAddress2Input"
+                  full
+                  error={fieldErrors.addressLine2}
+                >
                   <input
                     id="labAddress2Input"
                     type="text"
@@ -1454,256 +1591,234 @@ export default function LabProfilePage() {
                       }
                     }}
                     placeholder="Landmark / Area"
-                    className={cx('ui-input w-full', fieldErrors.addressLine2 && 'has-error')}
+                    className="ui-input"
                   />
-                  {fieldErrors.addressLine2 && (
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                      <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                      <span>{fieldErrors.addressLine2}</span>
-                    </div>
-                  )}
-                </div>
+                </FormDrawerField>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label htmlFor="labCityInput" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                      City
-                    </label>
-                    <input
-                      id="labCityInput"
-                      type="text"
-                      value={city}
-                      onChange={(e) => {
-                        setCity(e.target.value);
-                        if (fieldErrors.city) {
-                          setFieldErrors((prev) => ({ ...prev, city: '' }));
-                        }
-                      }}
-                      placeholder="e.g. Chennai"
-                      className={cx('ui-input w-full', fieldErrors.city && 'has-error')}
-                    />
-                    {fieldErrors.city && (
-                      <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                        <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                        <span>{fieldErrors.city}</span>
-                      </div>
-                    )}
-                  </div>
+                <FormDrawerField label="City" htmlFor="labCityInput" error={fieldErrors.city}>
+                  <input
+                    id="labCityInput"
+                    type="text"
+                    value={city}
+                    onChange={(e) => {
+                      setCity(e.target.value);
+                      if (fieldErrors.city) {
+                        setFieldErrors((prev) => ({ ...prev, city: '' }));
+                      }
+                    }}
+                    placeholder="e.g. Chennai"
+                    className="ui-input"
+                  />
+                </FormDrawerField>
 
-                  <div>
-                    <label htmlFor="labStateInput" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                      State
-                    </label>
-                    <input
-                      id="labStateInput"
-                      type="text"
-                      value={state}
-                      onChange={(e) => {
-                        setState(e.target.value);
-                        if (fieldErrors.state) {
-                          setFieldErrors((prev) => ({ ...prev, state: '' }));
-                        }
-                      }}
-                      placeholder="e.g. Tamil Nadu"
-                      className={cx('ui-input w-full', fieldErrors.state && 'has-error')}
-                    />
-                    {fieldErrors.state && (
-                      <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                        <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                        <span>{fieldErrors.state}</span>
-                      </div>
-                    )}
-                  </div>
+                <FormDrawerField label="State" htmlFor="labStateInput" error={fieldErrors.state}>
+                  <input
+                    id="labStateInput"
+                    type="text"
+                    value={state}
+                    onChange={(e) => {
+                      setState(e.target.value);
+                      if (fieldErrors.state) {
+                        setFieldErrors((prev) => ({ ...prev, state: '' }));
+                      }
+                    }}
+                    placeholder="e.g. Tamil Nadu"
+                    className="ui-input"
+                  />
+                </FormDrawerField>
 
-                  <div>
-                    <label htmlFor="labPincodeInput" className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer">
-                      Pincode
-                    </label>
-                    <input
-                      id="labPincodeInput"
-                      type="text"
-                      value={pincode}
-                      onChange={(e) => {
-                        setPincode(e.target.value);
-                        if (fieldErrors.pincode) {
-                          setFieldErrors((prev) => ({ ...prev, pincode: '' }));
-                        }
-                      }}
-                      placeholder="e.g. 600001"
-                      className={cx('ui-input w-full', fieldErrors.pincode && 'has-error')}
-                    />
-                    {fieldErrors.pincode && (
-                      <div className="mt-1 flex items-center gap-1.5 text-xs text-rose-600 font-medium">
-                        <AlertCircle size={12} className="shrink-0 text-rose-600" />
-                        <span>{fieldErrors.pincode}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <FormDrawerField
+                  label="Pincode"
+                  htmlFor="labPincodeInput"
+                  error={fieldErrors.pincode}
+                >
+                  <input
+                    id="labPincodeInput"
+                    type="text"
+                    value={pincode}
+                    onChange={(e) => {
+                      setPincode(e.target.value);
+                      if (fieldErrors.pincode) {
+                        setFieldErrors((prev) => ({ ...prev, pincode: '' }));
+                      }
+                    }}
+                    placeholder="e.g. 600001"
+                    className="ui-input"
+                  />
+                </FormDrawerField>
 
-                <div>
-                  <label htmlFor="labMapLinkInput" className="mb-1.5 block text-xs font-semibold text-slate-700 cursor-pointer">
-                    Google Maps Link
-                  </label>
-                  <div className="relative flex items-center">
-                    <MapPin size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                    <input
-                      id="labMapLinkInput"
-                      type="url"
-                      value={mapLink}
-                      onChange={(e) => setMapLink(e.target.value)}
-                      placeholder="https://maps.google.com/?q=..."
-                      style={{ paddingLeft: '34px' }}
-                      className="ui-input w-full"
-                    />
-                  </div>
-                  <span className="mt-1 block text-[11px] text-slate-400">
-                    Direct navigation URL embedded in patient digital referral slips
-                  </span>
-                </div>
+                <FormDrawerField
+                  label="Google Maps Link"
+                  htmlFor="labMapLinkInput"
+                  icon={<MapPin size={15} />}
+                  hint="Direct navigation URL embedded in patient digital referral slips"
+                  full
+                >
+                  <input
+                    id="labMapLinkInput"
+                    type="url"
+                    value={mapLink}
+                    onChange={(e) => setMapLink(e.target.value)}
+                    placeholder="https://maps.google.com/?q=..."
+                    className="ui-input"
+                  />
+                </FormDrawerField>
               </div>
-            </div>
+            </FormDrawerSection>
           </div>
 
-          {/* Docked Drawer Footer */}
           <div className="ui-modal-foot">
-            <button
-              type="button"
-              onClick={() => setIsEditModalOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={saving}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:from-blue-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>Saving Changes…</span>
-                </>
-              ) : (
-                <>
-                  <Check size={14} />
-                  <span>Save Changes</span>
-                </>
-              )}
-            </button>
+            <span className="ui-form-foot-note">Fields marked * are required.</span>
+            <div className="ui-form-foot-actions">
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={() => setIsEditModalOpen(false)}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="ui-btn ui-btn-primary" disabled={saving}>
+                {saving ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    <span>Saving Changes…</span>
+                  </>
+                ) : (
+                  <>
+                    <Check size={14} aria-hidden="true" />
+                    <span>Save Changes</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>
 
-      {/* ── View Service Details Drawer ── */}
+      {/* ── View Service Details drawer ── */}
       <Modal
         variant="drawer"
         size="xl"
         open={Boolean(viewingService)}
         onClose={() => setViewingService(null)}
+        className="ui-form-drawer"
         title={
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-              <FlaskConical size={16} />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-slate-900 leading-snug">
-                {viewingService?.name ?? 'Service Details'}
-              </div>
-              <div className="text-[11px] text-slate-500 font-normal">
-                Facility diagnostic catalog item
-              </div>
-            </div>
-          </div>
+          <FormDrawerTitle
+            icon={<FlaskConical size={19} />}
+            title={viewingService?.name ?? 'Service Details'}
+            subtitle="Facility diagnostic catalog item"
+          />
         }
       >
         {viewingService && (
-          <div className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs">
-            {/* Header Status & Price Banner */}
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/90 flex items-center justify-between">
-              <div>
-                <span className="text-[11px] text-slate-500 font-medium block">Standard Rate</span>
-                <span className="text-lg font-bold text-slate-900 flex items-center">
-                  <IndianRupee size={15} className="mr-0.5 text-slate-500" />
-                  {viewingService.price !== undefined && viewingService.price !== null
-                    ? Number(viewingService.price).toFixed(2)
-                    : '0.00'}
-                </span>
+          <div className="ui-modal-form">
+            <div className="ui-modal-body text-xs">
+              {/* Status & Price */}
+              <div className="ui-form-card flex-row! items-center justify-between">
+                <div>
+                  <span className="block text-[11px] font-medium text-slate-500">
+                    Standard Rate
+                  </span>
+                  <span className="flex items-center text-lg font-bold text-slate-900">
+                    <IndianRupee size={15} className="mr-0.5 text-slate-500" />
+                    {viewingService.price !== undefined && viewingService.price !== null
+                      ? Number(viewingService.price).toFixed(2)
+                      : '0.00'}
+                  </span>
+                </div>
+                <Badge tone={viewingService.status === 'ACTIVE' ? 'green' : 'neutral'}>
+                  <span
+                    className={cx(
+                      'mr-1 inline-block h-1.5 w-1.5 rounded-full',
+                      viewingService.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400',
+                    )}
+                  />
+                  <span>
+                    {viewingService.status === 'ACTIVE' ? 'Active in Catalog' : 'Inactive'}
+                  </span>
+                </Badge>
               </div>
-              <Badge tone={viewingService.status === 'ACTIVE' ? 'green' : 'neutral'}>
-                <span
-                  className={cx(
-                    'w-1.5 h-1.5 rounded-full mr-1 inline-block',
-                    viewingService.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-400',
+
+              <FormDrawerSection icon={<Tag size={13} />} title="Specifications">
+                <div className="ui-form-grid">
+                  <div>
+                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
+                      Service Code
+                    </span>
+                    <span className="font-mono font-semibold text-slate-800">
+                      {viewingService.service_code ?? '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
+                      Category
+                    </span>
+                    <span className="font-medium text-slate-800">
+                      {viewingService.category ?? 'General'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
+                      Sample Specimen
+                    </span>
+                    <span className="font-medium text-slate-800">
+                      {viewingService.sample_type ?? '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="mb-0.5 block text-[11px] font-medium text-slate-400">
+                      Catalog ID
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-600">
+                      {viewingService.id}
+                    </span>
+                  </div>
+                </div>
+              </FormDrawerSection>
+
+              <FormDrawerSection
+                icon={<TestTube2 size={13} />}
+                title="Description & Clinical Notes"
+              >
+                <p className="leading-relaxed whitespace-pre-wrap text-slate-700">
+                  {viewingService.description ?? (
+                    <span className="text-slate-400 italic">
+                      No description provided for this diagnostic service.
+                    </span>
                   )}
-                />
-                <span>{viewingService.status === 'ACTIVE' ? 'Active in Catalog' : 'Inactive'}</span>
-              </Badge>
+                </p>
+              </FormDrawerSection>
+
+              {viewingService.created_at && (
+                <div className="px-1 text-[11px] text-slate-400">
+                  Added to catalog on{' '}
+                  {new Date(viewingService.created_at).toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Specifications Grid */}
-            <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border border-slate-100 bg-white">
-              <div>
-                <span className="text-[11px] text-slate-400 block mb-0.5 font-medium">Service Code</span>
-                <span className="font-mono text-slate-800 font-semibold">
-                  {viewingService.service_code ?? '—'}
-                </span>
+            <div className="ui-modal-foot">
+              <span className="ui-form-foot-note" />
+              <div className="ui-form-foot-actions">
+                <button type="button" className="ui-btn" onClick={() => setViewingService(null)}>
+                  Close
+                </button>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-primary"
+                  onClick={() => {
+                    setViewingService(null);
+                    void navigate('/client/services');
+                  }}
+                >
+                  <span>Manage in Services & Tests</span>
+                </button>
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block mb-0.5 font-medium">Category</span>
-                <span className="font-medium text-slate-800">
-                  {viewingService.category ?? 'General'}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block mb-0.5 font-medium">Sample Specimen</span>
-                <span className="font-medium text-slate-800">
-                  {viewingService.sample_type ?? '—'}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block mb-0.5 font-medium">Catalog ID</span>
-                <span className="font-mono text-slate-600 text-[11px]">
-                  {viewingService.id}
-                </span>
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="p-3 rounded-lg border border-slate-100 bg-white">
-              <span className="text-[11px] text-slate-400 block mb-1 font-medium">Description & Clinical Notes</span>
-              <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">
-                {viewingService.description ?? <span className="text-slate-400 italic">No description provided for this diagnostic service.</span>}
-              </p>
-            </div>
-
-            {/* Created Timestamp */}
-            {viewingService.created_at && (
-              <div className="text-[11px] text-slate-400 px-1">
-                Added to catalog on {new Date(viewingService.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
-              </div>
-            )}
-
-            {/* Actions */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setViewingService(null)}
-                className="h-8 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setViewingService(null);
-                  void navigate('/client/services');
-                }}
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              >
-                <span>Manage in Services & Tests</span>
-              </button>
             </div>
           </div>
         )}

@@ -13,6 +13,7 @@ import {
   HeartPulse,
   History,
   Hotel,
+  KeyRound,
   LayoutDashboard,
   LifeBuoy,
   type LucideIcon,
@@ -26,6 +27,7 @@ import {
   ShoppingBag,
   Star,
   Stethoscope,
+  User,
   UserCheck,
   UserCog,
   Users,
@@ -439,7 +441,8 @@ export function findActiveNavigation(
   activeModule: NavModule | null;
 } {
   // Normalize pathname (remove trailing slash except for root)
-  const cleanPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const cleanPath =
+    pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
   // 1. Exact match against module path or child module path
   for (const cat of categories) {
@@ -517,9 +520,10 @@ export function removeHiddenModules(categories: NavCategory[]): NavCategory[] {
 }
 
 /**
- * A menu category as staff see it (same key, name and icon), holding patient pages.
+ * A menu category as staff see it (same key, name and icon), holding a portal's own
+ * pages, so every portal's top menu looks like the Web App's.
  */
-function patientCategory(
+function portalCategory(
   key: string,
   description: string,
   modules: [NavModule, ...NavModule[]],
@@ -535,7 +539,7 @@ function patientCategory(
  * Categories with no patient page (Network, Administration, Support) are left out.
  */
 export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
-  patientCategory(
+  portalCategory(
     'dashboard',
     'Overview of upcoming visits, prescriptions, and quick doctor booking',
     [
@@ -549,7 +553,7 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       },
     ],
   ),
-  patientCategory('clinical', 'Find doctors, manage appointments and view your medical records', [
+  portalCategory('clinical', 'Find doctors, manage appointments and view your medical records', [
     {
       name: 'Doctors & Booking',
       path: '/patient/doctors',
@@ -574,7 +578,7 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       description: 'View lab reports and medical documents linked to your prescriptions',
     },
   ]),
-  patientCategory('operations', 'View prescriptions issued by your doctors and download PDFs', [
+  portalCategory('operations', 'View prescriptions issued by your doctors and download PDFs', [
     {
       name: 'My Prescriptions',
       path: '/patient/prescriptions',
@@ -640,3 +644,69 @@ export function filterNavigationByPermissions(
     })
     .filter((cat) => cat.modules.length > 0);
 }
+
+/**
+ * Lab client portal (/client/*) navigation, on the staff categories like the patient
+ * portal: each lab page sits where staff find that kind of module. The portal has no
+ * RBAC; the slugs only identify the pages.
+ */
+export const LAB_CLIENT_NAV_CATEGORIES: NavCategory[] = [
+  portalCategory('dashboard', 'Your lab at a glance: profile readiness, services and timings', [
+    {
+      name: 'Dashboard',
+      path: '/client/dashboard',
+      icon: LayoutDashboard,
+      slug: 'LAB_CLIENT_DASHBOARD',
+      description: 'Key metrics, profile readiness, and operating schedule',
+    },
+  ]),
+  portalCategory('network', 'How patients and doctors find your lab', [
+    {
+      name: 'Lab Profile',
+      path: '/client/profile',
+      icon: Building2,
+      slug: 'LAB_CLIENT_PROFILE',
+      description: 'Laboratory details, operating timings & facilities',
+    },
+  ]),
+  portalCategory('operations', 'Tests prescribed to your lab, their reports and your catalog', [
+    {
+      name: 'Upcoming Tests',
+      path: '/client/upcoming-tests',
+      icon: CalendarClock,
+      slug: 'LAB_CLIENT_UPCOMING_TESTS',
+      description: 'Upcoming laboratory tests prescribed by doctors for your lab',
+      aliases: ['/client/upcoming'],
+    },
+    {
+      name: 'Test Reports',
+      path: '/client/reports',
+      icon: FileText,
+      slug: 'LAB_CLIENT_REPORTS',
+      description: 'Doctor prescribed test orders and patient medical reports',
+    },
+    {
+      name: 'Services & Tests',
+      path: '/client/services',
+      icon: FlaskConical,
+      slug: 'LAB_CLIENT_SERVICES',
+      description: 'Diagnostic investigation catalog and pricing',
+    },
+  ]),
+  portalCategory('administration', 'Your sign-in details and password', [
+    {
+      name: 'My Account',
+      path: '/client/account',
+      icon: User,
+      slug: 'LAB_CLIENT_ACCOUNT',
+      description: 'Username and account contact information',
+    },
+    {
+      name: 'Change Password',
+      path: '/client/change-password',
+      icon: KeyRound,
+      slug: 'LAB_CLIENT_PASSWORD',
+      description: 'Account security and credential updates',
+    },
+  ]),
+];
