@@ -405,6 +405,7 @@ export function KnowledgeBaseTab({
         subtitle="Clinical guidelines, FAQs, and AI grounding text for patient and doctor assistance"
         icon={<BookOpen size={20} className="text-blue-600" />}
         size="lg"
+        className="kb-article-drawer"
         tags={
           editingArticle ? (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -488,7 +489,8 @@ export function KnowledgeBaseTab({
                 className="ui-btn ui-btn-primary"
                 disabled={submitting}
                 style={{
-                  background: 'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
+                  background:
+                    'linear-gradient(135deg, var(--color-blue-600) 0%, var(--color-blue-700) 100%)',
                   borderColor: 'var(--color-blue-700)',
                   color: '#ffffff',
                   boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 28%, transparent)',
@@ -505,10 +507,10 @@ export function KnowledgeBaseTab({
           onSubmit={(e) => {
             void handleFormSubmit(e);
           }}
-          className="space-y-4 p-4"
+          className="kb-article-form space-y-4 p-4"
         >
           {/* Section 1: Article Identity & Target */}
-          <DrawerSection title="Article Identity & Scope">
+          <DrawerSection title="Article Identity & Scope" className="kb-article-section">
             <div className="space-y-3.5">
               <div>
                 <label
@@ -534,10 +536,14 @@ export function KnowledgeBaseTab({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label
+                    htmlFor="article-audience-select"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
                     Target Support Queue <span className="text-rose-500">*</span>
                   </label>
                   <select
+                    id="article-audience-select"
                     value={formValues.audience}
                     onChange={(e) =>
                       setFormValues((prev) => ({
@@ -554,10 +560,14 @@ export function KnowledgeBaseTab({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label
+                    htmlFor="article-category-select"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
                     Clinical Category <span className="text-rose-500">*</span>
                   </label>
                   <select
+                    id="article-category-select"
                     value={formValues.category}
                     onChange={(e) =>
                       setFormValues((prev) => ({
@@ -578,10 +588,14 @@ export function KnowledgeBaseTab({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label
+                    htmlFor="article-status-select"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
                     Publication Status <span className="text-rose-500">*</span>
                   </label>
                   <select
+                    id="article-status-select"
                     value={formValues.status}
                     onChange={(e) =>
                       setFormValues((prev) => ({
@@ -598,11 +612,15 @@ export function KnowledgeBaseTab({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  <label
+                    htmlFor="article-slug-input"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
                     Custom URL Slug (Optional)
                   </label>
                   <input
                     type="text"
+                    id="article-slug-input"
                     value={formValues.slug}
                     onChange={(e) => setFormValues((prev) => ({ ...prev, slug: e.target.value }))}
                     placeholder="e.g. slot-blocking-guidelines"
@@ -614,15 +632,21 @@ export function KnowledgeBaseTab({
           </DrawerSection>
 
           {/* Section 2: Clinical Content & AI Grounding */}
-          <DrawerSection title="Content & AI Grounding Guidelines">
+          <DrawerSection title="Content & AI Grounding Guidelines" className="kb-article-section">
             <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700">
+              <div className="mb-1.5 flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+                <label
+                  htmlFor="article-content-input"
+                  className="text-xs font-semibold text-slate-700"
+                >
                   Article Body &amp; Clinical Knowledge <span className="text-rose-500">*</span>
                 </label>
-                <span className="text-[11px] text-slate-400">Grounding text for AI Chatbot</span>
+                <span className="text-[11px] text-slate-400 sm:shrink-0">
+                  Grounding text for AI Chatbot
+                </span>
               </div>
               <textarea
+                id="article-content-input"
                 rows={8}
                 required
                 value={formValues.content}
@@ -638,15 +662,19 @@ export function KnowledgeBaseTab({
           </DrawerSection>
 
           {/* Section 3: Keywords & Quick FAQ Card */}
-          <DrawerSection title="Search Indexing & Quick Cards">
+          <DrawerSection title="Search Indexing & Quick Cards" className="kb-article-section">
             <div className="space-y-3.5">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="article-keyword-input"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
                   Search Keywords &amp; Aliases
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
+                    id="article-keyword-input"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -656,7 +684,7 @@ export function KnowledgeBaseTab({
                       }
                     }}
                     placeholder="Type keyword and press Enter or click Add Tag..."
-                    className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 placeholder-slate-400 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 placeholder-slate-400 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -689,8 +717,8 @@ export function KnowledgeBaseTab({
                 )}
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-purple-200/80 bg-purple-50/40 p-3">
-                <div>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-purple-200/80 bg-purple-50/40 p-3">
+                <div className="min-w-0">
                   <span className="block flex items-center gap-1.5 text-xs font-bold text-purple-900">
                     <HelpCircle size={14} className="text-purple-600" />
                     <span>Promote to Quick FAQ Card</span>
@@ -705,7 +733,7 @@ export function KnowledgeBaseTab({
                   type="checkbox"
                   checked={formValues.isFaq}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, isFaq: e.target.checked }))}
-                  className="h-4.5 w-4.5 cursor-pointer rounded border-purple-300 text-purple-600 focus:ring-purple-500"
+                  className="h-4.5 w-4.5 shrink-0 cursor-pointer rounded border-purple-300 text-purple-600 focus:ring-purple-500"
                 />
               </div>
             </div>

@@ -47,6 +47,7 @@ function renderPortal(
           <Route path="medical-records" element={<p>Medical Records page</p>} />
           <Route path="prescriptions" element={<p>Prescriptions page</p>} />
           <Route path="notifications" element={<p>Notifications page</p>} />
+          <Route path="chat" element={<p>Chat page</p>} />
         </Route>
         <Route element={<SidebarLayout />}>
           <Route path="/users" element={<p>User Accounts page</p>} />
@@ -106,6 +107,19 @@ describe('patient portal navigation', () => {
     expect(screen.queryByRole('button', { name: 'My Appointments' })).not.toBeInTheDocument();
   });
 
+  it('shows Patient Chat when the role has the Chat permission', async () => {
+    renderPortal([grant('DASHBOARD'), grant('CHAT')]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Support' }));
+    expect(await screen.findByText('Chat page')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Patient Chat' })).toBeInTheDocument();
+  });
+
+  it('leaves Patient Chat out without the Chat permission', async () => {
+    renderPortal([grant('DASHBOARD'), grant('DOCTORS'), grant('CHAT', false)]);
+    await screen.findByRole('button', { name: 'Clinical' });
+    expect(tabs()).toEqual(['Dashboard', 'Clinical']);
+  });
+
   it('opens the notifications page inside the patient portal', async () => {
     renderPortal([grant('DASHBOARD')]);
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }));
@@ -118,7 +132,8 @@ describe('patient portal navigation', () => {
     expect(open('APPOINTMENT')).toBe('/patient/appointments');
     expect(open('PRESCRIPTION')).toBe('/patient/prescriptions/x1');
     expect(open('MEDICAL_RECORD')).toBe('/patient/medical-records');
-    expect(open('CONVERSATION')).toBeNull();
+    expect(open('CONVERSATION')).toBe('/patient/chat?conversationId=x1');
+    expect(open('SOMETHING_ELSE')).toBeNull();
   });
 
   it('keeps Default Package unchanged when only Patient default modules including AVAILABILITY are granted', async () => {

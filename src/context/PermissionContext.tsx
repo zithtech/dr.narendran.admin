@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 import api from '../utils/api';
@@ -45,9 +45,25 @@ export interface PermissionContextValue {
     action: PermissionAction,
     fallbackSlugs?: string[],
   ) => boolean;
+  /**
+   * The permission rule the API applies when other modules may stand in for one
+   * (rbacService.hasPermission in the backend), for checks whose fallbacks match
+   * the API's. A row on the module that grants anything decides alone; with
+   * `respectDenial`, a module cleared in the role or off in its Default Package
+   * stays closed; otherwise any fallback module granting the action opens it.
+   * (canView and the like ignore their fallback lists.)
+   */
+  canWithFallback: (
+    moduleSlug: string,
+    action: FallbackAction,
+    fallbackSlugs: string[],
+    options?: { respectDenial?: boolean },
+  ) => boolean;
   hasRole: (...roles: string[]) => boolean;
   refreshPermissions: () => Promise<void>;
 }
+
+export type FallbackAction = 'can_read' | 'can_create' | 'can_update' | 'can_delete' | 'can_manage';
 
 const PermissionContext = createContext<PermissionContextValue | null>(null);
 
@@ -114,6 +130,21 @@ function toPermissionMap(rows: any[]): Record<string, PermissionRecord> {
   return permMap;
 }
 
+function grantsAnything(rec: PermissionRecord): boolean {
+  return [rec.can_read, rec.can_create, rec.can_update, rec.can_write, rec.can_delete, rec.can_manage].some(
+    Boolean,
+  );
+}
+
+/** Upper-cased module slugs from an API list; anything else is ignored. */
+function slugList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((slug): slug is string => typeof slug === 'string')
+    .map((slug) => slug.trim().toUpperCase())
+    .filter(Boolean);
+}
+
 function loadCachedPermissions(): Record<string, PermissionRecord> {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
@@ -133,7 +164,13 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   const [permissions, setPermissions] =
     useState<Record<string, PermissionRecord>>(loadCachedPermissions);
   const [explicitSlugs, setExplicitSlugs] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  // Modules denied on purpose: every action cleared in the role, or off in its Default Package.
+  const [deniedSlugs, setDeniedSlugs] = useState<string[]>([]);
+  // Starts true for a signed-in user, so guards wait for the server's answer
+  // instead of deciding from the cached permissions on the first render.
+  const [isLoading, setIsLoading] = useState<boolean>(() =>
+    Boolean(localStorage.getItem(ROLE_KEY))
+  );
   // Each fetch takes a number; only the latest may change state or the cache, so a
   // slow reply can never overwrite newer permissions or another account's.
   const latestFetchRef = useRef(0);
@@ -160,6 +197,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     if (!currentRole) {
       setPermissions({});
       setExplicitSlugs([]);
+      setDeniedSlugs([]);
       setIsSystemAdmin(false);
       setIsLoading(false);
       try {
@@ -174,6 +212,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     if (!silent) setIsLoading(true);
     let rolePermMap: Record<string, PermissionRecord> | null = null;
     let roleExplicitSlugs: string[] = [];
+    let roleDeniedSlugs: string[] = [];
     let roleIsSystem: boolean | null = null;
     try {
       const res = await api.get(`rbac/roles/${encodeURIComponent(currentRole)}`);
@@ -213,6 +252,9 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       });
 
       rolePermMap = permMap;
+      roleDeniedSlugs = Object.keys(permMap).filter(
+        (slug) => !roleExplicitSlugs.includes(slug),
+      );
     } catch (err) {
       console.error('Failed to load role permissions for:', currentRole, err);
     }
@@ -223,6 +265,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     // exactly what the API will allow.
     let effective: Record<string, PermissionRecord> | null = null;
     let portalExplicitSlugs: string[] | null = null;
+    let portalDeniedSlugs: string[] | null = null;
     let fullAccess = false;
     try {
       const portalRes = await api.get('/rbac/portal-modules/me');
@@ -244,6 +287,13 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
               .toUpperCase(),
           )
           .filter(Boolean);
+      }
+      const denialLists = body as { deniedModules?: unknown; disabledModules?: unknown } | null;
+      if (Array.isArray(denialLists?.deniedModules) || Array.isArray(denialLists?.disabledModules)) {
+        portalDeniedSlugs = [
+          ...slugList(denialLists?.deniedModules),
+          ...slugList(denialLists?.disabledModules),
+        ];
       }
       if (fullAccess) {
         // System roles: every check goes through the isSystemAdmin branch of checkPerm.
@@ -267,6 +317,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     if (finalMap) {
       setPermissions(finalMap);
       setExplicitSlugs(portalExplicitSlugs ?? roleExplicitSlugs);
+      setDeniedSlugs(portalDeniedSlugs ?? roleDeniedSlugs);
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify(finalMap));
       } catch {
@@ -389,6 +440,27 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     [isSystemAdmin, permissions],
   );
 
+  const canWithFallback = useCallback(
+    (
+      moduleSlug: string,
+      action: FallbackAction,
+      fallbackSlugs: string[],
+      options: { respectDenial?: boolean } = {},
+    ): boolean => {
+      if (!moduleSlug) return false;
+      const key = moduleSlug.trim().toUpperCase();
+      const direct = permissions[key];
+      if (direct && grantsAnything(direct)) return evalRecord(direct, action);
+      if (isSystemAdmin) return checkPerm(key, action);
+      if (options.respectDenial && deniedSlugs.includes(key)) return false;
+      return fallbackSlugs.some((slug) => {
+        const rec = permissions[slug.trim().toUpperCase()];
+        return Boolean(rec && evalRecord(rec, action));
+      });
+    },
+    [permissions, isSystemAdmin, deniedSlugs, checkPerm],
+  );
+
   // Default Modules are additive (as on the backend): a disabled default only removes
   // its default grant. The effective map from /rbac/portal-modules/me already reflects
   // that, so a module stays visible when it is explicitly granted or the user is admin.
@@ -472,6 +544,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       canDelete,
       canManage,
       hasPermission,
+      canWithFallback,
       hasRole,
       refreshPermissions,
     }),
@@ -487,6 +560,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       canDelete,
       canManage,
       hasPermission,
+      canWithFallback,
       hasRole,
       refreshPermissions,
     ],
@@ -514,6 +588,7 @@ export function usePermission(): PermissionContextValue {
       canDelete: () => allowDefault,
       canManage: () => allowDefault,
       hasPermission: () => allowDefault,
+      canWithFallback: () => allowDefault,
       hasRole: (...roles: string[]) =>
         Boolean(role && roles.some((r) => r.toUpperCase() === role.toUpperCase())),
       refreshPermissions: async () => {},
@@ -549,6 +624,18 @@ export function PermissionGate({
   return <>{children}</>;
 }
 
+/** The first page the user may open, preferring pages listed in the menus. */
+export function useFirstAccessibleModule() {
+  const { canView, explicitSlugs, roleName } = usePermission();
+  return useMemo(() => {
+    const categories = isPatientRole(roleName)
+      ? buildPatientNavCategories({ showAvailabilityPage: explicitSlugs.includes('AVAILABILITY') })
+      : NAVIGATION_CATEGORIES;
+    const allowed = categories.flatMap((c) => c.modules).filter((item) => canView(item.slug));
+    return allowed.find((item) => !item.hiddenFromMenu) ?? allowed[0];
+  }, [canView, explicitSlugs, roleName]);
+}
+
 /**
  * Access restricted screen shown when a user lacks View permissions for a route.
  */
@@ -560,15 +647,7 @@ export function AccessDenied({
   onNavigateHome?: () => void;
 }) {
   const navigate = useNavigate();
-  const { canView, explicitSlugs, roleName } = usePermission();
-
-  const firstAccessible = useMemo(() => {
-    const isPatient = isPatientRole(roleName);
-    const categories = isPatient
-      ? buildPatientNavCategories({ showAvailabilityPage: explicitSlugs.includes('AVAILABILITY') })
-      : NAVIGATION_CATEGORIES;
-    return categories.flatMap((c) => c.modules).find((item) => canView(item.slug));
-  }, [canView, explicitSlugs, roleName]);
+  const firstAccessible = useFirstAccessibleModule();
 
   const handleReturn = () => {
     if (onNavigateHome) {
@@ -661,7 +740,7 @@ export function ModuleRouteGuard({
   fallbackSlugs?: string[];
   children: React.ReactNode;
 }) {
-  const { canView, isLoading } = usePermission();
+  const { canView, canWithFallback, isLoading } = usePermission();
 
   if (isLoading) {
     return (
@@ -681,10 +760,50 @@ export function ModuleRouteGuard({
     );
   }
 
-  const hasAccess = canView(module, fallbackSlugs);
+  // A fallback list here must match the API route's (see canWithFallback).
+  const hasAccess = fallbackSlugs?.length
+    ? canWithFallback(module, 'can_read', fallbackSlugs)
+    : canView(module);
   if (!hasAccess) {
     return <AccessDenied moduleName={title} />;
   }
 
   return <>{children}</>;
 }
+
+/**
+ * Home page ("/", where sign-in lands). Shows the Dashboard when the role has it;
+ * otherwise opens the first page the role can use, or Access Restricted if none.
+ */
+export function HomeRoute({ children }: { children: React.ReactNode }) {
+  const { canView, isLoading } = usePermission();
+  const firstAccessible = useFirstAccessibleModule();
+
+  if (!isLoading && !canView('DASHBOARD') && firstAccessible) {
+    return <Navigate to={firstAccessible.path} replace />;
+  }
+  return (
+    <ModuleRouteGuard module="DASHBOARD" title="Dashboard">
+      {children}
+    </ModuleRouteGuard>
+  );
+}
+
+/**
+ * The signed-in user's own attendance. Same rule as the attendance API: the
+ * Doctor Attendance or Attendance & Shifts module, Read to see it, Create to punch.
+ */
+export function useOwnAttendanceAccess() {
+  const { canWithFallback } = usePermission();
+  return {
+    canViewAttendance: canWithFallback('DOCTOR_ATTENDANCE', 'can_read', OWN_ATTENDANCE_FALLBACK),
+    canPunch: canWithFallback('DOCTOR_ATTENDANCE', 'can_create', OWN_ATTENDANCE_FALLBACK),
+  };
+}
+
+/**
+ * As in the backend's attendance.routes.ts: an all-off Doctor Attendance row does
+ * not close it (no respectDenial), since older role saves wrote one for every
+ * module nobody ticked.
+ */
+const OWN_ATTENDANCE_FALLBACK = ['ATTENDANCE'];

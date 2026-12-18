@@ -521,7 +521,7 @@ function patientCategory(
 /**
  * Patient portal navigation. It uses the staff categories so the top menu looks the
  * same for every role, with each page under the category where staff find that module.
- * Categories with no patient page (Network, Administration, Support) are left out.
+ * Categories with no patient page (Network, Administration) are left out.
  */
 export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
   patientCategory(
@@ -567,6 +567,15 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       icon: FileText,
       slug: 'PRESCRIPTIONS',
       description: 'View your prescriptions & download official A4 letterhead PDFs',
+    },
+  ]),
+  patientCategory('support', 'Message your doctors and the hospital team', [
+    {
+      name: 'Patient Chat',
+      path: '/patient/chat',
+      icon: MessageSquare,
+      slug: 'CHAT',
+      description: 'Direct messaging with doctors and hospital staff',
     },
   ]),
 ];

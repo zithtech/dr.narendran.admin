@@ -7,7 +7,7 @@ export function notificationsPagePath(isPatient: boolean): string {
 
 /**
  * Where a notification opens in the patient portal. Returns null when the portal
- * has no page for it (chat, for example).
+ * has no page for it.
  */
 export function patientPathFor(
   dest: Pick<NotificationDestination, 'entityType' | 'entityId'>,
@@ -23,6 +23,11 @@ export function patientPathFor(
     case 'LAB_REPORT':
     case 'MEDICAL_RECORD':
       return '/patient/medical-records';
+    case 'CONVERSATION':
+    case 'CHAT':
+      return dest.entityId
+        ? `/patient/chat?conversationId=${encodeURIComponent(dest.entityId)}`
+        : '/patient/chat';
     default:
       return null;
   }

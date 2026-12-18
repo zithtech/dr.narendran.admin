@@ -26,6 +26,12 @@ import {
   resolveTemplateImageSources,
 } from '../../utils/resolvePrescriptionTemplate';
 
+/** A4 at 96 dpi: 210mm x 297mm. */
+const SHEET_WIDTH_PX = 794;
+const SHEET_HEIGHT_PX = 1123;
+const DEFAULT_ZOOM = 0.75;
+const clampZoom = (z: number) => Math.min(1.4, Math.max(0.3, z));
+
 /** An editable text on the canvas: a table cell, or a heading/paragraph field. */
 export interface CanvasTextTarget {
   sectionId: string;
@@ -92,7 +98,13 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
   onPlaceholderSelect,
   onAddPage,
 }) => {
-  const [zoomLevel, setZoomLevel] = useState<number>(0.75);
+  /** Zoom the user picked; null = follow the fit-to-width zoom. */
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
+  /** Largest zoom (up to the 75% default) at which the whole sheet width fits the viewport. */
+  const [fitZoom, setFitZoom] = useState<number>(DEFAULT_ZOOM);
+  const zoomLevel = manualZoom ?? fitZoom;
+  const setZoomLevel = (update: (prev: number) => number) =>
+    setManualZoom(clampZoom(update(zoomLevel)));
   const [useSampleData, setUseSampleData] = useState<boolean>(true);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -102,6 +114,23 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+
+  // Phones and tablets: the A4 sheet (794px) is shrunk to the viewport width
+  // instead of overflowing it, and follows rotation / panel resizes.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const styles = window.getComputedStyle(viewport);
+      const padding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+      const available = viewport.clientWidth - (Number.isFinite(padding) ? padding : 0);
+      if (available > 0) setFitZoom(clampZoom(Math.min(DEFAULT_ZOOM, available / SHEET_WIDTH_PX)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
   /** The selected page already in view, so it is scrolled to only once. */
   const pageInView = useRef<string | null>(null);
   const latestHandlers = useRef<{
@@ -526,7 +555,7 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
   return (
     <div className="flex flex-col h-full w-full min-w-0 @container bg-slate-100 text-slate-800 select-none overflow-hidden box-border">
       {/* Top Preview Controls Bar */}
-      <div className="h-11 px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between gap-3 shrink-0">
+      <div className="h-11 px-2 @[520px]:px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between gap-1.5 @[520px]:gap-3 shrink-0">
         <div className="flex shrink-0 items-center gap-2">
           <FileText size={15} className="text-blue-300" />
           <span
@@ -554,24 +583,26 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
           <button
             type="button"
             onClick={() => setUseSampleData(true)}
-            className={`px-2.5 py-1 text-[11px] rounded-md font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+            className={`px-2 @[520px]:px-2.5 py-1 text-[11px] rounded-md font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               useSampleData
                 ? 'bg-white text-blue-700 shadow-xs'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Sample Patient Data
+            <span className="@[620px]:hidden">Sample</span>
+            <span className="hidden @[620px]:inline">Sample Patient Data</span>
           </button>
           <button
             type="button"
             onClick={() => setUseSampleData(false)}
-            className={`px-2.5 py-1 text-[11px] rounded-md font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+            className={`px-2 @[520px]:px-2.5 py-1 text-[11px] rounded-md font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               !useSampleData
                 ? 'bg-white text-blue-700 shadow-xs'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Raw Placeholders
+            <span className="@[620px]:hidden">Raw</span>
+            <span className="hidden @[620px]:inline">Raw Placeholders</span>
           </button>
         </div>
 
@@ -580,18 +611,18 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
           <div className="flex items-center bg-white/10 rounded-lg border border-white/15 px-1">
             <button
               type="button"
-              onClick={() => setZoomLevel((prev) => Math.max(0.4, Number((prev - 0.1).toFixed(2))))}
+              onClick={() => setZoomLevel((prev) => Number((prev - 0.1).toFixed(2)))}
               className="p-1 text-slate-300 hover:text-white cursor-pointer"
               title="Zoom Out"
             >
               <ZoomOut size={13} />
             </button>
-            <span className="text-[11px] font-mono text-white px-1.5 min-w-[42px] text-center">
+            <span className="text-[11px] font-mono text-white px-1 min-w-[36px] text-center">
               {Math.round(zoomLevel * 100)}%
             </span>
             <button
               type="button"
-              onClick={() => setZoomLevel((prev) => Math.min(1.4, Number((prev + 0.1).toFixed(2))))}
+              onClick={() => setZoomLevel((prev) => Number((prev + 0.1).toFixed(2)))}
               className="p-1 text-slate-300 hover:text-white cursor-pointer"
               title="Zoom In"
             >
@@ -601,9 +632,9 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
 
           <button
             type="button"
-            onClick={() => setZoomLevel(0.75)}
-            className="px-2 py-1 text-[11px] font-medium bg-white/10 hover:bg-white/20 text-white rounded-lg border border-white/15 cursor-pointer hidden md:inline-block"
-            title="Reset Zoom to 75%"
+            onClick={() => setManualZoom(null)}
+            className="px-2 py-1 text-[11px] font-medium bg-white/10 hover:bg-white/20 text-white rounded-lg border border-white/15 cursor-pointer"
+            title="Fit the sheet to the available width"
           >
             Fit
           </button>
@@ -612,7 +643,7 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
             type="button"
             onClick={() => void handleDownloadPdf()}
             disabled={isGeneratingPdf}
-            className="h-7.5 px-3 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="h-7.5 px-2 @[680px]:px-3 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             title="Verify real Puppeteer PDF output"
             aria-label="Test PDF"
           >
@@ -635,18 +666,25 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
       {/* Sheet Viewport */}
       <div
         ref={viewportRef}
-        className="flex-1 overflow-auto p-6 flex justify-center items-start bg-(--ui-sidebar-bg) [scrollbar-color:#6b818e_transparent]"
+        className="flex-1 overflow-auto p-3 @[520px]:p-6 flex items-start bg-(--ui-sidebar-bg) [scrollbar-color:#6b818e_transparent]"
       >
+        {/* A box the size of the scaled sheet: a transform does not shrink layout, so
+            without it the sheet overflows narrow screens and its left edge cannot be
+            scrolled to. Auto margins centre it only while it fits. */}
+        <div
+          className="mx-auto shrink-0"
+          style={{
+            width: SHEET_WIDTH_PX * zoomLevel,
+            height: (sheetHeight ?? SHEET_HEIGHT_PX) * zoomLevel,
+          }}
+        >
         <div
           style={{
             transform: `scale(${zoomLevel})`,
-            transformOrigin: 'top center',
+            transformOrigin: 'top left',
             transition: 'transform 0.15s ease-out',
             width: '210mm',
             minHeight: '297mm',
-            // Scaling does not shrink the layout, which would leave empty space below.
-            marginBottom:
-              sheetHeight && zoomLevel < 1 ? -(1 - zoomLevel) * sheetHeight : undefined,
             backgroundColor: '#ffffff',
             boxShadow: '0 12px 32px -12px rgba(0, 0, 0, 0.45)',
           }}
@@ -662,12 +700,13 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
             sandbox="allow-same-origin"
           />
         </div>
+        </div>
       </div>
 
       {/* Footer Info */}
       <div className="h-7 px-4 border-t border-slate-200 bg-white flex items-center justify-between gap-3 overflow-hidden whitespace-nowrap text-[10px] text-slate-500">
         <span>Render Engine: Headless Print A4 standard</span>
-        <span className="font-mono">CSS: @page &#123; size: A4 portrait; margin: 0; &#125;</span>
+        <span className="hidden font-mono @[620px]:inline">CSS: @page &#123; size: A4 portrait; margin: 0; &#125;</span>
       </div>
     </div>
   );

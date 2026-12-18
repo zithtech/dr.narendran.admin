@@ -1330,7 +1330,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       },
       count: from || to || (preset !== 'any' && preset !== 'custom') ? '1' : undefined,
       extra: (
-        <div className="mt-1.5 grid grid-cols-2 gap-2 border-t border-slate-100 px-1.5 pt-2.5">
+        <div className="mt-1.5 grid grid-cols-1 gap-2 border-t border-slate-100 px-1.5 pt-2.5 sm:grid-cols-2">
           <label className="min-w-0 text-[11px] text-slate-500">
             From
             <input
@@ -1371,41 +1371,38 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
   const workspaceControls = isWorkspace && (
     <>
-      {!isBelowMd && (
-        <>
-          {quickFacets.map((f) => (
-            <div key={f.facet.id} className="w-36 shrink-0 2xl:w-44">
-              {renderFacetSelect(f, 'sm')}
-            </div>
-          ))}
-          {filterSections.length > 0 && (
-            <ToolbarPopover
-              label={quickFacets.length > 0 ? 'More filters' : 'Filters'}
-              icon={SlidersHorizontal}
-              badge={popoverFilterCount > 0 ? popoverFilterCount : undefined}
-              active={popoverFilterCount > 0}
-              width={600}
-            >
-              {(close) => (
-                <FiltersPanel
-                  title={quickFacets.length > 0 ? 'More filters' : 'Filters'}
-                  subtitle={`Narrow the list to the ${nounPlural} you need.`}
-                  sections={filterSections}
-                  activeCount={popoverFilterCount}
-                  applyLabel={resultsLabel}
-                  onApply={close}
-                  onReset={resetPopoverFilters}
-                  summary={
-                    <>
-                      <strong className="text-slate-900">{matchCount}</strong> of {overallCount}{' '}
-                      {nounPlural} shown
-                    </>
-                  }
-                />
-              )}
-            </ToolbarPopover>
+      {quickFacets.map((f) => (
+        <div key={f.facet.id} className="w-36 shrink-0 2xl:w-44">
+          {renderFacetSelect(f, 'sm')}
+        </div>
+      ))}
+      {filterSections.length > 0 && (
+        <ToolbarPopover
+          label={quickFacets.length > 0 ? 'More filters' : 'Filters'}
+          icon={SlidersHorizontal}
+          badge={popoverFilterCount > 0 ? popoverFilterCount : undefined}
+          active={popoverFilterCount > 0}
+          width={600}
+          labelOnPhones
+        >
+          {(close) => (
+            <FiltersPanel
+              title={quickFacets.length > 0 ? 'More filters' : 'Filters'}
+              subtitle={`Narrow the list to the ${nounPlural} you need.`}
+              sections={filterSections}
+              activeCount={popoverFilterCount}
+              applyLabel={resultsLabel}
+              onApply={close}
+              onReset={resetPopoverFilters}
+              summary={
+                <>
+                  <strong className="text-slate-900">{matchCount}</strong> of {overallCount}{' '}
+                  {nounPlural} shown
+                </>
+              }
+            />
           )}
-        </>
+        </ToolbarPopover>
       )}
       {toolbarExtra}
       {showTableView && (
@@ -1624,8 +1621,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               )}
             </div>
 
-            {/* Phones: one "Filters" button opens the bottom sheet */}
-            {hasFilterControls && (
+            {/* Phones: one "Filters" button opens the bottom sheet (the workspace layout has its
+                Filters panel at every width, see workspaceControls) */}
+            {hasFilterControls && !isWorkspace && (
               <button
                 type="button"
                 onClick={() => setIsFilterSheetOpen(true)}
@@ -2176,7 +2174,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       </div>
 
       {/* ── Phones: filter bottom sheet ── */}
-      {hasFilterControls && (
+      {hasFilterControls && !isWorkspace && (
         <FilterSheet
           id={filterSheetId}
           open={isFilterSheetOpen}
