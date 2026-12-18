@@ -160,7 +160,7 @@ function ClientPortalModalBody({
       initialUsername={selectedLab ? suggestPortalUsername(selectedLab.name || 'lab') : ''}
       initialEmail={selectedLab?.email ?? ''}
       onCreateAccount={async (payload) => {
-        await api({
+        const res = await api<unknown>({
           method: 'POST',
           url: 'client-portals',
           data: {
@@ -173,6 +173,7 @@ function ClientPortalModalBody({
             portalBaseUrl: getAppOrigin(),
           },
         });
+        return res.data;
       }}
       onUpdateAccount={async (payload) => {
         if (!user) return;
@@ -191,17 +192,19 @@ function ClientPortalModalBody({
       }}
       onResetPassword={async (payload) => {
         if (!user) return;
-        await api.post(`client-portals/${user.id}/reset-password`, {
+        const res = await api.post<unknown>(`client-portals/${user.id}/reset-password`, {
           newPassword: payload.newPassword,
           sendEmail: payload.sendEmail,
           portalBaseUrl: getAppOrigin(),
         });
+        return res.data;
       }}
       onResendInvite={async () => {
         if (!user) return;
-        await api.post(`client-portals/${user.id}/resend-invite`, {
+        const res = await api.post<unknown>(`client-portals/${user.id}/resend-invite`, {
           portalBaseUrl: getAppOrigin(),
         });
+        return res.data;
       }}
       onAfterMutate={onSave}
     />

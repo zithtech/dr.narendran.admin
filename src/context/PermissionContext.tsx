@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useNavigate } from 'react-router';
@@ -26,14 +27,7 @@ export interface PermissionRecord {
 }
 
 export type PermissionAction =
-  | 'view'
-  | 'read'
-  | 'create'
-  | 'update'
-  | 'edit'
-  | 'delete'
-  | 'manage'
-  | 'write';
+  'view' | 'read' | 'create' | 'update' | 'edit' | 'delete' | 'manage' | 'write';
 
 export interface PermissionContextValue {
   roleName: string | null;
@@ -49,7 +43,7 @@ export interface PermissionContextValue {
   hasPermission: (
     moduleSlug: string,
     action: PermissionAction,
-    fallbackSlugs?: string[]
+    fallbackSlugs?: string[],
   ) => boolean;
   hasRole: (...roles: string[]) => boolean;
   refreshPermissions: () => Promise<void>;
@@ -67,23 +61,16 @@ const PERMISSION_RECHECK_MIN_GAP_MS = 10_000;
 function isSystemAdminRole(roleName?: string | null): boolean {
   if (!roleName) return false;
   const upper = roleName.trim().toUpperCase();
-  return [
-    'ADMIN',
-    'SUPER_ADMIN',
-    'SUPER ADMIN',
-    'ADMINISTRATOR',
-    'SYSTEM ADMINISTRATOR',
-  ].includes(upper);
+  return ['ADMIN', 'SUPER_ADMIN', 'SUPER ADMIN', 'ADMINISTRATOR', 'SYSTEM ADMINISTRATOR'].includes(
+    upper,
+  );
 }
 
 export function isDoctorRole(roleName?: string | null): boolean {
   if (!roleName) return false;
   const upper = roleName.trim().toUpperCase();
   return (
-    upper === 'DOCTOR' ||
-    upper === 'PHYSICIAN' ||
-    upper === 'CLINICIAN' ||
-    upper.includes('DOCTOR')
+    upper === 'DOCTOR' || upper === 'PHYSICIAN' || upper === 'CLINICIAN' || upper.includes('DOCTOR')
   );
 }
 
@@ -110,7 +97,8 @@ function toPermissionMap(rows: any[]): Record<string, PermissionRecord> {
     // Create, Update or Delete imply Read, and Read + Create + Update + Delete
     // together resolve to Manage, exactly as the backend's normalizePermissionRow does.
     const readRaw = Boolean(p.can_read || createRaw || updateRaw || p.can_delete);
-    const canManageRaw = Boolean(p.can_manage) || Boolean(readRaw && createRaw && updateRaw && p.can_delete);
+    const canManageRaw =
+      Boolean(p.can_manage) || Boolean(readRaw && createRaw && updateRaw && p.can_delete);
     const canCreateVal = Boolean(canManageRaw || createRaw);
     const canUpdateVal = Boolean(canManageRaw || updateRaw);
     permMap[slug] = {
@@ -138,21 +126,26 @@ function loadCachedPermissions(): Record<string, PermissionRecord> {
 }
 
 export function PermissionProvider({ children }: { children: React.ReactNode }) {
-  const [roleName, setRoleName] = useState<string | null>(() =>
-    localStorage.getItem(ROLE_KEY)
-  );
+  const [roleName, setRoleName] = useState<string | null>(() => localStorage.getItem(ROLE_KEY));
   const [isSystemAdmin, setIsSystemAdmin] = useState<boolean>(() =>
-    isSystemAdminRole(localStorage.getItem(ROLE_KEY))
+    isSystemAdminRole(localStorage.getItem(ROLE_KEY)),
   );
-  const [permissions, setPermissions] = useState<Record<string, PermissionRecord>>(
-    loadCachedPermissions
-  );
+  const [permissions, setPermissions] =
+    useState<Record<string, PermissionRecord>>(loadCachedPermissions);
   const [explicitSlugs, setExplicitSlugs] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  // Each fetch takes a number; only the latest may change state or the cache, so a
+  // slow reply can never overwrite newer permissions or another account's.
+  const latestFetchRef = useRef(0);
 
   // `silent`: a background re-check. It keeps the current page mounted (no
   // loading state) and keeps the current permissions if the request fails.
   const fetchRolePermissions = useCallback(async (currentRole: string | null, silent = false) => {
+    const fetchId = ++latestFetchRef.current;
+    // Still the newest fetch, for the role that is signed in now.
+    const isCurrent = () =>
+      fetchId === latestFetchRef.current && localStorage.getItem(ROLE_KEY) === currentRole;
+
     const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
     if (
       pathname === '/client' ||
@@ -168,25 +161,34 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       setPermissions({});
       setExplicitSlugs([]);
       setIsSystemAdmin(false);
+      setIsLoading(false);
+      try {
+        // Signed out: the next account must not start from these permissions.
+        localStorage.removeItem(CACHE_KEY);
+      } catch {
+        // private mode
+      }
       return;
     }
 
     if (!silent) setIsLoading(true);
     let rolePermMap: Record<string, PermissionRecord> | null = null;
     let roleExplicitSlugs: string[] = [];
+    let roleIsSystem: boolean | null = null;
     try {
       const res = await api.get(`rbac/roles/${encodeURIComponent(currentRole)}`);
       const rawData = res.data;
       const roleData =
-        rawData && typeof rawData === 'object' && 'data' in rawData && rawData.data && !Array.isArray(rawData.data)
+        rawData &&
+        typeof rawData === 'object' &&
+        'data' in rawData &&
+        rawData.data &&
+        !Array.isArray(rawData.data)
           ? (rawData.data as any)
           : rawData;
 
-      const isSys =
-        Boolean(roleData?.is_system_role) ||
-        isSystemAdminRole(roleData?.name || currentRole);
-
-      setIsSystemAdmin(isSys);
+      roleIsSystem =
+        Boolean(roleData?.is_system_role) || isSystemAdminRole(roleData?.name || currentRole);
 
       const permsList: any[] = Array.isArray(roleData?.permissions)
         ? roleData.permissions
@@ -201,12 +203,12 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
         const rec = permMap[slug];
         return Boolean(
           rec &&
-            (rec.can_read ||
-              rec.can_create ||
-              rec.can_update ||
-              rec.can_write ||
-              rec.can_delete ||
-              rec.can_manage),
+          (rec.can_read ||
+            rec.can_create ||
+            rec.can_update ||
+            rec.can_write ||
+            rec.can_delete ||
+            rec.can_manage),
         );
       });
 
@@ -221,22 +223,30 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     // exactly what the API will allow.
     let effective: Record<string, PermissionRecord> | null = null;
     let portalExplicitSlugs: string[] | null = null;
+    let fullAccess = false;
     try {
       const portalRes = await api.get('/rbac/portal-modules/me');
       const raw = portalRes.data;
       const body =
-        raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)
+        raw &&
+        typeof raw === 'object' &&
+        raw.data &&
+        typeof raw.data === 'object' &&
+        !Array.isArray(raw.data)
           ? raw.data
           : raw;
-      const fullAccess = Boolean(body?.fullAccess) || Boolean(body?.is_system_role);
+      fullAccess = Boolean(body?.fullAccess) || Boolean(body?.is_system_role);
       if (Array.isArray(body?.explicitModules)) {
         portalExplicitSlugs = body.explicitModules
-          .map((s: unknown) => String(s || '').trim().toUpperCase())
+          .map((s: unknown) =>
+            String(s || '')
+              .trim()
+              .toUpperCase(),
+          )
           .filter(Boolean);
       }
       if (fullAccess) {
         // System roles: every check goes through the isSystemAdmin branch of checkPerm.
-        setIsSystemAdmin(true);
         effective = {};
       } else if (Array.isArray(body?.permissions)) {
         effective = toPermissionMap(body.permissions);
@@ -245,8 +255,15 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       // Non-blocking: fall back to the role's own permissions below.
     }
 
+    // A newer fetch, or a sign-in as another role, has started since: its result wins.
+    if (!isCurrent()) return;
+
+    if (fullAccess || roleIsSystem !== null) setIsSystemAdmin(fullAccess || Boolean(roleIsSystem));
     const finalMap = effective ?? rolePermMap;
-    if (silent && !finalMap) return;
+    if (silent && !finalMap) {
+      setIsLoading(false);
+      return;
+    }
     if (finalMap) {
       setPermissions(finalMap);
       setExplicitSlugs(portalExplicitSlugs ?? roleExplicitSlugs);
@@ -313,14 +330,18 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
   const evalRecord = (
     rec: PermissionRecord,
-    field: 'can_read' | 'can_write' | 'can_delete' | 'can_create' | 'can_update' | 'can_manage'
+    field: 'can_read' | 'can_write' | 'can_delete' | 'can_create' | 'can_update' | 'can_manage',
   ): boolean => {
     if (rec.can_manage) return true;
     switch (field) {
       case 'can_create':
-        return Boolean(rec.can_create !== undefined && rec.can_create !== null ? rec.can_create : rec.can_write);
+        return Boolean(
+          rec.can_create !== undefined && rec.can_create !== null ? rec.can_create : rec.can_write,
+        );
       case 'can_update':
-        return Boolean(rec.can_update !== undefined && rec.can_update !== null ? rec.can_update : rec.can_write);
+        return Boolean(
+          rec.can_update !== undefined && rec.can_update !== null ? rec.can_update : rec.can_write,
+        );
       case 'can_delete':
         return Boolean(rec.can_delete);
       case 'can_manage':
@@ -344,7 +365,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     (
       moduleSlug: string,
       field: 'can_read' | 'can_write' | 'can_delete' | 'can_create' | 'can_update' | 'can_manage',
-      _fallbackSlugs?: string[]
+      _fallbackSlugs?: string[],
     ): boolean => {
       if (!moduleSlug) return false;
 
@@ -365,7 +386,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
       return false;
     },
-    [isSystemAdmin, permissions]
+    [isSystemAdmin, permissions],
   );
 
   // Default Modules are additive (as on the backend): a disabled default only removes
@@ -374,43 +395,39 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   const canView = useCallback(
     (moduleSlug: string, fallbackSlugs?: string[]): boolean =>
       checkPerm(moduleSlug, 'can_read', fallbackSlugs),
-    [checkPerm]
+    [checkPerm],
   );
 
   const canCreate = useCallback(
     (moduleSlug: string, fallbackSlugs?: string[]): boolean => {
       return checkPerm(moduleSlug, 'can_create', fallbackSlugs);
     },
-    [checkPerm]
+    [checkPerm],
   );
 
   const canUpdate = useCallback(
     (moduleSlug: string, fallbackSlugs?: string[]): boolean => {
       return checkPerm(moduleSlug, 'can_update', fallbackSlugs);
     },
-    [checkPerm]
+    [checkPerm],
   );
 
   const canDelete = useCallback(
     (moduleSlug: string, fallbackSlugs?: string[]): boolean => {
       return checkPerm(moduleSlug, 'can_delete', fallbackSlugs);
     },
-    [checkPerm]
+    [checkPerm],
   );
 
   const canManage = useCallback(
     (moduleSlug: string, fallbackSlugs?: string[]): boolean => {
       return checkPerm(moduleSlug, 'can_manage', fallbackSlugs);
     },
-    [checkPerm]
+    [checkPerm],
   );
 
   const hasPermission = useCallback(
-    (
-      moduleSlug: string,
-      action: PermissionAction,
-      fallbackSlugs?: string[]
-    ): boolean => {
+    (moduleSlug: string, action: PermissionAction, fallbackSlugs?: string[]): boolean => {
       switch (action) {
         case 'view':
         case 'read':
@@ -430,7 +447,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
           return false;
       }
     },
-    [canView, canCreate, canUpdate, canDelete, canManage, checkPerm]
+    [canView, canCreate, canUpdate, canDelete, canManage, checkPerm],
   );
 
   const hasRole = useCallback(
@@ -439,7 +456,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       const current = roleName.trim().toUpperCase();
       return roles.some((r) => r.trim().toUpperCase() === current);
     },
-    [roleName]
+    [roleName],
   );
 
   const value = useMemo<PermissionContextValue>(
@@ -472,14 +489,10 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       hasPermission,
       hasRole,
       refreshPermissions,
-    ]
+    ],
   );
 
-  return (
-    <PermissionContext.Provider value={value}>
-      {children}
-    </PermissionContext.Provider>
-  );
+  return <PermissionContext.Provider value={value}>{children}</PermissionContext.Provider>;
 }
 
 export function usePermission(): PermissionContextValue {
@@ -501,8 +514,9 @@ export function usePermission(): PermissionContextValue {
       canDelete: () => allowDefault,
       canManage: () => allowDefault,
       hasPermission: () => allowDefault,
-      hasRole: (...roles: string[]) => Boolean(role && roles.some(r => r.toUpperCase() === role.toUpperCase())),
-      refreshPermissions: async () => { },
+      hasRole: (...roles: string[]) =>
+        Boolean(role && roles.some((r) => r.toUpperCase() === role.toUpperCase())),
+      refreshPermissions: async () => {},
     };
   }
   return ctx;
@@ -614,12 +628,8 @@ export function AccessDenied({
         }}
       >
         Your role does not have permission to view{' '}
-        {moduleName ? (
-          <strong style={{ color: '#0f172a' }}>{moduleName}</strong>
-        ) : (
-          'this module'
-        )}
-        . If you require access to perform your duties, please contact your hospital administrator.
+        {moduleName ? <strong style={{ color: '#0f172a' }}>{moduleName}</strong> : 'this module'}.
+        If you require access to perform your duties, please contact your hospital administrator.
       </p>
       <button
         type="button"

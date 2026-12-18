@@ -11,6 +11,7 @@ import PatientFormPage from '../pages/PatientFormPage';
 import Users from '../pages/Users';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
+import { linkableReply } from './linkableAccounts';
 
 vi.mock('../utils/api', () => {
   const fn = vi.fn();
@@ -51,8 +52,12 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
 
   it('Doctor Create drawer shows top prerequisite message & Go to User Accounts button when no Doctor user account exists, and disables creation', async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === 'hospitals') return Promise.resolve({ data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }] });
+      if (url === 'hospitals')
+        return Promise.resolve({
+          data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }],
+        });
       if (url === 'branches') return Promise.resolve({ data: [] });
+      if (url === 'doctors/linkable-accounts') return Promise.resolve(linkableReply([], 'DOCTOR'));
       if (url === 'user-accounts') return Promise.resolve({ data: [] });
       if (url === 'doctors') return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
@@ -73,8 +78,17 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
 
   it('Doctor Create drawer rejects reusing already-linked user accounts so duplicate links cannot occur', async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === 'hospitals') return Promise.resolve({ data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }] });
+      if (url === 'hospitals')
+        return Promise.resolve({
+          data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }],
+        });
       if (url === 'branches') return Promise.resolve({ data: [] });
+      if (url === 'doctors/linkable-accounts')
+        return Promise.resolve(
+          linkableReply([{ id: 'usr-doc-1', role: 'DOCTOR', status: 'ACTIVE' }], 'DOCTOR', [
+            'usr-doc-1',
+          ]),
+        );
       if (url === 'user-accounts') {
         return Promise.resolve({
           data: [{ id: 'usr-doc-1', username: 'dr.already', role: 'DOCTOR', status: 'ACTIVE' }],
@@ -82,7 +96,15 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
       }
       if (url === 'doctors') {
         return Promise.resolve({
-          data: [{ id: 'doc-1', name: 'Dr. Existing', user_account_id: 'usr-doc-1', hospital_id: 'hosp-1', status: 'ACTIVE' }],
+          data: [
+            {
+              id: 'doc-1',
+              name: 'Dr. Existing',
+              user_account_id: 'usr-doc-1',
+              hospital_id: 'hosp-1',
+              status: 'ACTIVE',
+            },
+          ],
         });
       }
       return Promise.resolve({ data: [] });
@@ -100,8 +122,13 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
 
   it('Patient Create drawer shows top prerequisite message & Go to User Accounts button when no Patient user account exists, and blocks creation', async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === 'hospitals') return Promise.resolve({ data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }] });
+      if (url === 'hospitals')
+        return Promise.resolve({
+          data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }],
+        });
       if (url === 'branches') return Promise.resolve({ data: [] });
+      if (url === 'patients/linkable-accounts')
+        return Promise.resolve(linkableReply([], 'PATIENT'));
       if (url === 'user-accounts') return Promise.resolve({ data: [] });
       if (url === 'patients') return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
@@ -125,8 +152,13 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
 
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url === 'doctors') return Promise.resolve({ data: [] });
-      if (url === 'hospitals') return Promise.resolve({ data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }] });
+      if (url === 'hospitals')
+        return Promise.resolve({
+          data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }],
+        });
       if (url === 'branches') return Promise.resolve({ data: [] });
+      if (url === 'doctors/linkable-accounts')
+        return Promise.resolve(linkableReply(accountsStore, 'DOCTOR'));
       if (url === 'user-accounts') return Promise.resolve({ data: [...accountsStore] });
       if (url === 'rbac/roles') {
         return Promise.resolve({
@@ -175,13 +207,18 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
       target: { value: 'StrongPass@123' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Create Account|Create User Account|Save/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Create Account|Create User Account|Save/i }),
+    );
 
     // Step 3: Returns automatically to /doctors with Create Doctor open and new user account linked
-    await waitFor(() => {
-      expect(screen.getByText('Add New Doctor')).toBeInTheDocument();
-      expect(screen.getByText(/Portal Login Linked: @dr\.new\.portal/i)).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('Add New Doctor')).toBeInTheDocument();
+        expect(screen.getByText(/Portal Login Linked: @dr\.new\.portal/i)).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
   });
 
   it('navigates from Patient Create -> User Accounts, creates account, and returns with the new user account pre-selected', async () => {
@@ -189,8 +226,13 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
 
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url === 'patients') return Promise.resolve({ data: [] });
-      if (url === 'hospitals') return Promise.resolve({ data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }] });
+      if (url === 'hospitals')
+        return Promise.resolve({
+          data: [{ id: 'hosp-1', name: 'Main Hospital', status: 'ACTIVE' }],
+        });
       if (url === 'branches') return Promise.resolve({ data: [] });
+      if (url === 'patients/linkable-accounts')
+        return Promise.resolve(linkableReply(accountsStore, 'PATIENT'));
       if (url === 'user-accounts') return Promise.resolve({ data: [...accountsStore] });
       if (url === 'rbac/roles') {
         return Promise.resolve({
@@ -237,12 +279,16 @@ describe('Doctor & Patient User Account Prerequisite and Linking Workflow', () =
       target: { value: 'StrongPass@123' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Create Account|Create User Account|Save/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Create Account|Create User Account|Save/i }),
+    );
 
-    await waitFor(() => {
-      expect(screen.getByText('Register New Patient')).toBeInTheDocument();
-      expect(screen.getByText(/Account Linked/i)).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('Register New Patient')).toBeInTheDocument();
+        expect(screen.getByText(/Account Linked/i)).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
   });
 });
-

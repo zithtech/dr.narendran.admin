@@ -12,6 +12,7 @@ import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
+import { readEmailDelivery, resendNotice } from '../lib/emailDelivery';
 import { filled, formatDate, formatExportDate, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { getAppOrigin, getClientPortalLoginUrl } from '../utils/appUrl';
@@ -152,8 +153,11 @@ export default function ClientPortals() {
 
   const resendInvite = async (u: ClientPortalUser) => {
     try {
-      await api.post(`client-portals/${u.id}/resend-invite`, { portalBaseUrl: getAppOrigin() });
-      void message.success(`Invitation email with the login link resent to ${u.email}`);
+      const res = await api.post(`client-portals/${u.id}/resend-invite`, {
+        portalBaseUrl: getAppOrigin(),
+      });
+      const notice = resendNotice(readEmailDelivery(res.data), u.email);
+      void message[notice.type](notice.text);
       void resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to resend invitation email'));
