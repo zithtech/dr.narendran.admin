@@ -107,17 +107,55 @@ export default function BedModal({
       ? cell
       : firstFree;
 
+  // Room type → bed types used in it → tags of the chosen bed type, as set up under Bed types.
+  const roomType =
+    listedRoom?.room_type ?? (bed?.room_id === form.room_id ? bed.room_type : undefined);
+  const fitsRoom = (type: CatalogEntry, inType = roomType) =>
+    !inType || !type.room_types || type.room_types.includes(inType);
+  const selectedType = types.items.find((t) => t.id === form.bed_type_id);
+  const typeMisfit = selectedType && !fitsRoom(selectedType) ? selectedType : undefined;
   const typeOptions = [
     { value: '', label: 'Not specified', sublabel: undefined },
     ...types.items
-      .filter((t) => t.status === 'Active' || t.id === bed?.bed_type_id)
+      .filter((t) => (t.status === 'Active' && fitsRoom(t)) || t.id === form.bed_type_id)
       .map((t) => ({
         value: t.id,
-        label: t.status === 'Active' ? t.name : `${t.name} (inactive)`,
+        label: !fitsRoom(t)
+          ? `${t.name} (not used in ${roomType} rooms)`
+          : t.status === 'Active'
+            ? t.name
+            : `${t.name} (inactive)`,
         sublabel: t.description ?? undefined,
       })),
   ];
-  const tagChoices = tags.items.filter((t) => t.status === 'Active' || form.tag_ids.includes(t.id));
+  const allowedTags = (typeId: string) =>
+    types.items.find((t) => t.id === typeId)?.tag_ids ?? tags.items.map((t) => t.id);
+  // Tags the bed already has stay listed, so they can be taken off.
+  const tagChoices = selectedType
+    ? tags.items.filter(
+        (t) =>
+          form.tag_ids.includes(t.id) ||
+          (t.status === 'Active' && allowedTags(selectedType.id).includes(t.id)),
+      )
+    : tags.items.filter((t) => form.tag_ids.includes(t.id));
+  const tagMisfits = selectedType
+    ? tagChoices.filter(
+        (t) => form.tag_ids.includes(t.id) && !allowedTags(selectedType.id).includes(t.id),
+      )
+    : [];
+  /** A new bed type keeps only the tags it allows. */
+  const changeType = (typeId: string) => {
+    const allowed = typeId ? allowedTags(typeId) : [];
+    set({ bed_type_id: typeId, tag_ids: form.tag_ids.filter((t) => allowed.includes(t)) });
+  };
+  /** A new room keeps the bed type only if it is used in the new room's type. */
+  const changeRoom = (roomId: string) => {
+    const newType = rooms.items.find((r) => r.id === roomId)?.room_type;
+    set({ room_id: roomId });
+    if (selectedType && !fitsRoom(selectedType, newType)) {
+      set({ bed_type_id: '', tag_ids: [] });
+    }
+  };
   const toggleTag = (id: string) =>
     set({
       tag_ids: form.tag_ids.includes(id)
@@ -129,6 +167,14 @@ export default function BedModal({
     const errors: FieldErrors = {};
     if (!form.room_id) errors.room = 'Please select a room.';
     if (!form.bed_number.trim()) errors.bed_number = 'Bed number is required.';
+    if (typeMisfit) {
+      errors.bed_type = `${typeMisfit.name} beds are not used in ${roomType} rooms. Please select another bed type.`;
+    }
+    if (tagMisfits.length > 0) {
+      errors.tags = `Not used with ${selectedType?.name} beds: ${tagMisfits.map((t) => t.name).join(', ')}. Take them off.`;
+    } else if (!selectedType && form.tag_ids.length > 0) {
+      errors.tags = 'Please select a bed type before adding bed tags.';
+    }
     if (form.room_id && layout && !position) {
       errors.position = 'This room has no free position. Enlarge its layout first.';
     }
@@ -196,7 +242,7 @@ export default function BedModal({
                   label="Room"
                   value={form.room_id}
                   onChange={(v) => {
-                    set({ room_id: v });
+                    changeRoom(v);
                     setCell(null);
                   }}
                   options={roomOptions}
@@ -247,7 +293,9 @@ export default function BedModal({
               <FormDrawerField
                 label="Bed type"
                 hint={
-                  listedRoom ? `Room type: ${listedRoom.room_type}` : 'Managed under Bed types.'
+                  roomType
+                    ? `Bed types used in ${roomType} rooms. Set up under Bed types.`
+                    : 'Select a room first to see the bed types used in it.'
                 }
                 {...field('bed_type')}
               >
@@ -255,7 +303,7 @@ export default function BedModal({
                   id={id('bed_type')}
                   label="Bed type"
                   value={form.bed_type_id}
-                  onChange={(v) => set({ bed_type_id: v })}
+                  onChange={changeType}
                   options={typeOptions}
                   icon={<Shapes size={15} className="text-slate-400" />}
                   placeholder="Select type"
@@ -282,11 +330,24 @@ export default function BedModal({
           </FormDrawerSection>
 
           <FormDrawerSection icon={<Tags size={13} />} title="Bed tags">
-            {tags.loading ? (
+            {selectedType && (
+              <p className="mt-0 mb-2 text-xs text-slate-500">
+                Tags used with {selectedType.name} beds. A bed can have several. Which tags a bed
+                type allows is set under Bed types.
+              </p>
+            )}
+            {field('tags').error && (
+              <p id={id('tags')} role="alert" className="mt-0 mb-2 text-xs text-rose-600">
+                {field('tags').error}
+              </p>
+            )}
+            {tags.loading || types.loading ? (
               <p className="m-0 text-[13px] text-slate-500">Loading…</p>
+            ) : !selectedType && tagChoices.length === 0 ? (
+              <p className="m-0 text-[13px] text-slate-500">Choose a bed type to see its tags.</p>
             ) : tagChoices.length === 0 ? (
               <p className="m-0 text-[13px] text-slate-500">
-                No bed tags yet. Add them under Bed tags.
+                No tags are used with {selectedType?.name} beds. Add them under Bed types.
               </p>
             ) : (
               <div className="flex flex-wrap gap-2" role="group" aria-label="Bed tags">

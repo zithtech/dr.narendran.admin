@@ -79,7 +79,6 @@ export default function WardsPage() {
           name={w.ward_name}
           code={w.ward_code}
           codeLabel="ward code"
-          sub={w.description ?? 'No description'}
           onOpen={() => setViewing(w)}
         />
       ),
@@ -169,13 +168,7 @@ export default function WardsPage() {
         nounPlural="wards"
         resource={resource}
         searchPlaceholder="Search ward name, code…"
-        searchFields={(w) => [
-          w.ward_name,
-          w.ward_code,
-          w.description,
-          w.hospital_name,
-          w.branch_name,
-        ]}
+        searchFields={(w) => [w.ward_name, w.ward_code, w.hospital_name, w.branch_name]}
         facets={FACETS}
         dateOf={(w) => w.created_at}
         dateLabel="Added"

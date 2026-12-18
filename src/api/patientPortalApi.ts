@@ -107,7 +107,79 @@ export interface PatientAppointmentItem extends Appointment {
   doctor?: PatientAppointmentDoctorInfo;
 }
 
+export type PatientAdmissionStatus =
+  'Requested' | 'Active' | 'DischargeRequested' | 'Discharged' | 'Cancelled';
+
+export interface PatientAdmissionPlace {
+  ward: string | null;
+  room: string | null;
+  bed: string | null;
+}
+
+/** One of the signed-in patient's admissions, as the patient sees it. */
+export interface PatientAdmission {
+  id: string;
+  admission_number: string;
+  status: PatientAdmissionStatus;
+  status_label: string;
+  patient_name: string;
+  patient_code: string | null;
+  hospital_name: string | null;
+  branch_name: string;
+  ward_name: string | null;
+  room: string | null;
+  room_type: string | null;
+  floor: string | null;
+  bed: string | null;
+  bed_type: string | null;
+  admission_date: string;
+  admitted_at: string | null;
+  admission_type: string | null;
+  admission_reason: string | null;
+  attending_doctor_name: string | null;
+  /** The nurse assigned to this admission in Bed Booking. */
+  assigned_nurse: { name: string; role: string | null } | null;
+  department: string | null;
+  discharge: {
+    requested_at: string | null;
+    planned_date: string | null;
+    reason: string | null;
+    discharged_at: string | null;
+  };
+  cancelled: { at: string | null; reason: string | null } | null;
+  transfers: {
+    id: string;
+    at: string;
+    reason: string | null;
+    from: PatientAdmissionPlace;
+    to: PatientAdmissionPlace;
+  }[];
+  bed_stays: {
+    id: string;
+    started_at: string;
+    ended_at: string | null;
+    end_reason: string | null;
+    ward: string | null;
+    room: string;
+    bed: string;
+  }[];
+}
+
+export interface PatientAdmissions {
+  patient: { name: string; patient_code: string | null } | null;
+  current: PatientAdmission | null;
+  history: PatientAdmission[];
+}
+
 export const patientPortalApi = {
+  /** The signed-in patient's own admissions; the server takes the patient from the login. */
+  async getMyAdmissions(): Promise<PatientAdmissions> {
+    const res = await api.get<{ status: string; data: PatientAdmissions }>(
+      'patient-portal/admissions',
+    );
+    return res.data.data;
+  },
+
   async getMe(): Promise<PatientPortalProfile> {
     const res = await api.get<{ status: string; data: PatientPortalProfile }>('patient-portal/me');
     return res.data.data;
@@ -188,7 +260,9 @@ export const patientPortalApi = {
     return res.data.data;
   },
 
-  async getMyAppointments(tab: 'upcoming' | 'history' = 'upcoming'): Promise<PatientAppointmentItem[]> {
+  async getMyAppointments(
+    tab: 'upcoming' | 'history' = 'upcoming',
+  ): Promise<PatientAppointmentItem[]> {
     const res = await api.get<{ status: string; data: PatientAppointmentItem[] }>(
       'patient-portal/appointments',
       { params: { tab } },
@@ -215,10 +289,7 @@ export const patientPortalApi = {
     return res.data.data;
   },
 
-  async getMyPrescriptions(params?: {
-    search?: string;
-    status?: string;
-  }): Promise<Prescription[]> {
+  async getMyPrescriptions(params?: { search?: string; status?: string }): Promise<Prescription[]> {
     const res = await api.get<{ status: string; data: Prescription[] }>(
       'patient-portal/prescriptions',
       { params },

@@ -47,6 +47,8 @@ function renderPortal(
           <Route path="medical-records" element={<p>Medical Records page</p>} />
           <Route path="prescriptions" element={<p>Prescriptions page</p>} />
           <Route path="notifications" element={<p>Notifications page</p>} />
+          <Route path="admission" element={<p>My Admission page</p>} />
+          <Route path="support" element={<p>Patient Support page</p>} />
         </Route>
         <Route element={<SidebarLayout />}>
           <Route path="/users" element={<p>User Accounts page</p>} />
@@ -83,7 +85,11 @@ describe('patient portal navigation', () => {
   });
 
   it('shows the staff style menus and opens patient pages from them', async () => {
-    renderPortal(['DASHBOARD', 'DOCTORS', 'APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS'].map((s) => grant(s)));
+    renderPortal(
+      ['DASHBOARD', 'DOCTORS', 'APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS'].map((s) =>
+        grant(s),
+      ),
+    );
     const clinical = await screen.findByRole('button', { name: 'Clinical' });
     expect(tabs()).toEqual(['Dashboard', 'Clinical', 'Operations']);
     fireEvent.click(clinical);
@@ -106,6 +112,15 @@ describe('patient portal navigation', () => {
     expect(screen.queryByRole('button', { name: 'My Appointments' })).not.toBeInTheDocument();
   });
 
+  it("always shows My Admission, the patient's own data, without a module permission", async () => {
+    renderPortal([grant('DASHBOARD')]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Clinical' }));
+    expect(await screen.findByText('My Admission page')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'My Admission' })).toBeInTheDocument();
+    // Staff modules stay hidden: the patient is not given the admin Bed Booking page.
+    expect(screen.queryByRole('button', { name: 'Bed Booking' })).not.toBeInTheDocument();
+  });
+
   it('opens the notifications page inside the patient portal', async () => {
     renderPortal([grant('DASHBOARD')]);
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 3 unread' }));
@@ -123,9 +138,14 @@ describe('patient portal navigation', () => {
 
   it('keeps Default Package unchanged when only Patient default modules including AVAILABILITY are granted', async () => {
     renderPortal(
-      ['DASHBOARD', 'DOCTORS', 'AVAILABILITY', 'APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS'].map((s) =>
-        grant(s),
-      ),
+      [
+        'DASHBOARD',
+        'DOCTORS',
+        'AVAILABILITY',
+        'APPOINTMENTS',
+        'PRESCRIPTIONS',
+        'MEDICAL_RECORDS',
+      ].map((s) => grant(s)),
       [],
     );
     const clinical = await screen.findByRole('button', { name: 'Clinical' });
@@ -134,7 +154,9 @@ describe('patient portal navigation', () => {
     expect(await screen.findByText('Doctors page')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Availability & Slots' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Location Management' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Alliances – Doctor Management' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Alliances – Doctor Management' }),
+    ).not.toBeInTheDocument();
   });
 
   it('displays all 17 RBAC modules assigned to Patient without leaking unassigned modules like Chat, Settings, or Attendance', async () => {
@@ -157,7 +179,10 @@ describe('patient portal navigation', () => {
       'PATIENT_SUPPORT',
       'REVIEWS',
     ];
-    renderPortal(assigned17.map((s) => grant(s)), assigned17);
+    renderPortal(
+      assigned17.map((s) => grant(s)),
+      assigned17,
+    );
 
     expect(await screen.findByRole('button', { name: 'Administration' })).toBeInTheDocument();
     expect(tabs()).toEqual([

@@ -233,7 +233,6 @@ export default function RoomsPage() {
           r.ward_code,
           r.hospital_name,
           r.branch_name,
-          r.description,
         ]}
         facets={FACETS}
         dateOf={(r) => r.created_at}

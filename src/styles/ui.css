@@ -3047,9 +3047,9 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 /* ───────────────────────────────────────────────────────────── */
-/* Dark navigation theme: admin sidebar + its mobile drawer.     */
-/* Scoped to .ui-nav-dark (SidebarLayout); the patient and       */
-/* client portals keep the light sidebar.                        */
+/* Dark navigation theme: sidebar + its mobile drawer.           */
+/* Scoped to .ui-nav-dark (SidebarLayout and the Patient Portal  */
+/* layout); the client portals keep the light sidebar.           */
 /* ───────────────────────────────────────────────────────────── */
 
 .ui-nav-dark {
@@ -3731,11 +3731,13 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   --color-indigo-500: #0d9488;
 }
 
-/* Every drawer and side panel uses the teal accent, whatever page opens it. */
+/* Every drawer and side panel uses the teal accent, whatever page opens it, and so do the
+   Patient Portal pages: their primary buttons (Reschedule, Book…) are green, not indigo. */
 .ui-drawer,
 .ui-overlay.is-drawer,
 .ant-drawer,
-.patient-page-container.ui-theme-teal {
+.patient-page-container.ui-theme-teal,
+.is-patient-portal .ui-theme-teal {
   --ui-primary: #0f766e;
   --ui-primary-hover: #115e59;
   --ui-primary-soft: #f0fdfa;
@@ -6610,6 +6612,26 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 .ui-modal.is-drawer.ui-form-drawer {
   width: min(740px, 100vw);
   box-shadow: -12px 0 36px rgb(15 23 42 / 0.14);
+}
+
+/* A wider form drawer for multi-step forms with two columns, e.g. Admit Patient. */
+.ui-modal.is-drawer.ui-form-drawer.is-wide {
+  width: min(920px, 100vw);
+}
+
+.ui-modal.is-drawer.ui-form-drawer.is-wide .ui-modal-body {
+  padding: 24px 32px 28px;
+}
+
+.ui-modal.is-drawer.ui-form-drawer.is-wide .ui-form-grid {
+  column-gap: 20px;
+  row-gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .ui-modal.is-drawer.ui-form-drawer.is-wide .ui-modal-body {
+    padding: 18px 16px 22px;
+  }
 }
 
 .ui-modal.is-drawer.ui-form-drawer .ui-modal-head {

@@ -63,9 +63,7 @@ const appointment = (id: string, status: string, startsIn: number) => ({
 
 function serve(own: PatientOwnProfile | null) {
   let currentOwn = own;
-  let profileGetHandler:
-    | (() => Promise<{ data: { status: string; data: unknown } }>)
-    | null = null;
+  let profileGetHandler: (() => Promise<{ data: { status: string; data: unknown } }>) | null = null;
   vi.mocked(api.get).mockImplementation((url: string, config) => {
     if (url === 'patient-portal/profile' && profileGetHandler) {
       return profileGetHandler();
@@ -92,9 +90,7 @@ function serve(own: PatientOwnProfile | null) {
     setProfile: (next: PatientOwnProfile | null) => {
       currentOwn = next;
     },
-    onProfileGetOnce: (
-      handler: () => Promise<{ data: { status: string; data: unknown } }>,
-    ) => {
+    onProfileGetOnce: (handler: () => Promise<{ data: { status: string; data: unknown } }>) => {
       profileGetHandler = async () => {
         profileGetHandler = null;
         return handler();
@@ -113,7 +109,9 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const count = (label: string) => screen.getByText(label).closest('.doctor-count-row')?.lastChild;
+/** The figure of one summary card. */
+const count = (label: string) =>
+  screen.getByText(label).closest('li')?.querySelector('.tabular-nums');
 
 describe('PatientProfilePage', () => {
   beforeEach(() => {

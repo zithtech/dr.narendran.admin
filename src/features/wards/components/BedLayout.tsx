@@ -65,6 +65,7 @@ export function BedLayout({
   ownBedId,
   placingLabel = 'This bed',
   noteOf,
+  matches,
 }: {
   label: string;
   rows: number;
@@ -83,6 +84,8 @@ export function BedLayout({
   placingLabel?: string | undefined;
   /** Extra line under a bed, e.g. the patient in it. */
   noteOf?: ((bed: Bed) => string | undefined) | undefined;
+  /** In `pick-bed`, whether a bed matches what is looked for; others are dimmed. */
+  matches?: ((bed: Bed) => boolean) | undefined;
 }) {
   const at = new Map(beds.map((b) => [`${b.row_position}:${b.column_position}`, b]));
   const outside = beds.filter((b) => b.row_position > rows || b.column_position > columns);
@@ -113,6 +116,7 @@ export function BedLayout({
         ? !bed
         : mode === 'pick-bed' && bed !== undefined && (bed.bookable || kept);
       const note = bed ? noteOf?.(bed) : undefined;
+      const unmatched = mode === 'pick-bed' && bed !== undefined && matches?.(bed) === false;
 
       let body: ReactNode;
       let name: string;
@@ -159,6 +163,7 @@ export function BedLayout({
           bed.bed_type,
           ...bed.tags.map((t) => t.name),
           note,
+          unmatched && 'not matching the filter',
           position,
         ]
           .filter(Boolean)
@@ -194,6 +199,7 @@ export function BedLayout({
           'cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600',
         pickable && !selected && !placing && 'hover:border-teal-400',
         mode === 'pick-bed' && !pickable && 'opacity-60',
+        pickable && unmatched && !selected && 'opacity-40',
       );
 
       cells.push(

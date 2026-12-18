@@ -1,7 +1,7 @@
 import type { BadgeTone } from '../../components/ui/primitives';
 import { formatDate } from '../../lib/format';
 
-export const ROOM_TYPES = ['General', 'Private', 'ICU'] as const;
+export const ROOM_TYPES = ['General', 'Private', 'ICU', 'Isolation'] as const;
 export type RoomType = (typeof ROOM_TYPES)[number];
 
 export type ActiveStatus = 'Active' | 'Inactive';
@@ -80,7 +80,6 @@ export interface Room {
   capacity: number;
   layout_rows: number;
   layout_columns: number;
-  description: string | null;
   status: ActiveStatus;
   bed_count: number;
   active_beds: number;
@@ -137,6 +136,12 @@ export interface CatalogEntry {
   description: string | null;
   status: ActiveStatus;
   bed_count: number;
+  /** Bed types only: the room types its beds can be used in. */
+  room_types?: RoomType[];
+  /** Bed types only: the tags its beds can carry. */
+  tag_ids?: string[];
+  /** Bed tags only: the bed types that can carry it. */
+  bed_type_ids?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -172,6 +177,11 @@ export interface BedBooking {
   admission_reason: string | null;
   attending_doctor_id: string | null;
   attending_doctor_name: string | null;
+  /** The nurse from Staff Management assigned to this admission. */
+  assigned_nurse_id: string | null;
+  assigned_nurse_name: string | null;
+  assigned_nurse_role: string | null;
+  assigned_nurse_phone: string | null;
   department: string | null;
   discharge_requested_at: string | null;
   discharge_planned_date: string | null;
@@ -196,12 +206,27 @@ export interface BookingPatient {
   gender: string | null;
   date_of_birth: string | null;
   patient_code: string | null;
+  email?: string | null;
+  blood_group?: string | null;
+  /** The branch the patient is registered at; null when none yet. */
+  branch_id?: string | null;
+  branch_name?: string | null;
+  hospital_id?: string | null;
 }
 
 export interface BookingDoctor {
   id: string;
   name: string;
   specialization: string | null;
+}
+
+/** A Staff Management record with a nurse role, as offered for an admission. */
+export interface BookingNurse {
+  id: string;
+  name: string;
+  role: string | null;
+  phone: string | null;
+  staff_code: string | null;
 }
 
 export type BookingEventType =
@@ -250,6 +275,7 @@ export const ROOM_TYPE_TONE: Record<RoomType, BadgeTone> = {
   General: 'neutral',
   Private: 'violet',
   ICU: 'red',
+  Isolation: 'amber',
 };
 
 export const OCCUPANCY_TONE: Record<BedOccupancy, BadgeTone> = {
@@ -280,9 +306,10 @@ export const inBed = (b: Pick<BedBooking, 'booking_status'>) =>
 
 /** What each room type means, and the colour of its dot on the form cards. */
 export const ROOM_TYPE_INFO: Record<RoomType, { text: string; dot: string }> = {
-  General: { text: 'Shared ward with several beds.', dot: '#64748b' },
-  Private: { text: 'A room for one patient.', dot: '#8b5cf6' },
-  ICU: { text: 'Intensive care beds.', dot: '#ef4444' },
+  General: { text: 'Shared room, e.g. 4, 6 or 8 beds.', dot: '#64748b' },
+  Private: { text: 'One patient: a single bed, 1 × 1.', dot: '#8b5cf6' },
+  ICU: { text: 'Intensive care, up to 20 beds.', dot: '#ef4444' },
+  Isolation: { text: 'Kept apart, 1 to 10 beds.', dot: '#f59e0b' },
 };
 
 /** "101 · Deluxe", or just the number when the room has no name. */
@@ -324,6 +351,24 @@ export function toDateTimeInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+/** Value for a date input, in the user's own time zone. */
+export const toDateInput = (date: Date): string => toDateTimeInput(date).slice(0, 10);
+
+/**
+ * Calendar days from the From date to the To date (date or datetime-local values),
+ * or null when either is missing or To is before From.
+ */
+export function stayDays(from: string, to: string): number | null {
+  if (!from || !to) return null;
+  const day = (value: string) => new Date(`${value.slice(0, 10)}T00:00`).getTime();
+  const days = Math.round((day(to) - day(from)) / 86_400_000);
+  return Number.isNaN(days) || days < 0 ? null : days;
+}
+
+/** "Same day", "1 day", "4 days". */
+export const stayText = (days: number) =>
+  days === 0 ? 'Same day' : `${days} day${days === 1 ? '' : 's'}`;
 
 /** "34 yrs", from a date of birth. */
 export function ageOf(dateOfBirth: string | null, now = Date.now()): string | null {

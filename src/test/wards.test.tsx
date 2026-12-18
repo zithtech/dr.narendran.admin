@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import dayjs from 'dayjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import BedBookingModal from '../features/wards/components/BedBookingModal';
@@ -10,7 +11,13 @@ import RoomModal from '../features/wards/components/RoomModal';
 import { BedDrawer, BookingDrawer, RoomDrawer } from '../features/wards/components/WardDrawers';
 import BedBookingsPage from '../features/wards/pages/BedBookingsPage';
 import RoomsPage from '../features/wards/pages/RoomsPage';
-import type { Bed, BedBooking, BookingHistory, Room, Ward } from '../features/wards/types';
+import {
+  type Bed,
+  type BedBooking,
+  type BookingHistory,
+  type Room,
+  type Ward,
+} from '../features/wards/types';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
 
@@ -50,11 +57,10 @@ const room: Room = {
   room_number: '101',
   room_name: 'Recovery',
   room_type: 'General',
-  floor: null,
+  floor: '1st Floor',
   capacity: 4,
   layout_rows: 1,
   layout_columns: 4,
-  description: null,
   status: 'Active',
   bed_count: 2,
   active_beds: 2,
@@ -133,6 +139,10 @@ const booking: BedBooking = {
   admission_reason: 'Dengue',
   attending_doctor_id: 'doc1',
   attending_doctor_name: 'Dr. Asha',
+  assigned_nurse_id: null,
+  assigned_nurse_name: null,
+  assigned_nurse_role: null,
+  assigned_nurse_phone: null,
   department: 'General Medicine',
   discharge_requested_at: null,
   discharge_planned_date: null,
@@ -211,6 +221,18 @@ const pick = async (label: string, value: string, option: RegExp) => {
   fireEvent.change(select, { target: { value } });
 };
 const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+/** The From and To inputs of the admission date range picker. */
+const rangeInputs = () => {
+  const from = screen.getByLabelText(/date range/);
+  return { from, to: document.getElementById(`${from.id}_to`)! };
+};
+/** Types a date into a picker input and accepts it, as a keyboard user would. */
+const typeDate = (input: HTMLElement, value: string) => {
+  fireEvent.mouseDown(input);
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+};
 
 describe('wards, rooms, beds and admissions', () => {
   beforeEach(() => {
@@ -228,50 +250,82 @@ describe('wards, rooms, beds and admissions', () => {
       expect(stat('Occupancy').getByText('50%')).toBeInTheDocument();
     });
 
-    it('requires a ward, and a layout with room for the capacity', async () => {
-      serve({
-        'rooms/hospitals': [{ id: 'h1', name: 'City Hospital', hospital_code: null }],
-        'rooms/branches?hospital_id=h1': [{ id: 'b1', name: 'North', branch_code: null }],
-        'wards?branch_id=b1': [],
+    const roomRoutes = {
+      'rooms/hospitals': [{ id: 'h1', name: 'City Hospital', hospital_code: null }],
+      'rooms/branches?hospital_id=h1': [{ id: 'b1', name: 'North', branch_code: null }],
+      'wards?branch_id=b1': [ward, { ...ward, id: 'w2', ward_name: 'ICU Ward', ward_code: 'ICU' }],
+      'beds?room_id=r1': [bed, takenBed],
+    };
+    const roomType = (name: RegExp) =>
+      within(screen.getByRole('group', { name: 'Room type' })).getByRole('button', { name });
+    const layoutCard = (name: string) =>
+      within(screen.getByRole('group', { name: 'Bed layout' })).getByRole('button', {
+        name: new RegExp(`^${name}`),
       });
+
+    it('asks for the room type before its capacity', async () => {
+      serve({ ...roomRoutes, 'wards?branch_id=b1': [] });
       renderWithProviders(<RoomModal room={null} onClose={vi.fn()} onSaved={vi.fn()} />);
       await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('b1'));
-
-      fireEvent.change(screen.getByLabelText(/^Rows/), { target: { value: '1' } });
-      fireEvent.change(screen.getByLabelText(/^Columns/), { target: { value: '2' } });
+      expect(screen.getByText(/Select a room type above/)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/^Capacity/)).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Create Room' }));
       expect(alerts()).toEqual([
         'Please select a ward.',
+        'Floor is required.',
         'Room number is required.',
         'Please select a room type.',
-        '1 × 2 gives 2 positions; the capacity needs 4.',
       ]);
+      // Rooms no longer have a description.
+      expect(screen.queryByLabelText(/Description/)).toBeNull();
       expect(api.post).not.toHaveBeenCalled();
     });
 
-    it('saves a room in its ward with its capacity and layout', async () => {
-      serve({
-        'rooms/hospitals': [{ id: 'h1', name: 'City Hospital', hospital_code: null }],
-        'rooms/branches?hospital_id=h1': [{ id: 'b1', name: 'North', branch_code: null }],
-        'wards?branch_id=b1': [
-          ward,
-          { ...ward, id: 'w2', ward_name: 'ICU Ward', ward_code: 'ICU' },
-        ],
-      });
+    it('sets the capacity and layout from the room type', async () => {
+      serve(roomRoutes);
+      renderWithProviders(<RoomModal room={null} onClose={vi.fn()} onSaved={vi.fn()} />);
+      await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('b1'));
+
+      // General: 4 beds to start, on a 2 × 2 layout; other layouts of 4 can be chosen.
+      fireEvent.click(roomType(/^General/));
+      expect(screen.getByLabelText(/^Capacity/)).toHaveValue(4);
+      expect(layoutCard('2 × 2')).toHaveAttribute('aria-pressed', 'true');
+      expect(
+        within(screen.getByRole('group', { name: 'Bed layout' }))
+          .getAllByRole('button')
+          .map((b) => b.textContent?.slice(0, 5)),
+      ).toEqual(['1 × 4', '2 × 2', '4 × 1']);
+      fireEvent.change(screen.getByLabelText(/^Capacity/), { target: { value: '6' } });
+      expect(layoutCard('2 × 3')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getAllByRole('img', { name: /^Empty position/ })).toHaveLength(6);
+
+      // Private: always one bed, 1 × 1, nothing to choose.
+      fireEvent.click(roomType(/^Private/));
+      expect(screen.getByText('1 bed · 1 row × 1 column')).toBeInTheDocument();
+      expect(screen.queryByLabelText(/^Capacity/)).toBeNull();
+      expect(screen.getAllByRole('img', { name: /^Empty position/ })).toHaveLength(1);
+
+      // ICU: 2 beds to start, at most 20.
+      fireEvent.click(roomType(/^ICU/));
+      expect(screen.getByLabelText(/^Capacity/)).toHaveValue(2);
+      expect(layoutCard('1 × 2')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.change(screen.getByLabelText(/^Capacity/), { target: { value: '21' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create Room' }));
+      expect(alerts()).toContain('Enter a capacity from 1 to 20 beds.');
+    });
+
+    it('saves a room in its ward with the layout picked for its capacity', async () => {
+      serve(roomRoutes);
       vi.mocked(api.post).mockResolvedValue({ data: room });
       const onSaved = vi.fn();
       renderWithProviders(<RoomModal room={null} onClose={vi.fn()} onSaved={onSaved} />);
 
       await pick('Ward', 'w2', /ICU Ward/);
       fireEvent.change(screen.getByPlaceholderText('e.g. 101'), { target: { value: ' 201 ' } });
-      fireEvent.click(
-        within(screen.getByRole('group', { name: 'Room type' })).getByRole('button', {
-          name: /^ICU/,
-        }),
-      );
-      fireEvent.change(screen.getByLabelText(/^Capacity/), { target: { value: '6' } });
-      fireEvent.change(screen.getByLabelText(/^Rows/), { target: { value: '2' } });
-      fireEvent.change(screen.getByLabelText(/^Columns/), { target: { value: '3' } });
+      fireEvent.change(screen.getByLabelText(/^Floor/), { target: { value: ' 2nd Floor ' } });
+      fireEvent.click(roomType(/^ICU/));
+      fireEvent.change(screen.getByLabelText(/^Capacity/), { target: { value: '3' } });
+      fireEvent.click(layoutCard('3 × 1'));
       fireEvent.click(screen.getByRole('button', { name: 'Create Room' }));
 
       await waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -281,23 +335,45 @@ describe('wards, rooms, beds and admissions', () => {
           branch_id: 'b1',
           ward_id: 'w2',
           room_number: '201',
+          floor: '2nd Floor',
           room_type: 'ICU',
-          capacity: 6,
-          layout_rows: 2,
-          layout_columns: 3,
+          capacity: 3,
+          layout_rows: 3,
+          layout_columns: 1,
         }),
       );
     });
 
-    it('keeps the capacity of a room at or above its beds', () => {
-      serve({ 'rooms/hospitals': [{ id: 'h1', name: 'City Hospital', hospital_code: null }] });
-      renderWithProviders(<RoomModal room={room} onClose={vi.fn()} onSaved={vi.fn()} />);
+    it('keeps the capacity and layout of a room around its beds', async () => {
+      serve(roomRoutes);
+      vi.mocked(api.put).mockResolvedValue({ data: room });
+      const onSaved = vi.fn();
+      renderWithProviders(<RoomModal room={room} onClose={vi.fn()} onSaved={onSaved} />);
       expect(screen.getByLabelText('Hospital')).toBeDisabled();
       expect(screen.getByText(/capacity cannot go below 2/)).toBeInTheDocument();
+      // Two beds cannot become a private room.
+      expect(roomType(/^Private/)).toBeDisabled();
+      expect(roomType(/^Private/)).toHaveTextContent('Not with 2 beds');
+
+      // Beds sit in columns 1 and 2, so a single column would leave one out.
+      expect(await screen.findByRole('img', { name: /^Bed B2, Occupied/ })).toBeInTheDocument();
+      expect(layoutCard('4 × 1')).toBeDisabled();
+
       fireEvent.change(screen.getByLabelText(/^Capacity/), { target: { value: '1' } });
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
       expect(alerts()).toContain('This room has 2 beds, so the capacity cannot be less than 2.');
       expect(api.put).not.toHaveBeenCalled();
+
+      // Down to the two beds, even with one occupied: 1 × 2 keeps both where they are.
+      fireEvent.change(screen.getByLabelText(/^Capacity/), { target: { value: '2' } });
+      expect(layoutCard('1 × 2')).toHaveAttribute('aria-pressed', 'true');
+      expect(layoutCard('2 × 1')).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(api.put).toHaveBeenCalledWith(
+        'rooms/r1',
+        expect.objectContaining({ capacity: 2, layout_rows: 1, layout_columns: 2 }),
+      );
     });
   });
 
@@ -335,6 +411,32 @@ describe('wards, rooms, beds and admissions', () => {
       expect(
         layout.getByRole('img', { name: 'Empty position: row 1, column 4' }),
       ).toBeInTheDocument();
+    });
+
+    it('dims free beds that do not match the type and tags looked for', () => {
+      const icu = {
+        ...bed,
+        id: 'd3',
+        bed_number: 'B3',
+        column_position: 3,
+        bed_type: 'ICU',
+        tags: bed.tags,
+      };
+      renderWithProviders(
+        <BedLayout
+          label="Beds"
+          rows={1}
+          columns={3}
+          beds={[{ ...bed, bed_type: 'General', tags: [] }, icu]}
+          mode="pick-bed"
+          onPickBed={vi.fn()}
+          matches={(b) => b.bed_type === 'ICU'}
+        />,
+      );
+      expect(screen.getByRole('button', { name: /^Bed B3, Available, ICU, Oxygen/ })).toBeEnabled();
+      expect(
+        screen.getByRole('button', { name: /^Bed B1, .*not matching the filter/ }),
+      ).toHaveClass('opacity-40');
     });
 
     it('adds a bed with a type, tags and a free position in the room', async () => {
@@ -407,6 +509,50 @@ describe('wards, rooms, beds and admissions', () => {
       );
     });
 
+    it('offers the bed types of the room type, then the tags of the bed type', async () => {
+      const entry = (id: string, name: string, extra: object) => ({
+        id,
+        name,
+        description: null,
+        status: 'Active',
+        bed_count: 0,
+        ...stamps,
+        ...extra,
+      });
+      serve({
+        'rooms?status=Active': [room],
+        'bed-types': [
+          entry('t1', 'ICU', { room_types: ['ICU'], tag_ids: ['g1', 'g2'] }),
+          entry('t2', 'General', { room_types: ['General', 'ICU'], tag_ids: ['g1'] }),
+        ],
+        'bed-tags': [entry('g1', 'Oxygen', {}), entry('g2', 'Ventilator', {})],
+        'beds?room_id=r1': [],
+      });
+      vi.mocked(api.post).mockResolvedValue({ data: bed });
+      const onSaved = vi.fn();
+      renderWithProviders(<BedModal bed={null} onClose={vi.fn()} onSaved={onSaved} />);
+
+      await pick('Room', 'r1', /101/);
+      // A General room: ICU beds are not used in it.
+      const typeSelect = screen.getByLabelText('Bed type');
+      await within(typeSelect).findByText('General');
+      expect(within(typeSelect).queryByText(/^ICU/)).toBeNull();
+      expect(screen.getByText('Choose a bed type to see its tags.')).toBeInTheDocument();
+
+      fireEvent.change(typeSelect, { target: { value: 't2' } });
+      const tags = within(await screen.findByRole('group', { name: 'Bed tags' }));
+      expect(tags.getAllByRole('button').map((b) => b.textContent)).toEqual(['Oxygen']);
+      fireEvent.click(tags.getByRole('button', { name: /Oxygen/ }));
+      fireEvent.change(screen.getByPlaceholderText('e.g. B1'), { target: { value: 'B5' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create Bed' }));
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(api.post).toHaveBeenCalledWith(
+        'beds',
+        expect.objectContaining({ bed_type_id: 't2', tag_ids: ['g1'] }),
+      );
+    });
+
     it('keeps an occupied bed active', () => {
       serve({ 'rooms?status=Active': [room] });
       renderWithProviders(<BedModal bed={takenBed} onClose={vi.fn()} onSaved={vi.fn()} />);
@@ -436,10 +582,71 @@ describe('wards, rooms, beds and admissions', () => {
         expect.objectContaining({ name: 'Pediatric', status: 'Active' }),
       );
     });
+
+    it('sets the room types a bed type is used in and the tags it allows', async () => {
+      const oxygen = {
+        id: 'g1',
+        name: 'Oxygen',
+        description: null,
+        status: 'Active',
+        bed_count: 0,
+        bed_type_ids: [],
+        ...stamps,
+      };
+      serve({ 'bed-types': [], 'bed-tags': [oxygen] });
+      vi.mocked(api.post).mockResolvedValue({ data: {} });
+      const onChanged = vi.fn();
+      renderWithProviders(
+        <BedCatalogDrawer kind="types" onClose={vi.fn()} onChanged={onChanged} />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /Add bed type/ }));
+      fireEvent.change(screen.getByLabelText(/Name/), { target: { value: 'Critical' } });
+
+      // Every room type to start with; at least one is needed.
+      const rooms = within(screen.getByRole('group', { name: 'Used in room types' }));
+      for (const t of ['General', 'Private', 'ICU', 'Isolation']) {
+        fireEvent.click(rooms.getByRole('button', { name: new RegExp(t) }));
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Add bed type' }));
+      expect(await screen.findByText('Please select at least one room type.')).toBeInTheDocument();
+      expect(api.post).not.toHaveBeenCalled();
+
+      fireEvent.click(rooms.getByRole('button', { name: /ICU/ }));
+      const tags = within(await screen.findByRole('group', { name: 'Tags its beds can carry' }));
+      fireEvent.click(tags.getByRole('button', { name: /Oxygen/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add bed type' }));
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+      expect(api.post).toHaveBeenCalledWith(
+        'bed-types',
+        expect.objectContaining({ name: 'Critical', room_types: ['ICU'], tag_ids: ['g1'] }),
+      );
+    });
+
+    it('lists the bed types that use each tag', async () => {
+      serve({
+        'bed-tags': [
+          {
+            id: 'g1',
+            name: 'Oxygen',
+            description: null,
+            status: 'Active',
+            bed_count: 1,
+            bed_type_ids: ['t1'],
+            ...stamps,
+          },
+        ],
+        'bed-types': [
+          { id: 't1', name: 'ICU', description: null, status: 'Active', bed_count: 1, ...stamps },
+        ],
+      });
+      renderWithProviders(<BedCatalogDrawer kind="tags" onClose={vi.fn()} onChanged={vi.fn()} />);
+      expect(await screen.findByText('Used with: ICU')).toBeInTheDocument();
+    });
   });
 
-  describe('admission', () => {
+  describe('admission', { timeout: 30_000 }, () => {
     const wizardRoutes = {
+      'rooms/hospitals': [{ id: 'h1', name: 'City Hospital', hospital_code: null }],
       'rooms/branches': [
         {
           id: 'b1',
@@ -449,7 +656,7 @@ describe('wards, rooms, beds and admissions', () => {
           hospital_name: 'City Hospital',
         },
       ],
-      'bed-bookings/patients?branch_id=b1': [
+      'bed-bookings/patients?hospital_id=h1': [
         {
           id: 'p1',
           name: 'Ravi',
@@ -457,10 +664,17 @@ describe('wards, rooms, beds and admissions', () => {
           gender: 'Male',
           date_of_birth: null,
           patient_code: 'PT-1',
+          blood_group: 'O+',
+          branch_id: null,
+          branch_name: null,
         },
       ],
       'bed-bookings/doctors?branch_id=b1': [
         { id: 'doc1', name: 'Dr. Asha', specialization: 'General Medicine' },
+      ],
+      // Staff Management records with a nurse role.
+      'bed-bookings/nurses?branch_id=b1': [
+        { id: 'n1', name: 'Meena', role: 'Senior Nurse', phone: null, staff_code: 'STF-1' },
       ],
       'wards?branch_id=b1': [ward],
       'rooms?status=Active&branch_id=b1': [room],
@@ -473,41 +687,65 @@ describe('wards, rooms, beds and admissions', () => {
       const onSaved = vi.fn();
       renderWithProviders(<BedBookingModal booking={null} onClose={vi.fn()} onSaved={onSaved} />);
 
-      // Step 1: patient. The only branch is chosen already.
+      // Step 1: hospital, branch and patient. The only hospital and branch are chosen already.
+      await waitFor(() => expect(screen.getByLabelText('Hospital')).toHaveValue('h1'));
       await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('b1'));
       next();
       expect(alerts()).toEqual(['Please select a patient.']);
       await pick('Patient', 'p1', /Ravi/);
       expect(screen.getByText('PT-1 · Male')).toBeInTheDocument();
+      expect(screen.getByText('O+')).toBeInTheDocument();
+      expect(screen.getByText('Any branch')).toBeInTheDocument();
       next();
 
-      // Step 2: details. The doctor's specialty fills the department.
+      // Step 2: details. The only branch is chosen; the doctor's specialty fills the department.
       expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(
         'Admission details',
       );
+      // The hospital and branch of step 1 are shown.
+      expect(screen.getByLabelText('Hospital')).toHaveValue('City Hospital');
+      expect(screen.getByLabelText('Branch')).toHaveValue('North');
       next();
-      expect(alerts()).toEqual(['Please select the admission type.']);
+      expect(alerts()).toEqual([
+        'Please choose the To date of the range.',
+        'Please select the admission type.',
+      ]);
       fireEvent.click(screen.getByRole('button', { name: /^Emergency/ }));
-      fireEvent.change(screen.getByLabelText(/Admission date and time/), {
-        target: { value: '2026-12-11T10:30' },
-      });
+      // One date range field: From and To in the same picker.
+      const { from, to } = rangeInputs();
+      typeDate(from, '11 Dec 2026, 10:30');
+      typeDate(to, '14 Dec 2026, 12:00');
+      expect(screen.getByText(/Admission duration/)).toHaveTextContent('3 days');
       await pick('Attending doctor', 'doc1', /Dr. Asha/);
       expect(screen.getByLabelText('Department')).toHaveValue('General Medicine');
+      await pick('Assigned nurse', 'n1', /Meena/);
       next();
 
       // Step 3: the bed, on the room's layout. Taken beds cannot be picked.
       next();
-      expect(alerts()).toEqual(['Please select a room.', 'Please pick an available bed.']);
+      expect(alerts()).toEqual([
+        'Please select a ward.',
+        'Please select a room.',
+        'Please pick an available bed.',
+      ]);
+      // The ward is required; its rooms are listed once it is chosen.
+      expect(screen.getByLabelText('Room')).toBeDisabled();
+      await pick('Ward', 'w1', /General Ward/);
       await pick('Room', 'r1', /101/);
       expect(await screen.findByRole('img', { name: /^Bed B2, Occupied/ })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /^Bed B1, Available/ }));
       next();
 
-      // Step 4: the summary, then save.
-      expect(screen.getByText('Admission summary')).toBeInTheDocument();
-      expect(
-        screen.getByText(/General Ward · Room 101 · Bed B1 \(ICU\) · Oxygen/),
-      ).toBeInTheDocument();
+      // Step 4: the summary of every step, then save.
+      const summary = (title: string) => within(screen.getByRole('region', { name: title }));
+      expect(summary('Patient').getByText('Ravi')).toBeInTheDocument();
+      expect(summary('Hospital').getByText('City Hospital')).toBeInTheDocument();
+      expect(summary('Hospital').getByText('North')).toBeInTheDocument();
+      expect(summary('Hospital').getByText('Meena')).toBeInTheDocument();
+      expect(summary('Admission').getByText('3 days')).toBeInTheDocument();
+      expect(summary('Bed').getByText('ICU')).toBeInTheDocument();
+      expect(summary('Bed').getByText('Oxygen')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Confirm Admission' }));
       await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Patient admitted'));
       expect(api.post).toHaveBeenCalledWith('bed-bookings', {
@@ -517,9 +755,11 @@ describe('wards, rooms, beds and admissions', () => {
         room_id: 'r1',
         bed_id: 'd1',
         admission_date: new Date('2026-12-11T10:30').toISOString(),
+        discharge_planned_date: new Date('2026-12-14T12:00').toISOString(),
         admission_type: 'Emergency',
         admission_reason: '',
         attending_doctor_id: 'doc1',
+        assigned_nurse_id: 'n1',
         department: 'General Medicine',
         remarks: '',
       });
@@ -530,14 +770,16 @@ describe('wards, rooms, beds and admissions', () => {
       vi.mocked(api.post).mockResolvedValue({ data: waiting });
       const onSaved = vi.fn();
       renderWithProviders(<BedBookingModal booking={null} onClose={vi.fn()} onSaved={onSaved} />);
-      await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('b1'));
+      await waitFor(() => expect(screen.getByLabelText('Hospital')).toHaveValue('h1'));
       await pick('Patient', 'p1', /Ravi/);
       next();
       fireEvent.click(screen.getByRole('button', { name: /^Add to To Admit/ }));
       fireEvent.click(screen.getByRole('button', { name: /^Elective/ }));
+      typeDate(rangeInputs().from, '30 Dec 2098, 09:00');
+      typeDate(rangeInputs().to, '01 Jan 2099, 12:00');
       next();
       // The bed step is skipped.
-      expect(screen.getByText('Admission summary')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Bed' })).toBeInTheDocument();
       expect(screen.getByText(/None yet/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Add to To Admit' }));
       await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Added to the To Admit list'));
@@ -546,19 +788,23 @@ describe('wards, rooms, beds and admissions', () => {
       expect(body).not.toHaveProperty('bed_id');
     });
 
+    const planned = { ...booking, discharge_planned_date: '2026-12-05T12:00:00.000Z' };
+
     it('edits an admission in the same four steps, starting from what was saved', async () => {
       serve(wizardRoutes);
       vi.mocked(api.put).mockResolvedValue({ data: booking });
       const onSaved = vi.fn();
       renderWithProviders(
-        <BedBookingModal booking={booking} onClose={vi.fn()} onSaved={onSaved} />,
+        <BedBookingModal booking={planned} onClose={vi.fn()} onSaved={onSaved} />,
       );
       expect(screen.getByText('Edit Admission')).toBeInTheDocument();
       expect(
         within(screen.getByRole('list', { name: 'Admission steps' })).getAllByRole('button'),
       ).toHaveLength(4);
 
-      // Step 1: the saved patient, in a branch that stays the same.
+      // Step 1: the saved patient, in a hospital and branch that stay the same.
+      expect(screen.getByLabelText('Hospital')).toHaveValue('h1');
+      expect(screen.getByLabelText('Hospital')).toBeDisabled();
       expect(screen.getByLabelText('Branch')).toHaveValue('b1');
       expect(screen.getByLabelText('Branch')).toBeDisabled();
       expect(screen.getByLabelText('Patient')).toHaveValue('p1');
@@ -571,6 +817,9 @@ describe('wards, rooms, beds and admissions', () => {
       );
       await waitFor(() => expect(screen.getByLabelText('Attending doctor')).toHaveValue('doc1'));
       expect(screen.getByLabelText('Department')).toHaveValue('General Medicine');
+      expect(rangeInputs().to).toHaveValue(
+        dayjs(planned.discharge_planned_date).format('DD MMM YYYY, HH:mm'),
+      );
       fireEvent.change(screen.getByLabelText(/Notes/), { target: { value: 'Needs oxygen' } });
 
       // Step 3: the current bed is selected.
@@ -583,12 +832,15 @@ describe('wards, rooms, beds and admissions', () => {
       expect(screen.getByText(/Room 101 · Bed B2 \(no change\)/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Admission updated'));
+      // An unchanged To date is sent as it was saved.
       expect(api.put).toHaveBeenCalledWith('bed-bookings/k1', {
         patient_id: 'p1',
         admission_date: new Date(booking.admission_date).toISOString(),
+        discharge_planned_date: planned.discharge_planned_date,
         admission_type: 'Emergency',
         admission_reason: 'Dengue',
         attending_doctor_id: 'doc1',
+        assigned_nurse_id: null,
         department: 'General Medicine',
         remarks: 'Needs oxygen',
       });
@@ -599,9 +851,9 @@ describe('wards, rooms, beds and admissions', () => {
       vi.mocked(api.put).mockResolvedValue({ data: booking });
       const onSaved = vi.fn();
       renderWithProviders(
-        <BedBookingModal booking={booking} onClose={vi.fn()} onSaved={onSaved} />,
+        <BedBookingModal booking={planned} onClose={vi.fn()} onSaved={onSaved} />,
       );
-      fireEvent.click(screen.getByRole('button', { name: /Bed$/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Ward, room and bed/ }));
       fireEvent.click(await screen.findByRole('button', { name: /^Bed B1, Available/ }));
       next();
       expect(alerts()).toEqual(['Please give the reason for the change.']);
@@ -628,7 +880,7 @@ describe('wards, rooms, beds and admissions', () => {
       const onSaved = vi.fn();
       renderWithProviders(
         <BedBookingModal
-          booking={{ ...waiting, patient_id: 'p1' }}
+          booking={{ ...waiting, patient_id: 'p1', discharge_planned_date: '2099-01-01T12:00:00Z' }}
           onClose={vi.fn()}
           onSaved={onSaved}
         />,
@@ -641,6 +893,7 @@ describe('wards, rooms, beds and admissions', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: /^Admit now/ }));
       next();
+      await pick('Ward', 'w1', /General Ward/);
       await pick('Room', 'r1', /101/);
       fireEvent.click(await screen.findByRole('button', { name: /^Bed B1, Available/ }));
       next();
@@ -669,10 +922,12 @@ describe('wards, rooms, beds and admissions', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Transfer Patient' }));
       expect(alerts()).toEqual([
+        'Please select a ward.',
         'Please select a room.',
         'Please pick an available bed.',
         'Please give a reason.',
       ]);
+      await pick('Ward', 'w1', /General Ward/);
       await pick('Room', 'r1', /101/);
       // The patient's own bed is marked, and cannot be chosen.
       expect(

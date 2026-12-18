@@ -14,7 +14,7 @@ import {
 import { useState } from 'react';
 
 import { FormDrawerField, FormDrawerSection } from '../../../components/ui/FormDrawerParts';
-import { Badge } from '../../../components/ui/primitives';
+import { Badge, cx } from '../../../components/ui/primitives';
 import api from '../../../utils/api';
 import {
   ageOf,
@@ -42,23 +42,39 @@ export function PatientCard({
   phone,
   gender,
   dateOfBirth,
+  details,
 }: {
   name: string;
   code: string | null;
   phone: string | null;
   gender: string | null;
   dateOfBirth: string | null;
+  /** More about the patient, shown as labelled facts under the name. */
+  details?: [label: string, value: string | null | undefined][];
 }) {
   const facts = [code, gender, ageOf(dateOfBirth), phone].filter(Boolean);
+  const shown = details?.filter(([, value]) => value) ?? [];
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-700">
-        <UserRound size={17} aria-hidden="true" />
-      </span>
-      <div className="min-w-0">
-        <div className="font-semibold text-slate-800">{name}</div>
-        <div className="text-xs text-slate-500">{facts.join(' · ') || 'No details on file'}</div>
+    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-700">
+          <UserRound size={17} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <div className="font-semibold text-slate-800">{name}</div>
+          <div className="text-xs text-slate-500">{facts.join(' · ') || 'No details on file'}</div>
+        </div>
       </div>
+      {shown.length > 0 && (
+        <dl className="m-0 mt-2.5 grid grid-cols-1 gap-x-6 gap-y-1.5 border-t border-slate-200 pt-2.5 text-xs sm:grid-cols-2">
+          {shown.map(([label, value]) => (
+            <div key={label} className="flex gap-2">
+              <dt className="w-28 shrink-0 text-slate-500">{label}</dt>
+              <dd className="m-0 min-w-0 font-medium break-words text-slate-800">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }
@@ -99,8 +115,9 @@ export function BedPicker({
 }) {
   const wards = useOptions<Ward>(branchId ? `wards?branch_id=${branchId}&status=Active` : null);
   const rooms = useOptions<Room>(
-    branchId
-      ? `rooms?status=Active&branch_id=${branchId}${choice.ward ? `&ward_id=${choice.ward}` : ''}`
+    // The ward is required: its rooms are listed once it is chosen.
+    branchId && choice.ward
+      ? `rooms?status=Active&branch_id=${branchId}&ward_id=${choice.ward}`
       : null,
     version,
   );
@@ -113,12 +130,28 @@ export function BedPicker({
   // Rooms of an inactive ward cannot take patients.
   const usableRooms = rooms.items.filter((r) => r.ward_status !== 'Inactive');
 
+  // Find a suitable bed by its type and tags, among those of the room.
+  const [wantType, setWantType] = useState('');
+  const [wantTags, setWantTags] = useState<string[]>([]);
+  const roomTypes = [...new Set(beds.items.map((b) => b.bed_type ?? ''))].filter(Boolean).sort();
+  const roomTags = [
+    ...new Map(beds.items.flatMap((b) => b.tags).map((t) => [t.id, t.name])).entries(),
+  ].sort((a, b) => a[1].localeCompare(b[1]));
+  const lookingFor = roomTypes.includes(wantType) ? wantType : '';
+  const tagsWanted = wantTags.filter((t) => roomTags.some(([id]) => id === t));
+  const filtering = lookingFor !== '' || tagsWanted.length > 0;
+  const matches = (bed: Bed) =>
+    (!lookingFor || bed.bed_type === lookingFor) &&
+    tagsWanted.every((t) => bed.tags.some((tag) => tag.id === t));
+  const freeMatches = beds.items.filter((b) => b.bookable && matches(b)).length;
+
   return (
     <>
       <div className="ui-form-grid">
         <FormDrawerField
           label="Ward"
-          hint={wards.items.length ? 'Narrows the rooms to one ward.' : undefined}
+          required
+          hint={wards.items.length ? 'The rooms of this ward are listed.' : undefined}
           {...field('ward')}
         >
           <WardSelect
@@ -126,18 +159,16 @@ export function BedPicker({
             label="Ward"
             value={choice.ward}
             onChange={(v) => onChange({ ward: v, room: '', bed: null })}
-            options={[
-              { value: '', label: 'All wards' },
-              ...wards.items.map((w) => ({
-                value: w.id,
-                label: w.ward_name,
-                sublabel: `${w.ward_code} · ${w.available_beds} free`,
-              })),
-            ]}
+            options={wards.items.map((w) => ({
+              value: w.id,
+              label: w.ward_name,
+              sublabel: `${w.ward_code} · ${w.available_beds} free`,
+            }))}
             icon={optionIcon(LayoutGrid)}
-            placeholder={branchId ? 'All wards' : 'Select a branch first'}
+            placeholder={branchId ? 'Select ward' : 'Select a branch first'}
             loading={wards.loading}
             disabled={!branchId}
+            emptyText="No active wards in this branch."
           />
         </FormDrawerField>
         <FormDrawerField
@@ -164,9 +195,9 @@ export function BedPicker({
               disabled: r.available_beds === 0 && r.id !== keep?.roomId,
             }))}
             icon={optionIcon(Hotel)}
-            placeholder={branchId ? 'Select room' : 'Select a branch first'}
+            placeholder={choice.ward ? 'Select room' : 'Select a ward first'}
             loading={rooms.loading}
-            disabled={!branchId}
+            disabled={!choice.ward}
             emptyText="No active rooms here."
           />
         </FormDrawerField>
@@ -179,8 +210,65 @@ export function BedPicker({
             <p className="m-0 text-[13px] text-slate-500">Loading the beds…</p>
           ) : (
             <>
+              {(roomTypes.length > 0 || roomTags.length > 0) && (
+                <div
+                  className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-600"
+                  role="group"
+                  aria-label="Find a bed by type and tags"
+                >
+                  <span className="font-medium">Find a bed:</span>
+                  {['', ...roomTypes].map((t) => (
+                    <button
+                      key={t || 'all'}
+                      type="button"
+                      aria-pressed={lookingFor === t}
+                      className={cx(
+                        'rounded-full border px-2.5 py-0.5',
+                        lookingFor === t
+                          ? 'border-teal-600 bg-teal-50 text-teal-800'
+                          : 'border-slate-200 bg-white hover:border-slate-300',
+                      )}
+                      onClick={() => setWantType(t)}
+                    >
+                      {t || 'Any type'}
+                    </button>
+                  ))}
+                  {roomTags.length > 0 && <span className="text-slate-300">|</span>}
+                  {roomTags.map(([tagId, name]) => {
+                    const on = tagsWanted.includes(tagId);
+                    return (
+                      <button
+                        key={tagId}
+                        type="button"
+                        aria-pressed={on}
+                        className={cx(
+                          'rounded-full border px-2.5 py-0.5',
+                          on
+                            ? 'border-violet-500 bg-violet-50 text-violet-800'
+                            : 'border-slate-200 bg-white hover:border-slate-300',
+                        )}
+                        onClick={() =>
+                          setWantTags(
+                            on ? wantTags.filter((x) => x !== tagId) : [...wantTags, tagId],
+                          )
+                        }
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                  {filtering && (
+                    <span role="status" className="ml-auto text-slate-500">
+                      {freeMatches === 0
+                        ? 'No free bed matches here.'
+                        : `${freeMatches} free bed${freeMatches === 1 ? '' : 's'} match.`}
+                    </span>
+                  )}
+                </div>
+              )}
               <BedLayout
                 label={`Beds of room ${room.room_number}`}
+                matches={filtering ? matches : undefined}
                 rows={room.layout_rows}
                 columns={room.layout_columns}
                 beds={beds.items}
@@ -222,6 +310,7 @@ function BedFacts({ bed }: { bed: Bed }) {
 
 export const bedErrors = (choice: BedChoice): FieldErrors => {
   const errors: FieldErrors = {};
+  if (!choice.ward) errors.ward = 'Please select a ward.';
   if (!choice.room) errors.room = 'Please select a room.';
   if (!choice.bed) errors.bed = 'Please pick an available bed.';
   return errors;
@@ -290,7 +379,14 @@ export function BookingActionDrawer({
   const [choice, setChoice] = useState<BedChoice>(noBed);
   const [version, setVersion] = useState(0);
   const [reason, setReason] = useState('');
-  const [when, setWhen] = useState(() => toDateTimeInput(new Date()));
+  // A discharge request starts from the expected discharge recorded at admission.
+  const [when, setWhen] = useState(() =>
+    toDateTimeInput(
+      action === 'discharge-request' && b.discharge_planned_date
+        ? new Date(b.discharge_planned_date)
+        : new Date(),
+    ),
+  );
 
   const needsBed = action === 'admit' || action === 'transfer';
   const reasonRequired = action !== 'discharge' && action !== 'admit';

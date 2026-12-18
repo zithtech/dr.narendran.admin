@@ -1,7 +1,6 @@
 import {
   Building2,
   CircleCheck,
-  FileText,
   Hash,
   LayoutGrid,
   MapPin,
@@ -61,7 +60,6 @@ export default function WardModal({
   const [form, setForm] = useState({
     ward_name: ward?.ward_name ?? '',
     ward_code: ward?.ward_code ?? '',
-    description: ward?.description ?? '',
     status: ward?.status ?? 'Active',
   });
   const set = (change: Partial<typeof form>) => setForm((prev) => ({ ...prev, ...change }));
@@ -102,6 +100,8 @@ export default function WardModal({
           ...form,
           ward_name: form.ward_name.trim(),
           ward_code: form.ward_code.trim(),
+          // No longer asked for; a ward keeps any description it already has.
+          description: ward?.description ?? null,
           hospital_id: hospitalId,
           branch_id: branchId,
         };
@@ -181,22 +181,6 @@ export default function WardModal({
                   maxLength={30}
                   placeholder="e.g. GW-1"
                   onChange={(e) => set({ ward_code: e.target.value })}
-                />
-              </FormDrawerField>
-              <FormDrawerField
-                label="Description"
-                full
-                icon={<FileText size={15} />}
-                {...field('description')}
-              >
-                <textarea
-                  id={id('description')}
-                  className="ui-textarea"
-                  rows={3}
-                  value={form.description}
-                  maxLength={1000}
-                  placeholder="e.g. Medical ward on the first floor, east wing"
-                  onChange={(e) => set({ description: e.target.value })}
                 />
               </FormDrawerField>
             </div>

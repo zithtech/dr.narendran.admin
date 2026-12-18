@@ -222,10 +222,7 @@ export function WardDrawer({
     >
       <ProfileSection
         title="Ward details"
-        rows={[
-          { label: 'Ward code', mark: 'Cd', value: ward.ward_code },
-          noteRow('Description', ward.description),
-        ]}
+        rows={[{ label: 'Ward code', mark: 'Cd', value: ward.ward_code }]}
       />
       <ProfileSection
         title="Location"
@@ -319,7 +316,6 @@ export function RoomDrawer({
             value: `${room.capacity} beds`,
             sub: `Layout ${room.layout_rows} × ${room.layout_columns}`,
           },
-          noteRow('Description', room.description),
         ]}
       />
 
@@ -672,6 +668,15 @@ export function BookingDrawer({
             mark: 'Dr',
             value: b.attending_doctor_name,
             empty: 'Not set',
+          },
+          {
+            label: 'Assigned nurse',
+            mark: 'Nu',
+            value: b.assigned_nurse_name,
+            sub:
+              [b.assigned_nurse_role, b.assigned_nurse_phone].filter(Boolean).join(' · ') ||
+              undefined,
+            empty: 'Not assigned',
           },
           { label: 'Department', mark: 'Dp', value: b.department, empty: 'Not set' },
           ...(stay

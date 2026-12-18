@@ -474,6 +474,7 @@ export default function BedBookingsPage() {
           b.room_name,
           b.bed_number,
           b.attending_doctor_name,
+          b.assigned_nurse_name,
           b.department,
           b.admission_reason,
           b.branch_name,

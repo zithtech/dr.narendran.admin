@@ -1,14 +1,19 @@
+import { DatePicker } from 'antd';
+import dayjs from 'dayjs';
 import {
   BedDouble,
   Building2,
   CalendarClock,
+  Check,
   ClipboardCheck,
   ClipboardList,
+  Hospital,
   Loader2,
   MessageSquareText,
   Network,
   Stethoscope,
   UserRound,
+  UserRoundCheck,
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 
@@ -18,24 +23,33 @@ import {
   FormDrawerTitle,
 } from '../../../components/ui/FormDrawerParts';
 import { Modal } from '../../../components/ui/Modal';
-import { Alert, cx } from '../../../components/ui/primitives';
+import { Alert, Badge, cx } from '../../../components/ui/primitives';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
 import {
   ADMISSION_TYPES,
   type AdmissionType,
+  ageOf,
   type BedBooking,
+  bedLabel,
   type BookingDoctor,
+  type BookingNurse,
   type BookingPatient,
   formatDateTime,
   inBed,
   placeLabel,
+  roomLabel,
+  stayDays,
+  stayText,
   toDateTimeInput,
   type WardBranch,
+  type WardHospital,
 } from '../types';
 import { useOptions } from '../useOptions';
 import { type BedChoice, bedErrors, BedPicker, noBed, PatientCard } from './BookingParts';
 import { ChoiceCards, type FieldErrors, type WardFormKit, WardSelect } from './WardUi';
+
+const { RangePicker } = DatePicker;
 
 const optionIcon = (Icon: typeof Network) => <Icon size={15} className="text-slate-400" />;
 
@@ -47,10 +61,15 @@ const ADMISSION_TYPE_INFO: Record<AdmissionType, { text: string; dot: string }> 
 };
 
 interface Details {
+  /** From: when the patient is admitted (date and time). */
   admission: string;
+  /** To: the day the patient is expected to go home. */
+  discharge_to: string;
   admission_type: AdmissionType | '';
   admission_reason: string;
   doctor: string;
+  /** The assigned nurse, from Staff Management. */
+  nurse: string;
   department: string;
   remarks: string;
 }
@@ -61,35 +80,76 @@ function DetailsFields({
   details,
   set,
   doctors,
-  dateLabel,
+  nurses,
+  planned,
 }: {
   kit: WardFormKit;
   details: Details;
   set: (change: Partial<Details>) => void;
   doctors: { items: BookingDoctor[]; loading: boolean };
-  dateLabel: string;
+  nurses: { items: BookingNurse[]; loading: boolean };
+  /** The patient goes on the To Admit list: the dates are planned ones. */
+  planned: boolean;
 }) {
+  const days = stayDays(details.admission, details.discharge_to);
   return (
     <>
-      <FormDrawerSection icon={<CalendarClock size={13} />} title="Admission">
+      <FormDrawerSection icon={<CalendarClock size={13} />} title="Admission dates">
         <div className="ui-form-grid">
           <FormDrawerField
-            label={dateLabel}
+            label={planned ? 'Planned admission date range' : 'Admission date range'}
             required
             full
             icon={<CalendarClock size={15} />}
-            {...field('admission')}
+            hint="From: when the patient is admitted. To: when they are expected to go home."
+            {...field('admission_range')}
           >
-            <input
-              id={id('admission')}
-              type="datetime-local"
-              className="ui-input"
+            <RangePicker
+              id={{ start: id('admission_range'), end: id('admission_range_to') }}
+              className="ui-date-range w-full"
+              showTime={{ format: 'HH:mm' }}
+              format="DD MMM YYYY, HH:mm"
+              placeholder={['From date & time', 'To date & time']}
+              allowEmpty={[false, true]}
+              status={field('admission_range').error ? 'error' : ''}
               aria-required="true"
-              aria-invalid={Boolean(field('admission').error)}
-              value={details.admission}
-              onChange={(e) => set({ admission: e.target.value })}
+              aria-invalid={Boolean(field('admission_range').error)}
+              value={[
+                details.admission ? dayjs(details.admission) : null,
+                details.discharge_to ? dayjs(details.discharge_to) : null,
+              ]}
+              onChange={(range) =>
+                set({
+                  admission: range?.[0] ? toDateTimeInput(range[0].toDate()) : '',
+                  discharge_to: range?.[1] ? toDateTimeInput(range[1].toDate()) : '',
+                })
+              }
+              getPopupContainer={(node) => node.parentElement ?? document.body}
             />
           </FormDrawerField>
+        </div>
+        <div
+          role="status"
+          className={cx(
+            'mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px]',
+            days === null
+              ? 'border-slate-200 bg-slate-50 text-slate-500'
+              : 'border-teal-200 bg-teal-50 text-teal-900',
+          )}
+        >
+          <CalendarClock size={15} aria-hidden="true" />
+          {days === null ? (
+            'Choose the From and To dates to see the length of stay.'
+          ) : (
+            <span>
+              Admission duration: <strong>{stayText(days)}</strong>
+            </span>
+          )}
+        </div>
+      </FormDrawerSection>
+
+      <FormDrawerSection icon={<ClipboardList size={13} />} title="Admission">
+        <div className="ui-form-grid">
           <FormDrawerField label="Admission type" required full {...field('admission_type')}>
             <ChoiceCards
               id={id('admission_type')}
@@ -153,6 +213,29 @@ function DetailsFields({
             />
           </FormDrawerField>
           <FormDrawerField
+            label="Assigned nurse"
+            hint="Nurses from Staff Management at this branch."
+            {...field('nurse')}
+          >
+            <WardSelect
+              id={id('nurse')}
+              label="Assigned nurse"
+              value={details.nurse}
+              onChange={(v) => set({ nurse: v })}
+              options={[
+                { value: '', label: 'Not assigned' },
+                ...nurses.items.map((n) => ({
+                  value: n.id,
+                  label: n.name,
+                  sublabel: [n.role, n.staff_code].filter(Boolean).join(' · ') || undefined,
+                })),
+              ]}
+              icon={optionIcon(UserRoundCheck)}
+              placeholder="Select nurse"
+              loading={nurses.loading}
+            />
+          </FormDrawerField>
+          <FormDrawerField
             label="Department"
             icon={<Building2 size={15} />}
             hint="Filled from the doctor's specialty."
@@ -191,24 +274,41 @@ function DetailsFields({
 
 const detailErrors = (d: Details): FieldErrors => {
   const errors: FieldErrors = {};
-  if (Number.isNaN(new Date(d.admission).getTime()))
-    errors.admission = 'Please enter a date and time.';
+  if (!d.admission || Number.isNaN(new Date(d.admission).getTime())) {
+    errors.admission_range = 'Please choose the admission date range.';
+  } else if (!d.discharge_to) {
+    errors.admission_range = 'Please choose the To date of the range.';
+  } else if (new Date(d.discharge_to) < new Date(d.admission)) {
+    errors.admission_range = 'The To date cannot be earlier than the From date.';
+  }
   if (!d.admission_type) errors.admission_type = 'Please select the admission type.';
   return errors;
 };
 
-const detailBody = (d: Details) => ({
+const detailBody = (d: Details, savedTo: string | null) => ({
   admission_date: new Date(d.admission).toISOString(),
+  // An unchanged To date is sent exactly as it was saved.
+  discharge_planned_date: !d.discharge_to
+    ? null
+    : savedTo && toDateTimeInput(new Date(savedTo)) === d.discharge_to
+      ? savedTo
+      : new Date(d.discharge_to).toISOString(),
   admission_type: d.admission_type || null,
   admission_reason: d.admission_reason,
   attending_doctor_id: d.doctor || null,
+  assigned_nurse_id: d.nurse || null,
   department: d.department,
   remarks: d.remarks,
 });
 
 /* ───────────────────────────── Admission wizard ───────────────────────────── */
 
-const STEPS = ['Patient', 'Admission details', 'Bed', 'Confirm'] as const;
+const STEPS = [
+  { label: 'Patient', text: 'Hospital, branch, patient' },
+  { label: 'Admission details', text: 'Dates, type, care team' },
+  { label: 'Bed', text: 'Ward, room and bed' },
+  { label: 'Confirm', text: 'Review and admit' },
+] as const;
 
 /** The steps of the form. Each one can be opened directly once the steps before it are filled in. */
 function Stepper({
@@ -221,9 +321,13 @@ function Stepper({
   onGo: (to: number) => void;
 }) {
   return (
-    <ol className="m-0 mb-1 flex list-none flex-wrap gap-2 p-0" aria-label="Admission steps">
-      {STEPS.map((label, i) => {
+    <ol
+      className="m-0 mb-5 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-4"
+      aria-label="Admission steps"
+    >
+      {STEPS.map(({ label, text }, i) => {
         const skipped = skipBed && i === 2;
+        const done = i < step && !skipped;
         return (
           <li key={label} aria-current={i === step ? 'step' : undefined}>
             <button
@@ -231,16 +335,36 @@ function Stepper({
               disabled={skipped || i === step}
               onClick={() => onGo(i)}
               className={cx(
-                'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                'flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
                 i === step
-                  ? 'border-teal-600 bg-teal-50 text-teal-800'
-                  : i < step
-                    ? 'cursor-pointer border-teal-200 bg-white text-teal-700 hover:bg-teal-50'
-                    : 'cursor-pointer border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
-                skipped && 'cursor-default line-through opacity-50 hover:bg-white',
+                  ? 'border-teal-600 bg-teal-50'
+                  : 'cursor-pointer border-slate-200 bg-white hover:bg-slate-50',
+                skipped && 'cursor-default opacity-50 hover:bg-white',
               )}
             >
-              <span className="tabular-nums">{i + 1}</span> {label}
+              <span
+                className={cx(
+                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                  i === step || done ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500',
+                )}
+                aria-hidden="true"
+              >
+                {done ? <Check size={14} /> : i + 1}
+              </span>
+              <span className="min-w-0">
+                <span
+                  className={cx(
+                    'block truncate text-[13px] font-semibold',
+                    i === step ? 'text-teal-800' : 'text-slate-700',
+                    skipped && 'line-through',
+                  )}
+                >
+                  {label}
+                </span>
+                <span className="block truncate text-[11px] text-slate-500">
+                  {skipped ? 'Skipped: no bed yet' : text}
+                </span>
+              </span>
             </button>
           </li>
         );
@@ -252,8 +376,8 @@ function Stepper({
 function SummaryRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-3 py-1.5 text-[13px]">
-      <dt className="w-36 shrink-0 text-slate-500">{label}</dt>
-      <dd className="m-0 font-medium text-slate-800">
+      <dt className="w-32 shrink-0 text-slate-500">{label}</dt>
+      <dd className="m-0 min-w-0 font-medium break-words text-slate-800">
         {children === undefined || children === null || children === false || children === ''
           ? '—'
           : children}
@@ -262,28 +386,67 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
   );
 }
 
+/** One group of the confirmation summary, with a link back to the step that sets it. */
+function SummaryCard({
+  icon,
+  title,
+  onEdit,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  onEdit: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white px-4 py-3" aria-label={title}>
+      <div className="mb-1 flex items-center gap-2">
+        <span className="text-teal-600" aria-hidden="true">
+          {icon}
+        </span>
+        <h3 className="m-0 flex-1 text-[13px] font-semibold text-slate-800">{title}</h3>
+        <button
+          type="button"
+          className="text-xs font-medium text-teal-700 hover:underline"
+          onClick={onEdit}
+          aria-label={`Change ${title.toLowerCase()}`}
+        >
+          Change
+        </button>
+      </div>
+      <dl className="m-0 divide-y divide-slate-100">{children}</dl>
+    </section>
+  );
+}
+
 const detailsOf = (b: BedBooking | null): Details =>
   b
     ? {
         admission: toDateTimeInput(new Date(b.admission_date)),
+        discharge_to: b.discharge_planned_date
+          ? toDateTimeInput(new Date(b.discharge_planned_date))
+          : '',
         admission_type: b.admission_type ?? '',
         admission_reason: b.admission_reason ?? '',
         doctor: b.attending_doctor_id ?? '',
+        nurse: b.assigned_nurse_id ?? '',
         department: b.department ?? '',
         remarks: b.remarks ?? '',
       }
     : {
         admission: toDateTimeInput(new Date()),
+        discharge_to: '',
         admission_type: '',
         admission_reason: '',
         doctor: '',
+        nurse: '',
         department: '',
         remarks: '',
       };
 
 /**
  * Admit a patient, or correct an open admission, in the same four steps. Editing starts
- * from the admission as it is; its branch stays the same.
+ * from the admission as it is; its hospital and branch stay the same.
  */
 function AdmissionWizard({
   booking,
@@ -309,6 +472,7 @@ function AdmissionWizard({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [chosen, setChosen] = useState({
+    hospital: booking?.hospital_id ?? '',
     branch: booking?.branch_id ?? '',
     patient: booking?.patient_id ?? '',
   });
@@ -320,8 +484,24 @@ function AdmissionWizard({
   const [bedReason, setBedReason] = useState('');
   const [version, setVersion] = useState(0);
 
+  // Hospital → its patients; then the branch they are admitted in.
+  const hospitals = useOptions<WardHospital>('rooms/hospitals');
+  const hospitalItems =
+    booking?.hospital_id && !hospitals.items.some((h) => h.id === booking.hospital_id)
+      ? [
+          {
+            id: booking.hospital_id,
+            name: booking.hospital_name ?? 'Hospital',
+            hospital_code: null,
+          },
+          ...hospitals.items,
+        ]
+      : hospitals.items;
+  const hospitalId = chosen.hospital || (hospitalItems.length === 1 ? hospitalItems[0]!.id : '');
+  const hospital = hospitalItems.find((h) => h.id === hospitalId);
+
   const branches = useOptions<WardBranch>('rooms/branches');
-  const branchItems =
+  const allBranches =
     booking && !branches.items.some((b) => b.id === booking.branch_id)
       ? [
           {
@@ -334,11 +514,14 @@ function AdmissionWizard({
           ...branches.items,
         ]
       : branches.items;
-  const branchId = chosen.branch || (branchItems.length === 1 ? branchItems[0]!.id : '');
-  const branch = branchItems.find((b) => b.id === branchId);
+  const branchItems = allBranches.filter((b) => !hospitalId || b.hospital_id === hospitalId);
 
   const patients = useOptions<BookingPatient>(
-    branchId ? `bed-bookings/patients?branch_id=${branchId}` : null,
+    chosen.branch
+      ? `bed-bookings/patients?branch_id=${chosen.branch}`
+      : hospitalId
+        ? `bed-bookings/patients?hospital_id=${hospitalId}`
+        : null,
     version,
   );
   // The admission's own patient is not on the list of patients free to admit.
@@ -352,11 +535,18 @@ function AdmissionWizard({
             gender: booking.patient_gender,
             date_of_birth: booking.patient_date_of_birth,
             patient_code: booking.patient_code,
+            branch_id: booking.branch_id,
+            branch_name: booking.branch_name,
           },
           ...patients.items,
         ]
       : patients.items;
   const patient = patientItems.find((p) => p.id === chosen.patient);
+  // A patient registered at a branch is admitted there.
+  const patientBranch = branchItems.find((b) => b.id === patient?.branch_id);
+  const branchId =
+    chosen.branch || (patientBranch?.id ?? (branchItems.length === 1 ? branchItems[0]!.id : ''));
+  const branch = branchItems.find((b) => b.id === branchId);
 
   const doctors = useOptions<BookingDoctor>(
     branchId ? `bed-bookings/doctors?branch_id=${branchId}` : null,
@@ -374,7 +564,44 @@ function AdmissionWizard({
         ]
       : doctors.items;
   const doctor = doctorItems.find((d) => d.id === details.doctor);
+
+  const nurses = useOptions<BookingNurse>(
+    branchId ? `bed-bookings/nurses?branch_id=${branchId}` : null,
+  );
+  // The admission's own nurse stays selectable even if no longer listed.
+  const nurseItems =
+    booking?.assigned_nurse_id && !nurses.items.some((n) => n.id === booking.assigned_nurse_id)
+      ? [
+          {
+            id: booking.assigned_nurse_id,
+            name: booking.assigned_nurse_name ?? 'Current nurse',
+            role: booking.assigned_nurse_role,
+            phone: booking.assigned_nurse_phone,
+            staff_code: null,
+          },
+          ...nurses.items,
+        ]
+      : nurses.items;
+  const nurse = nurseItems.find((n) => n.id === details.nurse);
   const setDetail = (change: Partial<Details>) => setDetails((d) => ({ ...d, ...change }));
+
+  /** A new branch has its own doctors and beds. */
+  const changeBranch = (id: string) => {
+    setChosen((c) => ({
+      ...c,
+      branch: id,
+      // A patient registered at another branch is not admitted in this one.
+      patient: patient?.branch_id && patient.branch_id !== id ? '' : c.patient,
+    }));
+    setDetail({ doctor: '', nurse: '' });
+    setBedChoice(noBed);
+  };
+  const changeHospital = (id: string) => {
+    setChosen({ hospital: id, branch: '', patient: '' });
+    setDetail({ doctor: '', nurse: '' });
+    setBedChoice(noBed);
+  };
+  const changePatient = (id: string) => setChosen((c) => ({ ...c, patient: id }));
 
   const skipBed = !admittedNow && admitNow === 'later';
   // Editing an admitted patient: the bed stays unless another one is picked.
@@ -388,11 +615,14 @@ function AdmissionWizard({
   const errorsOf = (s: number): FieldErrors => {
     if (s === 0) {
       const e: FieldErrors = {};
+      if (!hospitalId) e.hospital = 'Please select a hospital.';
       if (!branchId) e.branch = 'Please select a branch.';
       if (!chosen.patient) e.patient = 'Please select a patient.';
       return e;
     }
-    if (s === 1) return detailErrors(details);
+    if (s === 1) {
+      return detailErrors(details);
+    }
     if (s === 2 && !skipBed && !keepsBed) {
       const e = bedErrors(bedChoice);
       if (bedChanged && !bedReason.trim()) e.bed_reason = 'Please give the reason for the change.';
@@ -449,11 +679,12 @@ function AdmissionWizard({
     }
     setSaving(true);
     setError('');
+    const savedTo = booking?.discharge_planned_date ?? null;
     try {
       if (booking) {
         await api.put(`bed-bookings/${booking.id}`, {
           patient_id: chosen.patient,
-          ...detailBody(details),
+          ...detailBody(details, savedTo),
           ...bedFields(),
         });
         onSaved(waitingNow && !skipBed ? 'Patient admitted' : 'Admission updated');
@@ -463,7 +694,7 @@ function AdmissionWizard({
           branch_id: branchId,
           patient_id: chosen.patient,
           ...bedFields(),
-          ...detailBody(details),
+          ...detailBody(details, null),
         });
         onSaved(skipBed ? 'Added to the To Admit list' : 'Patient admitted');
       }
@@ -478,16 +709,10 @@ function AdmissionWizard({
     }
   };
 
-  const shown = error || branches.error || patients.error || doctors.error;
+  const shown =
+    error || hospitals.error || branches.error || patients.error || doctors.error || nurses.error;
   const bed = bedChoice.bed;
-  const bedSummary = skipBed
-    ? 'None yet: the patient goes on the To Admit list'
-    : keepsBed && booking
-      ? `${placeLabel(booking)} (no change)`
-      : bed &&
-        `${placeLabel(bed)}${bed.bed_type ? ` (${bed.bed_type})` : ''}${
-          bed.tags.length ? ` · ${bed.tags.map((t) => t.name).join(', ')}` : ''
-        }`;
+  const days = stayDays(details.admission, details.discharge_to);
   const finalLabel = editing
     ? waitingNow && !skipBed
       ? 'Save & Admit'
@@ -502,14 +727,14 @@ function AdmissionWizard({
       onClose={saving ? () => undefined : onClose}
       variant="drawer"
       size="lg"
-      className="ui-form-drawer ui-theme-teal"
+      className="ui-form-drawer ui-theme-teal is-wide"
       title={
         <FormDrawerTitle
           icon={<ClipboardList size={19} />}
           title={editing ? 'Edit Admission' : 'Admit Patient'}
           subtitle={
             editing
-              ? 'Review each step and correct what is wrong. The branch stays the same.'
+              ? 'Review each step and correct what is wrong. The hospital and branch stay the same.'
               : 'Choose a registered patient, record the admission and allocate a free bed.'
           }
         />
@@ -531,71 +756,143 @@ function AdmissionWizard({
             <FormDrawerSection icon={<UserRound size={13} />} title="Patient">
               <div className="ui-form-grid">
                 <FormDrawerField
+                  label="Hospital"
+                  required
+                  hint={editing ? 'An admission stays in its hospital.' : undefined}
+                  {...kit.field('hospital')}
+                >
+                  <WardSelect
+                    id={id('hospital')}
+                    label="Hospital"
+                    value={hospitalId}
+                    onChange={changeHospital}
+                    options={hospitalItems.map((h) => ({
+                      value: h.id,
+                      label: h.name,
+                      sublabel: h.hospital_code ?? undefined,
+                    }))}
+                    icon={optionIcon(Hospital)}
+                    placeholder="Select hospital"
+                    loading={hospitals.loading}
+                    disabled={editing}
+                    emptyText="No hospitals found."
+                  />
+                </FormDrawerField>
+                <FormDrawerField
                   label="Branch"
                   required
-                  hint={editing ? 'An admission stays in its branch.' : undefined}
+                  hint={
+                    editing
+                      ? 'An admission stays in its branch.'
+                      : patientBranch && !chosen.branch
+                        ? `${patient?.name} is registered at ${patientBranch.name}.`
+                        : 'Narrows the patients to those of the branch.'
+                  }
                   {...kit.field('branch')}
                 >
                   <WardSelect
                     id={id('branch')}
                     label="Branch"
                     value={branchId}
-                    onChange={(v) => {
-                      setChosen({ branch: v, patient: '' });
-                      setDetail({ doctor: '' });
-                      setBedChoice(noBed);
-                    }}
+                    onChange={changeBranch}
                     options={branchItems.map((b) => ({
                       value: b.id,
                       label: b.name,
-                      sublabel: b.hospital_name ?? undefined,
+                      sublabel: b.branch_code ?? undefined,
                     }))}
                     icon={optionIcon(Network)}
-                    placeholder="Select branch"
+                    placeholder={hospitalId ? 'Select branch' : 'Select a hospital first'}
                     loading={branches.loading}
-                    disabled={editing}
+                    disabled={editing || !hospitalId}
+                    emptyText="No active branches in this hospital."
                   />
                 </FormDrawerField>
                 <FormDrawerField
                   label="Patient"
                   required
-                  hint="Registered patients of the branch who are not already admitted."
+                  full
+                  hint="Registered patients who are not already admitted."
                   {...kit.field('patient')}
                 >
                   <WardSelect
                     id={id('patient')}
                     label="Patient"
                     value={chosen.patient}
-                    onChange={(v) => setChosen((c) => ({ ...c, patient: v }))}
+                    onChange={changePatient}
                     options={patientItems.map((p) => ({
                       value: p.id,
                       label: p.name,
-                      sublabel: [p.patient_code, p.phone].filter(Boolean).join(' · '),
+                      sublabel: [p.patient_code, p.phone, p.branch_name]
+                        .filter(Boolean)
+                        .join(' · '),
                     }))}
                     icon={optionIcon(UserRound)}
-                    placeholder={branchId ? 'Select patient' : 'Select a branch first'}
+                    placeholder={hospitalId ? 'Select patient' : 'Select a hospital first'}
                     loading={patients.loading}
-                    disabled={!branchId}
-                    emptyText="No patients to admit in this branch."
+                    disabled={!hospitalId && !chosen.branch}
+                    emptyText="No patients to admit in this hospital."
                   />
                 </FormDrawerField>
               </div>
-              {patient && (
-                <div className="mt-3">
+              <div className="mt-4">
+                {patient ? (
                   <PatientCard
                     name={patient.name}
                     code={patient.patient_code}
                     phone={patient.phone}
                     gender={patient.gender}
                     dateOfBirth={patient.date_of_birth}
+                    details={[
+                      ['Patient ID', patient.patient_code],
+                      ['Phone', patient.phone],
+                      ['Email', patient.email],
+                      ['Blood group', patient.blood_group],
+                      ['Hospital', hospital?.name],
+                      ['Registered at', patient.branch_name ?? 'Any branch'],
+                    ]}
                   />
-                </div>
-              )}
+                ) : (
+                  <div className="flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-[13px] text-slate-500">
+                    <UserRound size={18} className="shrink-0 text-slate-400" aria-hidden="true" />
+                    Select a hospital and a patient to see the patient&apos;s details here.
+                  </div>
+                )}
+              </div>
             </FormDrawerSection>
           )}
 
           {step === 1 && (
             <>
+              <FormDrawerSection icon={<Hospital size={13} />} title="Hospital & branch">
+                <div className="ui-form-grid">
+                  <FormDrawerField
+                    label="Hospital"
+                    htmlFor={id('hospital_shown')}
+                    hint="Chosen in step 1."
+                  >
+                    <input
+                      id={id('hospital_shown')}
+                      className="ui-input"
+                      value={hospital?.name ?? ''}
+                      readOnly
+                      disabled
+                    />
+                  </FormDrawerField>
+                  <FormDrawerField
+                    label="Branch"
+                    htmlFor={id('branch_shown')}
+                    hint="Chosen in step 1."
+                  >
+                    <input
+                      id={id('branch_shown')}
+                      className="ui-input"
+                      value={branch?.name ?? ''}
+                      readOnly
+                      disabled
+                    />
+                  </FormDrawerField>
+                </div>
+              </FormDrawerSection>
               {!admittedNow && (
                 <FormDrawerSection icon={<BedDouble size={13} />} title="Bed">
                   <ChoiceCards
@@ -624,7 +921,8 @@ function AdmissionWizard({
                 details={details}
                 set={setDetail}
                 doctors={{ items: doctorItems, loading: doctors.loading }}
-                dateLabel={skipBed ? 'Planned admission' : 'Admission date and time'}
+                nurses={{ items: nurseItems, loading: nurses.loading }}
+                planned={skipBed}
               />
             </>
           )}
@@ -637,6 +935,10 @@ function AdmissionWizard({
                   move the patient to another bed, use Transfer.
                 </div>
               )}
+              <p className="mt-0 mb-3 text-xs text-slate-500">
+                Free beds are shown with their bed type and tags. Use Find a bed to show only the
+                beds that suit the patient.
+              </p>
               <BedPicker
                 kit={kit}
                 branchId={branchId}
@@ -669,28 +971,78 @@ function AdmissionWizard({
           )}
 
           {step === 3 && (
-            <FormDrawerSection icon={<ClipboardCheck size={13} />} title="Admission summary">
-              <dl className="m-0 divide-y divide-slate-100">
-                <SummaryRow label="Patient">
-                  {patient && [patient.name, patient.patient_code].filter(Boolean).join(' · ')}
-                </SummaryRow>
-                <SummaryRow label="Branch">
-                  {branch && [branch.name, branch.hospital_name].filter(Boolean).join(' · ')}
-                </SummaryRow>
-                <SummaryRow label={skipBed ? 'Planned admission' : 'Admission'}>
-                  {formatDateTime(new Date(details.admission).toISOString())}
-                </SummaryRow>
-                <SummaryRow label="Admission type">{details.admission_type}</SummaryRow>
-                <SummaryRow label="Reason">{details.admission_reason.trim()}</SummaryRow>
-                <SummaryRow label="Attending doctor">{doctor?.name}</SummaryRow>
-                <SummaryRow label="Department">{details.department.trim()}</SummaryRow>
-                <SummaryRow label="Bed">{bedSummary}</SummaryRow>
-                {bedChanged && (
-                  <SummaryRow label="Bed change reason">{bedReason.trim()}</SummaryRow>
-                )}
-                <SummaryRow label="Notes">{details.remarks.trim()}</SummaryRow>
-              </dl>
-            </FormDrawerSection>
+            <>
+              <p className="mt-0 mb-3 flex items-center gap-2 text-[13px] text-slate-600">
+                <ClipboardCheck size={15} className="text-teal-600" aria-hidden="true" />
+                Review the admission. Use Change to correct a step; nothing is saved until you
+                confirm.
+              </p>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <SummaryCard icon={<UserRound size={14} />} title="Patient" onEdit={() => goTo(0)}>
+                  <SummaryRow label="Name">{patient?.name}</SummaryRow>
+                  <SummaryRow label="Patient ID">{patient?.patient_code}</SummaryRow>
+                  <SummaryRow label="Gender / age">
+                    {patient &&
+                      [patient.gender, ageOf(patient.date_of_birth)].filter(Boolean).join(' · ')}
+                  </SummaryRow>
+                  <SummaryRow label="Phone">{patient?.phone}</SummaryRow>
+                </SummaryCard>
+                <SummaryCard icon={<Hospital size={14} />} title="Hospital" onEdit={() => goTo(1)}>
+                  <SummaryRow label="Hospital">{hospital?.name}</SummaryRow>
+                  <SummaryRow label="Branch">{branch?.name}</SummaryRow>
+                  <SummaryRow label="Attending doctor">{doctor?.name}</SummaryRow>
+                  <SummaryRow label="Assigned nurse">{nurse?.name}</SummaryRow>
+                  <SummaryRow label="Department">{details.department.trim()}</SummaryRow>
+                </SummaryCard>
+                <SummaryCard
+                  icon={<CalendarClock size={14} />}
+                  title="Admission"
+                  onEdit={() => goTo(1)}
+                >
+                  <SummaryRow label={skipBed ? 'From (planned)' : 'From'}>
+                    {formatDateTime(new Date(details.admission).toISOString())}
+                  </SummaryRow>
+                  <SummaryRow label="To (expected)">
+                    {details.discharge_to &&
+                      formatDateTime(new Date(details.discharge_to).toISOString())}
+                  </SummaryRow>
+                  <SummaryRow label="Duration">{days !== null && stayText(days)}</SummaryRow>
+                  <SummaryRow label="Admission type">{details.admission_type}</SummaryRow>
+                  <SummaryRow label="Reason">{details.admission_reason.trim()}</SummaryRow>
+                  <SummaryRow label="Notes">{details.remarks.trim()}</SummaryRow>
+                </SummaryCard>
+                <SummaryCard icon={<BedDouble size={14} />} title="Bed" onEdit={() => goTo(2)}>
+                  {skipBed ? (
+                    <SummaryRow label="Bed">
+                      None yet: the patient goes on the To Admit list
+                    </SummaryRow>
+                  ) : keepsBed && booking ? (
+                    <SummaryRow label="Bed">{`${placeLabel(booking)} (no change)`}</SummaryRow>
+                  ) : (
+                    <>
+                      <SummaryRow label="Ward">{bed?.ward_name}</SummaryRow>
+                      <SummaryRow label="Room">
+                        {bed && [roomLabel(bed), bed.room_type].filter(Boolean).join(' · ')}
+                      </SummaryRow>
+                      <SummaryRow label="Bed">{bed && bedLabel(bed)}</SummaryRow>
+                      <SummaryRow label="Bed type">{bed?.bed_type}</SummaryRow>
+                      <SummaryRow label="Bed tags">
+                        {bed && bed.tags.length > 0 && (
+                          <span className="inline-flex flex-wrap gap-1">
+                            {bed.tags.map((t) => (
+                              <Badge key={t.id} tone="violet">
+                                {t.name}
+                              </Badge>
+                            ))}
+                          </span>
+                        )}
+                      </SummaryRow>
+                    </>
+                  )}
+                  {bedChanged && <SummaryRow label="Change reason">{bedReason.trim()}</SummaryRow>}
+                </SummaryCard>
+              </div>
+            </>
           )}
         </div>
         <div className="ui-modal-foot">

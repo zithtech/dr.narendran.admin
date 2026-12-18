@@ -436,7 +436,8 @@ export function findActiveNavigation(
   activeModule: NavModule | null;
 } {
   // Normalize pathname (remove trailing slash except for root)
-  const cleanPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const cleanPath =
+    pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
   // 1. Exact match against module path or child module path
   for (const cat of categories) {
@@ -529,7 +530,7 @@ function patientCategory(
 /**
  * Patient portal navigation. It uses the staff categories so the top menu looks the
  * same for every role, with each page under the category where staff find that module.
- * Categories with no patient page (Network, Administration, Support) are left out.
+ * Categories with no patient page (Network, Administration) are left out.
  */
 export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
   patientCategory(
@@ -567,6 +568,14 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       slug: 'MEDICAL_RECORDS',
       description: 'View lab reports and medical documents linked to your prescriptions',
     },
+    {
+      name: 'My Admission',
+      path: '/patient/admission',
+      icon: BedDouble,
+      slug: 'MY_ADMISSION',
+      description:
+        'Your hospital stay: ward, room and bed, transfers, discharge and past admissions',
+    },
   ]),
   patientCategory('operations', 'View prescriptions issued by your doctors and download PDFs', [
     {
@@ -577,7 +586,23 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       description: 'View your prescriptions & download official A4 letterhead PDFs',
     },
   ]),
+  patientCategory('support', 'Ask the support team for help and follow their replies', [
+    {
+      name: 'Patient Support',
+      path: '/patient/support',
+      icon: LifeBuoy,
+      slug: 'PATIENT_SUPPORT',
+      description: 'Raise support tickets and follow replies from our team',
+    },
+  ]),
 ];
+
+/**
+ * Patient pages that show only the patient's own data, like the profile: every patient
+ * sees them, without a module permission. The backend reads them for the signed-in
+ * patient only.
+ */
+export const PATIENT_OWN_DATA_SLUGS = new Set(['MY_ADMISSION']);
 
 const PATIENT_OVERRIDE_SLUGS = new Set([
   'DASHBOARD',
@@ -585,6 +610,8 @@ const PATIENT_OVERRIDE_SLUGS = new Set([
   'APPOINTMENTS',
   'MEDICAL_RECORDS',
   'PRESCRIPTIONS',
+  // A patient sees only their own tickets, never the staff ticket queue.
+  'PATIENT_SUPPORT',
 ]);
 
 /**
