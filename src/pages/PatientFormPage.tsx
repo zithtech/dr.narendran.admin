@@ -10,6 +10,7 @@ export default function PatientFormPage() {
   const [searchParams] = useSearchParams();
   const { hash } = useLocation();
   const stepParam = searchParams.get('step') as PatientModalStep | null;
+  const linkedUserIdParam = searchParams.get('linkedUserId') || undefined;
 
   const isEditing = Boolean(patientId && patientId !== 'new');
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -117,6 +118,7 @@ export default function PatientFormPage() {
       isPage={true}
       patient={patient}
       initialStep={stepParam || undefined}
+      initialUserAccountId={linkedUserIdParam}
       onClose={handleReturn}
       onSave={handleReturn}
     />

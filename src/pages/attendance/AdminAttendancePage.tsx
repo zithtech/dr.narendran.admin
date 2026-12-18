@@ -1746,10 +1746,20 @@ export default function AdminAttendancePage({
     );
   }
 
-  // Doctor Attendance's Check In / Out tab: the same duty card above the list of days.
-  if (isDoctorAttendancePage && activeTab === 'check-in') {
+  // Everyone who is not an admin (a doctor, or a login the server reports as staff, e.g. a
+  // doctor whose role name does not say "doctor") gets only their own two tabs, Check In / Out
+  // and Dashboard, in the new layout: the same personal attendance as before, never the
+  // hospital-wide admin view.
+  const showDoctorLayout = userRole !== 'ADMIN';
+  const personalTitle =
+    isDoctorAttendancePage || userRole === 'DOCTOR' ? 'Doctor Attendance' : 'My Attendance';
+
+  // Check In / Out tab: the duty card above the list of days.
+  if (showDoctorLayout && activeTab === 'check-in') {
     return (
       <DoctorClockInOut
+        title={personalTitle}
+        tabs={permittedTabs}
         resource={myHistoryResource}
         todayMinutes={myTodayMinutes}
         todayPunches={myTodayPunches}
@@ -1759,10 +1769,11 @@ export default function AdminAttendancePage({
     );
   }
 
-  // Doctor Attendance's Dashboard tab uses the list layout of the other admin pages.
-  if (isDoctorAttendancePage && activeTab === 'dashboard') {
+  // Dashboard tab (and any tab this user may not open): their month, in the list layout.
+  if (showDoctorLayout) {
     return (
       <DoctorAttendanceDashboard
+        title={personalTitle}
         resource={myHistoryResource}
         todayMinutes={myTodayMinutes}
         onTabChange={handleTabChange}

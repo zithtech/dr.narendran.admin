@@ -2,8 +2,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { NAVIGATION_CATEGORIES, PATIENT_NAV_CATEGORIES } from '../components/navigation/navigationConfig';
+import {
+  NAVIGATION_CATEGORIES,
+  PATIENT_NAV_CATEGORIES,
+} from '../components/navigation/navigationConfig';
 import PatientPortalLayout from '../components/PatientPortalLayout';
+import SidebarLayout from '../components/SidebarLayout';
 import { PermissionProvider } from '../context/PermissionContext';
 import { patientPathFor } from '../features/notifications/lib/notificationRoutes';
 import api from '../utils/api';
@@ -15,9 +19,20 @@ vi.mock('../utils/api', () => ({
 
 const grant = (slug: string, can_read = true) => ({ module_slug: slug, can_read });
 
-function renderPortal(permissions: ReturnType<typeof grant>[]) {
+function renderPortal(
+  permissions: ReturnType<typeof grant>[],
+  explicitModules?: string[],
+  initialEntry = '/patient/dashboard',
+) {
   vi.mocked(api.get).mockImplementation((url: string) => {
-    if (url === '/rbac/portal-modules/me') return Promise.resolve({ data: { permissions } });
+    if (url === '/rbac/portal-modules/me') {
+      return Promise.resolve({
+        data: {
+          permissions,
+          ...(explicitModules ? { explicitModules } : {}),
+        },
+      });
+    }
     if (url === 'notifications/unread-count') return Promise.resolve({ data: { count: 3 } });
     if (url === 'notifications') return Promise.resolve({ data: { data: [], meta: {} } });
     return Promise.resolve({ data: {} });
@@ -28,11 +43,18 @@ function renderPortal(permissions: ReturnType<typeof grant>[]) {
         <Route path="/patient" element={<PatientPortalLayout />}>
           <Route path="dashboard" element={<p>Dashboard page</p>} />
           <Route path="doctors" element={<p>Doctors page</p>} />
+          <Route path="appointments" element={<p>Appointments page</p>} />
+          <Route path="medical-records" element={<p>Medical Records page</p>} />
+          <Route path="prescriptions" element={<p>Prescriptions page</p>} />
           <Route path="notifications" element={<p>Notifications page</p>} />
+        </Route>
+        <Route element={<SidebarLayout />}>
+          <Route path="/users" element={<p>User Accounts page</p>} />
+          <Route path="/hospitals" element={<p>Hospitals page</p>} />
         </Route>
       </Routes>
     </PermissionProvider>,
-    { initialEntries: ['/patient/dashboard'] },
+    { initialEntries: [initialEntry] },
   );
 }
 
@@ -97,5 +119,93 @@ describe('patient portal navigation', () => {
     expect(open('PRESCRIPTION')).toBe('/patient/prescriptions/x1');
     expect(open('MEDICAL_RECORD')).toBe('/patient/medical-records');
     expect(open('CONVERSATION')).toBeNull();
+  });
+
+  it('keeps Default Package unchanged when only Patient default modules including AVAILABILITY are granted', async () => {
+    renderPortal(
+      ['DASHBOARD', 'DOCTORS', 'AVAILABILITY', 'APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS'].map((s) =>
+        grant(s),
+      ),
+      [],
+    );
+    const clinical = await screen.findByRole('button', { name: 'Clinical' });
+    expect(tabs()).toEqual(['Dashboard', 'Clinical', 'Operations']);
+    fireEvent.click(clinical);
+    expect(await screen.findByText('Doctors page')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Availability & Slots' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Location Management' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Alliances – Doctor Management' })).not.toBeInTheDocument();
+  });
+
+  it('displays all 17 RBAC modules assigned to Patient without leaking unassigned modules like Chat, Settings, or Attendance', async () => {
+    const assigned17 = [
+      'DASHBOARD',
+      'DOCTORS',
+      'AVAILABILITY',
+      'APPOINTMENTS',
+      'MEDICAL_RECORDS',
+      'PRESCRIPTIONS',
+      'HOSPITALS',
+      'BRANCHES',
+      'LABS',
+      'PHARMACY',
+      'INVENTORY',
+      'ORDERS',
+      'USERS',
+      'STAFF',
+      'ROLES',
+      'PATIENT_SUPPORT',
+      'REVIEWS',
+    ];
+    renderPortal(assigned17.map((s) => grant(s)), assigned17);
+
+    expect(await screen.findByRole('button', { name: 'Administration' })).toBeInTheDocument();
+    expect(tabs()).toEqual([
+      'Dashboard',
+      'Clinical',
+      'Network',
+      'Operations',
+      'Administration',
+      'Support',
+    ]);
+
+    // Default package patient pages stay tailored while extra modules appear in their categories
+    fireEvent.click(screen.getByRole('button', { name: 'Clinical' }));
+    expect(await screen.findByRole('button', { name: 'Doctors & Booking' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Availability & Slots' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'My Appointments' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Medical Records' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ratings & Reviews' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Location Management' })).not.toBeInTheDocument();
+
+    // Navigating to an RBAC-assigned Administration module renders cleanly inside SidebarLayout with Patient nav
+    fireEvent.click(screen.getByRole('button', { name: 'Administration' }));
+    expect(await screen.findByText('User Accounts page')).toBeInTheDocument();
+    expect(tabs()).toEqual([
+      'Dashboard',
+      'Clinical',
+      'Network',
+      'Operations',
+      'Administration',
+      'Support',
+    ]);
+    expect(screen.getByRole('button', { name: 'User Accounts' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Staff Management' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roles & Permissions' })).toBeInTheDocument();
+    // USERS / ROLES / STAFF must NOT unlock Settings, Attendance & Shifts, or Client Portals
+    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Attendance & Shifts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Client Portals' })).not.toBeInTheDocument();
+
+    // Support shows ONLY Patient Support; Chat stays hidden because CHAT was NOT assigned
+    fireEvent.click(screen.getByRole('button', { name: 'Support' }));
+    expect(await screen.findByRole('button', { name: 'Patient Support' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chat' })).not.toBeInTheDocument();
+
+    // Returning from SidebarLayout to Network or Dashboard stays consistent
+    fireEvent.click(screen.getByRole('button', { name: 'Network' }));
+    expect(await screen.findByText('Hospitals page')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    expect(await screen.findByText('Dashboard page')).toBeInTheDocument();
   });
 });

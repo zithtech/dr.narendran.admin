@@ -1,8 +1,8 @@
 import { App } from 'antd';
-import { Copy, ExternalLink, Globe, Mail } from 'lucide-react';
-import { useMemo } from 'react';
+import { Copy, ExternalLink, Globe, Mail, Pencil, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { type ClientPortalUser } from '../components/ClientPortalModal';
+import ClientPortalModal, { type ClientPortalUser } from '../components/ClientPortalModal';
 import { NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
@@ -12,6 +12,7 @@ import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
+import { readEmailDelivery, resendNotice } from '../lib/emailDelivery';
 import { filled, formatDate, formatExportDate, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { getAppOrigin, getClientPortalLoginUrl } from '../utils/appUrl';
@@ -67,7 +68,12 @@ const COLUMNS: Column<ClientPortalUser>[] = [
       { header: 'Linked Lab', value: (u) => u.lab_name },
       { header: 'Email', value: (u) => u.email },
     ],
-    cell: (u) => <NetworkNameCell name={nameOf(u)} sub={u.lab_name ? u.email : 'No linked lab'} />,
+    cell: (u) => (
+      <NetworkNameCell
+        name={nameOf(u)}
+        sub={u.lab_name ? u.email : 'No linked lab'}
+      />
+    ),
   },
   {
     id: 'role',
@@ -125,6 +131,17 @@ export default function ClientPortals() {
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
   const isUpdatable = canUpdate('CLIENT_PORTALS');
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editing, setEditing] = useState<ClientPortalUser | null>(null);
+
+  const activeEditing = editing
+    ? (resource.items.find((item) => item.id === editing.id) ?? editing)
+    : null;
+
+  const openEditor = (u: ClientPortalUser | null) => {
+    setEditing(u);
+    setEditorOpen(true);
+  };
 
   const copyPortalLink = async (u: ClientPortalUser) => {
     if (await copyText(portalUrlOf(u))) {
@@ -136,8 +153,11 @@ export default function ClientPortals() {
 
   const resendInvite = async (u: ClientPortalUser) => {
     try {
-      await api.post(`client-portals/${u.id}/resend-invite`, { portalBaseUrl: getAppOrigin() });
-      void message.success(`Invitation email with the login link resent to ${u.email}`);
+      const res = await api.post(`client-portals/${u.id}/resend-invite`, {
+        portalBaseUrl: getAppOrigin(),
+      });
+      const notice = resendNotice(readEmailDelivery(res.data), u.email);
+      void message[notice.type](notice.text);
       void resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to resend invitation email'));
@@ -173,63 +193,102 @@ export default function ClientPortals() {
   );
 
   return (
-    <DataView
-      moduleSlug="CLIENT_PORTALS"
-      layout="workspace"
-      accent="teal"
-      columnGroups={COLUMN_GROUPS}
-      summary={
-        // Nothing to count when the list itself failed to load; the table shows the error.
-        resource.error && !resource.syncedAt ? null : (
-          <StatStrip label="Client portal summary" items={stats} loading={!resource.syncedAt} />
-        )
-      }
-      canCreate={false}
-      canUpdate={false}
-      canDelete={false}
-      title="Client Portals"
-      subtitle="View dedicated client portals linked to your Linked Labs."
-      icon={Globe}
-      noun="portal access"
-      nounPlural="portal credentials"
-      resource={resource}
-      searchPlaceholder="Search lab, username, email…"
-      searchFields={(u) => [u.lab_name, u.email, u.username, u.role]}
-      facets={FACETS}
-      dateOf={(u) => u.created_at}
-      dateLabel="Created"
-      columns={COLUMNS}
-      nameOf={nameOf}
-      viewProfile={(u) => ({
-        name: nameOf(u),
-        sub: roleOf(u),
-        status: activeStatus(u.status === 'ACTIVE'),
-      })}
-      minTableWidth={760}
-      enableDesktopCardView
-      desktopViewModePlacement="header"
-      rowActions={actionsFor}
-      renderMobileCard={(u) => (
-        <RecordCard
-          key={u.id}
-          testId={`client-portal-card-${u.id}`}
-          icon={Globe}
-          name={nameOf(u)}
-          sub={u.lab_name ? u.email : 'No linked lab'}
-          badge={<StatusDot active={u.status === 'ACTIVE'} />}
-          details={[
-            { label: 'Username', value: filled(u.username) ?? 'No username', sub: roleOf(u) },
-            {
-              label: 'Last login',
-              value: u.last_login_at
-                ? formatDate(u.last_login_at)
-                : (LOGIN_LABEL[loginStateOf(u)] ?? ''),
-            },
-          ]}
-          footer={`Created ${formatDate(u.created_at)}`}
-          actions={actionsFor(u)}
-        />
-      )}
-    />
+    <>
+      <DataView
+        moduleSlug="CLIENT_PORTALS"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Client portal summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
+        title="Client Portals"
+        subtitle="Manage dedicated client portals linked to your Linked Labs."
+        icon={Globe}
+        noun="portal access"
+        nounPlural="portal credentials"
+        createLabel="Create Client Portal"
+        onCreate={() => openEditor(null)}
+        onEdit={openEditor}
+        onDelete={(u) => api.delete(`client-portals/${u.id}`)}
+        deleteWarning="The lab will no longer be able to sign in to its Client Portal. The Linked Lab itself is kept, and a new portal can be created for it later."
+        resource={resource}
+        searchPlaceholder="Search lab, username, email…"
+        searchFields={(u) => [u.lab_name, u.email, u.username, u.role]}
+        facets={FACETS}
+        dateOf={(u) => u.created_at}
+        dateLabel="Created"
+        columns={COLUMNS}
+        nameOf={nameOf}
+        viewProfile={(u) => ({
+          name: nameOf(u),
+          sub: roleOf(u),
+          status: activeStatus(u.status === 'ACTIVE'),
+        })}
+        minTableWidth={760}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        keepDefaultActions
+        disableRowClick
+        rowActions={actionsFor}
+        renderMobileCard={(u, helpers) => (
+          <RecordCard
+            key={u.id}
+            testId={`client-portal-card-${u.id}`}
+            icon={Globe}
+            name={nameOf(u)}
+            sub={u.lab_name ? u.email : 'No linked lab'}
+            badge={<StatusDot active={u.status === 'ACTIVE'} />}
+            selection={
+              helpers.showCheckCol
+                ? { checked: helpers.isSel, onToggle: helpers.toggleRow }
+                : undefined
+            }
+            details={[
+              { label: 'Username', value: filled(u.username) ?? 'No username', sub: roleOf(u) },
+              {
+                label: 'Last login',
+                value: u.last_login_at
+                  ? formatDate(u.last_login_at)
+                  : (LOGIN_LABEL[loginStateOf(u)] ?? ''),
+              },
+            ]}
+            footer={`Created ${formatDate(u.created_at)}`}
+            actions={
+              <>
+                {actionsFor(u)}
+                {helpers.isUpdateAllowed && helpers.onEdit && (
+                  <RecordAction
+                    icon={Pencil}
+                    label={`Edit ${nameOf(u)}`}
+                    onClick={helpers.onEdit}
+                  />
+                )}
+                {helpers.isDeleteAllowed && helpers.onDelete && (
+                  <RecordAction
+                    icon={Trash2}
+                    label={`Delete ${nameOf(u)}`}
+                    iconClassName="text-rose-600"
+                    onClick={helpers.onDelete}
+                  />
+                )}
+              </>
+            }
+          />
+        )}
+      />
+
+      <ClientPortalModal
+        isOpen={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        user={activeEditing}
+        onSave={() => {
+          void resource.refresh();
+        }}
+      />
+    </>
   );
 }
