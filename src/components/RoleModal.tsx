@@ -246,13 +246,46 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const { message } = App.useApp();
   const [portalTab, setPortalTab] = useState<PortalTabKey>('PATIENT');
-  const [portalConfigs, setPortalConfigs] = useState<
-    Record<PortalTabKey, PortalConfigRow[]>
-  >({ PATIENT: [], DOCTOR: [], ADMIN: [] });
+  const [portalConfigs, setPortalConfigs] = useState<Record<PortalTabKey, PortalConfigRow[]>>({
+    PATIENT: [],
+    DOCTOR: [],
+    ADMIN: [],
+  });
   const [portalConfigurable, setPortalConfigurable] = useState<Record<PortalTabKey, string[]>>({
-    PATIENT: ['DASHBOARD', 'DOCTORS', 'AVAILABILITY', 'APPOINTMENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS'],
-    DOCTOR: ['DASHBOARD', 'TODAYS_SCHEDULE', 'AVAILABILITY', 'APPOINTMENTS', 'PATIENTS', 'PATIENT_TIMELINES', 'PRESCRIPTIONS', 'MEDICAL_RECORDS', 'ATTENDANCE'],
-    ADMIN: ['DASHBOARD', 'HOSPITALS', 'BRANCHES', 'DOCTORS', 'APPOINTMENTS', 'PATIENTS', 'PRESCRIPTIONS', 'MEDICAL_RECORDS', 'ROLES', 'USERS', 'STAFF', 'ATTENDANCE', 'SETTINGS'],
+    PATIENT: [
+      'DASHBOARD',
+      'DOCTORS',
+      'AVAILABILITY',
+      'APPOINTMENTS',
+      'PRESCRIPTIONS',
+      'MEDICAL_RECORDS',
+    ],
+    DOCTOR: [
+      'DASHBOARD',
+      'TODAYS_SCHEDULE',
+      'AVAILABILITY',
+      'APPOINTMENTS',
+      'PATIENTS',
+      'PATIENT_TIMELINES',
+      'PRESCRIPTIONS',
+      'MEDICAL_RECORDS',
+      'ATTENDANCE',
+    ],
+    ADMIN: [
+      'DASHBOARD',
+      'HOSPITALS',
+      'BRANCHES',
+      'DOCTORS',
+      'APPOINTMENTS',
+      'PATIENTS',
+      'PRESCRIPTIONS',
+      'MEDICAL_RECORDS',
+      'ROLES',
+      'USERS',
+      'STAFF',
+      'ATTENDANCE',
+      'SETTINGS',
+    ],
   });
   const [portalLoading, setPortalLoading] = useState(false);
   const [portalSaving, setPortalSaving] = useState(false);
@@ -282,12 +315,11 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     if (!isOpen) return;
     if (role) {
       const upperRole = (role.name || '').trim().toUpperCase();
-      const matchedPortal: PortalTabKey =
-        upperRole.includes('PATIENT')
-          ? 'PATIENT'
-          : upperRole.includes('DOCTOR')
-            ? 'DOCTOR'
-            : 'ADMIN';
+      const matchedPortal: PortalTabKey = upperRole.includes('PATIENT')
+        ? 'PATIENT'
+        : upperRole.includes('DOCTOR')
+          ? 'DOCTOR'
+          : 'ADMIN';
       setPortalTab(matchedPortal);
     }
     void (async () => {
@@ -314,13 +346,11 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             : [];
         if (data.length > 0) {
           // Normalize existing slugs in backend data (case-insensitive check)
-          const existingSlugs = new Set(
-            data.map((m: ModuleDef) => (m.slug || '').toUpperCase())
-          );
+          const existingSlugs = new Set(data.map((m: ModuleDef) => (m.slug || '').toUpperCase()));
           // Preserve any system modules defined in INITIAL_MODULES (such as CHAT)
           // that are not yet seeded or returned by the backend database
           const missingModules = INITIAL_MODULES.filter(
-            (im) => !existingSlugs.has((im.slug || '').toUpperCase())
+            (im) => !existingSlugs.has((im.slug || '').toUpperCase()),
           );
           setModules([...data, ...missingModules]);
         }
@@ -364,10 +394,14 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const packageOnModules = useMemo(() => {
     const rows = rolePackage ? portalConfigs[rolePackage] : [];
     if (!rolePackage || rows.length === 0) return new Set<string>();
-    const configurable = new Set((portalConfigurable[rolePackage] ?? []).map((s) => s.toUpperCase()));
+    const configurable = new Set(
+      (portalConfigurable[rolePackage] ?? []).map((s) => s.toUpperCase()),
+    );
     return new Set(
       rows
-        .filter((r) => configurable.has(r.module_slug.toUpperCase()) && (r.is_enabled || r.is_mandatory))
+        .filter(
+          (r) => configurable.has(r.module_slug.toUpperCase()) && (r.is_enabled || r.is_mandatory),
+        )
         .map((r) => r.module_slug.toUpperCase()),
     );
   }, [rolePackage, portalConfigs, portalConfigurable]);
@@ -432,7 +466,10 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         : resolvedModules.filter((m) => m.category === selectedCategory);
     let count = 0;
     for (const m of base) {
-      const p = permissions[m.slug] || permissions[m.slug.toUpperCase()] || permissions[m.slug.toLowerCase()];
+      const p =
+        permissions[m.slug] ||
+        permissions[m.slug.toUpperCase()] ||
+        permissions[m.slug.toLowerCase()];
       if (!p) continue;
       if (p.can_create) count++;
       if (p.can_read) count++;
@@ -444,7 +481,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   }, [resolvedModules, selectedCategory, permissions]);
 
   const allExpandedInView = useMemo(
-    () => filteredModules.length > 0 && filteredModules.every((m) => Boolean(expandedModules[m.slug])),
+    () =>
+      filteredModules.length > 0 && filteredModules.every((m) => Boolean(expandedModules[m.slug])),
     [filteredModules, expandedModules],
   );
 
@@ -622,14 +660,16 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
       const url = existingName ? `rbac/roles/${encodeURIComponent(existingName)}` : `rbac/roles`;
       const method = existingName ? 'PUT' : 'POST';
 
+      // Only the modules the role already had a row for or the admin changed here.
+      // An all-off row is an explicit denial, even of a Default Package module, so
+      // a module nobody touched is left out and keeps its package default. The
+      // upper-case key is the one the toggles update; the others are load-time copies.
       const payloadMap = new Map<string, NormalizedPermission>();
-      modules.forEach((m) => {
-        payloadMap.set(m.slug, normalizeModulePermission(permissions[m.slug], m.slug));
-      });
-      Object.values(permissions).forEach((p) => {
-        if (p?.module_slug && !payloadMap.has(p.module_slug)) {
-          payloadMap.set(p.module_slug, normalizeModulePermission(p, p.module_slug));
-        }
+      Object.entries(permissions).forEach(([key, p]) => {
+        if (!p?.module_slug) return;
+        const slug = key.toUpperCase();
+        if (payloadMap.has(slug) && key !== slug) return;
+        payloadMap.set(slug, normalizeModulePermission(p, slug));
       });
 
       const saveRes = await api({
@@ -691,7 +731,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
               width: 38,
               height: 38,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+              background:
+                'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
               color: 'var(--color-blue-600)',
               border: '1px solid var(--color-blue-200)',
               display: 'flex',
@@ -909,7 +950,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 <Shield size={14} />
               </div>
               <span className="role-section-tag">Role Identity</span>
-              <span className="text-xs text-slate-500 ml-auto hidden sm:inline">
+              <span className="ml-auto hidden text-xs text-slate-500 sm:inline">
                 Designation title and operational description
               </span>
             </div>
@@ -918,7 +959,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
               <div>
                 <label
                   htmlFor="role-name-input"
-                  className="mb-1.5 block text-xs font-semibold text-slate-800 cursor-pointer"
+                  className="mb-1.5 block cursor-pointer text-xs font-semibold text-slate-800"
                 >
                   Role Name <span className="font-bold text-rose-500">*</span>
                 </label>
@@ -955,24 +996,26 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
           </div>
 
           {/* Section 2: Module Permission Matrix */}
-          <div className="role-section-card !p-0 !gap-0">
+          <div className="role-section-card !gap-0 !p-0">
             {/* Top Category Tabs Bar */}
-            <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-4 pt-2.5 bg-white rounded-t-xl shrink-0">
+            <div className="flex shrink-0 flex-wrap items-center gap-1 rounded-t-xl border-b border-slate-200 bg-white px-4 pt-2.5">
               <button
                 type="button"
                 onClick={() => setSelectedCategory('ALL')}
-                className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${selectedCategory === 'ALL'
-                    ? 'border-blue-600 text-blue-600 bg-blue-50/40 rounded-t-md'
+                className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  selectedCategory === 'ALL'
+                    ? 'rounded-t-md border-blue-600 bg-blue-50/40 text-blue-600'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
-                  }`}
+                }`}
               >
                 <LayoutGrid size={13} />
                 <span>All</span>
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${selectedCategory === 'ALL'
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    selectedCategory === 'ALL'
                       ? 'bg-blue-100 text-blue-700'
                       : 'bg-slate-100 text-slate-600'
-                    }`}
+                  }`}
                 >
                   {resolvedModules.length * 5}
                 </span>
@@ -986,16 +1029,18 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${isActive
-                        ? 'border-blue-600 text-blue-600 bg-blue-50/40 rounded-t-md'
+                    className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                      isActive
+                        ? 'rounded-t-md border-blue-600 bg-blue-50/40 text-blue-600'
                         : 'border-transparent text-slate-600 hover:text-slate-900'
-                      }`}
+                    }`}
                   >
                     <Layers size={13} />
                     <span>{cat}</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${isActive ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'
-                        }`}
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        isActive ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'
+                      }`}
                     >
                       {count}
                     </span>
@@ -1005,46 +1050,46 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             </div>
 
             {/* Unified Search + Tab Counters + Expand All + Select All + Clear All Toolbar */}
-            <div className="px-4 py-3 bg-white space-y-2.5">
+            <div className="space-y-2.5 bg-white px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[200px]">
+                <div className="relative min-w-[200px] flex-1">
                   <Search
                     size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    className="absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
                   />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search permission by name, action, or description..."
-                    className="ui-input w-full !pl-9 !pr-8 text-xs h-8"
+                    className="ui-input h-8 w-full !pr-8 !pl-9 text-xs"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                     >
                       <X size={13} />
                     </button>
                   )}
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-blue-200 bg-blue-50/70 text-xs font-semibold text-blue-700 whitespace-nowrap">
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-3 text-xs font-semibold whitespace-nowrap text-blue-700">
                   <KeyRound size={12} />
                   <span>
                     {tabSelectedCount} / {tabTotalCount} in tab
                   </span>
                 </span>
 
-                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-slate-600 whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-medium whitespace-nowrap text-slate-600">
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                   <span>
                     {activePermissionsCount} / {resolvedModules.length * 5} total
                   </span>
                 </span>
 
-                <label className="inline-flex items-center gap-2 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap">
+                <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700">
                   <Switch
                     size="small"
                     checked={allExpandedInView}
@@ -1060,7 +1105,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                       ? handleGrantFullAccess()
                       : handleCategoryAction(selectedCategory, 'full')
                   }
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50"
                 >
                   <Check size={13} className="text-slate-500" />
                   <span>Select all</span>
@@ -1073,14 +1118,14 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                       ? handleClearAll()
                       : handleCategoryAction(selectedCategory, 'clear')
                   }
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50"
                 >
-                  <span className="w-3.5 h-3.5 rounded border border-slate-300 inline-block" />
+                  <span className="inline-block h-3.5 w-3.5 rounded border border-slate-300" />
                   <span>Clear all</span>
                 </button>
               </div>
 
-              <div className="w-full h-[2px] bg-slate-100 rounded-full overflow-hidden">
+              <div className="h-[2px] w-full overflow-hidden rounded-full bg-slate-100">
                 <div
                   className="h-full bg-blue-600 transition-all duration-200"
                   style={{
@@ -1096,27 +1141,28 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 data-testid="role-package-note"
               >
                 {packageOnModules.size} module{packageOnModules.size === 1 ? '' : 's'} from the{' '}
-                {PACKAGE_TABS.find((t) => t.key === rolePackage)?.label} Default Package are included
-                automatically (tagged below). Grant any other module here to add it: the role sees both.
+                {PACKAGE_TABS.find((t) => t.key === rolePackage)?.label} Default Package are
+                included automatically (tagged below). Grant any other module here to add it: the
+                role sees both.
               </div>
             )}
 
             {/* Module-wise Accordion Cards List */}
-            <div className="px-4 pb-4 space-y-2.5 bg-slate-50/40 pt-2">
+            <div className="space-y-2.5 bg-slate-50/40 px-4 pt-2 pb-4">
               {modules.length === 0 ? (
-                <div className="py-8 text-center text-slate-400 text-xs">
+                <div className="py-8 text-center text-xs text-slate-400">
                   Loading application modules...
                 </div>
               ) : filteredModules.length === 0 ? (
-                <div className="py-8 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl bg-white">
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-8 text-center text-xs text-slate-400">
                   No modules match your search &quot;{searchQuery}&quot;.
                 </div>
               ) : (
                 filteredModules.map((m) => {
                   const perm = normalizeModulePermission(
                     permissions[m.slug] ||
-                    permissions[(m.slug || '').toUpperCase()] ||
-                    permissions[(m.slug || '').toLowerCase()],
+                      permissions[(m.slug || '').toUpperCase()] ||
+                      permissions[(m.slug || '').toLowerCase()],
                     m.slug,
                   );
                   const nouns = getModuleNouns(m);
@@ -1136,60 +1182,63 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                     sub: string;
                     checked: boolean;
                   }> = [
-                      {
-                        field: 'can_create',
-                        label: 'Create',
-                        sub: `Create ${nouns.plural}`,
-                        checked: perm.can_create,
-                      },
-                      {
-                        field: 'can_read',
-                        label: 'Read',
-                        sub: `View ${nouns.plural}`,
-                        checked: perm.can_read,
-                      },
-                      {
-                        field: 'can_update',
-                        label: 'Update',
-                        sub: `Edit ${nouns.plural}`,
-                        checked: perm.can_update,
-                      },
-                      {
-                        field: 'can_delete',
-                        label: 'Delete',
-                        sub: `Delete ${nouns.plural}`,
-                        checked: perm.can_delete,
-                      },
-                      {
-                        field: 'can_manage',
-                        label: 'Manage',
-                        sub: `Full ${nouns.singular} management`,
-                        checked: perm.can_manage,
-                      },
-                    ];
+                    {
+                      field: 'can_create',
+                      label: 'Create',
+                      sub: `Create ${nouns.plural}`,
+                      checked: perm.can_create,
+                    },
+                    {
+                      field: 'can_read',
+                      label: 'Read',
+                      sub: `View ${nouns.plural}`,
+                      checked: perm.can_read,
+                    },
+                    {
+                      field: 'can_update',
+                      label: 'Update',
+                      sub: `Edit ${nouns.plural}`,
+                      checked: perm.can_update,
+                    },
+                    {
+                      field: 'can_delete',
+                      label: 'Delete',
+                      sub: `Delete ${nouns.plural}`,
+                      checked: perm.can_delete,
+                    },
+                    {
+                      field: 'can_manage',
+                      label: 'Manage',
+                      sub: `Full ${nouns.singular} management`,
+                      checked: perm.can_manage,
+                    },
+                  ];
 
                   return (
                     <div
                       key={m.slug}
-                      className={`rounded-xl border bg-white transition-all overflow-hidden ${isExpanded
+                      className={`overflow-hidden rounded-xl border bg-white transition-all ${
+                        isExpanded
                           ? 'border-slate-800 shadow-xs'
                           : 'border-slate-200 hover:border-slate-300'
-                        }`}
+                      }`}
                     >
                       <div
-                        className={`flex items-center justify-between px-4 py-3 ${isExpanded ? 'border-b border-slate-100 bg-slate-50/50' : ''
-                          }`}
+                        className={`flex items-center justify-between px-4 py-3 ${
+                          isExpanded ? 'border-b border-slate-100 bg-slate-50/50' : ''
+                        }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex min-w-0 items-center gap-3">
                           <button
                             type="button"
                             onClick={() => handleToggleModuleAll(m.slug)}
-                            className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] font-bold shrink-0 transition-colors cursor-pointer ${hasAll
-                                ? 'bg-blue-600 border-blue-600 text-white'
+                            className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] font-bold transition-colors ${
+                              hasAll
+                                ? 'border-blue-600 bg-blue-600 text-white'
                                 : hasAny
-                                  ? 'bg-blue-50 border-blue-500 text-blue-600'
-                                  : 'border-slate-300 hover:border-slate-400 bg-white text-transparent'
-                              }`}
+                                  ? 'border-blue-500 bg-blue-50 text-blue-600'
+                                  : 'border-slate-300 bg-white text-transparent hover:border-slate-400'
+                            }`}
                             title={
                               hasAll
                                 ? `Clear all 5 permissions for ${m.name}`
@@ -1207,7 +1256,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                           <button
                             type="button"
                             onClick={() => toggleCollapseModule(m.slug)}
-                            className="w-4 h-4 rounded border border-slate-300 bg-white text-slate-500 hover:text-slate-700 hover:border-slate-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                            className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border border-slate-300 bg-white text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-700"
                             title={isExpanded ? `Collapse ${m.name}` : `Expand ${m.name}`}
                             aria-label={isExpanded ? `Collapse ${m.name}` : `Expand ${m.name}`}
                           >
@@ -1218,7 +1267,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                             className="min-w-0 cursor-pointer"
                             onClick={() => toggleCollapseModule(m.slug)}
                           >
-                            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-900 leading-tight truncate">
+                            <div className="flex items-center gap-1.5 truncate text-[13px] leading-tight font-semibold text-slate-900">
                               {m.name}
                               {packageOnModules.has(m.slug) && (
                                 <Tag
@@ -1234,45 +1283,47 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                 </Tag>
                               )}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-400 leading-tight mt-0.5">
+                            <div className="mt-0.5 font-mono text-[11px] leading-tight text-slate-400">
                               {m.slug.toLowerCase()}
                             </div>
                           </div>
                         </div>
 
                         <span
-                          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${hasAny
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-100 text-slate-500 border-slate-200'
-                            }`}
+                          className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            hasAny
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border-slate-200 bg-slate-100 text-slate-500'
+                          }`}
                         >
                           {selectedCount} / 5
                         </span>
                       </div>
 
                       {isExpanded && (
-                        <div className="px-4 py-3 bg-white">
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="bg-white px-4 py-3">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                             {actionItems.map((item) => (
                               <label
                                 key={item.field}
-                                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 cursor-pointer select-none transition-all ${item.checked
+                                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-all select-none ${
+                                  item.checked
                                     ? 'border-blue-200 bg-blue-50/50 shadow-2xs'
                                     : 'border-slate-100 hover:border-slate-200 hover:bg-slate-50/80'
-                                  }`}
+                                }`}
                               >
                                 <input
                                   type="checkbox"
-                                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+                                  className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                                   checked={item.checked}
                                   onChange={() => handleToggle(m.slug, item.field)}
                                   aria-label={`${item.label} permission for ${m.name}`}
                                 />
                                 <div className="min-w-0">
-                                  <div className="text-xs font-semibold text-slate-800 leading-tight">
+                                  <div className="text-xs leading-tight font-semibold text-slate-800">
                                     {item.label}
                                   </div>
-                                  <div className="text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
+                                  <div className="mt-0.5 truncate text-[11px] leading-tight text-slate-500">
                                     {item.sub}
                                   </div>
                                 </div>
@@ -1301,7 +1352,10 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
               <Tabs
                 activeKey={portalTab}
                 onChange={(k) => setPortalTab(k as PortalTabKey)}
-                items={PACKAGE_TABS.map((t) => ({ key: t.key, label: `${t.label} Default Package` }))}
+                items={PACKAGE_TABS.map((t) => ({
+                  key: t.key,
+                  label: `${t.label} Default Package`,
+                }))}
               />
 
               {portalLoading ? (
@@ -1310,7 +1364,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white">
+                  <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-white">
                     {modules
                       .filter(
                         (mod) =>
@@ -1318,7 +1372,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                           (portalConfigurable[portalTab] ?? []).includes(mod.slug),
                       )
                       .map((mod) => {
-                        const entry = portalConfigs[portalTab]?.find((e) => e.module_slug === mod.slug) ?? {
+                        const entry = portalConfigs[portalTab]?.find(
+                          (e) => e.module_slug === mod.slug,
+                        ) ?? {
                           module_slug: mod.slug,
                           is_mandatory: false,
                           is_enabled: false,
@@ -1330,9 +1386,14 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="text-xs font-semibold text-slate-900">{mod.name}</span>
+                                <span className="text-xs font-semibold text-slate-900">
+                                  {mod.name}
+                                </span>
                                 {entry.is_mandatory && (
-                                  <Tag color="blue" className="m-0 text-[10px] inline-flex items-center gap-1">
+                                  <Tag
+                                    color="blue"
+                                    className="m-0 inline-flex items-center gap-1 text-[10px]"
+                                  >
                                     <Lock size={9} /> Mandatory
                                   </Tag>
                                 )}
@@ -1340,8 +1401,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                               <div className="text-[11px] text-slate-400">{mod.slug}</div>
                             </div>
 
-                            <div className="flex items-center gap-4 shrink-0">
-                              <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                            <div className="flex shrink-0 items-center gap-4">
+                              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600">
                                 <span>Mandatory</span>
                                 <Switch
                                   size="small"
@@ -1351,14 +1412,18 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                       ...prev,
                                       [portalTab]: prev[portalTab].map((item) =>
                                         item.module_slug === mod.slug
-                                          ? { ...item, is_mandatory: checked, is_enabled: checked ? true : item.is_enabled }
+                                          ? {
+                                              ...item,
+                                              is_mandatory: checked,
+                                              is_enabled: checked ? true : item.is_enabled,
+                                            }
                                           : item,
                                       ),
                                     }));
                                   }}
                                 />
                               </label>
-                              <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600">
                                 <span>Enabled</span>
                                 <Switch
                                   size="small"
@@ -1385,8 +1450,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
 
                   <div className="flex items-center justify-between pt-1">
                     <span className="text-[11px] text-slate-500">
-                      A role sees a module only if it is on in its Default Package and allowed by its
-                      permissions. Mandatory modules need no permission.
+                      A role sees a module only if it is on in its Default Package and allowed by
+                      its permissions. Mandatory modules need no permission.
                     </span>
                     <button
                       type="button"
@@ -1402,12 +1467,14 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                           window.dispatchEvent(new Event('rbac-roles-changed'));
                           void message.success(`${portalTab} Default Package saved`);
                         } catch (err: any) {
-                          void message.error(err?.response?.data?.error || 'Failed to save default modules');
+                          void message.error(
+                            err?.response?.data?.error || 'Failed to save default modules',
+                          );
                         } finally {
                           setPortalSaving(false);
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 cursor-pointer disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 disabled:opacity-50"
                     >
                       {portalSaving ? 'Saving...' : `Save ${portalTab} Default Package`}
                     </button>
@@ -1429,7 +1496,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               disabled={loading}
             >
               Cancel
