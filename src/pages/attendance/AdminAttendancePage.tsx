@@ -38,7 +38,7 @@ import { WorkspaceHeader } from '../../components/ui/DataViewWorkspace';
 import { CreateDrawer } from '../../components/ui/Drawer';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { StatStrip } from '../../components/ui/StatStrip';
-import { usePermission } from '../../context/PermissionContext';
+import { useOwnAttendanceAccess, usePermission } from '../../context/PermissionContext';
 import { type ServerListQuery, useServerResource } from '../../hooks/useServerResource';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
@@ -151,6 +151,7 @@ export default function AdminAttendancePage({
   const [searchParams, setSearchParams] = useSearchParams();
   const isDoctorAttendancePage = forcedRole === 'DOCTOR';
   const { canCreate, canUpdate, canDelete } = usePermission();
+  const { canPunch } = useOwnAttendanceAccess();
   const isAttendanceCreatable = canCreate('ATTENDANCE');
   const isAttendanceUpdatable = canUpdate('ATTENDANCE');
   const isAttendanceDeletable = canDelete('ATTENDANCE');
@@ -1134,11 +1135,11 @@ export default function AdminAttendancePage({
                 <span>Select Member (Doctor, Staff or Admin) *</span>
               </label>
               {!editingRecordId && (
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs shadow-2xs">
+                <div className="grid w-full grid-cols-2 gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 text-xs shadow-2xs sm:inline-flex sm:w-auto">
                   <button
                     type="button"
                     onClick={() => setDrawerMemberType('ALL')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium cursor-pointer ${
+                    className={`px-2.5 py-1.5 sm:py-1 rounded-md transition-colors font-medium cursor-pointer whitespace-nowrap ${
                       drawerMemberType === 'ALL'
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1149,7 +1150,7 @@ export default function AdminAttendancePage({
                   <button
                     type="button"
                     onClick={() => setDrawerMemberType('DOCTOR')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
+                    className={`px-2.5 py-1.5 sm:py-1 rounded-md transition-colors font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
                       drawerMemberType === 'DOCTOR'
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1161,7 +1162,7 @@ export default function AdminAttendancePage({
                   <button
                     type="button"
                     onClick={() => setDrawerMemberType('STAFF')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
+                    className={`px-2.5 py-1.5 sm:py-1 rounded-md transition-colors font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
                       drawerMemberType === 'STAFF'
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1173,7 +1174,7 @@ export default function AdminAttendancePage({
                   <button
                     type="button"
                     onClick={() => setDrawerMemberType('ADMIN')}
-                    className={`px-2.5 py-1 rounded-md transition-colors font-medium flex items-center gap-1 cursor-pointer ${
+                    className={`px-2.5 py-1.5 sm:py-1 rounded-md transition-colors font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
                       drawerMemberType === 'ADMIN'
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1200,8 +1201,8 @@ export default function AdminAttendancePage({
                   {(editingRecordData.user_name || 'HU').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-slate-800 flex items-center gap-2">
-                    <span>{editingRecordData.user_name}</span>
+                  <div className="text-xs font-semibold text-slate-800 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 break-words">{editingRecordData.user_name}</span>
                     <span
                       className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold uppercase ${
                         editingRecordData.user_type === 'DOCTOR'
@@ -1245,7 +1246,7 @@ export default function AdminAttendancePage({
                     }))}
                 />
                 {manualForm.userId && (
-                  <div className="mt-2 text-[11px] text-slate-600 flex items-center gap-2">
+                  <div className="mt-2 text-[11px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>Selected:</span>
                     <span className="font-semibold text-slate-800">
                       {userOptions.find((u) => u.id === manualForm.userId)?.name}
@@ -1268,7 +1269,7 @@ export default function AdminAttendancePage({
           </div>
 
           {/* Date & Status */}
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <label className="block text-slate-700 font-semibold mb-1">Duty Date *</label>
               <input
@@ -1299,7 +1300,7 @@ export default function AdminAttendancePage({
 
           {/* Timings: Clock In & Clock Out */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-slate-700 font-semibold text-xs flex items-center gap-1.5">
                 <Clock size={14} className="text-blue-600" />
                 <span>Duty Session Timings</span>
@@ -1311,7 +1312,7 @@ export default function AdminAttendancePage({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-slate-600 font-medium mb-1">Clock In Time (HH:MM)</label>
                 <input
@@ -1393,7 +1394,7 @@ export default function AdminAttendancePage({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-slate-600 font-medium mb-1">Requested Check In</label>
               <input
@@ -1468,7 +1469,7 @@ export default function AdminAttendancePage({
               <CheckSquare size={15} />
               <span>Shift Completed</span>
             </div>
-          ) : !isCheckedInToday ? (
+          ) : !canPunch ? null : !isCheckedInToday ? (
             <button
               type="button"
               disabled={punching}

@@ -199,7 +199,7 @@ export default function CreateLabPortalModal({
           <span>{actionLoading ? 'Sending…' : 'Resend Login Link'}</span>
         </button>
       </div>
-      <div style={{ display: 'flex', gap: '8px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
         {!showResetSection && (
           <button
             type="button"
@@ -365,14 +365,15 @@ export default function CreateLabPortalModal({
                 label="Dedicated portal login URL"
                 hint="Share this link with laboratory staff to sign in."
               >
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   <input
                     type="text"
                     readOnly
                     value={portalLoginUrl}
                     className="ui-input"
                     style={{
-                      flex: 1,
+                      flex: '1 1 180px',
+                      minWidth: 0,
                       fontFamily:
                         'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                       fontSize: '12.5px',
@@ -418,8 +419,8 @@ export default function CreateLabPortalModal({
                       {existingAccount.email}.
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <div className="ui-input-icon" style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    <div className="ui-input-icon" style={{ flex: '1 1 180px', minWidth: 0 }}>
                       <KeyRound size={15} />
                       <input
                         type="text"
@@ -523,8 +524,8 @@ export default function CreateLabPortalModal({
                 required
                 hint="User will be prompted to change this password on their first login."
               >
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <div className="ui-input-icon" style={{ flex: 1 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  <div className="ui-input-icon" style={{ flex: '1 1 180px', minWidth: 0 }}>
                     <KeyRound size={15} />
                     <input
                       type="text"
@@ -579,14 +580,15 @@ export default function CreateLabPortalModal({
                 label="Dedicated portal login URL"
                 hint="Share this URL with the laboratory staff."
               >
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   <input
                     type="text"
                     readOnly
                     value={portalLoginUrl}
                     className="ui-input"
                     style={{
-                      flex: 1,
+                      flex: '1 1 180px',
+                      minWidth: 0,
                       fontFamily:
                         'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                       fontSize: '12.5px',

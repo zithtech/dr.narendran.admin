@@ -59,6 +59,7 @@ export function FiltersPanel({
 
   return (
     <ToolbarPanel
+      sideBySide
       title={title}
       subtitle={subtitle}
       action={

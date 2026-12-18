@@ -3,6 +3,7 @@ import { ArrowRight, CheckSquare, Clock, PauseCircle, PlayCircle } from 'lucide-
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { useOwnAttendanceAccess, usePermission } from '../../context/PermissionContext';
 import api from '../../utils/api';
 
 interface PunchRecord {
@@ -18,12 +19,20 @@ interface DashboardAttendanceSectionProps {
   className?: string;
 }
 
-export function DashboardAttendanceSection({
+/** Daily Attendance card; renders (and requests) nothing without attendance permission. */
+export function DashboardAttendanceSection(props: DashboardAttendanceSectionProps) {
+  const { canViewAttendance, canPunch } = useOwnAttendanceAccess();
+  return canViewAttendance ? <AttendanceCard {...props} canPunch={canPunch} /> : null;
+}
+
+function AttendanceCard({
   userRole = '',
   isDoctor = false,
   className = '',
-}: DashboardAttendanceSectionProps) {
+  canPunch,
+}: DashboardAttendanceSectionProps & { canPunch: boolean }) {
   const navigate = useNavigate();
+  const { canView } = usePermission();
 
   // 1. Attendance Status & Punch State
   const [punching, setPunching] = useState<boolean>(false);
@@ -146,7 +155,7 @@ export function DashboardAttendanceSection({
       } else if (storedRole.includes('STAFF') || storedRole.includes('NURSE') || storedRole.includes('RECEPTIONIST')) {
         navigate('/staff/attendance');
       } else {
-        navigate('/attendance');
+        navigate(canView('ATTENDANCE') ? '/attendance' : '/my-attendance');
       }
     }
   };
@@ -217,7 +226,7 @@ export function DashboardAttendanceSection({
       </div>
 
       {/* 3. Divider */}
-      <div className="border-t border-slate-100 my-3" />
+      {(isShiftCompleted || canPunch) && <div className="border-t border-slate-100 my-3" />}
 
       {/* 4. Footer Controls: Reduced-Height Action Buttons */}
       {isShiftCompleted ? (
@@ -230,7 +239,7 @@ export function DashboardAttendanceSection({
           <CheckSquare size={16} className="stroke-[2.2]" />
           <span>Shift Completed</span>
         </div>
-      ) : !isCheckedIn ? (
+      ) : !canPunch ? null : !isCheckedIn ? (
         // BEFORE State: Single Full-width Blue Button [▷ Start Working Day]
         <button
           type="button"

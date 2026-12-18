@@ -165,7 +165,7 @@ export const DoctorQualificationTable: React.FC<DoctorQualificationTableProps> =
     <span className="inline-flex items-center gap-1.5 flex-nowrap max-w-full min-w-0">
       {quals.length > 0 && (
         <span
-          className="inline-flex items-center text-slate-700 font-medium shrink-0 whitespace-nowrap"
+          className="relative inline-flex items-center text-slate-700 font-medium shrink-0 whitespace-nowrap"
           title={quals.join(', ')}
         >
           <span className="sr-only">{qualification}</span>

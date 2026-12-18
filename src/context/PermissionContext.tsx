@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 import api from '../utils/api';
@@ -139,7 +139,11 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
   const [permissions, setPermissions] = useState<Record<string, PermissionRecord>>(
     loadCachedPermissions
   );
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  // Starts true for a signed-in user, so guards wait for the server's answer
+  // instead of deciding from the cached permissions on the first render.
+  const [isLoading, setIsLoading] = useState<boolean>(() =>
+    Boolean(localStorage.getItem(ROLE_KEY))
+  );
   // True once the backend's effective permission map is loaded; the built-in
   // doctor/patient fallbacks then no longer apply (the server already merged defaults).
   const [hasEffectivePermissions, setHasEffectivePermissions] = useState<boolean>(false);
@@ -159,6 +163,7 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     if (!currentRole) {
       setPermissions({});
       setIsSystemAdmin(false);
+      setIsLoading(false);
       return;
     }
 
@@ -601,6 +606,17 @@ export function PermissionGate({
   return <>{children}</>;
 }
 
+/** The first page the user may open, preferring pages listed in the menus. */
+export function useFirstAccessibleModule() {
+  const { canView } = usePermission();
+  return useMemo(() => {
+    const allowed = NAVIGATION_CATEGORIES.flatMap((c) => c.modules).filter((item) =>
+      canView(item.slug, item.fallbackSlugs),
+    );
+    return allowed.find((item) => !item.hiddenFromMenu) ?? allowed[0];
+  }, [canView]);
+}
+
 /**
  * Access restricted screen shown when a user lacks View permissions for a route.
  */
@@ -612,13 +628,7 @@ export function AccessDenied({
   onNavigateHome?: () => void;
 }) {
   const navigate = useNavigate();
-  const { canView } = usePermission();
-
-  const firstAccessible = useMemo(() => {
-    return NAVIGATION_CATEGORIES.flatMap((c) => c.modules).find(
-      (item) => item.slug === 'DASHBOARD' || canView(item.slug, item.fallbackSlugs),
-    );
-  }, [canView]);
+  const firstAccessible = useFirstAccessibleModule();
 
   const handleReturn = () => {
     if (onNavigateHome) {
@@ -741,4 +751,34 @@ export function ModuleRouteGuard({
   }
 
   return <>{children}</>;
+}
+
+/**
+ * Home page ("/", where sign-in lands). Shows the Dashboard when the role has it;
+ * otherwise opens the first page the role can use, or Access Restricted if none.
+ */
+export function HomeRoute({ children }: { children: React.ReactNode }) {
+  const { canView, isLoading } = usePermission();
+  const firstAccessible = useFirstAccessibleModule();
+
+  if (!isLoading && !canView('DASHBOARD') && firstAccessible) {
+    return <Navigate to={firstAccessible.path} replace />;
+  }
+  return (
+    <ModuleRouteGuard module="DASHBOARD" title="Dashboard">
+      {children}
+    </ModuleRouteGuard>
+  );
+}
+
+/**
+ * The signed-in user's own attendance. Same rule as the attendance API: the
+ * Doctor Attendance or Attendance & Shifts module, Read to see it, Create to punch.
+ */
+export function useOwnAttendanceAccess() {
+  const { canView, canCreate } = usePermission();
+  return {
+    canViewAttendance: canView('DOCTOR_ATTENDANCE', ['ATTENDANCE']),
+    canPunch: canCreate('DOCTOR_ATTENDANCE', ['ATTENDANCE']),
+  };
 }

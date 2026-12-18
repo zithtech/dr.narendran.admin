@@ -218,7 +218,7 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
 
           {user && (
             <div className="mb-4 p-3.5 bg-blue-50/70 border border-blue-200 rounded-lg">
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1.5">
                 <span className="text-xs font-semibold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
                   <Sparkles size={13} className="text-blue-600" />
                   Client Portal Login Link
@@ -238,7 +238,7 @@ export default function ClientPortalModal({ isOpen, onClose, user, onSave }: Cli
                   type="text"
                   readOnly
                   value={uniquePortalUrl}
-                  className="w-full text-xs font-mono bg-white border border-blue-200 rounded px-2.5 py-1.5 text-gray-700 select-all"
+                  className="w-full min-w-0 text-xs font-mono bg-white border border-blue-200 rounded px-2.5 py-1.5 text-gray-700 select-all"
                 />
                 <button
                   type="button"

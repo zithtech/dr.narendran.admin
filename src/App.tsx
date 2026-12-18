@@ -5,7 +5,7 @@ import ClientPortalLayout, { ClientPermissionGate } from './components/ClientPor
 import LabClientLayout from './components/LabClientLayout';
 import PatientPortalLayout from './components/PatientPortalLayout';
 import SidebarLayout from './components/SidebarLayout';
-import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
+import { HomeRoute, isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
 import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsPage';
 import NotificationsPage from './features/notifications/pages/NotificationsPage';
@@ -250,6 +250,14 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          <Route
+            path="chat"
+            element={
+              <ModuleRouteGuard module="CHAT" title="Patient Chat">
+                <ChatPage />
+              </ModuleRouteGuard>
+            }
+          />
           {/* Everyone signed in sees their own notifications; no module permission needed. */}
           <Route path="notifications" element={<NotificationsPage />} />
         </Route>
@@ -263,8 +271,22 @@ function App() {
           }
         >
           {/* Dashboard Module */}
-          <Route path="/" element={<DashboardOverviewPage />} />
-          <Route path="/dashboard" element={<DashboardOverviewPage />} />
+          <Route
+            path="/"
+            element={
+              <HomeRoute>
+                <DashboardOverviewPage />
+              </HomeRoute>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <ModuleRouteGuard module="DASHBOARD" title="Dashboard">
+                <DashboardOverviewPage />
+              </ModuleRouteGuard>
+            }
+          />
 
           {/* Network Modules */}
           <Route
@@ -585,7 +607,7 @@ function App() {
           <Route
             path="/attendance"
             element={
-              <ModuleRouteGuard module="ATTENDANCE" title="Attendance & Shifts" fallbackSlugs={['STAFF', 'USERS']}>
+              <ModuleRouteGuard module="ATTENDANCE" title="Attendance & Shifts">
                 <AdminAttendancePage />
               </ModuleRouteGuard>
             }
@@ -608,11 +630,19 @@ function App() {
           />
           <Route
             path="/my-attendance"
-            element={<StaffAttendancePage />}
+            element={
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+                <StaffAttendancePage />
+              </ModuleRouteGuard>
+            }
           />
           <Route
             path="/staff/attendance"
-            element={<StaffAttendancePage />}
+            element={
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+                <StaffAttendancePage />
+              </ModuleRouteGuard>
+            }
           />
           <Route
             path="/roles"
