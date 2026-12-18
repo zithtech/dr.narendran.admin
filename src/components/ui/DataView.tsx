@@ -227,6 +227,8 @@ export interface DataViewProps<T extends { id: string }> {
   keepDefaultActions?: boolean;
   /** Makes the whole row clickable (e.g. to open a details drawer). */
   onRowClick?: (item: T) => void;
+  /** Disables row-level click navigation/editing so actions stay on explicit row buttons. */
+  disableRowClick?: boolean;
   /**
    * What the View button of each row opens. 'auto' (default): the same as clicking the row,
    * else a read-only drawer built from the columns. 'drawer': always that drawer, for lists
@@ -382,6 +384,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     rowActions,
     keepDefaultActions,
     onRowClick,
+    disableRowClick = false,
     view = 'auto',
     viewOpenLabel,
     viewExtra,
@@ -1982,10 +1985,11 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                             className={cx(
                               'group transition-colors duration-100 hover:bg-slate-50/70',
                               isSel && 'bg-blue-50/40',
-                              (onRowClick || (onEdit && isUpdateAllowed)) && 'cursor-pointer',
+                              !disableRowClick && (onRowClick || (onEdit && isUpdateAllowed)) && 'cursor-pointer',
                               activeId === item.id && 'bg-blue-50/60',
                             )}
                             onClick={(e) => {
+                              if (disableRowClick) return;
                               // Let buttons, links, inputs, and selects handle their own clicks
                               if ((e.target as HTMLElement).closest('button, input, a, label, select'))
                                 return;

@@ -1,18 +1,44 @@
 import { App } from 'antd';
-import { BedDouble, BedSingle, CircleCheck, Eye, Wrench } from 'lucide-react';
-import { useState } from 'react';
+import { BedDouble, Eye } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { type Column, DataView, type Facet, PrimaryCell } from '../../../components/ui/DataView';
-import { Badge } from '../../../components/ui/primitives';
+import { NetworkNameCell } from '../../../components/NetworkListParts';
+import { RecordCard, TwoLineCell } from '../../../components/RecordCard';
+import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
+import { addedFacet } from '../../../components/ui/facets';
+import { ActivityCell, Badge } from '../../../components/ui/primitives';
+import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
+import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
 import BedModal from '../components/BedModal';
 import { BedDrawer } from '../components/WardDrawers';
-import { RowAction, StatCards, WardCard } from '../components/WardUi';
-import { type Bed, BED_STATUS_TONE, BED_STATUSES, type BedStatus, roomLabel } from '../types';
+import { CardActions, RowAction } from '../components/WardUi';
+import {
+  type Bed,
+  BED_STATUS_TONE,
+  BED_STATUSES,
+  type BedStatus,
+  ROOM_TYPES,
+  roomLabel,
+} from '../types';
+import { bedStats } from '../wardStats';
 
 const FACETS: Facet<Bed>[] = [
+  {
+    id: 'hospital',
+    label: 'Hospitals',
+    allLabel: 'All hospitals',
+    value: (b) => filled(b.hospital_name) ?? 'Unknown hospital',
+  },
+  {
+    id: 'branch',
+    label: 'Branches',
+    allLabel: 'All branches',
+    quick: true,
+    value: (b) => b.branch_name,
+  },
   {
     id: 'room',
     label: 'Room',
@@ -21,17 +47,45 @@ const FACETS: Facet<Bed>[] = [
     value: (b) => `${roomLabel(b)} (${b.branch_name})`,
   },
   {
+    id: 'room_type',
+    label: 'Room type',
+    allLabel: 'All room types',
+    quick: true,
+    value: (b) => b.room_type,
+    order: ROOM_TYPES,
+  },
+  {
+    id: 'bed_type',
+    label: 'Bed type',
+    allLabel: 'All bed types',
+    value: (b) => b.bed_type ?? 'Not specified',
+    order: [...ROOM_TYPES, 'Not specified'],
+  },
+  {
     id: 'status',
     label: 'Status',
     allLabel: 'All statuses',
+    quick: true,
     value: (b) => b.status,
     order: BED_STATUSES,
   },
+  addedFacet<Bed>(),
+];
+
+const COLUMN_GROUPS = [
+  { id: 'bed', label: 'Bed details', description: 'Which bed it is and its type.' },
+  { id: 'location', label: 'Room & location', description: 'The room, hospital and branch.' },
+  { id: 'status', label: 'Status', description: 'Whether it can be booked, and recent changes.' },
 ];
 
 const StatusBadge = ({ status }: { status: BedStatus }) => (
   <Badge tone={BED_STATUS_TONE[status]}>{status}</Badge>
 );
+
+const lastActivity = (b: Bed) =>
+  b.updated_at && b.updated_at !== b.created_at
+    ? { label: 'Bed updated', when: timeAgo(b.updated_at) }
+    : { label: 'Bed added', when: timeAgo(b.created_at) };
 
 export default function BedsPage() {
   const resource = useResource<Bed>('beds', 'beds');
@@ -39,49 +93,74 @@ export default function BedsPage() {
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ bed: Bed | null } | null>(null);
   const [viewing, setViewing] = useState<Bed | null>(null);
-  const beds = resource.items;
-  const count = (status: BedStatus) => beds.filter((b) => b.status === status).length;
+  const stats = useMemo(
+    () => bedStats(resource.items, new Date(resource.syncedAt ?? 0)),
+    [resource.items, resource.syncedAt],
+  );
 
   const columns: Column<Bed>[] = [
     {
       id: 'bed_number',
       header: 'Bed',
+      group: 'bed',
+      hideable: false,
       sort: (b) => b.bed_number.toLowerCase(),
-      exportValue: (b) => b.bed_number,
+      exportAs: [
+        { header: 'Bed Number', value: (b) => b.bed_number },
+        { header: 'Bed Type', value: (b) => b.bed_type },
+      ],
       cell: (b) => (
-        <PrimaryCell
-          name={b.bed_number}
-          sub={b.bed_type ?? <span className="ui-muted">No type</span>}
+        <NetworkNameCell
+          name={`Bed ${b.bed_number}`}
+          sub={b.bed_type ? `${b.bed_type} bed` : 'No type'}
           onOpen={() => setViewing(b)}
         />
       ),
     },
     {
-      id: 'room_number',
+      id: 'room',
       header: 'Room',
+      group: 'location',
       sort: (b) => b.room_number.toLowerCase(),
-      exportValue: roomLabel,
+      exportAs: [
+        { header: 'Room', value: roomLabel },
+        { header: 'Room Type', value: (b) => b.room_type },
+      ],
       cell: (b) => (
-        <>
-          {roomLabel(b)}
-          {b.room_status === 'Inactive' && <span className="ui-muted"> (inactive)</span>}
-        </>
+        <TwoLineCell
+          main={`Room ${roomLabel(b)}${b.room_status === 'Inactive' ? ' (inactive)' : ''}`}
+          sub={[b.room_type, b.floor].filter(Boolean).join(' · ')}
+        />
       ),
     },
     {
-      id: 'branch_name',
-      header: 'Branch',
+      id: 'location',
+      header: 'Hospital & branch',
+      group: 'location',
       hideBelow: 'md',
-      sort: (b) => b.branch_name.toLowerCase(),
-      exportValue: (b) => b.branch_name,
-      cell: (b) => b.branch_name,
+      sort: (b) => (b.hospital_name ?? '').toLowerCase(),
+      exportAs: [
+        { header: 'Hospital', value: (b) => b.hospital_name },
+        { header: 'Branch', value: (b) => b.branch_name },
+      ],
+      cell: (b) => <TwoLineCell main={filled(b.hospital_name) ?? 'Unknown'} sub={b.branch_name} />,
     },
     {
       id: 'status',
       header: 'Status',
+      group: 'status',
       sort: (b) => BED_STATUSES.indexOf(b.status),
       exportValue: (b) => b.status,
       cell: (b) => <StatusBadge status={b.status} />,
+    },
+    {
+      id: 'activity',
+      header: 'Last activity',
+      group: 'status',
+      hideBelow: 'xl',
+      sort: (b) => new Date(b.updated_at || b.created_at).getTime(),
+      export: false,
+      cell: (b) => <ActivityCell {...lastActivity(b)} />,
     },
   ];
 
@@ -89,44 +168,41 @@ export default function BedsPage() {
     <>
       <DataView
         moduleSlug="BEDS"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Bed summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
         title="Bed Management"
-        subtitle="Beds in each room and whether they can be used."
+        subtitle="Beds in each room and whether they can be booked."
         icon={BedDouble}
         noun="bed"
         nounPlural="beds"
         resource={resource}
-        stats={
-          <StatCards
-            ready={resource.syncedAt !== null}
-            stats={[
-              { label: 'Total Beds', value: beds.length, icon: BedDouble },
-              {
-                label: 'Available Beds',
-                value: count('Available'),
-                icon: CircleCheck,
-              },
-              {
-                label: 'Occupied Beds',
-                value: count('Occupied'),
-                icon: BedSingle,
-              },
-              {
-                label: 'Maintenance Beds',
-                value: count('Maintenance'),
-                icon: Wrench,
-              },
-            ]}
-          />
-        }
-        searchPlaceholder="Search bed or room…"
-        searchFields={(b) => [b.bed_number, b.room_number, b.room_name, b.branch_name]}
+        searchPlaceholder="Search bed, room, branch…"
+        searchFields={(b) => [
+          b.bed_number,
+          b.bed_type,
+          b.room_number,
+          b.room_name,
+          b.floor,
+          b.hospital_name,
+          b.branch_name,
+          b.status,
+        ]}
         facets={FACETS}
+        dateOf={(b) => b.created_at}
+        dateLabel="Added"
         columns={columns}
         createLabel="Add Bed"
         onCreate={() => setEditing({ bed: null })}
         onEdit={(bed) => setEditing({ bed })}
         onDelete={(b) => api.delete(`beds/${b.id}`)}
         nameOf={(b) => `bed ${b.bed_number}`}
+        deleteWarning="A bed with booking history cannot be deleted. Mark it Inactive instead."
         view="own"
         rowActions={(b) => (
           <RowAction
@@ -139,26 +215,38 @@ export default function BedsPage() {
         keepDefaultActions
         onRowClick={setViewing}
         activeId={viewing?.id ?? null}
-        minTableWidth={640}
+        minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(b, h) => (
-          <WardCard
+          <RecordCard
             key={b.id}
-            name={`Bed ${b.bed_number}`}
-            subtitle={`Room ${roomLabel(b)}`}
+            testId={`bed-card-${b.id}`}
             icon={BedDouble}
-            status={<StatusBadge status={b.status} />}
+            name={`Bed ${b.bed_number}`}
+            sub={`Room ${roomLabel(b)}`}
+            badge={<StatusBadge status={b.status} />}
+            isActive={viewing?.id === b.id}
+            onOpen={() => setViewing(b)}
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
             details={[
-              { label: 'Type', value: b.bed_type },
-              { label: 'Hospital', value: b.hospital_name },
-              { label: 'Branch', value: b.branch_name },
+              { label: 'Bed type', value: b.bed_type ?? 'Not specified' },
+              { label: 'Room type', value: b.room_type, sub: filled(b.floor) },
+              { label: 'Hospital', value: b.hospital_name ?? 'Unknown', sub: b.branch_name },
+              {
+                label: 'Room status',
+                value: b.room_status === 'Active' ? 'Active' : 'Inactive',
+              },
             ]}
-            selected={h.isSel}
-            onToggle={h.showCheckCol ? h.toggleRow : undefined}
-            onView={() => setViewing(b)}
-            onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
-            onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+            footer={`${lastActivity(b).label} ${lastActivity(b).when}`}
+            actions={
+              <CardActions
+                name={`bed ${b.bed_number}`}
+                onView={() => setViewing(b)}
+                onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
+                onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+              />
+            }
           />
         )}
       />

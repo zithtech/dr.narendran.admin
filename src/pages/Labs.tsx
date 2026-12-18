@@ -103,6 +103,11 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
   const [isPortalModalOpen, setIsPortalModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const activePortalLab = portalLab
+    ? ((resource.items.find((l) => l.id === portalLab.id) as unknown as LabWithPortal | undefined) ??
+        portalLab)
+    : null;
+
   // Deep link: /labs?portalLabId=<id> opens that lab's portal form once the list is loaded.
   const linkedLabId = searchParams.get('portalLabId');
   const [handledLink, setHandledLink] = useState<string | null>(null);
@@ -146,8 +151,14 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
     return (
       <div className="flex items-center gap-1.5">
         {l.portal_account ? (
-          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-emerald-700">
-            Portal Active
+          <span
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+              l.portal_account.status === 'ACTIVE'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-amber-50 text-amber-700'
+            }`}
+          >
+            {l.portal_account.status === 'ACTIVE' ? 'Portal Active' : 'Portal Inactive'}
           </span>
         ) : (
           !mayOpen && <span className="ui-muted">Not provisioned</span>
@@ -354,7 +365,7 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
       <CreateLabPortalModal
         isOpen={isPortalModalOpen}
         onClose={() => setIsPortalModalOpen(false)}
-        lab={portalLab}
+        lab={activePortalLab}
         onSuccess={() => {
           void resource.refresh();
         }}

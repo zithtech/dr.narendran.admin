@@ -114,6 +114,21 @@ export const BOOKING_STATUS_TONE: Record<BookingStatus, BadgeTone> = {
   Cancelled: 'neutral',
 };
 
+/** What each room type means, and the colour of its dot on the form cards. */
+export const ROOM_TYPE_INFO: Record<RoomType, { text: string; dot: string }> = {
+  General: { text: 'Shared ward with several beds.', dot: '#64748b' },
+  Private: { text: 'A room for one patient.', dot: '#8b5cf6' },
+  ICU: { text: 'Intensive care beds.', dot: '#ef4444' },
+};
+
+/** What each bed status means, and the colour of its dot on the form cards. */
+export const BED_STATUS_INFO: Record<BedStatus, { text: string; dot: string }> = {
+  Available: { text: 'Free and can be booked.', dot: '#22c55e' },
+  Occupied: { text: 'A patient is admitted to it.', dot: '#3b82f6' },
+  Maintenance: { text: 'Being cleaned or repaired.', dot: '#f59e0b' },
+  Inactive: { text: 'Out of service.', dot: '#94a3b8' },
+};
+
 /** "101 · Deluxe", or just the number when the room has no name. */
 export const roomLabel = (r: { room_number: string; room_name: string | null }) =>
   r.room_name ? `${r.room_number} · ${r.room_name}` : r.room_number;

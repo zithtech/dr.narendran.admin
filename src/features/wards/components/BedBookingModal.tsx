@@ -1,7 +1,16 @@
+import {
+  BedDouble,
+  BedSingle,
+  CalendarClock,
+  ClipboardList,
+  Hotel,
+  MessageSquareText,
+  Network,
+  UserRound,
+} from 'lucide-react';
 import { useState } from 'react';
 
-import { DetailList } from '../../../components/ui/Drawer';
-import { Field } from '../../../components/ui/Modal';
+import { FormDrawerField, FormDrawerSection } from '../../../components/ui/FormDrawerParts';
 import api from '../../../utils/api';
 import {
   type Bed,
@@ -13,7 +22,9 @@ import {
   type WardBranch,
 } from '../types';
 import { useOptions } from '../useOptions';
-import { SelectField, WardFormDrawer } from './WardUi';
+import { type FieldErrors, WardFormDrawer, WardSelect } from './WardUi';
+
+const optionIcon = (Icon: typeof Hotel) => <Icon size={15} className="text-slate-400" />;
 
 /**
  * Admit a patient to a bed, or correct the admission date and remarks of an active
@@ -51,27 +62,80 @@ export default function BedBookingModal({
     version,
   );
   const bedId = beds.items.some((b) => b.id === chosen.bed) ? chosen.bed : '';
+  const selectedRoom = rooms.items.find((r) => r.id === chosen.room);
+
+  // Editing: the booking's own patient, branch, room and bed, shown in the same fields as when
+  // booking but locked; the server changes only the admission date and remarks of a booking.
+  const fixed = booking
+    ? {
+        branch: {
+          value: booking.branch_id,
+          options: [
+            {
+              value: booking.branch_id,
+              label: booking.branch_name,
+              sublabel: booking.hospital_name ?? undefined,
+            },
+          ],
+        },
+        patient: {
+          value: booking.patient_id,
+          options: [
+            {
+              value: booking.patient_id,
+              label: booking.patient_name,
+              sublabel:
+                [booking.patient_code, booking.patient_phone].filter(Boolean).join(' · ') ||
+                undefined,
+            },
+          ],
+        },
+        room: {
+          value: booking.room_id,
+          options: [
+            { value: booking.room_id, label: roomLabel(booking), sublabel: booking.room_type },
+          ],
+        },
+        bed: {
+          value: booking.bed_id,
+          options: [
+            {
+              value: booking.bed_id,
+              label: booking.bed_number,
+              sublabel: booking.bed_type ?? undefined,
+            },
+          ],
+        },
+      }
+    : null;
+  const lockedHint = fixed ? 'Fixed for this booking.' : undefined;
+
+  const validate = () => {
+    const errors: FieldErrors = {};
+    if (creating) {
+      if (!branchId) errors.branch = 'Please select a branch.';
+      if (!chosen.patient) errors.patient = 'Please select a patient.';
+      if (!chosen.room) errors.room = 'Please select a room.';
+      if (!bedId) errors.bed = 'Please select an available bed.';
+    }
+    if (Number.isNaN(new Date(admission).getTime())) {
+      errors.admission = 'Admission date is required.';
+    }
+    return errors;
+  };
 
   return (
     <WardFormDrawer
+      icon={ClipboardList}
       title={creating ? 'Add Booking' : 'Edit Booking'}
-      description={
+      subtitle={
         creating
           ? 'Admit a patient to an available bed.'
-          : 'To change the patient or bed, cancel this booking and create a new one.'
+          : 'Correct the admission date and remarks of this booking.'
       }
       submitLabel={creating ? 'Book Bed' : 'Save Changes'}
       loadError={branches.error || patients.error || rooms.error || beds.error}
-      validate={() => {
-        if (creating) {
-          if (!branchId) return 'Please select a branch.';
-          if (!chosen.patient) return 'Please select a patient.';
-          if (!chosen.room) return 'Please select a room.';
-          if (!bedId) return 'Please select an available bed.';
-        }
-        if (Number.isNaN(new Date(admission).getTime())) return 'Admission date is required.';
-        return null;
-      }}
+      validate={validate}
       onSubmit={async () => {
         const details = { admission_date: new Date(admission).toISOString(), remarks };
         if (booking) {
@@ -94,98 +158,163 @@ export default function BedBookingModal({
       }}
       onClose={onClose}
     >
-      {booking ? (
-        <DetailList
-          title="Booking"
-          items={[
-            { label: 'Patient', value: booking.patient_name },
-            { label: 'Branch', value: booking.branch_name },
-            { label: 'Room', value: roomLabel(booking) },
-            { label: 'Bed', value: booking.bed_number },
-          ]}
-        />
-      ) : null}
-      <div className="ui-grid-2">
-        {creating && (
-          <>
-            <SelectField
-              label="Branch"
-              required
-              value={branchId}
-              onChange={(v) => setChosen({ branch: v, patient: '', room: '', bed: '' })}
-              options={branches.items.map((b) => ({
-                value: b.id,
-                label: b.name,
-                sublabel: b.hospital_name ?? undefined,
-              }))}
-              placeholder="Select branch"
-              loading={branches.loading}
-            />
-            <SelectField
-              label="Patient"
-              required
-              value={chosen.patient}
-              onChange={(v) => setChosen((c) => ({ ...c, patient: v }))}
-              options={patients.items.map((p) => ({
-                value: p.id,
-                label: p.name,
-                sublabel: [p.patient_code, p.phone].filter(Boolean).join(' · '),
-              }))}
-              placeholder="Select patient"
-              loading={patients.loading}
-              disabled={!branchId}
-              emptyText="No active patients in this branch."
-            />
-            <SelectField
-              label="Room"
-              required
-              value={chosen.room}
-              onChange={(v) => setChosen((c) => ({ ...c, room: v, bed: '' }))}
-              options={rooms.items.map((r) => ({
-                value: r.id,
-                label: roomLabel(r),
-                sublabel: `${r.room_type} · ${r.available_beds} available`,
-                disabled: r.available_beds === 0,
-              }))}
-              placeholder="Select room"
-              loading={rooms.loading}
-              disabled={!branchId}
-              emptyText="No active rooms in this branch."
-            />
-            <SelectField
-              label="Bed"
-              required
-              value={bedId}
-              onChange={(v) => setChosen((c) => ({ ...c, bed: v }))}
-              options={beds.items.map((b) => ({
-                value: b.id,
-                label: b.bed_number,
-                sublabel: b.bed_type ?? undefined,
-              }))}
-              placeholder="Select bed"
-              loading={beds.loading}
-              disabled={!chosen.room}
-              emptyText="No available beds in this room."
-            />
-          </>
-        )}
-        <Field label="Admission Date" required full>
-          <input
-            type="datetime-local"
-            className="ui-input"
-            value={admission}
-            onChange={(e) => setAdmission(e.target.value)}
-          />
-        </Field>
-        <Field label="Remarks" full>
-          <textarea
-            className="ui-textarea"
-            value={remarks}
-            maxLength={1000}
-            onChange={(e) => setRemarks(e.target.value)}
-          />
-        </Field>
-      </div>
+      {({ id, field }) => (
+        <>
+          {fixed && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
+              The patient, branch, room and bed of a booking cannot be changed. To move the patient
+              to another bed, cancel this booking and book the new bed.
+            </div>
+          )}
+          <FormDrawerSection icon={<UserRound size={13} />} title="Patient">
+            <div className="ui-form-grid">
+              <FormDrawerField label="Branch" required hint={lockedHint} {...field('branch')}>
+                <WardSelect
+                  id={id('branch')}
+                  label="Branch"
+                  value={fixed?.branch.value ?? branchId}
+                  onChange={(v) => setChosen({ branch: v, patient: '', room: '', bed: '' })}
+                  options={
+                    fixed?.branch.options ??
+                    branches.items.map((b) => ({
+                      value: b.id,
+                      label: b.name,
+                      sublabel: b.hospital_name ?? undefined,
+                    }))
+                  }
+                  icon={optionIcon(Network)}
+                  placeholder="Select branch"
+                  loading={branches.loading}
+                  disabled={Boolean(fixed)}
+                />
+              </FormDrawerField>
+              <FormDrawerField
+                label="Patient"
+                required
+                hint={lockedHint ?? 'Active patients of the branch.'}
+                {...field('patient')}
+              >
+                <WardSelect
+                  id={id('patient')}
+                  label="Patient"
+                  value={fixed?.patient.value ?? chosen.patient}
+                  onChange={(v) => setChosen((c) => ({ ...c, patient: v }))}
+                  options={
+                    fixed?.patient.options ??
+                    patients.items.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      sublabel: [p.patient_code, p.phone].filter(Boolean).join(' · '),
+                    }))
+                  }
+                  icon={optionIcon(UserRound)}
+                  placeholder={branchId ? 'Select patient' : 'Select a branch first'}
+                  loading={patients.loading}
+                  disabled={Boolean(fixed) || !branchId}
+                  emptyText="No active patients in this branch."
+                />
+              </FormDrawerField>
+            </div>
+          </FormDrawerSection>
+
+          <FormDrawerSection icon={<BedDouble size={13} />} title="Bed allocation">
+            <div className="ui-form-grid">
+              <FormDrawerField
+                label="Room"
+                required
+                hint={
+                  lockedHint ??
+                  (selectedRoom
+                    ? `${selectedRoom.room_type}${selectedRoom.floor ? ` · ${selectedRoom.floor}` : ''} · ${selectedRoom.available_beds} of ${selectedRoom.bed_count} free`
+                    : 'Full rooms cannot be chosen.')
+                }
+                {...field('room')}
+              >
+                <WardSelect
+                  id={id('room')}
+                  label="Room"
+                  value={fixed?.room.value ?? chosen.room}
+                  onChange={(v) => setChosen((c) => ({ ...c, room: v, bed: '' }))}
+                  options={
+                    fixed?.room.options ??
+                    rooms.items.map((r) => ({
+                      value: r.id,
+                      label: roomLabel(r),
+                      sublabel: `${r.room_type} · ${r.available_beds} available`,
+                      disabled: r.available_beds === 0,
+                    }))
+                  }
+                  icon={optionIcon(Hotel)}
+                  placeholder={branchId ? 'Select room' : 'Select a branch first'}
+                  loading={rooms.loading}
+                  disabled={Boolean(fixed) || !branchId}
+                  emptyText="No active rooms in this branch."
+                />
+              </FormDrawerField>
+              <FormDrawerField label="Bed" required hint={lockedHint} {...field('bed')}>
+                <WardSelect
+                  id={id('bed')}
+                  label="Bed"
+                  value={fixed?.bed.value ?? bedId}
+                  onChange={(v) => setChosen((c) => ({ ...c, bed: v }))}
+                  options={
+                    fixed?.bed.options ??
+                    beds.items.map((b) => ({
+                      value: b.id,
+                      label: b.bed_number,
+                      sublabel: b.bed_type ?? undefined,
+                    }))
+                  }
+                  icon={optionIcon(BedSingle)}
+                  placeholder={chosen.room ? 'Select bed' : 'Select a room first'}
+                  loading={beds.loading}
+                  disabled={Boolean(fixed) || !chosen.room}
+                  emptyText="No available beds in this room."
+                />
+              </FormDrawerField>
+            </div>
+          </FormDrawerSection>
+
+          <FormDrawerSection icon={<CalendarClock size={13} />} title="Admission">
+            <div className="ui-form-grid">
+              <FormDrawerField
+                label="Admission date"
+                required
+                full
+                icon={<CalendarClock size={15} />}
+                hint="When the patient was admitted to the bed."
+                {...field('admission')}
+              >
+                <input
+                  id={id('admission')}
+                  type="datetime-local"
+                  className="ui-input"
+                  aria-required="true"
+                  aria-invalid={Boolean(field('admission').error)}
+                  value={admission}
+                  onChange={(e) => setAdmission(e.target.value)}
+                />
+              </FormDrawerField>
+              <FormDrawerField
+                label="Remarks"
+                full
+                icon={<MessageSquareText size={15} />}
+                {...field('remarks')}
+              >
+                <textarea
+                  id={id('remarks')}
+                  className="ui-textarea"
+                  rows={3}
+                  value={remarks}
+                  maxLength={1000}
+                  placeholder="e.g. Post-operative observation, needs oxygen"
+                  onChange={(e) => setRemarks(e.target.value)}
+                />
+              </FormDrawerField>
+            </div>
+          </FormDrawerSection>
+        </>
+      )}
     </WardFormDrawer>
   );
 }

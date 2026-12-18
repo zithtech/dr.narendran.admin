@@ -206,6 +206,9 @@ describe('User Accounts Validation Suite', () => {
     });
 
     it('submits successfully when valid user data is provided', async () => {
+      vi.mocked(api.get).mockResolvedValue({
+        data: [{ name: 'Front Desk', description: 'Reception staff', permissions: [] }],
+      });
       vi.mocked(api).mockResolvedValue({ data: { success: true } });
       const handleSave = vi.fn();
       const handleClose = vi.fn();
@@ -225,6 +228,8 @@ describe('User Accounts Validation Suite', () => {
       const passwordInput = screen.getByPlaceholderText(/Enter a strong secret passphrase/i);
       fireEvent.change(passwordInput, { target: { value: 'SafePass123' } });
 
+      fireEvent.click(await screen.findByText('Reception staff'));
+
       const submitBtn = screen.getByRole('button', { name: /Create User Account/i });
       fireEvent.click(submitBtn);
 
@@ -236,7 +241,7 @@ describe('User Accounts Validation Suite', () => {
             data: {
               username: 'reception_front',
               password: 'SafePass123',
-              role: 'PATIENT',
+              role: 'Front Desk',
               status: 'ACTIVE',
             },
           }),
