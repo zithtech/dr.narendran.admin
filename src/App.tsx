@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 
 import ClientPortalLayout, { ClientPermissionGate } from './components/ClientPortalLayout';
 import LabClientLayout from './components/LabClientLayout';
+import { MediaTokenGate } from './components/MediaTokenGate';
 import PatientPortalLayout from './components/PatientPortalLayout';
 import SidebarLayout from './components/SidebarLayout';
 import { HomeRoute, isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
@@ -155,6 +156,7 @@ function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <BrowserRouter>
+      <MediaTokenGate>
       <Routes>
         {/* Admin Portal Authentication */}
         <Route path="/login" element={<Login />} />
@@ -750,6 +752,7 @@ function App() {
           />
         </Route>
       </Routes>
+      </MediaTokenGate>
     </BrowserRouter>
   );
 }

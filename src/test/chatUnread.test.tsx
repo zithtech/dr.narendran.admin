@@ -22,6 +22,7 @@ vi.mock('../context/PermissionContext', () => ({
     isSystemAdmin: false,
     canView: () => true,
     canCreate: () => true,
+    canWithFallback: () => true,
     hasPermission: () => true,
   }),
 }));

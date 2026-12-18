@@ -156,7 +156,7 @@ function getInitials(name: string): string {
 }
 
 export function ChatPage() {
-  const { roleName, isSystemAdmin, canView, canCreate } = usePermission();
+  const { roleName, isSystemAdmin, canView, canCreate, canWithFallback } = usePermission();
 
   // Normalize role
   const effectiveRole = useMemo(() => {
@@ -176,11 +176,15 @@ export function ChatPage() {
     // Same rule as the server: sending needs Create. Support can stand in for staff only.
     return effectiveRole === 'PATIENT'
       ? canCreate('CHAT')
-      : canCreate('CHAT', ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT']);
-  }, [isSystemAdmin, effectiveRole, canCreate]);
+      : canWithFallback('CHAT', 'can_create', ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'], {
+          // Chat cleared in the role is not reopened by a support permission.
+          respectDenial: true,
+        });
+  }, [isSystemAdmin, effectiveRole, canCreate, canWithFallback]);
 
+  // Same rule as the server's patient list: Chat itself (not a support stand-in) or Patients.
   const canViewPatientsTab = useMemo(() => {
-    return isSystemAdmin || canView('PATIENTS');
+    return isSystemAdmin || canView('PATIENTS') || canView('CHAT');
   }, [isSystemAdmin, canView]);
 
   const authUser = useMemo(() => getAuthenticatedUser(), []);
