@@ -21,6 +21,7 @@ import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
 import BedBookingsPage from './features/wards/pages/BedBookingsPage';
 import BedsPage from './features/wards/pages/BedsPage';
 import RoomsPage from './features/wards/pages/RoomsPage';
+import WardsPage from './features/wards/pages/WardsPage';
 import Branches from './pages/Branches';
 import ChatPage from './pages/ChatPage';
 import LabAccountPage from './pages/client/LabAccountPage';
@@ -47,6 +48,7 @@ import LinkedMedicals from './pages/LinkedMedicals';
 import Login from './pages/Login';
 import MedicineInventory from './pages/MedicineInventory';
 import MedicinePackages from './pages/MedicinePackages';
+import PatientAdmissionPage from './pages/patient/PatientAdmissionPage';
 import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
 import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
 import PatientDashboardPage from './pages/patient/PatientDashboardPage';
@@ -55,6 +57,7 @@ import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
 import PatientMedicalRecordsPage from './pages/patient/PatientMedicalRecordsPage';
 import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
 import PatientPrescriptionViewPage from './pages/patient/PatientPrescriptionViewPage';
+import PatientSupportPage from './pages/patient/PatientSupportPage';
 import PatientDetailPage from './pages/PatientDetailPage';
 import PatientFormPage from './pages/PatientFormPage';
 import Patients from './pages/Patients';
@@ -136,7 +139,7 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
       if (user.must_change_password && location.pathname !== '/client/change-password') {
         return <Navigate to="/client/change-password" replace />;
       }
-    } catch { }
+    } catch {}
   }
 
   return <>{children}</>;
@@ -145,7 +148,8 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
 /** Guard for External Client / Partner Portal routes (legacy) */
 function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
   const token =
-    getUsableToken('clientPortalToken') ?? getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
+    getUsableToken('clientPortalToken') ??
+    getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/client/login" replace />;
   }
@@ -231,6 +235,14 @@ function App() {
             }
           />
           <Route
+            path="support"
+            element={
+              <ModuleRouteGuard module="PATIENT_SUPPORT" title="Patient Support">
+                <PatientSupportPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
             path="prescriptions"
             element={
               <ModuleRouteGuard module="PRESCRIPTIONS" title="My Prescriptions">
@@ -254,6 +266,8 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* The patient's own admissions, like the profile, need no module permission. */}
+          <Route path="admission" element={<PatientAdmissionPage />} />
           {/* Everyone signed in sees their own notifications; no module permission needed. */}
           <Route path="notifications" element={<NotificationsPage />} />
         </Route>
@@ -284,6 +298,14 @@ function App() {
             element={
               <ModuleRouteGuard module="BRANCHES" title="Hospital Branches">
                 <Branches />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/wards"
+            element={
+              <ModuleRouteGuard module="ROOMS" title="Ward Management">
+                <WardsPage />
               </ModuleRouteGuard>
             }
           />
@@ -339,18 +361,12 @@ function App() {
           <Route
             path="/alliances/doctors"
             element={
-              <ModuleRouteGuard
-                module="ALLIANCE_DOCTORS"
-                title="Alliances – Doctor Management"
-              >
+              <ModuleRouteGuard module="ALLIANCE_DOCTORS" title="Alliances – Doctor Management">
                 <AllianceDoctorsPage />
               </ModuleRouteGuard>
             }
           />
-          <Route
-            path="/alliance-doctors"
-            element={<Navigate to="/alliances/doctors" replace />}
-          />
+          <Route path="/alliance-doctors" element={<Navigate to="/alliances/doctors" replace />} />
 
           {/* Clinical Modules */}
           <Route
@@ -609,14 +625,8 @@ function App() {
               </ModuleRouteGuard>
             }
           />
-          <Route
-            path="/my-attendance"
-            element={<StaffAttendancePage />}
-          />
-          <Route
-            path="/staff/attendance"
-            element={<StaffAttendancePage />}
-          />
+          <Route path="/my-attendance" element={<StaffAttendancePage />} />
+          <Route path="/staff/attendance" element={<StaffAttendancePage />} />
           <Route
             path="/roles"
             element={
@@ -721,4 +731,3 @@ function App() {
 }
 
 export default App;
-

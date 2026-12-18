@@ -1,5 +1,15 @@
-import { Ban, Building2, CalendarCheck, Clock, LogOut, Pencil, Wrench } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import {
+  ArrowRightLeft,
+  Ban,
+  CalendarCheck,
+  ClipboardList,
+  Clock,
+  LogOut,
+  Pencil,
+  Undo2,
+  UserPlus,
+} from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Badge } from '../../../components/ui/primitives';
@@ -11,22 +21,34 @@ import {
   ProfileSection,
 } from '../../../components/ui/ProfileDrawer';
 import { usePermission } from '../../../context/PermissionContext';
+import api from '../../../utils/api';
+import { getErrorMessage } from '../../../utils/errors';
 import {
+  ageOf,
   type Bed,
-  BED_STATUS_TONE,
   type BedBooking,
+  bedLabel,
+  BOOKING_STATUS_LABEL,
   BOOKING_STATUS_TONE,
+  type BookingEvent,
+  type BookingHistory,
   formatDateTime,
+  inBed,
+  OCCUPANCY_TONE,
+  placeLabel,
   type Room,
   ROOM_TYPE_TONE,
   roomLabel,
+  type Ward,
+  wardLabel,
 } from '../types';
 import { useOptions } from '../useOptions';
+import { BedLayout } from './BedLayout';
 
 /*
- * The view drawers of Room Management, Bed Management and Bed Booking, in the build of the
+ * The view drawers of Ward, Room and Bed Management and Bed Booking, in the build of the
  * Client Portals view drawer: the record's name on the teal header, then cards of labelled
- * rows, Close and Edit in the footer.
+ * rows, Close and the record's actions in the footer.
  */
 
 const HOUR = 3_600_000;
@@ -41,9 +63,9 @@ export function stayLength(from: string, to: number): string {
   return `${days} day${days === 1 ? '' : 's'}`;
 }
 
-/** How long a booking lasted, or has lasted so far; nothing for a cancelled one. */
-function bookingStay(b: BedBooking, now: number): string | null {
-  if (b.booking_status === 'Cancelled') return null;
+/** How long a patient has been in a bed, or was; nothing before admission or when cancelled. */
+export function bookingStay(b: BedBooking, now: number): string | null {
+  if (b.booking_status === 'Cancelled' || b.booking_status === 'Requested') return null;
   return stayLength(
     b.admission_date,
     b.discharge_date ? new Date(b.discharge_date).getTime() : now,
@@ -70,7 +92,7 @@ function Footer({ onClose, children }: { onClose: () => void; children?: ReactNo
   );
 }
 
-function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" className="ui-btn ui-btn-primary" onClick={onClick}>
       <Pencil size={13} aria-hidden="true" /> {label}
@@ -88,7 +110,7 @@ interface ListRow {
 }
 
 /**
- * Related records as rows of a profile card, e.g. the beds of a room. The same markup as
+ * Related records as rows of a profile card, e.g. the rooms of a ward. The same markup as
  * `ProfileSection`'s rows, keyed by id because names repeat.
  */
 function ProfileList({
@@ -144,6 +166,103 @@ const noteRow = (label: string, text: string | null): ProfileRowData => ({
   empty: 'None',
 });
 
+function OccupancyBar({ occupied, total }: { occupied: number; total: number }) {
+  if (total === 0) return null;
+  const occupancy = Math.round((occupied / total) * 100);
+  return (
+    <>
+      <div
+        className="h-2 overflow-hidden rounded-full bg-slate-100"
+        role="progressbar"
+        aria-label="Occupancy"
+        aria-valuenow={occupancy}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div className="h-full rounded-full bg-teal-600" style={{ width: `${occupancy}%` }} />
+      </div>
+      <p className="mt-2 mb-0 text-[13px] text-slate-500">
+        {occupancy}% occupied: {occupied} of {total} beds.
+      </p>
+    </>
+  );
+}
+
+/* ───────────────────────────── Ward ───────────────────────────── */
+
+export function WardDrawer({
+  ward,
+  onClose,
+  onEdit,
+}: {
+  ward: Ward;
+  onClose: () => void;
+  onEdit?: (() => void) | undefined;
+}) {
+  const rooms = useOptions<Room>(`rooms?ward_id=${ward.id}`);
+  const sorted = [...rooms.items].sort((a, b) =>
+    a.room_number.localeCompare(b.room_number, undefined, { numeric: true }),
+  );
+
+  return (
+    <WardProfileDrawer
+      open
+      onClose={onClose}
+      label="Ward details"
+      profile={{
+        name: ward.ward_name,
+        sub: ward.ward_code,
+        status: activeStatus(ward.status === 'Active'),
+      }}
+      footer={
+        <Footer onClose={onClose}>
+          {onEdit && <EditButton label="Edit ward" onClick={onEdit} />}
+        </Footer>
+      }
+    >
+      <ProfileSection
+        title="Ward details"
+        rows={[{ label: 'Ward code', mark: 'Cd', value: ward.ward_code }]}
+      />
+      <ProfileSection
+        title="Location"
+        rows={[
+          { label: 'Hospital', value: ward.hospital_name },
+          { label: 'Branch', value: ward.branch_name },
+        ]}
+      />
+      <ProfileSection
+        title="Occupancy"
+        rows={[
+          { label: 'Rooms', value: ward.room_count, sub: `${ward.active_rooms} active` },
+          { label: 'Capacity', mark: 'Cp', value: `${ward.capacity} beds` },
+          { label: 'Beds', value: ward.bed_count, empty: 'No beds' },
+          { label: 'Available', mark: 'Av', value: ward.available_beds },
+          { label: 'Occupied', mark: 'Oc', value: ward.occupied_beds },
+        ]}
+      >
+        <OccupancyBar occupied={ward.occupied_beds} total={ward.bed_count} />
+      </ProfileSection>
+      <ProfileSection title={`Rooms in this ward (${ward.room_count})`}>
+        <ProfileList
+          loading={rooms.loading}
+          error={rooms.error}
+          empty="No rooms have been added to this ward yet."
+          rows={sorted.map((r) => ({
+            id: r.id,
+            mark: markOf(r.room_number),
+            label: r.room_type,
+            value: `Room ${roomLabel(r)}`,
+            sub: `${r.available_beds} of ${r.bed_count} beds free · capacity ${r.capacity}`,
+            aside: <Badge tone={r.status === 'Active' ? 'green' : 'neutral'}>{r.status}</Badge>,
+          }))}
+        />
+      </ProfileSection>
+      <ProfileSection title="Record" rows={recordRows(ward.created_at, ward.updated_at)} />
+    </WardProfileDrawer>
+  );
+}
+
 /* ───────────────────────────── Room ───────────────────────────── */
 
 export function RoomDrawer({
@@ -158,17 +277,13 @@ export function RoomDrawer({
 }) {
   const { canView } = usePermission();
   const canSeeBookings = canView('BED_BOOKINGS');
-  // The beds list is open to anyone who may see beds or bookings.
+  // The layout is open to anyone who may see beds or bookings.
   const canSeeBeds = canView('BEDS') || canSeeBookings;
   const beds = useOptions<Bed>(canSeeBeds ? `beds?room_id=${room.id}` : null);
   const occupants = useOptions<BedBooking>(
-    canSeeBookings ? `bed-bookings?room_id=${room.id}&booking_status=Active` : null,
+    canSeeBookings ? `bed-bookings?room_id=${room.id}` : null,
   );
-  const occupantOf = new Map(occupants.items.map((b) => [b.bed_id, b]));
-  const occupancy = room.bed_count ? Math.round((room.occupied_beds / room.bed_count) * 100) : 0;
-  const sortedBeds = [...beds.items].sort((a, b) =>
-    a.bed_number.localeCompare(b.bed_number, undefined, { numeric: true }),
-  );
+  const occupantOf = new Map(occupants.items.filter(inBed).map((b) => [b.bed_id, b.patient_name]));
 
   return (
     <WardProfileDrawer
@@ -195,7 +310,12 @@ export function RoomDrawer({
             value: <Badge tone={ROOM_TYPE_TONE[room.room_type]}>{room.room_type}</Badge>,
           },
           { label: 'Room name', value: room.room_name, empty: 'No name' },
-          noteRow('Description', room.description),
+          {
+            label: 'Capacity',
+            mark: 'Cp',
+            value: `${room.capacity} beds`,
+            sub: `Layout ${room.layout_rows} × ${room.layout_columns}`,
+          },
         ]}
       />
 
@@ -204,6 +324,7 @@ export function RoomDrawer({
         rows={[
           { label: 'Hospital', value: room.hospital_name },
           { label: 'Branch', value: room.branch_name },
+          { label: 'Ward', value: wardLabel(room), empty: 'No ward' },
           { label: 'Floor', value: room.floor, empty: 'Not set' },
         ]}
       />
@@ -216,46 +337,24 @@ export function RoomDrawer({
           { label: 'Occupied', mark: 'Oc', value: room.occupied_beds },
         ]}
       >
-        {room.bed_count > 0 && (
-          <>
-            <div
-              className="h-2 overflow-hidden rounded-full bg-slate-100"
-              role="progressbar"
-              aria-label="Occupancy"
-              aria-valuenow={occupancy}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <div className="h-full rounded-full bg-teal-600" style={{ width: `${occupancy}%` }} />
-            </div>
-            <p className="mt-2 mb-0 text-[13px] text-slate-500">
-              {occupancy}% occupied: {room.occupied_beds} of {room.bed_count} beds,{' '}
-              {room.available_beds} available.
-            </p>
-          </>
-        )}
+        <OccupancyBar occupied={room.occupied_beds} total={room.bed_count} />
       </ProfileSection>
 
       {canSeeBeds && (
-        <ProfileSection title={`Beds in this room (${room.bed_count})`}>
-          <ProfileList
-            loading={beds.loading}
-            error={beds.error}
-            empty="No beds have been added to this room yet."
-            rows={sortedBeds.map((bed) => {
-              const stay = occupantOf.get(bed.id);
-              return {
-                id: bed.id,
-                mark: markOf(bed.bed_number),
-                label: bed.bed_type ? `${bed.bed_type} bed` : 'Bed',
-                value: `Bed ${bed.bed_number}`,
-                sub: stay
-                  ? `${stay.patient_name} · since ${formatDateTime(stay.admission_date)}`
-                  : undefined,
-                aside: <Badge tone={BED_STATUS_TONE[bed.status]}>{bed.status}</Badge>,
-              };
-            })}
-          />
+        <ProfileSection title={`Bed layout (${room.bed_count} of ${room.capacity} beds)`}>
+          {beds.loading || beds.error ? (
+            <p className={beds.error ? 'm-0 text-[13px] text-rose-600' : 'm-0 text-[13px]'}>
+              {beds.error || 'Loading…'}
+            </p>
+          ) : (
+            <BedLayout
+              label={`Bed layout of room ${room.room_number}`}
+              rows={room.layout_rows}
+              columns={room.layout_columns}
+              beds={beds.items}
+              noteOf={(bed) => occupantOf.get(bed.id)}
+            />
+          )}
         </ProfileSection>
       )}
 
@@ -279,7 +378,7 @@ export function BedDrawer({
   const now = useOpenedAt();
   const canSeeHistory = canView('BED_BOOKINGS');
   const history = useOptions<BedBooking>(canSeeHistory ? `bed-bookings?bed_id=${bed.id}` : null);
-  const current = history.items.find((b) => b.booking_status === 'Active');
+  const current = history.items.find(inBed);
   const completed = history.items.filter((b) => b.booking_status === 'Discharged').length;
   const historyKnown = !history.loading && !history.error;
 
@@ -290,8 +389,8 @@ export function BedDrawer({
       label="Bed details"
       profile={{
         name: `Bed ${bed.bed_number}`,
-        sub: `Room ${roomLabel(bed)}`,
-        status: { label: bed.status, active: bed.status === 'Available' },
+        sub: bed.bed_name ?? `Room ${roomLabel(bed)}`,
+        status: { label: bed.occupancy, active: bed.bookable },
       }}
       footer={
         <Footer onClose={onClose}>
@@ -322,23 +421,45 @@ export function BedDrawer({
         </>
       )}
 
-      {bed.status === 'Maintenance' && (
-        <ProfileSection title="Maintenance">
-          <p className="m-0 flex items-center gap-1.5 text-[13px] text-amber-700">
-            <Wrench size={14} aria-hidden="true" /> This bed is under maintenance and cannot be
-            booked.
-          </p>
-        </ProfileSection>
-      )}
-
       <ProfileSection
         title="Bed details"
         rows={[
           {
-            label: 'Status',
-            value: <Badge tone={BED_STATUS_TONE[bed.status]}>{bed.status}</Badge>,
+            label: 'Occupancy',
+            mark: 'Oc',
+            value: <Badge tone={OCCUPANCY_TONE[bed.occupancy]}>{bed.occupancy}</Badge>,
+            sub: bed.bookable
+              ? 'Can take a patient now'
+              : bed.occupancy === 'Available'
+                ? 'Cannot take a patient: the bed, its room or its ward is inactive'
+                : undefined,
           },
+          {
+            label: 'Status',
+            value: <Badge tone={bed.status === 'Active' ? 'green' : 'neutral'}>{bed.status}</Badge>,
+          },
+          { label: 'Bed name', value: bed.bed_name, empty: 'No name' },
           { label: 'Bed type', mark: 'Ty', value: bed.bed_type, empty: 'Not specified' },
+          {
+            label: 'Tags',
+            mark: 'Tg',
+            value:
+              bed.tags.length > 0 ? (
+                <span className="flex flex-wrap gap-1">
+                  {bed.tags.map((t) => (
+                    <Badge key={t.id} tone="violet">
+                      {t.name}
+                    </Badge>
+                  ))}
+                </span>
+              ) : null,
+            empty: 'No tags',
+          },
+          {
+            label: 'Position',
+            mark: 'Ps',
+            value: `Row ${bed.row_position}, column ${bed.column_position}`,
+          },
           ...(canSeeHistory
             ? [
                 { label: 'Stays', value: historyKnown ? history.items.length : '—' },
@@ -354,34 +475,35 @@ export function BedDrawer({
         rows={[
           { label: 'Hospital', value: bed.hospital_name },
           { label: 'Branch', value: bed.branch_name },
+          { label: 'Ward', value: wardLabel(bed), empty: 'No ward' },
           { label: 'Room', value: roomLabel(bed), sub: bed.room_type },
           { label: 'Floor', value: bed.floor, empty: 'Not set' },
-          {
-            label: 'Room status',
-            mark: 'RS',
-            value: bed.room_status === 'Active' ? 'Active' : 'Inactive',
-          },
+          { label: 'Room status', mark: 'RS', value: bed.room_status },
         ]}
       />
 
       {canSeeHistory && (
-        <ProfileSection title="Booking history">
+        <ProfileSection title="Admission history">
           <ProfileList
             loading={history.loading}
             error={history.error}
-            empty="This bed has not been booked yet."
+            empty="No patient has been admitted to this bed yet."
             rows={history.items.slice(0, 10).map((b) => ({
               id: b.id,
               mark: markOf(b.patient_name),
               label: formatDateTime(b.admission_date),
               value: b.patient_name,
               sub: bookingStay(b, now) ?? undefined,
-              aside: <Badge tone={BOOKING_STATUS_TONE[b.booking_status]}>{b.booking_status}</Badge>,
+              aside: (
+                <Badge tone={BOOKING_STATUS_TONE[b.booking_status]}>
+                  {BOOKING_STATUS_LABEL[b.booking_status]}
+                </Badge>
+              ),
             }))}
           />
           {history.items.length > 10 && (
             <p className="profile-row-empty mt-2 mb-0 text-[13px]">
-              Showing the latest 10 of {history.items.length} bookings.
+              Showing the latest 10 of {history.items.length} admissions.
             </p>
           )}
         </ProfileSection>
@@ -394,27 +516,80 @@ export function BedDrawer({
 
 /* ─────────────────────────── Bed booking ─────────────────────────── */
 
-function TimelineItem({
-  icon,
-  title,
-  when,
-  tone,
-}: {
-  icon: ReactNode;
-  title: string;
-  when: string;
-  tone: string;
-}) {
+function useHistory(bookingId: string, version: string) {
+  const [state, setState] = useState<{ key: string; data: BookingHistory | null; error: string }>({
+    key: '',
+    data: null,
+    error: '',
+  });
+  const key = `${bookingId}#${version}`;
+  useEffect(() => {
+    let current = true;
+    api
+      .get<BookingHistory>(`bed-bookings/${bookingId}/history`)
+      .then((res) => {
+        if (current) setState({ key, data: res.data, error: '' });
+      })
+      .catch((err: unknown) => {
+        if (current) {
+          setState({ key, data: null, error: getErrorMessage(err, 'Failed to load the history.') });
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [bookingId, key]);
+  const ready = state.key === key;
+  return { data: ready ? state.data : null, error: ready ? state.error : '', loading: !ready };
+}
+
+const EVENT_LOOK: Record<
+  BookingEvent['event_type'],
+  { title: string; icon: typeof Clock; tone: string }
+> = {
+  Requested: { title: 'Added to To Admit', icon: UserPlus, tone: 'bg-amber-50 text-amber-700' },
+  Admitted: { title: 'Admitted', icon: CalendarCheck, tone: 'bg-teal-50 text-teal-700' },
+  Edited: { title: 'Details corrected', icon: Pencil, tone: 'bg-slate-100 text-slate-600' },
+  Transferred: { title: 'Transferred', icon: ArrowRightLeft, tone: 'bg-blue-50 text-blue-700' },
+  DischargeRequested: {
+    title: 'Discharge requested',
+    icon: ClipboardList,
+    tone: 'bg-violet-50 text-violet-700',
+  },
+  DischargeRequestWithdrawn: {
+    title: 'Discharge request withdrawn',
+    icon: Undo2,
+    tone: 'bg-slate-100 text-slate-600',
+  },
+  Discharged: { title: 'Discharged', icon: LogOut, tone: 'bg-emerald-50 text-emerald-600' },
+  Cancelled: { title: 'Cancelled', icon: Ban, tone: 'bg-rose-50 text-rose-600' },
+};
+
+const eventPlace = (ward: string | null, room: string | null, bed: string | null): string | null =>
+  bed ? placeLabel({ ward_name: ward, room_number: room, bed_number: bed }) : null;
+
+function EventItem({ event: e }: { event: BookingEvent }) {
+  const look = EVENT_LOOK[e.event_type];
+  const Icon = look.icon;
+  const from = eventPlace(e.from_ward_name, e.from_room_number, e.from_bed_number);
+  const to = eventPlace(e.to_ward_name, e.to_room_number, e.to_bed_number);
+  const where =
+    e.event_type === 'Transferred' ? `${from ?? '—'} → ${to ?? '—'}` : (to ?? from ?? null);
   return (
     <li className="flex items-start gap-3">
       <span
-        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tone}`}
+        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${look.tone}`}
       >
-        {icon}
+        <Icon size={13} aria-hidden="true" />
       </span>
-      <div className="text-[13px]">
-        <div className="font-semibold text-slate-800">{title}</div>
-        <div className="text-slate-500">{when}</div>
+      <div className="min-w-0 text-[13px]">
+        <div className="font-semibold text-slate-800">{look.title}</div>
+        <div className="text-slate-500">
+          {formatDateTime(e.occurred_at)}
+          {e.performed_by_name && ` · by ${e.performed_by_name}`}
+        </div>
+        {where && <div className="text-slate-600">{where}</div>}
+        {e.reason && <div className="text-slate-600 italic">“{e.reason}”</div>}
       </div>
     </li>
   );
@@ -423,127 +598,207 @@ function TimelineItem({
 export function BookingDrawer({
   booking: b,
   onClose,
-  onEdit,
-  onDischarge,
-  onCancel,
+  actions,
 }: {
   booking: BedBooking;
   onClose: () => void;
-  /** Each action is left out when it is not allowed. */
-  onEdit?: (() => void) | undefined;
-  onDischarge?: (() => void) | undefined;
-  onCancel?: (() => void) | undefined;
+  /** The buttons allowed for this admission, after Close. */
+  actions?: ReactNode;
 }) {
   const now = useOpenedAt();
   const stay = bookingStay(b, now);
+  const history = useHistory(b.id, b.updated_at);
+  const age = ageOf(b.patient_date_of_birth, now);
 
   return (
     <WardProfileDrawer
       open
       onClose={onClose}
-      label="Bed booking"
+      label="Admission"
       profile={{
         name: b.patient_name,
-        sub: b.patient_code,
-        status: { label: b.booking_status, active: b.booking_status === 'Active' },
+        sub: [b.patient_code, b.patient_gender, age].filter(Boolean).join(' · ') || null,
+        status: { label: BOOKING_STATUS_LABEL[b.booking_status], active: inBed(b) },
       }}
-      footer={
-        <Footer onClose={onClose}>
-          {onCancel && (
-            <button type="button" className="ui-btn ui-btn-neutral" onClick={onCancel}>
-              <Ban size={13} aria-hidden="true" /> Cancel Booking
-            </button>
-          )}
-          {onEdit && (
-            <button type="button" className="ui-btn ui-btn-neutral" onClick={onEdit}>
-              <Pencil size={13} aria-hidden="true" /> Edit
-            </button>
-          )}
-          {onDischarge && (
-            <button type="button" className="ui-btn ui-btn-primary" onClick={onDischarge}>
-              <LogOut size={13} aria-hidden="true" /> Discharge
-            </button>
-          )}
-        </Footer>
-      }
+      footer={<Footer onClose={onClose}>{actions}</Footer>}
     >
       <ProfileSection title="Reach out" rows={[phoneRow(b.patient_phone)]} />
 
       <ProfileSection
-        title="Bed allocation"
+        title="Current location"
         rows={[
-          { label: 'Room', value: roomLabel(b), sub: b.room_type },
-          { label: 'Bed', value: b.bed_number, sub: b.bed_type },
+          { label: 'Ward', value: wardLabel(b), empty: b.bed_id ? 'No ward' : 'Not admitted yet' },
+          {
+            label: 'Room',
+            value: b.room_number ? roomLabel(b) : null,
+            sub: b.room_type,
+            empty: 'Not admitted yet',
+          },
+          {
+            label: 'Bed',
+            value: b.bed_number ? bedLabel(b) : null,
+            sub: b.bed_type,
+            empty: 'Not admitted yet',
+          },
           { label: 'Hospital', value: b.hospital_name },
           { label: 'Branch', value: b.branch_name },
-          { label: 'Floor', value: b.floor, empty: 'Not set' },
         ]}
       />
 
       <ProfileSection
-        title="Stay"
+        title="Admission"
         rows={[
           {
-            label: 'Status',
-            value: <Badge tone={BOOKING_STATUS_TONE[b.booking_status]}>{b.booking_status}</Badge>,
+            label: 'Admission number',
+            mark: 'No',
+            value: b.admission_number,
+            empty: 'Not numbered',
           },
-          { label: 'Admitted', mark: 'Ad', value: formatDateTime(b.admission_date) },
-          ...(b.discharge_date
-            ? [{ label: 'Discharged', mark: 'Dc', value: formatDateTime(b.discharge_date) }]
-            : []),
           {
-            label: b.booking_status === 'Active' ? 'Stay so far' : 'Length of stay',
-            mark: 'St',
-            value: stay,
-            empty: 'Cancelled',
+            label: 'Status',
+            value: (
+              <Badge tone={BOOKING_STATUS_TONE[b.booking_status]}>
+                {BOOKING_STATUS_LABEL[b.booking_status]}
+              </Badge>
+            ),
           },
+          {
+            label: b.booking_status === 'Requested' ? 'Planned admission' : 'Admitted',
+            mark: 'Ad',
+            value: formatDateTime(b.admission_date),
+          },
+          { label: 'Admission type', mark: 'Ty', value: b.admission_type, empty: 'Not set' },
+          noteRow('Reason', b.admission_reason),
+          {
+            label: 'Attending doctor',
+            mark: 'Dr',
+            value: b.attending_doctor_name,
+            empty: 'Not set',
+          },
+          {
+            label: 'Assigned nurse',
+            mark: 'Nu',
+            value: b.assigned_nurse_name,
+            sub:
+              [b.assigned_nurse_role, b.assigned_nurse_phone].filter(Boolean).join(' · ') ||
+              undefined,
+            empty: 'Not assigned',
+          },
+          { label: 'Department', mark: 'Dp', value: b.department, empty: 'Not set' },
+          ...(stay
+            ? [
+                {
+                  label: inBed(b) ? 'Stay so far' : 'Length of stay',
+                  mark: 'St',
+                  value: stay,
+                },
+              ]
+            : []),
+          noteRow('Notes', b.remarks),
         ]}
       />
 
-      <ProfileSection title="Stay timeline">
-        <ol className="m-0 list-none space-y-3 p-0">
-          <TimelineItem
-            icon={<CalendarCheck size={13} />}
-            title="Booked"
-            when={formatDateTime(b.created_at)}
-            tone="bg-slate-100 text-slate-600"
-          />
-          <TimelineItem
-            icon={<Building2 size={13} />}
-            title="Admitted"
-            when={formatDateTime(b.admission_date)}
-            tone="bg-teal-50 text-teal-700"
-          />
-          {b.booking_status === 'Discharged' && (
-            <TimelineItem
-              icon={<LogOut size={13} />}
-              title="Discharged"
-              when={`${formatDateTime(b.discharge_date)} · stayed ${stay}`}
-              tone="bg-emerald-50 text-emerald-600"
-            />
-          )}
-          {b.booking_status === 'Cancelled' && (
-            <TimelineItem
-              icon={<Ban size={13} />}
-              title="Cancelled"
-              when={formatDateTime(b.updated_at)}
-              tone="bg-rose-50 text-rose-600"
-            />
-          )}
-          {b.booking_status === 'Active' && (
-            <TimelineItem
-              icon={<Clock size={13} />}
-              title="Currently admitted"
-              when={`${stay} so far`}
-              tone="bg-amber-50 text-amber-600"
-            />
-          )}
-        </ol>
+      {(b.discharge_requested_at ?? b.discharge_date) && (
+        <ProfileSection
+          title="Discharge"
+          rows={[
+            ...(b.discharge_requested_at
+              ? [
+                  {
+                    label: 'Requested',
+                    mark: 'Rq',
+                    value: formatDateTime(b.discharge_requested_at),
+                    sub: b.discharge_requested_by_name
+                      ? `by ${b.discharge_requested_by_name}`
+                      : undefined,
+                  },
+                  {
+                    label: 'Planned for',
+                    mark: 'Pl',
+                    value: formatDateTime(b.discharge_planned_date),
+                  },
+                  noteRow('Reason', b.discharge_reason),
+                ]
+              : []),
+            ...(b.discharge_date
+              ? [
+                  { label: 'Discharged', mark: 'Dc', value: formatDateTime(b.discharge_date) },
+                  noteRow('Discharge notes', b.discharge_notes),
+                ]
+              : []),
+          ]}
+        />
+      )}
+
+      {b.booking_status === 'Cancelled' && (
+        <ProfileSection
+          title="Cancellation"
+          rows={[
+            {
+              label: 'Cancelled',
+              mark: 'Cx',
+              value: formatDateTime(b.cancelled_at ?? b.updated_at),
+              sub: b.cancelled_by_name ? `by ${b.cancelled_by_name}` : undefined,
+            },
+            noteRow('Reason', b.cancel_reason),
+          ]}
+        />
+      )}
+
+      <ProfileSection title="History">
+        {history.loading || history.error || !history.data ? (
+          <p className={history.error ? 'm-0 text-[13px] text-rose-600' : 'm-0 text-[13px]'}>
+            {history.error || 'Loading…'}
+          </p>
+        ) : (
+          <ol className="m-0 list-none space-y-3 p-0" aria-label="Admission history">
+            {history.data.events.map((e) => (
+              <EventItem key={e.id} event={e} />
+            ))}
+            {inBed(b) && (
+              <li className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+                  <Clock size={13} aria-hidden="true" />
+                </span>
+                <div className="text-[13px]">
+                  <div className="font-semibold text-slate-800">Currently admitted</div>
+                  <div className="text-slate-500">{stay} so far</div>
+                </div>
+              </li>
+            )}
+          </ol>
+        )}
       </ProfileSection>
 
-      <ProfileSection title="Remarks" rows={[noteRow('Remarks', b.remarks)]} />
+      {history.data && history.data.assignments.length > 0 && (
+        <ProfileSection title={`Beds held (${history.data.assignments.length})`}>
+          <ProfileList
+            loading={false}
+            error=""
+            empty=""
+            rows={history.data.assignments.map((a) => ({
+              id: a.id,
+              mark: markOf(a.bed_number),
+              label: `${formatDateTime(a.started_at)} → ${a.ended_at ? formatDateTime(a.ended_at) : 'now'}`,
+              value: placeLabel(a),
+              sub: a.transfer_reason ? `Moved here: ${a.transfer_reason}` : undefined,
+              aside: (
+                <Badge tone={a.ended_at ? 'neutral' : 'blue'}>
+                  {a.ended_at ? (a.end_reason ?? 'Ended') : 'Current'}
+                </Badge>
+              ),
+            }))}
+          />
+        </ProfileSection>
+      )}
 
-      <ProfileSection title="Record" rows={recordRows(b.created_at, b.updated_at)} />
+      <ProfileSection
+        title="Record"
+        rows={[
+          ...recordRows(b.created_at, b.updated_at),
+          { label: 'Created by', mark: 'By', value: b.created_by_name, empty: 'Not recorded' },
+        ]}
+      />
     </WardProfileDrawer>
   );
 }

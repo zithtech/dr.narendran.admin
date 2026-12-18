@@ -1,23 +1,30 @@
 import { App } from 'antd';
-import { CalendarClock, CalendarDays, Clock, Eye, FileText, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CalendarCheck,
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  CalendarX,
+  Clock,
+  Eye,
+  FileText,
+  History,
+  XCircle,
+} from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { type PatientAppointmentItem, patientPortalApi } from '../../api/patientPortalApi';
 import PatientAppointmentDetailDrawer from '../../components/patient/PatientAppointmentDetailDrawer';
 import PatientRescheduleDrawer from '../../components/patient/PatientRescheduleDrawer';
-import {
-  CommonFilterBar,
-  CommonPageHeader,
-  CommonPagination,
-  CommonTable,
-  type CommonTableColumn,
-} from '../../components/ui/CommonTable';
+import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { ConfirmDialog } from '../../components/ui/Modal';
-import { Alert, Badge, type BadgeTone } from '../../components/ui/primitives';
+import { Badge, type BadgeTone } from '../../components/ui/primitives';
+import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import type { Prescription } from '../../features/prescriptions/api/prescriptionsApi';
 import ViewPrescriptionModal from '../../features/prescriptions/components/ViewPrescriptionModal';
-import { titleCase } from '../../lib/format';
+import { usePortalList } from '../../hooks/usePortalList';
+import { monthKey, titleCase } from '../../lib/format';
 import { getErrorMessage } from '../../utils/errors';
 
 const STATUS_TONE: Record<string, BadgeTone> = {
@@ -29,24 +36,157 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   no_show: 'red',
 };
 
+const ACTIVE_STATUSES = ['scheduled', 'confirmed', 'rescheduled'];
+
+type Tab = 'upcoming' | 'history';
+
+/** An appointment with the list it came from: the API keeps upcoming and past apart. */
+type Row = PatientAppointmentItem & { tab: Tab };
+
+const statusText = (status: string) => titleCase(status.replace('_', ' '));
+const doctorOf = (a: PatientAppointmentItem) =>
+  [a.doctor?.fullName, a.doctorName].find(Boolean) ?? 'Doctor';
+const specialtyOf = (a: PatientAppointmentItem) =>
+  [a.doctor?.specialty, a.doctorSpecialty].find(Boolean) ?? '';
+
+function dateText(a: PatientAppointmentItem): string {
+  return (
+    a.date ||
+    new Date(a.scheduledStart).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    })
+  );
+}
+
+function timeText(a: PatientAppointmentItem): string {
+  return (
+    a.time ||
+    new Date(a.scheduledStart).toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    })
+  );
+}
+
+const FACETS: Facet<Row>[] = [
+  {
+    id: 'status',
+    label: 'Statuses',
+    allLabel: 'All statuses',
+    quick: true,
+    value: (a) => a.status,
+    optionLabel: statusText,
+  },
+  { id: 'doctor', label: 'Doctors', allLabel: 'All doctors', value: doctorOf },
+  {
+    id: 'hospital',
+    label: 'Hospitals',
+    allLabel: 'All hospitals',
+    value: (a) => a.clinicName,
+  },
+];
+
+/** The figures above the list. They cover every appointment, whatever is filtered. */
+function appointmentStats(rows: Row[]): StatItem[] {
+  const upcoming = rows.filter((a) => a.tab === 'upcoming' && ACTIVE_STATUSES.includes(a.status));
+  const next = [...upcoming].sort(
+    (a, b) => new Date(a.scheduledStart).getTime() - new Date(b.scheduledStart).getTime(),
+  )[0];
+  const count = (...statuses: string[]) => rows.filter((a) => statuses.includes(a.status)).length;
+  const thisMonth = monthKey(new Date().toISOString());
+  const inMonth = rows.filter((a) => monthKey(a.scheduledStart) === thisMonth).length;
+  return [
+    {
+      id: 'upcoming',
+      label: 'Upcoming visits',
+      value: upcoming.length,
+      note: next ? `Next: ${dateText(next)} at ${timeText(next)}` : 'Nothing booked yet',
+      icon: CalendarClock,
+    },
+    {
+      id: 'moved',
+      label: 'Moved visits',
+      value: upcoming.filter((a) => a.status === 'rescheduled').length,
+      note: 'Visits given a new time',
+      icon: History,
+    },
+    {
+      id: 'completed',
+      label: 'Completed visits',
+      value: count('completed'),
+      note: 'Consultations you attended',
+      icon: CalendarCheck,
+    },
+    {
+      id: 'cancelled',
+      label: 'Cancelled or missed',
+      value: count('cancelled', 'no_show'),
+      note: 'Cancelled or not attended',
+      icon: CalendarX,
+      tone: 'attention',
+    },
+    {
+      id: 'total',
+      label: 'All appointments',
+      value: rows.length,
+      note: 'Upcoming and past together',
+      icon: CalendarDays,
+    },
+    {
+      id: 'month',
+      label: 'This month',
+      value: inMonth,
+      note: 'Visits dated this month',
+      icon: CalendarRange,
+    },
+  ];
+}
+
+const actionClass = {
+  blue: 'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60',
+  outline:
+    'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 text-xs font-medium transition-colors cursor-pointer',
+  danger:
+    'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium transition-colors cursor-pointer',
+  icon: 'p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer',
+};
+
 export default function PatientAppointmentsPage() {
   const navigate = useNavigate();
   const { message } = App.useApp();
 
-  const [tab, setTab] = useState<'upcoming' | 'history'>('upcoming');
-  const [items, setItems] = useState<PatientAppointmentItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(10);
+  const [tab, setTab] = useState<Tab>('upcoming');
   const [cancelTarget, setCancelTarget] = useState<PatientAppointmentItem | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<PatientAppointmentItem | null>(null);
   const [detailTarget, setDetailTarget] = useState<PatientAppointmentItem | null>(null);
   const [viewingPrescription, setViewingPrescription] = useState<Prescription | null>(null);
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState<string | null>(null);
+
+  // Both lists at once, so the figures and the tab counts cover every appointment.
+  // One list failing still shows the other; only both failing is an error.
+  const loadAppointments = useCallback(async (): Promise<Row[]> => {
+    const results = await Promise.allSettled([
+      patientPortalApi.getMyAppointments('upcoming'),
+      patientPortalApi.getMyAppointments('history'),
+    ]);
+    const [up, past] = results;
+    if (up.status === 'rejected' && past.status === 'rejected') throw up.reason;
+    const upcoming = up.status === 'fulfilled' && Array.isArray(up.value) ? up.value : [];
+    const history = past.status === 'fulfilled' && Array.isArray(past.value) ? past.value : [];
+    const seen = new Set(upcoming.map((a) => a.id));
+    return [
+      ...upcoming.map((a) => ({ ...a, tab: 'upcoming' as const })),
+      ...history.filter((a) => !seen.has(a.id)).map((a) => ({ ...a, tab: 'history' as const })),
+    ];
+  }, []);
+  const resource = usePortalList(loadAppointments, 'your appointments');
+  const stats = useMemo(() => appointmentStats(resource.items), [resource.items]);
+  const tabCount = (t: Tab) => resource.items.filter((a) => a.tab === t).length;
 
   const handleOpenPrescription = async (appointment: PatientAppointmentItem) => {
     if (!appointment.prescriptionId) return;
@@ -61,119 +201,75 @@ export default function PatientAppointmentsPage() {
     }
   };
 
-  const fetchAppointments = useCallback(async (selectedTab: 'upcoming' | 'history') => {
-    setLoading(true);
-    setError('');
-    try {
-      const rows = await patientPortalApi.getMyAppointments(selectedTab);
-      setItems(rows);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to load your appointments.'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetchAppointments(tab);
-  }, [tab, fetchAppointments]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((a) => {
-      if (statusFilter && a.status !== statusFilter) return false;
-      if (!q) return true;
-      const docName = a.doctor?.fullName || a.doctorName || '';
-      const spec = a.doctor?.specialty || a.doctorSpecialty || '';
-      return [docName, spec, a.tokenNumber, a.purpose, a.clinicName, a.branchName]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q));
-    });
-  }, [items, search, statusFilter]);
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / perPage));
-  const safePage = Math.min(page, pageCount);
-  const startOffset = (safePage - 1) * perPage;
-  const paged = useMemo(
-    () => filtered.slice(startOffset, startOffset + perPage),
-    [filtered, startOffset, perPage],
-  );
-  const startIdx = filtered.length === 0 ? 0 : startOffset + 1;
-  const endIdx = Math.min(filtered.length, startOffset + paged.length);
-
   const handleConfirmCancel = async () => {
     if (!cancelTarget) return;
     try {
       await patientPortalApi.cancelAppointment(cancelTarget.id, 'Cancelled by patient');
       void message.success('Appointment cancelled successfully.');
       setCancelTarget(null);
-      void fetchAppointments(tab);
+      void resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Unable to cancel appointment.'));
     }
   };
 
-  const columns: CommonTableColumn<PatientAppointmentItem>[] = [
+  const columns: Column<Row>[] = [
     {
       id: 'token',
       header: 'Token',
+      hideable: false,
+      sort: (a) => a.tokenNumber,
+      exportValue: (a) => a.tokenNumber,
       cell: (a) => <Badge tone="blue">{a.tokenNumber}</Badge>,
     },
     {
       id: 'doctor',
       header: 'Doctor',
-      sort: (a) => (a.doctor?.fullName || a.doctorName || '').toLowerCase(),
+      sort: (a) => doctorOf(a).toLowerCase(),
+      exportAs: [
+        { header: 'Doctor', value: doctorOf },
+        { header: 'Specialty', value: specialtyOf },
+      ],
       cell: (a) => (
         <div>
-          <div style={{ fontWeight: 600, color: 'var(--ui-text)' }}>
-            {a.doctor?.fullName || a.doctorName || 'Doctor'}
-          </div>
-          {(a.doctor?.specialty || a.doctorSpecialty) && (
-            <div className="ui-cell-sub">{a.doctor?.specialty || a.doctorSpecialty}</div>
-          )}
+          <div style={{ fontWeight: 600, color: 'var(--ui-text)' }}>{doctorOf(a)}</div>
+          {specialtyOf(a) && <div className="ui-cell-sub">{specialtyOf(a)}</div>}
         </div>
       ),
     },
     {
       id: 'datetime',
-      header: 'Date & Time',
+      header: 'Date & time',
       sort: (a) => new Date(a.scheduledStart).getTime(),
-      cell: (a) => {
-        const dt = new Date(a.scheduledStart);
-        const dateStr =
-          a.date ||
-          dt.toLocaleDateString('en-IN', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            timeZone: 'Asia/Kolkata',
-          });
-        const timeStr =
-          a.time ||
-          dt.toLocaleTimeString('en-IN', {
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true,
-            timeZone: 'Asia/Kolkata',
-          });
-        return (
-          <div>
-            <div style={{ fontWeight: 500 }}>{dateStr}</div>
-            <div className="ui-cell-sub inline-flex items-center gap-1">
-              <Clock size={11} />
-              <span>{timeStr}</span>
-            </div>
+      exportAs: [
+        { header: 'Date', value: dateText },
+        { header: 'Time', value: timeText },
+      ],
+      cell: (a) => (
+        <div>
+          <div style={{ fontWeight: 500 }}>{dateText(a)}</div>
+          <div className="ui-cell-sub inline-flex items-center gap-1">
+            <Clock size={11} aria-hidden="true" />
+            <span>{timeText(a)}</span>
           </div>
-        );
-      },
+        </div>
+      ),
     },
     {
       id: 'purpose',
       header: 'Purpose',
+      sort: (a) => (a.purpose || '').toLowerCase(),
+      exportAs: [
+        { header: 'Purpose', value: (a) => a.purpose },
+        {
+          header: 'Hospital',
+          value: (a) => [a.clinicName, a.branchName].filter(Boolean).join(' · '),
+        },
+      ],
       cell: (a) => (
         <div>
           <div>{a.purpose}</div>
-          {(a.clinicName || a.branchName) && (
+          {[a.clinicName, a.branchName].some(Boolean) && (
             <div className="ui-cell-sub">
               {[a.clinicName, a.branchName].filter(Boolean).join(' · ')}
             </div>
@@ -184,183 +280,134 @@ export default function PatientAppointmentsPage() {
     {
       id: 'status',
       header: 'Status',
-      cell: (a) => (
-        <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>
-          {titleCase(a.status.replace('_', ' '))}
-        </Badge>
-      ),
+      sort: (a) => a.status,
+      exportValue: (a) => statusText(a.status),
+      cell: (a) => <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{statusText(a.status)}</Badge>,
     },
   ];
 
-  const statusOptions = useMemo(() => {
-    const vals = Array.from(new Set(items.map((i) => i.status)));
-    return vals.map((v) => ({ value: v, label: titleCase(v.replace('_', ' ')) }));
-  }, [items]);
-
   return (
-    <div className="ui-page space-y-3">
-      <CommonPageHeader
+    <>
+      <DataView<Row>
+        prefsKey="patient-appointments"
+        layout="workspace"
+        accent="teal"
+        summary={
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Appointment summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
         title="My Appointments"
         subtitle="Track upcoming consultations, token numbers, and past visit history."
         icon={CalendarDays}
-        loading={loading}
-        onRefresh={() => void fetchAppointments(tab)}
-        createLabel="Book Appointment"
-        onCreate={() => void navigate('/patient/doctors')}
-      />
-
-      {error && <Alert>{error}</Alert>}
-
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-        <CommonFilterBar
-          tabs={[
-            {
-              id: 'upcoming',
-              label: 'Upcoming',
-              active: tab === 'upcoming',
-              onClick: () => {
-                setTab('upcoming');
-                setPage(1);
-              },
-            },
-            {
-              id: 'history',
-              label: 'Past & Cancelled',
-              active: tab === 'history',
-              onClick: () => {
-                setTab('history');
-                setPage(1);
-              },
-            },
-          ]}
-          search={search}
-          onSearchChange={(val) => {
-            setSearch(val);
-            setPage(1);
-          }}
-          searchPlaceholder="Search doctor, token, purpose…"
-          dropdowns={[
-            {
-              id: 'status',
-              label: 'Status',
-              allLabel: 'All statuses',
-              value: statusFilter,
-              onChange: (val) => {
-                setStatusFilter(val);
-                setPage(1);
-              },
-              options: statusOptions,
-            },
-          ]}
-          hasActiveFilters={Boolean(search || statusFilter)}
-          onReset={() => {
-            setSearch('');
-            setStatusFilter('');
-            setPage(1);
-          }}
-        />
-
-        <CommonTable
-          data={paged}
-          columns={columns}
-          loading={loading}
-          onRowClick={(a) => setDetailTarget(a)}
-          rowActions={(a) => {
-            const isActiveUpcoming =
-              tab === 'upcoming' &&
-              ['scheduled', 'confirmed', 'rescheduled'].includes(a.status);
-            return (
-              <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                {a.prescriptionId && (
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
-                    disabled={loadingPrescriptionId === a.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleOpenPrescription(a);
-                    }}
-                  >
-                    <FileText size={13} />
-                    <span>{loadingPrescriptionId === a.id ? 'Loading...' : 'Prescription'}</span>
-                  </button>
-                )}
-                {isActiveUpcoming && (
-                  <>
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 text-xs font-medium transition-colors cursor-pointer"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRescheduleTarget(a);
-                      }}
-                    >
-                      <CalendarClock size={13} />
-                      <span>Reschedule</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium transition-colors cursor-pointer"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCancelTarget(a);
-                      }}
-                    >
-                      <XCircle size={13} />
-                      <span>Cancel</span>
-                    </button>
-                  </>
-                )}
+        noun="appointment"
+        nounPlural="appointments"
+        resource={resource}
+        tabs={[
+          { id: 'upcoming', label: 'Upcoming', count: tabCount('upcoming') },
+          { id: 'history', label: 'Past & Cancelled', count: tabCount('history') },
+        ]}
+        activeTab={tab}
+        onTabChange={(id) => setTab(id as Tab)}
+        tabFilter={(a, active) => a.tab === active}
+        scope={tab}
+        searchPlaceholder="Search doctor, token, purpose…"
+        searchFields={(a) => [
+          doctorOf(a),
+          specialtyOf(a),
+          a.tokenNumber,
+          a.purpose,
+          a.clinicName,
+          a.branchName,
+        ]}
+        facets={FACETS}
+        dateOf={(a) => a.scheduledStart}
+        dateLabel="Visit"
+        columns={columns}
+        createLabel="Book appointment"
+        canCreate
+        onCreate={() => {
+          void navigate('/patient/doctors');
+        }}
+        canUpdate={false}
+        canDelete={false}
+        nameOf={(a) => `${doctorOf(a)} · ${a.tokenNumber}`}
+        view="own"
+        onRowClick={setDetailTarget}
+        emptyTitle={tab === 'upcoming' ? 'No upcoming appointments' : 'No past appointments'}
+        emptyHint={
+          tab === 'upcoming'
+            ? 'Select an active doctor to book a consultation.'
+            : 'Completed or cancelled consultations will appear here.'
+        }
+        rowActions={(a) => {
+          const isActiveUpcoming = a.tab === 'upcoming' && ACTIVE_STATUSES.includes(a.status);
+          return (
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {a.prescriptionId && (
                 <button
                   type="button"
-                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                  className={actionClass.blue}
+                  disabled={loadingPrescriptionId === a.id}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setDetailTarget(a);
+                    void handleOpenPrescription(a);
                   }}
-                  title="Visit Details"
-                  aria-label="Visit Details"
                 >
-                  <Eye size={13} />
+                  <FileText size={13} aria-hidden="true" />
+                  <span>{loadingPrescriptionId === a.id ? 'Loading...' : 'Prescription'}</span>
                 </button>
-              </div>
-            );
-          }}
-          emptyState={
-            <div className="py-6 text-center space-y-2">
-              <div className="text-xs font-semibold text-slate-700">
-                {tab === 'upcoming' ? 'No Upcoming Appointments' : 'No Past Appointments'}
-              </div>
-              <div className="text-xs text-slate-400">
-                {tab === 'upcoming'
-                  ? 'Select an active doctor to book a consultation.'
-                  : 'Completed or cancelled consultations will appear here.'}
-              </div>
+              )}
+              {isActiveUpcoming && (
+                <>
+                  <button
+                    type="button"
+                    className={actionClass.outline}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRescheduleTarget(a);
+                    }}
+                  >
+                    <CalendarClock size={13} aria-hidden="true" />
+                    <span>Reschedule</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={actionClass.danger}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCancelTarget(a);
+                    }}
+                  >
+                    <XCircle size={13} aria-hidden="true" />
+                    <span>Cancel</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className={actionClass.icon}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDetailTarget(a);
+                }}
+                title="Visit Details"
+                aria-label="Visit Details"
+              >
+                <Eye size={13} aria-hidden="true" />
+              </button>
             </div>
-          }
-        />
-
-        <CommonPagination
-          total={filtered.length}
-          startIdx={startIdx}
-          endIdx={endIdx}
-          nounPlural="appointments"
-          page={safePage}
-          pageCount={pageCount}
-          perPage={perPage}
-          onPageChange={setPage}
-          onPerPageChange={setPerPage}
-        />
-      </div>
+          );
+        }}
+        minTableWidth={760}
+      />
 
       <ConfirmDialog
         open={cancelTarget !== null}
         title="Cancel Appointment"
         message={
           cancelTarget
-            ? `Are you sure you want to cancel your appointment with ${
-                cancelTarget.doctor?.fullName || cancelTarget.doctorName || 'Doctor'
-              }?`
+            ? `Are you sure you want to cancel your appointment with ${doctorOf(cancelTarget)}?`
             : ''
         }
         confirmLabel="Cancel Appointment"
@@ -374,7 +421,7 @@ export default function PatientAppointmentsPage() {
         onClose={() => setRescheduleTarget(null)}
         onSuccess={() => {
           setRescheduleTarget(null);
-          void fetchAppointments(tab);
+          void resource.refresh();
         }}
       />
 
@@ -383,7 +430,9 @@ export default function PatientAppointmentsPage() {
         open={detailTarget !== null}
         onClose={() => setDetailTarget(null)}
         onReschedule={(appt) => setRescheduleTarget(appt)}
-        onViewPrescription={(appt) => void handleOpenPrescription(appt)}
+        onViewPrescription={(appt) => {
+          void handleOpenPrescription(appt);
+        }}
       />
 
       <ViewPrescriptionModal
@@ -391,6 +440,6 @@ export default function PatientAppointmentsPage() {
         open={Boolean(viewingPrescription)}
         onClose={() => setViewingPrescription(null)}
       />
-    </div>
+    </>
   );
 }

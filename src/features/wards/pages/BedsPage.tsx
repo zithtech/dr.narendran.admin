@@ -1,27 +1,30 @@
 import { App } from 'antd';
-import { BedDouble, Eye } from 'lucide-react';
+import { BedDouble, Eye, Shapes, Tags } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { NetworkNameCell } from '../../../components/NetworkListParts';
 import { RecordCard, TwoLineCell } from '../../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
 import { addedFacet } from '../../../components/ui/facets';
-import { ActivityCell, Badge } from '../../../components/ui/primitives';
+import { headerButtonClass } from '../../../components/ui/PageHeader';
+import { ActivityCell, Badge, StatusDot } from '../../../components/ui/primitives';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
 import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
+import { BedCatalogDrawer } from '../components/BedCatalogDrawer';
 import BedModal from '../components/BedModal';
 import { BedDrawer } from '../components/WardDrawers';
 import { CardActions, RowAction } from '../components/WardUi';
 import {
   type Bed,
-  BED_STATUS_TONE,
-  BED_STATUSES,
-  type BedStatus,
+  BED_OCCUPANCY,
+  type BedOccupancy,
+  OCCUPANCY_TONE,
   ROOM_TYPES,
   roomLabel,
+  wardLabel,
 } from '../types';
 import { bedStats } from '../wardStats';
 
@@ -36,8 +39,14 @@ const FACETS: Facet<Bed>[] = [
     id: 'branch',
     label: 'Branches',
     allLabel: 'All branches',
-    quick: true,
     value: (b) => b.branch_name,
+  },
+  {
+    id: 'ward',
+    label: 'Ward',
+    allLabel: 'All wards',
+    quick: true,
+    value: (b) => (b.ward_name ? `${wardLabel(b)} (${b.branch_name})` : 'No ward'),
   },
   {
     id: 'room',
@@ -50,7 +59,6 @@ const FACETS: Facet<Bed>[] = [
     id: 'room_type',
     label: 'Room type',
     allLabel: 'All room types',
-    quick: true,
     value: (b) => b.room_type,
     order: ROOM_TYPES,
   },
@@ -58,29 +66,42 @@ const FACETS: Facet<Bed>[] = [
     id: 'bed_type',
     label: 'Bed type',
     allLabel: 'All bed types',
+    quick: true,
     value: (b) => b.bed_type ?? 'Not specified',
-    order: [...ROOM_TYPES, 'Not specified'],
+  },
+  {
+    id: 'occupancy',
+    label: 'Occupancy',
+    allLabel: 'Any occupancy',
+    quick: true,
+    value: (b) => b.occupancy,
+    order: BED_OCCUPANCY,
   },
   {
     id: 'status',
     label: 'Status',
     allLabel: 'All statuses',
-    quick: true,
     value: (b) => b.status,
-    order: BED_STATUSES,
+    order: ['Active', 'Inactive'],
   },
   addedFacet<Bed>(),
 ];
 
 const COLUMN_GROUPS = [
-  { id: 'bed', label: 'Bed details', description: 'Which bed it is and its type.' },
-  { id: 'location', label: 'Room & location', description: 'The room, hospital and branch.' },
-  { id: 'status', label: 'Status', description: 'Whether it can be booked, and recent changes.' },
+  { id: 'bed', label: 'Bed details', description: 'Which bed it is, its type and tags.' },
+  { id: 'location', label: 'Room & location', description: 'The ward, room and position.' },
+  {
+    id: 'status',
+    label: 'Status',
+    description: 'Occupancy, whether it is in use, and recent changes.',
+  },
 ];
 
-const StatusBadge = ({ status }: { status: BedStatus }) => (
-  <Badge tone={BED_STATUS_TONE[status]}>{status}</Badge>
+const OccupancyBadge = ({ occupancy }: { occupancy: BedOccupancy }) => (
+  <Badge tone={OCCUPANCY_TONE[occupancy]}>{occupancy}</Badge>
 );
+
+const tagNames = (b: Bed) => b.tags.map((t) => t.name).join(', ');
 
 const lastActivity = (b: Bed) =>
   b.updated_at && b.updated_at !== b.created_at
@@ -93,6 +114,7 @@ export default function BedsPage() {
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ bed: Bed | null } | null>(null);
   const [viewing, setViewing] = useState<Bed | null>(null);
+  const [catalog, setCatalog] = useState<'types' | 'tags' | null>(null);
   const stats = useMemo(
     () => bedStats(resource.items, new Date(resource.syncedAt ?? 0)),
     [resource.items, resource.syncedAt],
@@ -107,29 +129,56 @@ export default function BedsPage() {
       sort: (b) => b.bed_number.toLowerCase(),
       exportAs: [
         { header: 'Bed Number', value: (b) => b.bed_number },
+        { header: 'Bed Name', value: (b) => b.bed_name },
         { header: 'Bed Type', value: (b) => b.bed_type },
       ],
       cell: (b) => (
         <NetworkNameCell
           name={`Bed ${b.bed_number}`}
-          sub={b.bed_type ? `${b.bed_type} bed` : 'No type'}
+          sub={[b.bed_name, b.bed_type ? `${b.bed_type} bed` : 'No type']
+            .filter(Boolean)
+            .join(' · ')}
           onOpen={() => setViewing(b)}
         />
       ),
     },
     {
+      id: 'tags',
+      header: 'Tags',
+      group: 'bed',
+      hideBelow: 'lg',
+      sort: (b) => tagNames(b).toLowerCase(),
+      exportValue: tagNames,
+      cell: (b) =>
+        b.tags.length ? (
+          <span className="flex flex-wrap gap-1">
+            {b.tags.map((t) => (
+              <Badge key={t.id} tone="violet">
+                {t.name}
+              </Badge>
+            ))}
+          </span>
+        ) : (
+          <span className="ui-muted">—</span>
+        ),
+    },
+    {
       id: 'room',
-      header: 'Room',
+      header: 'Ward & room',
       group: 'location',
-      sort: (b) => b.room_number.toLowerCase(),
+      sort: (b) => `${b.ward_name ?? ''} ${b.room_number}`.toLowerCase(),
       exportAs: [
+        { header: 'Ward', value: (b) => b.ward_name },
         { header: 'Room', value: roomLabel },
-        { header: 'Room Type', value: (b) => b.room_type },
+        { header: 'Row', value: (b) => b.row_position },
+        { header: 'Column', value: (b) => b.column_position },
       ],
       cell: (b) => (
         <TwoLineCell
           main={`Room ${roomLabel(b)}${b.room_status === 'Inactive' ? ' (inactive)' : ''}`}
-          sub={[b.room_type, b.floor].filter(Boolean).join(' · ')}
+          sub={[b.ward_name ?? 'No ward', `Row ${b.row_position}, col ${b.column_position}`].join(
+            ' · ',
+          )}
         />
       ),
     },
@@ -137,7 +186,7 @@ export default function BedsPage() {
       id: 'location',
       header: 'Hospital & branch',
       group: 'location',
-      hideBelow: 'md',
+      hideBelow: 'xl',
       sort: (b) => (b.hospital_name ?? '').toLowerCase(),
       exportAs: [
         { header: 'Hospital', value: (b) => b.hospital_name },
@@ -146,12 +195,20 @@ export default function BedsPage() {
       cell: (b) => <TwoLineCell main={filled(b.hospital_name) ?? 'Unknown'} sub={b.branch_name} />,
     },
     {
+      id: 'occupancy',
+      header: 'Occupancy',
+      group: 'status',
+      sort: (b) => BED_OCCUPANCY.indexOf(b.occupancy),
+      exportValue: (b) => b.occupancy,
+      cell: (b) => <OccupancyBadge occupancy={b.occupancy} />,
+    },
+    {
       id: 'status',
       header: 'Status',
       group: 'status',
-      sort: (b) => BED_STATUSES.indexOf(b.status),
+      sort: (b) => b.status,
       exportValue: (b) => b.status,
-      cell: (b) => <StatusBadge status={b.status} />,
+      cell: (b) => <StatusDot active={b.status === 'Active'} />,
     },
     {
       id: 'activity',
@@ -177,21 +234,24 @@ export default function BedsPage() {
           )
         }
         title="Bed Management"
-        subtitle="Beds in each room and whether they can be booked."
+        subtitle="Beds in each room: their type, tags, position, and whether a patient is in them."
         icon={BedDouble}
         noun="bed"
         nounPlural="beds"
         resource={resource}
-        searchPlaceholder="Search bed, room, branch…"
+        searchPlaceholder="Search bed, room, ward, type, tag…"
         searchFields={(b) => [
           b.bed_number,
+          b.bed_name,
           b.bed_type,
+          tagNames(b),
+          b.ward_name,
           b.room_number,
           b.room_name,
           b.floor,
           b.hospital_name,
           b.branch_name,
-          b.status,
+          b.occupancy,
         ]}
         facets={FACETS}
         dateOf={(b) => b.created_at}
@@ -202,7 +262,29 @@ export default function BedsPage() {
         onEdit={(bed) => setEditing({ bed })}
         onDelete={(b) => api.delete(`beds/${b.id}`)}
         nameOf={(b) => `bed ${b.bed_number}`}
-        deleteWarning="A bed with booking history cannot be deleted. Mark it Inactive instead."
+        deleteWarning="A bed with a patient in it or with admission history cannot be deleted. Mark it Inactive instead."
+        extraActions={
+          <>
+            <button
+              type="button"
+              className={headerButtonClass.secondary}
+              onClick={() => setCatalog('types')}
+              title="Bed types"
+            >
+              <Shapes size={13} className="text-slate-500" aria-hidden="true" />
+              <span>Bed types</span>
+            </button>
+            <button
+              type="button"
+              className={headerButtonClass.secondary}
+              onClick={() => setCatalog('tags')}
+              title="Bed tags"
+            >
+              <Tags size={13} className="text-slate-500" aria-hidden="true" />
+              <span>Bed tags</span>
+            </button>
+          </>
+        }
         view="own"
         rowActions={(b) => (
           <RowAction
@@ -215,7 +297,7 @@ export default function BedsPage() {
         keepDefaultActions
         onRowClick={setViewing}
         activeId={viewing?.id ?? null}
-        minTableWidth={760}
+        minTableWidth={860}
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(b, h) => (
@@ -225,17 +307,25 @@ export default function BedsPage() {
             icon={BedDouble}
             name={`Bed ${b.bed_number}`}
             sub={`Room ${roomLabel(b)}`}
-            badge={<StatusBadge status={b.status} />}
+            badge={<OccupancyBadge occupancy={b.occupancy} />}
             isActive={viewing?.id === b.id}
             onOpen={() => setViewing(b)}
             selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
             details={[
-              { label: 'Bed type', value: b.bed_type ?? 'Not specified' },
-              { label: 'Room type', value: b.room_type, sub: filled(b.floor) },
-              { label: 'Hospital', value: b.hospital_name ?? 'Unknown', sub: b.branch_name },
               {
-                label: 'Room status',
-                value: b.room_status === 'Active' ? 'Active' : 'Inactive',
+                label: 'Bed type',
+                value: b.bed_type ?? 'Not specified',
+                sub: tagNames(b) || undefined,
+              },
+              { label: 'Ward', value: b.ward_name ?? 'No ward', sub: b.branch_name },
+              {
+                label: 'Position',
+                value: `Row ${b.row_position}, column ${b.column_position}`,
+              },
+              {
+                label: 'Status',
+                value: b.status,
+                sub: b.room_status === 'Inactive' ? 'Room inactive' : undefined,
               },
             ]}
             footer={`${lastActivity(b).label} ${lastActivity(b).when}`}
@@ -273,6 +363,16 @@ export default function BedsPage() {
           onSaved={() => {
             void message.success(editing.bed ? 'Bed updated' : 'Bed created');
             setEditing(null);
+            void resource.refresh();
+          }}
+        />
+      )}
+
+      {catalog && (
+        <BedCatalogDrawer
+          kind={catalog}
+          onClose={() => setCatalog(null)}
+          onChanged={() => {
             void resource.refresh();
           }}
         />

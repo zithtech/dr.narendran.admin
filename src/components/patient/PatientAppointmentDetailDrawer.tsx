@@ -1,9 +1,9 @@
-import { CalendarClock, CalendarDays, Clock, FileText, Hash } from 'lucide-react';
+import { CalendarClock, FileText } from 'lucide-react';
 
 import type { PatientAppointmentItem } from '../../api/patientPortalApi';
 import { titleCase } from '../../lib/format';
-import { DetailList, Drawer, DrawerSection } from '../ui/Drawer';
 import { Badge, type BadgeTone } from '../ui/primitives';
+import { ProfileDrawer, ProfileSection } from '../ui/ProfileDrawer';
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   scheduled: 'blue',
@@ -14,6 +14,8 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   no_show: 'red',
 };
 
+const ACTIVE_STATUSES = ['scheduled', 'confirmed', 'rescheduled'];
+
 interface PatientAppointmentDetailDrawerProps {
   appointment: PatientAppointmentItem | null;
   open: boolean;
@@ -23,8 +25,8 @@ interface PatientAppointmentDetailDrawerProps {
 }
 
 /**
- * Standardized slide-over Drawer displaying consultation visit details for a patient appointment.
- * Reuses HMS common Drawer, DetailList, DrawerSection, and Badge components.
+ * One appointment of the signed-in patient, in the profile look of every HMS view drawer
+ * (as on Client Portals): the doctor on a teal header, then cards of labelled rows.
  */
 export default function PatientAppointmentDetailDrawer({
   appointment,
@@ -33,113 +35,101 @@ export default function PatientAppointmentDetailDrawer({
   onReschedule,
   onViewPrescription,
 }: PatientAppointmentDetailDrawerProps) {
-  const canReschedule = Boolean(
-    appointment &&
-      onReschedule &&
-      ['scheduled', 'confirmed', 'rescheduled'].includes((appointment.status || '').toLowerCase()),
-  );
+  if (!open || !appointment) return null;
+
+  const status = (appointment.status || '').toLowerCase();
+  const canReschedule = Boolean(onReschedule) && ACTIVE_STATUSES.includes(status);
+  const doctor = [appointment.doctor?.fullName, appointment.doctorName].find(Boolean) ?? 'Doctor';
+  const specialty =
+    [appointment.doctor?.specialty, appointment.doctorSpecialty].find(Boolean) ??
+    'Consultation Visit';
+  const place = [appointment.clinicName, appointment.branchName].filter(Boolean).join(' · ');
 
   return (
-    <Drawer
-      open={open && appointment !== null}
+    <ProfileDrawer
+      open
       onClose={onClose}
-      size="md"
-      label="Appointment Details"
-      title={appointment?.doctor?.fullName || appointment?.doctorName || 'Doctor'}
-      subtitle={
-        appointment?.doctor?.specialty || appointment?.doctorSpecialty || 'Consultation Visit'
-      }
-      icon={<CalendarDays size={22} />}
-      tags={
-        appointment && (
-          <>
-            <Badge tone="blue">{appointment.tokenNumber}</Badge>
-            <Badge tone={STATUS_TONE[appointment.status] ?? 'neutral'}>
-              {titleCase(appointment.status.replace('_', ' '))}
-            </Badge>
-          </>
-        )
-      }
-      stats={
-        appointment
-          ? [
-              { label: 'Date', value: appointment.date, icon: <CalendarDays size={12} /> },
-              { label: 'Time', value: appointment.time, icon: <Clock size={12} /> },
-              { label: 'Token', value: appointment.tokenNumber, icon: <Hash size={12} /> },
-            ]
-          : undefined
-      }
+      label="Appointment details"
+      profile={{
+        name: doctor,
+        sub: specialty,
+        status: {
+          label: titleCase(appointment.status.replace('_', ' ')),
+          active: ACTIVE_STATUSES.includes(status) || status === 'completed',
+        },
+      }}
       footer={
-        appointment ? (
-          <div className="flex items-center justify-end gap-2 w-full">
-            <button type="button" className="ui-btn ui-btn-subtle" onClick={onClose}>
-              Close
+        <>
+          <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
+            Close
+          </button>
+          {appointment.prescriptionId && onViewPrescription && (
+            <button
+              type="button"
+              className="ui-btn ui-btn-primary"
+              onClick={() => {
+                onClose();
+                onViewPrescription(appointment);
+              }}
+            >
+              <FileText size={13} aria-hidden="true" /> View Prescription
             </button>
-            {appointment.prescriptionId && onViewPrescription && (
-              <button
-                type="button"
-                className="ui-btn ui-btn-primary"
-                onClick={() => {
-                  const target = appointment;
-                  onClose();
-                  onViewPrescription(target);
-                }}
-              >
-                <FileText size={13} /> View Prescription
-              </button>
-            )}
-            {canReschedule && appointment && onReschedule && (
-              <button
-                type="button"
-                className="ui-btn ui-btn-primary"
-                onClick={() => {
-                  const target = appointment;
-                  onClose();
-                  onReschedule(target);
-                }}
-              >
-                <CalendarClock size={13} /> Reschedule
-              </button>
-            )}
-          </div>
-        ) : undefined
+          )}
+          {canReschedule && onReschedule && (
+            <button
+              type="button"
+              className="ui-btn ui-btn-primary"
+              onClick={() => {
+                onClose();
+                onReschedule(appointment);
+              }}
+            >
+              <CalendarClock size={13} aria-hidden="true" /> Reschedule
+            </button>
+          )}
+        </>
       }
     >
-      {appointment && (
-        <div className="space-y-4">
-          <DetailList
-            title="Consultation Details"
-            items={[
-              { label: 'Purpose', value: appointment.purpose },
-              {
-                label: 'Clinic / Branch',
-                value: [appointment.clinicName, appointment.branchName].filter(Boolean).join(' · '),
-              },
-              { label: 'Your Notes', value: appointment.patientNote },
-            ]}
-          />
-
-          {(appointment.rescheduleReason || appointment.cancellationReason) && (
-            <DrawerSection title="Status History & Notes">
-              <div className="space-y-2 text-xs">
-                {appointment.rescheduleReason && (
-                  <div>
-                    <div className="text-slate-500 font-medium">Reschedule Note</div>
-                    <div className="text-slate-800 mt-0.5">{appointment.rescheduleReason}</div>
-                  </div>
-                )}
-                {appointment.cancellationReason && (
-                  <div>
-                    <div className="text-slate-500 font-medium">Cancellation Reason</div>
-                    <div className="text-rose-700 mt-0.5">{appointment.cancellationReason}</div>
-                  </div>
-                )}
-              </div>
-            </DrawerSection>
-          )}
-        </div>
+      <ProfileSection
+        title="Visit"
+        rows={[
+          {
+            label: 'Status',
+            value: (
+              <Badge tone={STATUS_TONE[status] ?? 'neutral'}>
+                {titleCase(appointment.status.replace('_', ' '))}
+              </Badge>
+            ),
+          },
+          { label: 'Token', mark: '#', value: appointment.tokenNumber },
+          { label: 'Date', value: appointment.date },
+          { label: 'Time', value: appointment.time },
+        ]}
+      />
+      <ProfileSection
+        title="Consultation details"
+        rows={[
+          { label: 'Purpose', value: appointment.purpose },
+          { label: 'Clinic / Branch', value: place, empty: 'Not recorded' },
+          { label: 'Your Notes', value: appointment.patientNote, empty: 'No notes added' },
+          ...(appointment.prescriptionNumber
+            ? [{ label: 'Prescription', mark: 'Rx', value: `#${appointment.prescriptionNumber}` }]
+            : []),
+        ]}
+      />
+      {[appointment.rescheduleReason, appointment.cancellationReason].some(Boolean) && (
+        <ProfileSection
+          title="Status history & notes"
+          rows={[
+            ...(appointment.rescheduleReason
+              ? [{ label: 'Reschedule Note', value: appointment.rescheduleReason }]
+              : []),
+            ...(appointment.cancellationReason
+              ? [{ label: 'Cancellation Reason', value: appointment.cancellationReason }]
+              : []),
+          ]}
+        />
       )}
-    </Drawer>
+    </ProfileDrawer>
   );
 }
-

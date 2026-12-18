@@ -15,7 +15,7 @@ import api from '../../../utils/api';
 import RoomModal from '../components/RoomModal';
 import { RoomDrawer } from '../components/WardDrawers';
 import { CardActions, OccupancyCell, RowAction } from '../components/WardUi';
-import { type Room, ROOM_TYPE_TONE, ROOM_TYPES } from '../types';
+import { type Room, ROOM_TYPE_TONE, ROOM_TYPES, wardLabel } from '../types';
 import { roomStats } from '../wardStats';
 
 /** Rooms with beds, by how full they are; for the Occupancy filter. */
@@ -35,6 +35,14 @@ const FACETS: Facet<Room>[] = [
     value: (r) => filled(r.hospital_name) ?? 'Unknown hospital',
   },
   { id: 'branch', label: 'Branches', allLabel: 'All branches', value: (r) => r.branch_name },
+  {
+    id: 'ward',
+    label: 'Ward',
+    allLabel: 'All wards',
+    quick: true,
+    // Ward names repeat across branches, so the branch is part of the choice.
+    value: (r) => (r.ward_name ? `${wardLabel(r)} (${r.branch_name})` : 'No ward'),
+  },
   {
     id: 'room_type',
     label: 'Room type',
@@ -69,12 +77,15 @@ const FACETS: Facet<Room>[] = [
 
 const COLUMN_GROUPS = [
   { id: 'room', label: 'Room details', description: 'Which room it is and its type.' },
-  { id: 'location', label: 'Location', description: 'Hospital, branch and floor.' },
+  { id: 'location', label: 'Location', description: 'Ward, hospital, branch and floor.' },
   { id: 'beds', label: 'Beds & status', description: 'Occupancy and recent changes.' },
 ];
 
 const bedSummary = (r: Room) =>
   r.bed_count === 0 ? 'No beds' : `${r.available_beds} of ${r.bed_count} available`;
+
+const capacityNote = (r: Room) =>
+  `${r.bed_count} of ${r.capacity} placed · ${r.layout_rows} × ${r.layout_columns} layout`;
 
 const lastActivity = (r: Room) =>
   r.updated_at && r.updated_at !== r.created_at
@@ -117,6 +128,23 @@ export default function RoomsPage() {
       cell: (r) => <Badge tone={ROOM_TYPE_TONE[r.room_type]}>{r.room_type}</Badge>,
     },
     {
+      id: 'ward',
+      header: 'Ward',
+      group: 'location',
+      sort: (r) => (r.ward_name ?? '').toLowerCase(),
+      exportAs: [
+        { header: 'Ward', value: (r) => r.ward_name },
+        { header: 'Ward Code', value: (r) => r.ward_code },
+      ],
+      cell: (r) => (
+        <TwoLineCell
+          main={r.ward_name}
+          empty="No ward"
+          sub={r.ward_status === 'Inactive' ? 'Ward inactive' : r.ward_code}
+        />
+      ),
+    },
+    {
       id: 'location',
       header: 'Hospital & branch',
       group: 'location',
@@ -142,6 +170,8 @@ export default function RoomsPage() {
       group: 'beds',
       sort: (r) => (r.bed_count ? r.occupied_beds / r.bed_count : -1),
       exportAs: [
+        { header: 'Capacity', value: (r) => r.capacity },
+        { header: 'Layout', value: (r) => `${r.layout_rows} x ${r.layout_columns}` },
         { header: 'Total Beds', value: (r) => r.bed_count },
         { header: 'Available Beds', value: (r) => r.available_beds },
         { header: 'Occupied Beds', value: (r) => r.occupied_beds },
@@ -151,6 +181,7 @@ export default function RoomsPage() {
           total={r.bed_count}
           occupied={r.occupied_beds}
           available={r.available_beds}
+          note={capacityNote(r)}
         />
       ),
     },
@@ -192,15 +223,16 @@ export default function RoomsPage() {
         noun="room"
         nounPlural="rooms"
         resource={resource}
-        searchPlaceholder="Search room number, name, floor…"
+        searchPlaceholder="Search room number, name, ward, floor…"
         searchFields={(r) => [
           r.room_number,
           r.room_name,
           r.room_type,
           r.floor,
+          r.ward_name,
+          r.ward_code,
           r.hospital_name,
           r.branch_name,
-          r.description,
         ]}
         facets={FACETS}
         dateOf={(r) => r.created_at}
@@ -211,7 +243,7 @@ export default function RoomsPage() {
         onEdit={(room) => setEditing({ room })}
         onDelete={(r) => api.delete(`rooms/${r.id}`)}
         nameOf={(r) => `room ${r.room_number}`}
-        deleteWarning="A room with beds or booking history cannot be deleted. Mark it Inactive instead."
+        deleteWarning="A room with beds cannot be deleted. Delete or move its beds first, or mark it Inactive."
         view="own"
         rowActions={(r) => (
           <RowAction
@@ -243,7 +275,8 @@ export default function RoomsPage() {
                 label: 'Type',
                 value: <Badge tone={ROOM_TYPE_TONE[r.room_type]}>{r.room_type}</Badge>,
               },
-              { label: 'Beds', value: bedSummary(r), sub: occupancyBand(r) },
+              { label: 'Beds', value: bedSummary(r), sub: capacityNote(r) },
+              { label: 'Ward', value: r.ward_name ?? 'No ward', sub: r.ward_code ?? undefined },
               { label: 'Hospital', value: r.hospital_name ?? 'Unknown', sub: r.branch_name },
               { label: 'Floor', value: filled(r.floor) ?? 'Not set' },
             ]}

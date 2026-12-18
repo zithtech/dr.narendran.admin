@@ -18,13 +18,16 @@ export function OccupancyCell({
   total,
   occupied,
   available,
+  note,
 }: {
   total: number;
   occupied: number;
   available: number;
+  /** Shown under the bar, e.g. the room's capacity. */
+  note?: string;
 }) {
   if (total === 0) {
-    return <TwoLineCell main={null} empty="No beds" sub="Add beds to book" />;
+    return <TwoLineCell main={null} empty="No beds" sub={note ?? 'Add beds to book'} />;
   }
   const percent = Math.round((occupied / total) * 100);
   return (
@@ -48,6 +51,7 @@ export function OccupancyCell({
           style={{ width: `${percent}%` }}
         />
       </div>
+      {note && <div className="ui-cell-sub mt-0.5">{note}</div>}
     </div>
   );
 }
