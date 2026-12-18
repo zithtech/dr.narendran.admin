@@ -148,6 +148,8 @@ export interface CatalogEntry {
 
 export interface BedBooking {
   id: string;
+  /** Given by the backend when the admission is created, e.g. ADM-2026-00001. */
+  admission_number: string | null;
   branch_id: string;
   branch_name: string;
   hospital_id: string | null;

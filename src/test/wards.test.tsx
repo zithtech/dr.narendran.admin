@@ -111,6 +111,7 @@ const takenBed: Bed = {
 };
 const booking: BedBooking = {
   id: 'k1',
+  admission_number: 'ADM-2026-00001',
   branch_id: 'b1',
   branch_name: 'North',
   hospital_id: 'h1',
@@ -161,6 +162,7 @@ const booking: BedBooking = {
 const waiting: BedBooking = {
   ...booking,
   id: 'k2',
+  admission_number: 'ADM-2026-00002',
   patient_id: 'p2',
   patient_name: 'Meena',
   booking_status: 'Requested',
@@ -179,6 +181,7 @@ const waiting: BedBooking = {
 const leaving: BedBooking = {
   ...booking,
   id: 'k3',
+  admission_number: 'ADM-2026-00003',
   patient_id: 'p3',
   patient_name: 'Kumar',
   booking_status: 'DischargeRequested',
@@ -189,6 +192,7 @@ const leaving: BedBooking = {
 const discharged: BedBooking = {
   ...booking,
   id: 'k0',
+  admission_number: 'ADM-2026-00004',
   patient_id: 'p0',
   patient_name: 'Mala',
   booking_status: 'Discharged',
@@ -1030,6 +1034,23 @@ describe('wards, rooms, beds and admissions', () => {
       expect(await screen.findAllByText('Mala')).not.toHaveLength(0);
       expect(screen.queryByRole('button', { name: /Edit admission of Mala/ })).toBeNull();
       expect(screen.queryByRole('button', { name: /Transfer Mala/ })).toBeNull();
+    });
+
+    it('shows the admission number the backend gave each admission', async () => {
+      serve(list);
+      renderWithProviders(<BedBookingsPage />);
+      expect(
+        await screen.findByRole('columnheader', { name: /Admission No./ }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('ADM-2026-00001')).toBeInTheDocument();
+      // Admissions on other lists show their own numbers there.
+      expect(screen.queryByText('ADM-2026-00002')).toBeNull();
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Filter admissions' })).getByRole('button', {
+          name: /To Admit/,
+        }),
+      );
+      expect(await screen.findByText('ADM-2026-00002')).toBeInTheDocument();
     });
 
     it('offers the next step for each admission', async () => {

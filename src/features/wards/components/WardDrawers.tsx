@@ -649,6 +649,12 @@ export function BookingDrawer({
         title="Admission"
         rows={[
           {
+            label: 'Admission number',
+            mark: 'No',
+            value: b.admission_number,
+            empty: 'Not numbered',
+          },
+          {
             label: 'Status',
             value: (
               <Badge tone={BOOKING_STATUS_TONE[b.booking_status]}>

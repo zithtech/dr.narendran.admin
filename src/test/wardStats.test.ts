@@ -87,6 +87,7 @@ const bed = (over: Partial<Bed>): Bed => ({
 
 const booking = (over: Partial<BedBooking>): BedBooking => ({
   id: 'k',
+  admission_number: null,
   branch_id: 'b1',
   branch_name: 'North',
   hospital_id: 'h1',

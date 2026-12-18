@@ -75,20 +75,30 @@ describe('My Admission', () => {
     const facts = within(current);
     expect(facts.getByText('ADM-316C988F')).toBeInTheDocument();
     expect(facts.getByText('PAT000031')).toBeInTheDocument();
-    expect(facts.getByText('Emergency')).toBeInTheDocument();
-    expect(facts.getByText('Dr. Rao')).toBeInTheDocument();
-    expect(facts.getByText('General Medicine')).toBeInTheDocument();
-    expect(facts.getByText('City Hospital · North')).toBeInTheDocument();
-    expect(facts.getByText('102 · ICU room · ICU · 1st floor')).toBeInTheDocument();
-    expect(facts.getByText('B3 · ICU')).toBeInTheDocument();
-    expect(facts.getByText('Dengue fever')).toBeInTheDocument();
+    // The banner: status, number, hospital and type at a glance.
+    expect(facts.getByText("You're admitted at City Hospital")).toBeInTheDocument();
     expect(facts.getAllByText('Admitted').length).toBeGreaterThan(0);
+    expect(facts.getAllByText('Emergency')).toHaveLength(2);
+    // Hospital and room are not repeated in the details: the banner and the bed path show them.
+    expect(facts.queryByText('City Hospital · North')).toBeNull();
+    expect(facts.getByText('Dengue fever')).toBeInTheDocument();
 
-    // Ward, room and bed lead the panel; the latest transfer is summed up beneath.
+    // The stay so far, on a timeline only when a discharge date is set.
+    expect(facts.getByRole('progressbar', { name: 'Your stay so far' })).toBeInTheDocument();
+    expect(facts.getByText('Not decided yet')).toBeInTheDocument();
+
+    // The care team: the doctor and the nurse assigned in Bed Booking.
+    expect(facts.getByText('Dr. Rao')).toBeInTheDocument();
+    expect(facts.getByText('Meena')).toBeInTheDocument();
+    expect(facts.getByText('Senior Nurse')).toBeInTheDocument();
+
+    // Ward → room → bed; the latest transfer is summed up beneath.
     const bed = within(facts.getByRole('list', { name: 'Your bed' }));
     expect(bed.getByText('General Ward')).toBeInTheDocument();
     expect(bed.getByText('Room 102 · ICU room')).toBeInTheDocument();
     expect(bed.getByText('Bed B3')).toBeInTheDocument();
+    expect(bed.getByText('ICU bed')).toBeInTheDocument();
+    expect(facts.getByText('Floor: 1st floor')).toBeInTheDocument();
     expect(
       facts.getByText(
         /Moved from General Ward · Room 101 · Bed B1 to General Ward · Room 102 · Bed B3/,
@@ -96,7 +106,8 @@ describe('My Admission', () => {
     ).toBeInTheDocument();
 
     // The details drawer lists every transfer.
-    fireEvent.click(facts.getByRole('button', { name: /View details/ }));
+    expect(facts.getByRole('button', { name: 'Bed transfers (1)' })).toBeInTheDocument();
+    fireEvent.click(facts.getByRole('button', { name: /View full details/ }));
     const drawer = within(await screen.findByRole('dialog'));
     const transfers = within(drawer.getByRole('list', { name: 'Bed transfers' }));
     expect(transfers.getByText('General Ward · Room 101 · Bed B1')).toBeInTheDocument();
@@ -131,8 +142,79 @@ describe('My Admission', () => {
     renderWithProviders(<PatientAdmissionPage />);
     const current = within(await screen.findByRole('region', { name: 'Current admission' }));
     expect(current.getByText(/You keep your bed until the hospital completes/)).toBeInTheDocument();
-    expect(current.getAllByText(/Recovering well/)).toHaveLength(2);
-    expect(current.getByText('B3 · ICU')).toBeInTheDocument();
+    expect(current.getByText(/Recovering well/)).toBeInTheDocument();
+    expect(current.getByText('Discharge scheduled')).toBeInTheDocument();
+    expect(current.getByText('Bed B3')).toBeInTheDocument();
+    // A discharge date puts the stay on a timeline that has passed it: going home any time.
+    expect(current.getByRole('progressbar', { name: 'Your stay so far' })).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
+    expect(current.getByText('Any time now')).toBeInTheDocument();
+  });
+
+  it('says plainly when the expected discharge time has passed', async () => {
+    serve({
+      patient: { name: 'Asha', patient_code: 'PAT000031' },
+      current: admission({
+        admitted_at: new Date(Date.now() - 21 * 3_600_000).toISOString(),
+        discharge: {
+          requested_at: null,
+          planned_date: new Date(Date.now() - 3_600_000).toISOString(),
+          reason: null,
+          discharged_at: null,
+        },
+        transfers: [],
+      }),
+      history: [],
+    });
+    renderWithProviders(<PatientAdmissionPage />);
+    const current = within(await screen.findByRole('region', { name: 'Current admission' }));
+    expect(current.getByText('Discharge due')).toBeInTheDocument();
+    expect(
+      current.getByText(/Your care team will tell you when you can go home/),
+    ).toBeInTheDocument();
+    expect(current.getByText('21')).toBeInTheDocument();
+    expect(current.getByText('hours so far')).toBeInTheDocument();
+    // No transfers: no button that opens nothing about them.
+    expect(current.queryByRole('button', { name: /Bed transfers/ })).toBeNull();
+    // The summary agrees with the card: the patient is on day 1, not "0".
+    const stats = within(screen.getByRole('list', { name: 'Admission summary' }));
+    const card = stats.getByText('Current stay').closest('li')!;
+    expect(within(card).getByText('1')).toBeInTheDocument();
+    expect(within(card).getByText(/Day of your stay/)).toBeInTheDocument();
+  });
+
+  it('shows a patient waiting for a bed, with no nurse yet', async () => {
+    serve({
+      patient: { name: 'Asha', patient_code: 'PAT000031' },
+      current: admission({
+        status: 'Requested',
+        status_label: 'Awaiting bed',
+        admitted_at: null,
+        ward_name: null,
+        room: null,
+        room_type: null,
+        floor: null,
+        bed: null,
+        bed_type: null,
+        assigned_nurse: null,
+        transfers: [],
+      }),
+      history: [],
+    });
+    renderWithProviders(<PatientAdmissionPage />);
+    const current = within(await screen.findByRole('region', { name: 'Current admission' }));
+    expect(
+      current.getByText('Your admission is confirmed, a bed is on its way'),
+    ).toBeInTheDocument();
+    expect(current.getByText(/waiting for a bed/)).toBeInTheDocument();
+    expect(
+      within(current.getByRole('list', { name: 'Your bed' })).getAllByText('Not allocated yet'),
+    ).toHaveLength(3);
+    expect(current.queryByRole('button', { name: /Bed transfers/ })).toBeNull();
+    expect(current.getByText('The ward will assign a nurse to you shortly')).toBeInTheDocument();
+    expect(current.getByText('Pending')).toBeInTheDocument();
   });
 
   it('lists past admissions and opens one with its discharge details', async () => {

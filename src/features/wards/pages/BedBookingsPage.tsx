@@ -326,6 +326,21 @@ export default function BedBookingsPage() {
 
   const columns: Column<BedBooking>[] = [
     {
+      id: 'admission_number',
+      header: 'Admission No.',
+      hideable: false,
+      sort: (b) => b.admission_number ?? '',
+      exportAs: [{ header: 'Admission Number', value: (b) => b.admission_number }],
+      cell: (b) =>
+        b.admission_number ? (
+          <span className="font-mono text-[13px] font-semibold whitespace-nowrap text-slate-800">
+            {b.admission_number}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400 italic">Not numbered</span>
+        ),
+    },
+    {
       id: 'patient_name',
       header: 'Patient',
       group: 'patient',
@@ -464,8 +479,9 @@ export default function BedBookingsPage() {
         tabFilter={(b, tab) =>
           QUEUES.find((q) => q.id === tab)?.statuses.includes(b.booking_status) ?? true
         }
-        searchPlaceholder="Search patient, phone, ward, room, bed, doctor…"
+        searchPlaceholder="Search admission no., patient, phone, ward, room, bed, doctor…"
         searchFields={(b) => [
+          b.admission_number,
           b.patient_name,
           b.patient_code,
           b.patient_phone,
@@ -510,7 +526,7 @@ export default function BedBookingsPage() {
         )}
         onRowClick={(b) => setViewingId(b.id)}
         activeId={viewingId}
-        minTableWidth={960}
+        minTableWidth={1080}
         enableDesktopCardView
         desktopViewModePlacement="header"
         emptyTitle={`No patients in ${QUEUES.find((q) => q.id === queue)?.label ?? 'the list'}`}
