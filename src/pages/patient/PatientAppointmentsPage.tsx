@@ -19,7 +19,7 @@ import PatientAppointmentDetailDrawer from '../../components/patient/PatientAppo
 import PatientRescheduleDrawer from '../../components/patient/PatientRescheduleDrawer';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { ConfirmDialog } from '../../components/ui/Modal';
-import { Badge, type BadgeTone } from '../../components/ui/primitives';
+import { Alert, Badge, type BadgeTone } from '../../components/ui/primitives';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import type { Prescription } from '../../features/prescriptions/api/prescriptionsApi';
 import ViewPrescriptionModal from '../../features/prescriptions/components/ViewPrescriptionModal';
@@ -161,6 +161,8 @@ export default function PatientAppointmentsPage() {
   const { message } = App.useApp();
 
   const [tab, setTab] = useState<Tab>('upcoming');
+  // The list that failed to load while the other one loaded: its tab says so, not 'none'.
+  const [failedTab, setFailedTab] = useState<Tab | null>(null);
   const [cancelTarget, setCancelTarget] = useState<PatientAppointmentItem | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<PatientAppointmentItem | null>(null);
   const [detailTarget, setDetailTarget] = useState<PatientAppointmentItem | null>(null);
@@ -168,7 +170,8 @@ export default function PatientAppointmentsPage() {
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState<string | null>(null);
 
   // Both lists at once, so the figures and the tab counts cover every appointment.
-  // One list failing still shows the other; only both failing is an error.
+  // One list failing still shows the other, and its own tab shows the error; only both
+  // failing is an error for the whole page.
   const loadAppointments = useCallback(async (): Promise<Row[]> => {
     const results = await Promise.allSettled([
       patientPortalApi.getMyAppointments('upcoming'),
@@ -176,6 +179,9 @@ export default function PatientAppointmentsPage() {
     ]);
     const [up, past] = results;
     if (up.status === 'rejected' && past.status === 'rejected') throw up.reason;
+    setFailedTab(
+      up.status === 'rejected' ? 'upcoming' : past.status === 'rejected' ? 'history' : null,
+    );
     const upcoming = up.status === 'fulfilled' && Array.isArray(up.value) ? up.value : [];
     const history = past.status === 'fulfilled' && Array.isArray(past.value) ? past.value : [];
     const seen = new Set(upcoming.map((a) => a.id));
@@ -294,7 +300,16 @@ export default function PatientAppointmentsPage() {
         accent="teal"
         summary={
           resource.error && !resource.syncedAt ? null : (
-            <StatStrip label="Appointment summary" items={stats} loading={!resource.syncedAt} />
+            <>
+              {failedTab && (
+                <Alert>
+                  {failedTab === 'upcoming'
+                    ? 'Your upcoming appointments could not be loaded. Please refresh to try again.'
+                    : 'Your past appointments could not be loaded. Please refresh to try again.'}
+                </Alert>
+              )}
+              <StatStrip label="Appointment summary" items={stats} loading={!resource.syncedAt} />
+            </>
           )
         }
         title="My Appointments"

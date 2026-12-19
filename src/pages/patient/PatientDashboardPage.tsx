@@ -202,6 +202,8 @@ export default function PatientDashboardPage() {
   const [profile, setProfile] = useState<PatientPortalProfile | null>(null);
   const [upcomingAppointments, setUpcomingAppointments] = useState<PatientAppointmentItem[]>([]);
   const [historyAppointments, setHistoryAppointments] = useState<PatientAppointmentItem[]>([]);
+  // Set when the upcoming list failed, so an empty schedule is not shown as 'no appointments'.
+  const [upcomingError, setUpcomingError] = useState('');
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [admission, setAdmission] = useState<PatientAdmission | null>(null);
@@ -233,6 +235,11 @@ export default function PatientDashboardPage() {
 
       if (meRes.status === 'fulfilled') setProfile(meRes.value);
       if (upRes.status === 'fulfilled') setUpcomingAppointments(upRes.value);
+      setUpcomingError(
+        upRes.status === 'rejected'
+          ? getErrorMessage(upRes.reason, 'Unable to load your upcoming appointments.')
+          : '',
+      );
       if (histRes.status === 'fulfilled') setHistoryAppointments(histRes.value);
       if (rxRes.status === 'fulfilled') setPrescriptions(rxRes.value);
       if (docRes.status === 'fulfilled') setDoctors(docRes.value);
@@ -436,10 +443,12 @@ export default function PatientDashboardPage() {
     {
       id: 'upcoming',
       label: 'Upcoming visits',
-      value: statusCounts.upcoming,
-      note: nextUpcomingAppointment
-        ? `Next: ${nextUpcomingAppointment.date} at ${nextUpcomingAppointment.time}`
-        : 'No upcoming consultations',
+      value: upcomingError ? null : statusCounts.upcoming,
+      note: upcomingError
+        ? 'Could not load upcoming visits'
+        : nextUpcomingAppointment
+          ? `Next: ${nextUpcomingAppointment.date} at ${nextUpcomingAppointment.time}`
+          : 'No upcoming consultations',
       icon: CalendarClock,
       onSelect: () => {
         void navigate('/patient/appointments');
@@ -705,21 +714,25 @@ export default function PatientDashboardPage() {
                     );
                   }}
                   emptyState={
-                    <div className="space-y-2 py-8 text-center">
-                      <div className="text-xs font-semibold text-slate-700">
-                        No appointments found in this view
+                    apptTab === 'upcoming' && upcomingError ? (
+                      <Alert>{upcomingError}</Alert>
+                    ) : (
+                      <div className="space-y-2 py-8 text-center">
+                        <div className="text-xs font-semibold text-slate-700">
+                          No appointments found in this view
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Choose an active doctor to book your next consultation.
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void navigate('/patient/doctors')}
+                          className="ui-btn ui-btn-primary text-xs"
+                        >
+                          <CalendarPlus size={13} /> Book Appointment
+                        </button>
                       </div>
-                      <div className="text-[11px] text-slate-400">
-                        Choose an active doctor to book your next consultation.
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void navigate('/patient/doctors')}
-                        className="ui-btn ui-btn-primary text-xs"
-                      >
-                        <CalendarPlus size={13} /> Book Appointment
-                      </button>
-                    </div>
+                    )
                   }
                 />
               </div>
@@ -918,6 +931,8 @@ export default function PatientDashboardPage() {
                     </button>
                   </div>
                 </div>
+              ) : upcomingError ? (
+                <Alert>{upcomingError}</Alert>
               ) : (
                 <div className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50 p-4 text-center">
                   <div className="text-xs font-semibold text-slate-700">

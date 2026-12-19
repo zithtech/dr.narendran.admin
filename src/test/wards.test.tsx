@@ -836,10 +836,10 @@ describe('wards, rooms, beds and admissions', () => {
       expect(screen.getByText(/Room 101 · Bed B2 \(no change\)/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Admission updated'));
-      // An unchanged To date is sent as it was saved.
+      // Unchanged From and To dates are sent as they were saved.
       expect(api.put).toHaveBeenCalledWith('bed-bookings/k1', {
         patient_id: 'p1',
-        admission_date: new Date(booking.admission_date).toISOString(),
+        admission_date: booking.admission_date,
         discharge_planned_date: planned.discharge_planned_date,
         admission_type: 'Emergency',
         admission_reason: 'Dengue',
@@ -906,6 +906,80 @@ describe('wards, rooms, beds and admissions', () => {
       const body = vi.mocked(api.put).mock.calls[0]![1] as Record<string, unknown>;
       expect(body).toMatchObject({ patient_id: 'p1', room_id: 'r1', bed_id: 'd1' });
       expect(body).not.toHaveProperty('bed_change_reason');
+    });
+
+    /** Opens the last step of the edit form, checking each step on the way, and saves. */
+    const saveEdit = async (onSaved: ReturnType<typeof vi.fn>) => {
+      fireEvent.click(screen.getByRole('button', { name: /Review and admit/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Admission updated'));
+      return vi.mocked(api.put).mock.calls[0]![1] as Record<string, unknown>;
+    };
+
+    it('sends an unchanged admission date exactly as saved, seconds included', async () => {
+      serve(wizardRoutes);
+      vi.mocked(api.put).mockResolvedValue({ data: booking });
+      const onSaved = vi.fn();
+      const saved = { ...planned, admission_date: '2026-12-01T10:00:37.250Z' };
+      renderWithProviders(<BedBookingModal booking={saved} onClose={vi.fn()} onSaved={onSaved} />);
+      const body = await saveEdit(onSaved);
+      expect(body.admission_date).toBe('2026-12-01T10:00:37.250Z');
+      expect(body.discharge_planned_date).toBe(planned.discharge_planned_date);
+    });
+
+    it('sends a new admission date once the From date is changed', async () => {
+      serve(wizardRoutes);
+      vi.mocked(api.put).mockResolvedValue({ data: booking });
+      const onSaved = vi.fn();
+      const saved = { ...planned, admission_date: '2026-12-01T10:00:37.250Z' };
+      renderWithProviders(<BedBookingModal booking={saved} onClose={vi.fn()} onSaved={onSaved} />);
+      fireEvent.click(screen.getByRole('button', { name: /Admission details/ }));
+      typeDate(rangeInputs().from, '02 Dec 2026, 09:15');
+      typeDate(rangeInputs().to, '06 Dec 2026, 12:00');
+      const body = await saveEdit(onSaved);
+      expect(body.admission_date).toBe(new Date('2026-12-02T09:15').toISOString());
+      expect(body.discharge_planned_date).toBe(new Date('2026-12-06T12:00').toISOString());
+    });
+
+    it('keeps an older admission without an expected discharge date blank', async () => {
+      serve(wizardRoutes);
+      vi.mocked(api.put).mockResolvedValue({ data: booking });
+      const onSaved = vi.fn();
+      // `booking` was saved with no discharge_planned_date.
+      renderWithProviders(
+        <BedBookingModal booking={booking} onClose={vi.fn()} onSaved={onSaved} />,
+      );
+      const body = await saveEdit(onSaved);
+      expect(body.discharge_planned_date).toBeNull();
+    });
+
+    it('corrects the patient of an admission from the patients of its branch', async () => {
+      serve({
+        ...wizardRoutes,
+        'bed-bookings/patients?branch_id=b1': [
+          {
+            id: 'p5',
+            name: 'Lakshmi',
+            phone: null,
+            gender: 'Female',
+            date_of_birth: null,
+            patient_code: 'PT-5',
+            blood_group: null,
+            branch_id: 'b1',
+            branch_name: 'North',
+          },
+        ],
+      });
+      vi.mocked(api.put).mockResolvedValue({ data: booking });
+      const onSaved = vi.fn();
+      renderWithProviders(
+        <BedBookingModal booking={planned} onClose={vi.fn()} onSaved={onSaved} />,
+      );
+      // The saved patient stays listed next to the patients free to admit.
+      await pick('Patient', 'p5', /Lakshmi/);
+      expect(screen.getByLabelText('Patient')).toHaveValue('p5');
+      const body = await saveEdit(onSaved);
+      expect(body.patient_id).toBe('p5');
     });
 
     it('transfers a patient only with a reason and a new bed', async () => {

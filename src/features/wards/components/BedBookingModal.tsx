@@ -272,12 +272,13 @@ function DetailsFields({
   );
 }
 
-const detailErrors = (d: Details): FieldErrors => {
+/** `toOptional`: an older admission saved without a To date may stay without one. */
+const detailErrors = (d: Details, toOptional: boolean): FieldErrors => {
   const errors: FieldErrors = {};
   if (!d.admission || Number.isNaN(new Date(d.admission).getTime())) {
     errors.admission_range = 'Please choose the admission date range.';
   } else if (!d.discharge_to) {
-    errors.admission_range = 'Please choose the To date of the range.';
+    if (!toOptional) errors.admission_range = 'Please choose the To date of the range.';
   } else if (new Date(d.discharge_to) < new Date(d.admission)) {
     errors.admission_range = 'The To date cannot be earlier than the From date.';
   }
@@ -285,14 +286,16 @@ const detailErrors = (d: Details): FieldErrors => {
   return errors;
 };
 
-const detailBody = (d: Details, savedTo: string | null) => ({
-  admission_date: new Date(d.admission).toISOString(),
-  // An unchanged To date is sent exactly as it was saved.
+/** The saved value when the field still shows it, so its seconds are not lost; else the new one. */
+const unlessEdited = (saved: string | null, value: string) =>
+  saved && toDateTimeInput(new Date(saved)) === value ? saved : new Date(value).toISOString();
+
+const detailBody = (d: Details, saved: BedBooking | null) => ({
+  // Unchanged From and To dates are sent exactly as they were saved.
+  admission_date: unlessEdited(saved?.admission_date ?? null, d.admission),
   discharge_planned_date: !d.discharge_to
     ? null
-    : savedTo && toDateTimeInput(new Date(savedTo)) === d.discharge_to
-      ? savedTo
-      : new Date(d.discharge_to).toISOString(),
+    : unlessEdited(saved?.discharge_planned_date ?? null, d.discharge_to),
   admission_type: d.admission_type || null,
   admission_reason: d.admission_reason,
   attending_doctor_id: d.doctor || null,
@@ -621,7 +624,7 @@ function AdmissionWizard({
       return e;
     }
     if (s === 1) {
-      return detailErrors(details);
+      return detailErrors(details, editing && !booking.discharge_planned_date);
     }
     if (s === 2 && !skipBed && !keepsBed) {
       const e = bedErrors(bedChoice);
@@ -679,12 +682,11 @@ function AdmissionWizard({
     }
     setSaving(true);
     setError('');
-    const savedTo = booking?.discharge_planned_date ?? null;
     try {
       if (booking) {
         await api.put(`bed-bookings/${booking.id}`, {
           patient_id: chosen.patient,
-          ...detailBody(details, savedTo),
+          ...detailBody(details, booking),
           ...bedFields(),
         });
         onSaved(waitingNow && !skipBed ? 'Patient admitted' : 'Admission updated');
