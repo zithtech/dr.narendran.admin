@@ -253,6 +253,16 @@ export interface BookingEvent {
   to_bed_number: string | null;
   to_room_number: string | null;
   to_ward_name: string | null;
+  /**
+   * A patient correction: whose admission it was recorded as, and whose it became. Only in
+   * the staff history (bed-bookings/:id/history); the patient portal never gets these.
+   */
+  from_patient_id?: string | null;
+  from_patient_name?: string | null;
+  from_patient_code?: string | null;
+  to_patient_id?: string | null;
+  to_patient_name?: string | null;
+  to_patient_code?: string | null;
 }
 
 export interface BedAssignment {

@@ -568,6 +568,13 @@ const EVENT_LOOK: Record<
 const eventPlace = (ward: string | null, room: string | null, bed: string | null): string | null =>
   bed ? placeLabel({ ward_name: ward, room_number: room, bed_number: bed }) : null;
 
+/** A patient as staff tell them apart: name and patient code, else the record id. */
+const eventPatient = (
+  name: string | null | undefined,
+  code: string | null | undefined,
+  id: string | null | undefined,
+): string => `${name ?? 'Unknown patient'} (${code ?? id ?? '—'})`;
+
 function EventItem({ event: e }: { event: BookingEvent }) {
   const look = EVENT_LOOK[e.event_type];
   const Icon = look.icon;
@@ -589,6 +596,18 @@ function EventItem({ event: e }: { event: BookingEvent }) {
           {e.performed_by_name && ` · by ${e.performed_by_name}`}
         </div>
         {where && <div className="text-slate-600">{where}</div>}
+        {e.from_patient_id && e.to_patient_id && (
+          <div className="text-slate-600" data-testid="event-patient-change">
+            Patient:{' '}
+            <span className="font-medium text-slate-700">
+              {eventPatient(e.from_patient_name, e.from_patient_code, e.from_patient_id)}
+            </span>{' '}
+            →{' '}
+            <span className="font-medium text-slate-700">
+              {eventPatient(e.to_patient_name, e.to_patient_code, e.to_patient_id)}
+            </span>
+          </div>
+        )}
         {e.reason && <div className="text-slate-600 italic">“{e.reason}”</div>}
       </div>
     </li>

@@ -1298,5 +1298,60 @@ describe('wards, rooms, beds and admissions', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Transfer' }));
       expect(onAct).toHaveBeenCalled();
     });
+
+    it('shows staff which patient a corrected admission moved from and to', async () => {
+      const corrected = {
+        id: 'e3',
+        event_type: 'Edited' as const,
+        reason: 'Patient corrected',
+        performed_by_name: 'Admin',
+        occurred_at: '2026-12-03T10:00:00Z',
+        from_bed_number: null,
+        from_room_number: null,
+        from_ward_name: null,
+        to_bed_number: null,
+        to_room_number: null,
+        to_ward_name: null,
+        from_patient_id: 'p1',
+        from_patient_name: 'Asha',
+        from_patient_code: 'PT-1',
+        to_patient_id: 'p5',
+        to_patient_name: 'Lakshmi',
+        to_patient_code: 'PT-5',
+      };
+      serve({ 'bed-bookings/k1/history': { events: [corrected], assignments: [] } });
+      renderWithProviders(<BookingDrawer booking={booking} onClose={vi.fn()} />);
+      const timeline = within(await screen.findByRole('list', { name: 'Admission history' }));
+      expect(timeline.getByTestId('event-patient-change')).toHaveTextContent(
+        'Patient: Asha (PT-1) → Lakshmi (PT-5)',
+      );
+      expect(timeline.getByText(/Patient corrected/)).toBeInTheDocument();
+    });
+
+    it('shows no patient line for events that did not change the patient', async () => {
+      serve({
+        'bed-bookings/k1/history': {
+          events: [
+            {
+              id: 'e4',
+              event_type: 'Edited',
+              reason: null,
+              performed_by_name: 'Admin',
+              occurred_at: '2026-12-03T10:00:00Z',
+              from_bed_number: null,
+              from_room_number: null,
+              from_ward_name: null,
+              to_bed_number: null,
+              to_room_number: null,
+              to_ward_name: null,
+            },
+          ],
+          assignments: [],
+        },
+      });
+      renderWithProviders(<BookingDrawer booking={booking} onClose={vi.fn()} />);
+      await screen.findByRole('list', { name: 'Admission history' });
+      expect(screen.queryByTestId('event-patient-change')).toBeNull();
+    });
   });
 });

@@ -9,6 +9,7 @@ import {
   Eye,
   FileText,
   History,
+  RefreshCw,
   XCircle,
 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -92,7 +93,15 @@ const FACETS: Facet<Row>[] = [
 ];
 
 /** The figures above the list. They cover every appointment, whatever is filtered. */
-function appointmentStats(rows: Row[]): StatItem[] {
+/**
+ * `failed`: the list that could not be loaded. Figures that need it are shown as unknown
+ * (—), not as 0, so a failed request never reads as "no appointments".
+ */
+function appointmentStats(rows: Row[], failed: Tab | null): StatItem[] {
+  const unknown = 'Could not be loaded';
+  const ifLoaded = (needs: readonly Tab[], value: number) =>
+    failed && needs.includes(failed) ? null : value;
+  const BOTH = ['upcoming', 'history'] as const;
   const upcoming = rows.filter((a) => a.tab === 'upcoming' && ACTIVE_STATUSES.includes(a.status));
   const next = [...upcoming].sort(
     (a, b) => new Date(a.scheduledStart).getTime() - new Date(b.scheduledStart).getTime(),
@@ -104,44 +113,49 @@ function appointmentStats(rows: Row[]): StatItem[] {
     {
       id: 'upcoming',
       label: 'Upcoming visits',
-      value: upcoming.length,
-      note: next ? `Next: ${dateText(next)} at ${timeText(next)}` : 'Nothing booked yet',
+      value: ifLoaded(['upcoming'], upcoming.length),
+      note:
+        failed === 'upcoming'
+          ? unknown
+          : next
+            ? `Next: ${dateText(next)} at ${timeText(next)}`
+            : 'Nothing booked yet',
       icon: CalendarClock,
     },
     {
       id: 'moved',
       label: 'Moved visits',
-      value: upcoming.filter((a) => a.status === 'rescheduled').length,
-      note: 'Visits given a new time',
+      value: ifLoaded(['upcoming'], upcoming.filter((a) => a.status === 'rescheduled').length),
+      note: failed === 'upcoming' ? unknown : 'Visits given a new time',
       icon: History,
     },
     {
       id: 'completed',
       label: 'Completed visits',
-      value: count('completed'),
-      note: 'Consultations you attended',
+      value: ifLoaded(['history'], count('completed')),
+      note: failed === 'history' ? unknown : 'Consultations you attended',
       icon: CalendarCheck,
     },
     {
       id: 'cancelled',
       label: 'Cancelled or missed',
-      value: count('cancelled', 'no_show'),
-      note: 'Cancelled or not attended',
+      value: ifLoaded(BOTH, count('cancelled', 'no_show')),
+      note: failed ? unknown : 'Cancelled or not attended',
       icon: CalendarX,
       tone: 'attention',
     },
     {
       id: 'total',
       label: 'All appointments',
-      value: rows.length,
-      note: 'Upcoming and past together',
+      value: ifLoaded(BOTH, rows.length),
+      note: failed ? unknown : 'Upcoming and past together',
       icon: CalendarDays,
     },
     {
       id: 'month',
       label: 'This month',
-      value: inMonth,
-      note: 'Visits dated this month',
+      value: ifLoaded(BOTH, inMonth),
+      note: failed ? unknown : 'Visits dated this month',
       icon: CalendarRange,
     },
   ];
@@ -191,8 +205,32 @@ export default function PatientAppointmentsPage() {
     ];
   }, []);
   const resource = usePortalList(loadAppointments, 'your appointments');
-  const stats = useMemo(() => appointmentStats(resource.items), [resource.items]);
+  const stats = useMemo(
+    () => appointmentStats(resource.items, failedTab),
+    [resource.items, failedTab],
+  );
   const tabCount = (t: Tab) => resource.items.filter((a) => a.tab === t).length;
+  // A list that failed has no count: "Upcoming (0)" would say there is nothing booked.
+  const tabOf = (id: Tab, label: string) =>
+    failedTab === id ? { id, label } : { id, label, count: tabCount(id) };
+  const failedHere = failedTab !== null && failedTab === tab;
+  const failedText =
+    failedTab === 'upcoming'
+      ? 'Your upcoming appointments could not be loaded.'
+      : 'Your past appointments could not be loaded.';
+  const retry = (
+    <button
+      type="button"
+      className="ui-btn ui-btn-neutral"
+      disabled={resource.loading}
+      onClick={() => {
+        void resource.refresh();
+      }}
+    >
+      <RefreshCw size={13} aria-hidden="true" className={resource.loading ? 'animate-spin' : ''} />
+      Retry
+    </button>
+  );
 
   const handleOpenPrescription = async (appointment: PatientAppointmentItem) => {
     if (!appointment.prescriptionId) return;
@@ -303,9 +341,10 @@ export default function PatientAppointmentsPage() {
             <>
               {failedTab && (
                 <Alert>
-                  {failedTab === 'upcoming'
-                    ? 'Your upcoming appointments could not be loaded. Please refresh to try again.'
-                    : 'Your past appointments could not be loaded. Please refresh to try again.'}
+                  <span className="flex flex-wrap items-center gap-2">
+                    {failedText} The figures that need them are shown as —.
+                    {retry}
+                  </span>
                 </Alert>
               )}
               <StatStrip label="Appointment summary" items={stats} loading={!resource.syncedAt} />
@@ -319,8 +358,8 @@ export default function PatientAppointmentsPage() {
         nounPlural="appointments"
         resource={resource}
         tabs={[
-          { id: 'upcoming', label: 'Upcoming', count: tabCount('upcoming') },
-          { id: 'history', label: 'Past & Cancelled', count: tabCount('history') },
+          tabOf('upcoming', 'Upcoming'),
+          tabOf('history', 'Past & Cancelled'),
         ]}
         activeTab={tab}
         onTabChange={(id) => setTab(id as Tab)}
@@ -349,12 +388,21 @@ export default function PatientAppointmentsPage() {
         nameOf={(a) => `${doctorOf(a)} · ${a.tokenNumber}`}
         view="own"
         onRowClick={setDetailTarget}
-        emptyTitle={tab === 'upcoming' ? 'No upcoming appointments' : 'No past appointments'}
-        emptyHint={
-          tab === 'upcoming'
-            ? 'Select an active doctor to book a consultation.'
-            : 'Completed or cancelled consultations will appear here.'
+        emptyTitle={
+          failedHere
+            ? failedText
+            : tab === 'upcoming'
+              ? 'No upcoming appointments'
+              : 'No past appointments'
         }
+        emptyHint={
+          failedHere
+            ? 'This list did not load, so it may not be empty. Try again.'
+            : tab === 'upcoming'
+              ? 'Select an active doctor to book a consultation.'
+              : 'Completed or cancelled consultations will appear here.'
+        }
+        {...(failedHere ? { emptyAction: retry } : {})}
         rowActions={(a) => {
           const isActiveUpcoming = a.tab === 'upcoming' && ACTIVE_STATUSES.includes(a.status);
           return (

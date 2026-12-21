@@ -45,7 +45,7 @@ import {
   prescriptionsApi,
 } from '../../features/prescriptions/api/prescriptionsApi';
 import ViewPrescriptionModal from '../../features/prescriptions/components/ViewPrescriptionModal';
-import { titleCase } from '../../lib/format';
+import { timeAgo, titleCase } from '../../lib/format';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../../utils/doctorAvatar';
 import { getErrorMessage } from '../../utils/errors';
 
@@ -204,6 +204,10 @@ export default function PatientDashboardPage() {
   const [historyAppointments, setHistoryAppointments] = useState<PatientAppointmentItem[]>([]);
   // Set when the upcoming list failed, so an empty schedule is not shown as 'no appointments'.
   const [upcomingError, setUpcomingError] = useState('');
+  const [historyError, setHistoryError] = useState('');
+  // When each list last loaded. A refresh that fails keeps what was shown, marked as stale.
+  const [upcomingLoadedAt, setUpcomingLoadedAt] = useState<number | null>(null);
+  const [historyLoadedAt, setHistoryLoadedAt] = useState<number | null>(null);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [admission, setAdmission] = useState<PatientAdmission | null>(null);
@@ -234,13 +238,24 @@ export default function PatientDashboardPage() {
       ]);
 
       if (meRes.status === 'fulfilled') setProfile(meRes.value);
-      if (upRes.status === 'fulfilled') setUpcomingAppointments(upRes.value);
+      if (upRes.status === 'fulfilled') {
+        setUpcomingAppointments(upRes.value);
+        setUpcomingLoadedAt(Date.now());
+      }
       setUpcomingError(
         upRes.status === 'rejected'
           ? getErrorMessage(upRes.reason, 'Unable to load your upcoming appointments.')
           : '',
       );
-      if (histRes.status === 'fulfilled') setHistoryAppointments(histRes.value);
+      if (histRes.status === 'fulfilled') {
+        setHistoryAppointments(histRes.value);
+        setHistoryLoadedAt(Date.now());
+      }
+      setHistoryError(
+        histRes.status === 'rejected'
+          ? getErrorMessage(histRes.reason, 'Unable to load your past appointments.')
+          : '',
+      );
       if (rxRes.status === 'fulfilled') setPrescriptions(rxRes.value);
       if (docRes.status === 'fulfilled') setDoctors(docRes.value);
       if (admRes.status === 'fulfilled') setAdmission(admRes.value?.current ?? null);
@@ -439,13 +454,39 @@ export default function PatientDashboardPage() {
     [],
   );
 
+  // A list whose refresh failed while older data is still on screen.
+  const upcomingStale = Boolean(upcomingError) && upcomingLoadedAt !== null;
+  const historyStale = Boolean(historyError) && historyLoadedAt !== null;
+  const loadedAgo = (at: number | null) => (at ? timeAgo(new Date(at).toISOString()) : '');
+  const appointmentsWarning = (() => {
+    if (!upcomingError && !historyError) return '';
+    const parts: string[] = [];
+    if (upcomingError) {
+      parts.push(
+        upcomingStale
+          ? `Your upcoming appointments could not be refreshed; those shown were loaded ${loadedAgo(upcomingLoadedAt)} and may be out of date.`
+          : 'Your upcoming appointments could not be loaded.',
+      );
+    }
+    if (historyError) {
+      parts.push(
+        historyStale
+          ? `Your past appointments could not be refreshed; those shown were loaded ${loadedAgo(historyLoadedAt)} and may be out of date.`
+          : 'Your past appointments could not be loaded.',
+      );
+    }
+    return parts.join(' ');
+  })();
+
   const stats: StatItem[] = [
     {
       id: 'upcoming',
       label: 'Upcoming visits',
       value: upcomingError ? null : statusCounts.upcoming,
       note: upcomingError
-        ? 'Could not load upcoming visits'
+        ? upcomingStale
+          ? 'Could not refresh: may be out of date'
+          : 'Could not load upcoming visits'
         : nextUpcomingAppointment
           ? `Next: ${nextUpcomingAppointment.date} at ${nextUpcomingAppointment.time}`
           : 'No upcoming consultations',
@@ -568,6 +609,24 @@ export default function PatientDashboardPage() {
       <StatStrip label="Your summary" items={stats} loading={syncedAt === null} />
 
       {error && <Alert>{error}</Alert>}
+      {!error && appointmentsWarning && (
+        <Alert>
+          <span className="flex flex-wrap items-center gap-2">
+            {appointmentsWarning}
+            <button
+              type="button"
+              className="ui-btn ui-btn-neutral"
+              disabled={loading}
+              onClick={() => {
+                void loadDashboard();
+              }}
+            >
+              <RefreshCw size={13} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
+              Retry
+            </button>
+          </span>
+        </Alert>
+      )}
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-2.5 pb-8">
         {/* Shown only while the patient is in hospital, above everything else. */}
@@ -862,9 +921,18 @@ export default function PatientDashboardPage() {
                   <h2 className="m-0 text-sm font-bold text-slate-900">Next Consultation</h2>
                 </div>
                 {nextUpcomingAppointment && (
-                  <Badge tone={STATUS_TONE[nextUpcomingAppointment.status] ?? 'blue'}>
-                    {titleCase(nextUpcomingAppointment.status.replace('_', ' '))}
-                  </Badge>
+                  <span className="flex items-center gap-1.5">
+                    {upcomingStale && (
+                      <Badge tone="amber">
+                        <span title={`Loaded ${loadedAgo(upcomingLoadedAt)}; the refresh failed.`}>
+                          May be out of date
+                        </span>
+                      </Badge>
+                    )}
+                    <Badge tone={STATUS_TONE[nextUpcomingAppointment.status] ?? 'blue'}>
+                      {titleCase(nextUpcomingAppointment.status.replace('_', ' '))}
+                    </Badge>
+                  </span>
                 )}
               </div>
 

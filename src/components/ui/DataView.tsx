@@ -305,6 +305,11 @@ export interface DataViewProps<T extends { id: string }> {
   /** Heading and hint of the empty state when there are no rows at all. */
   emptyTitle?: string;
   emptyHint?: string;
+  /**
+   * Replaces the button of that empty state (Create by default), e.g. Retry when the rows
+   * could not be loaded and an empty list would be wrong.
+   */
+  emptyAction?: ReactNode;
   /** Optional custom mobile card renderer for row items */
   renderMobileCard?: (
     item: T,
@@ -418,6 +423,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     scope,
     emptyTitle = `No ${nounPlural} yet`,
     emptyHint,
+    emptyAction,
   } = props;
   const isWorkspace = layout === 'workspace';
   const { items, loading, error, syncedAt, refresh } = resource;
@@ -1183,6 +1189,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           >
             Clear filters
           </button>
+        ) : emptyAction !== undefined ? (
+          emptyAction
         ) : onCreate && isCreateAllowed ? (
           <button
             type="button"
