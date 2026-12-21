@@ -79,15 +79,45 @@ const admissionPlace = (a: PatientAdmission) =>
 /** Statuses of a patient who is in a hospital bed: admitted, or admitted with discharge planned. */
 const IN_HOSPITAL: PatientAdmission['status'][] = ['Active', 'DischargeRequested'];
 
+/** The requests behind the dashboard's figures. Each can fail on its own. */
+const SOURCES = ['upcoming', 'history', 'prescriptions', 'doctors', 'admission'] as const;
+type Source = (typeof SOURCES)[number];
+
+const SOURCE_NAME: Record<Source, string> = {
+  upcoming: 'Your upcoming appointments',
+  history: 'Your past appointments',
+  prescriptions: 'Your prescriptions',
+  doctors: 'The available doctors',
+  admission: 'Your hospital stay details',
+};
+
+type ApptTab = 'upcoming' | 'completed' | 'cancelled' | 'all';
+
+/** The lists each appointments tab needs: the API returns finished visits only in the history. */
+const TAB_SOURCES: Record<ApptTab, readonly Source[]> = {
+  upcoming: ['upcoming'],
+  completed: ['history'],
+  cancelled: ['history'],
+  all: ['upcoming', 'history'],
+};
+
+/** A count as text; one that is not known is a dash, never 0. */
+const countText = (value: number | null) => value ?? '—';
+
+const loadedAgo = (at: number | undefined) => (at ? timeAgo(new Date(at).toISOString()) : '');
+
 const shortDate = (value: string) =>
   new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
 /** The patient's current hospital stay, prominent at the top of the dashboard. */
 function CurrentAdmissionCard({
   admission: a,
+  stale,
   onView,
 }: {
   admission: PatientAdmission;
+  /** The last refresh failed, so the stay may have changed since. */
+  stale: boolean;
   onView: () => void;
 }) {
   const days = admissionDays(a);
@@ -132,6 +162,7 @@ function CurrentAdmissionCard({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="m-0 text-sm font-bold text-slate-900">You are currently admitted</h2>
               <Badge tone={discharging ? 'amber' : 'green'}>{a.status_label}</Badge>
+              {stale && <Badge tone="amber">May be out of date</Badge>}
             </div>
             <p className="m-0 mt-0.5 text-[11.5px] text-slate-600">
               <span className="font-mono font-semibold text-slate-800">{a.admission_number}</span>
@@ -202,20 +233,16 @@ export default function PatientDashboardPage() {
   const [profile, setProfile] = useState<PatientPortalProfile | null>(null);
   const [upcomingAppointments, setUpcomingAppointments] = useState<PatientAppointmentItem[]>([]);
   const [historyAppointments, setHistoryAppointments] = useState<PatientAppointmentItem[]>([]);
-  // Set when the upcoming list failed, so an empty schedule is not shown as 'no appointments'.
-  const [upcomingError, setUpcomingError] = useState('');
-  const [historyError, setHistoryError] = useState('');
-  // When each list last loaded. A refresh that fails keeps what was shown, marked as stale.
-  const [upcomingLoadedAt, setUpcomingLoadedAt] = useState<number | null>(null);
-  const [historyLoadedAt, setHistoryLoadedAt] = useState<number | null>(null);
+  // Error text of each source whose last request failed: its figures are then unknown, not 0.
+  const [failures, setFailures] = useState<Partial<Record<Source, string>>>({});
+  // When each source last loaded. A refresh that fails keeps what was shown, marked as stale.
+  const [loadedAt, setLoadedAt] = useState<Partial<Record<Source, number>>>({});
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [admission, setAdmission] = useState<PatientAdmission | null>(null);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
 
-  const [apptTab, setApptTab] = useState<'upcoming' | 'completed' | 'cancelled' | 'all'>(
-    'upcoming',
-  );
+  const [apptTab, setApptTab] = useState<ApptTab>('upcoming');
   const [apptSearch, setApptSearch] = useState('');
 
   const [rescheduleTarget, setRescheduleTarget] = useState<PatientAppointmentItem | null>(null);
@@ -238,28 +265,36 @@ export default function PatientDashboardPage() {
       ]);
 
       if (meRes.status === 'fulfilled') setProfile(meRes.value);
-      if (upRes.status === 'fulfilled') {
-        setUpcomingAppointments(upRes.value);
-        setUpcomingLoadedAt(Date.now());
-      }
-      setUpcomingError(
-        upRes.status === 'rejected'
-          ? getErrorMessage(upRes.reason, 'Unable to load your upcoming appointments.')
-          : '',
-      );
-      if (histRes.status === 'fulfilled') {
-        setHistoryAppointments(histRes.value);
-        setHistoryLoadedAt(Date.now());
-      }
-      setHistoryError(
-        histRes.status === 'rejected'
-          ? getErrorMessage(histRes.reason, 'Unable to load your past appointments.')
-          : '',
-      );
+      if (upRes.status === 'fulfilled') setUpcomingAppointments(upRes.value);
+      if (histRes.status === 'fulfilled') setHistoryAppointments(histRes.value);
       if (rxRes.status === 'fulfilled') setPrescriptions(rxRes.value);
       if (docRes.status === 'fulfilled') setDoctors(docRes.value);
       if (admRes.status === 'fulfilled') setAdmission(admRes.value?.current ?? null);
-      setSyncedAt(Date.now());
+
+      const results: Record<Source, PromiseSettledResult<unknown>> = {
+        upcoming: upRes,
+        history: histRes,
+        prescriptions: rxRes,
+        doctors: docRes,
+        admission: admRes,
+      };
+      const finishedAt = Date.now();
+      const failed: Partial<Record<Source, string>> = {};
+      const loaded: Partial<Record<Source, number>> = {};
+      for (const source of SOURCES) {
+        const result = results[source];
+        if (result.status === 'rejected') {
+          failed[source] = getErrorMessage(
+            result.reason,
+            `${SOURCE_NAME[source]} could not be loaded.`,
+          );
+        } else {
+          loaded[source] = finishedAt;
+        }
+      }
+      setFailures(failed);
+      setLoadedAt((before) => ({ ...before, ...loaded }));
+      setSyncedAt(finishedAt);
 
       if (
         upRes.status === 'rejected' &&
@@ -454,42 +489,53 @@ export default function PatientDashboardPage() {
     [],
   );
 
-  // A list whose refresh failed while older data is still on screen.
-  const upcomingStale = Boolean(upcomingError) && upcomingLoadedAt !== null;
-  const historyStale = Boolean(historyError) && historyLoadedAt !== null;
-  const loadedAgo = (at: number | null) => (at ? timeAgo(new Date(at).toISOString()) : '');
-  const appointmentsWarning = (() => {
-    if (!upcomingError && !historyError) return '';
-    const parts: string[] = [];
-    if (upcomingError) {
-      parts.push(
-        upcomingStale
-          ? `Your upcoming appointments could not be refreshed; those shown were loaded ${loadedAgo(upcomingLoadedAt)} and may be out of date.`
-          : 'Your upcoming appointments could not be loaded.',
-      );
-    }
-    if (historyError) {
-      parts.push(
-        historyStale
-          ? `Your past appointments could not be refreshed; those shown were loaded ${loadedAgo(historyLoadedAt)} and may be out of date.`
-          : 'Your past appointments could not be loaded.',
-      );
-    }
-    return parts.join(' ');
-  })();
+  // A source whose refresh failed while older data is still on screen.
+  const isStale = (source: Source) =>
+    failures[source] !== undefined && loadedAt[source] !== undefined;
+  const upcomingStale = isStale('upcoming');
+  const failureWarning = SOURCES.filter((source) => failures[source] !== undefined)
+    .map((source) =>
+      isStale(source)
+        ? `${SOURCE_NAME[source]} could not be refreshed; those shown were loaded ${loadedAgo(loadedAt[source])} and may be out of date.`
+        : `${SOURCE_NAME[source]} could not be loaded.`,
+    )
+    .join(' ');
+
+  /** A figure, or null (unknown) when a source it is counted from failed. */
+  const known = (value: number, needs: readonly Source[]) =>
+    needs.some((source) => failures[source] !== undefined) ? null : value;
+  /** The note under a figure: why it is unknown, else `note`. */
+  const noteFor = (source: Source, what: string, note: string) =>
+    failures[source] === undefined
+      ? note
+      : isStale(source)
+        ? 'Could not refresh: may be out of date'
+        : `Could not load ${what}`;
+  const counts = {
+    upcoming: known(statusCounts.upcoming, TAB_SOURCES.upcoming),
+    rescheduled: known(statusCounts.rescheduled, TAB_SOURCES.upcoming),
+    completed: known(statusCounts.completed, TAB_SOURCES.completed),
+    cancelled: known(statusCounts.cancelled, TAB_SOURCES.cancelled),
+    all: known(allAppointments.length, TAB_SOURCES.all),
+  };
+  /** Why the open appointments tab may be missing rows; empty when everything it needs loaded. */
+  const tabFailure = TAB_SOURCES[apptTab]
+    .map((source) => failures[source])
+    .filter(Boolean)
+    .join(' ');
 
   const stats: StatItem[] = [
     {
       id: 'upcoming',
       label: 'Upcoming visits',
-      value: upcomingError ? null : statusCounts.upcoming,
-      note: upcomingError
-        ? upcomingStale
-          ? 'Could not refresh: may be out of date'
-          : 'Could not load upcoming visits'
-        : nextUpcomingAppointment
+      value: counts.upcoming,
+      note: noteFor(
+        'upcoming',
+        'upcoming visits',
+        nextUpcomingAppointment
           ? `Next: ${nextUpcomingAppointment.date} at ${nextUpcomingAppointment.time}`
           : 'No upcoming consultations',
+      ),
       icon: CalendarClock,
       onSelect: () => {
         void navigate('/patient/appointments');
@@ -498,11 +544,14 @@ export default function PatientDashboardPage() {
     {
       id: 'completed',
       label: 'Completed visits',
-      value: statusCounts.completed,
-      note:
+      value: counts.completed,
+      note: noteFor(
+        'history',
+        'past visits',
         statusCounts.cancelled > 0
           ? `${statusCounts.cancelled} cancelled or missed`
           : 'Past consultations completed',
+      ),
       icon: CheckCircle2,
       onSelect: () => {
         void navigate('/patient/appointments');
@@ -511,8 +560,8 @@ export default function PatientDashboardPage() {
     {
       id: 'cancelled',
       label: 'Cancelled or missed',
-      value: statusCounts.cancelled,
-      note: 'Visits that did not happen',
+      value: counts.cancelled,
+      note: noteFor('history', 'past visits', 'Visits that did not happen'),
       icon: CalendarX,
       tone: 'attention',
       onSelect: () => {
@@ -522,10 +571,14 @@ export default function PatientDashboardPage() {
     {
       id: 'prescriptions',
       label: 'Prescriptions',
-      value: prescriptions.length,
-      note: nextFollowUp?.follow_up_date
-        ? `Follow-up due: ${nextFollowUp.follow_up_date}`
-        : `${activePrescriptionsCount} active`,
+      value: known(prescriptions.length, ['prescriptions']),
+      note: noteFor(
+        'prescriptions',
+        'prescriptions',
+        nextFollowUp?.follow_up_date
+          ? `Follow-up due: ${nextFollowUp.follow_up_date}`
+          : `${activePrescriptionsCount} active`,
+      ),
       icon: FileText,
       tone: nextFollowUp?.follow_up_date ? 'attention' : 'accent',
       onSelect: () => {
@@ -535,10 +588,12 @@ export default function PatientDashboardPage() {
     {
       id: 'admission',
       label: 'Hospital stay',
-      value: admission ? admissionDays(admission) : null,
-      note: admission
-        ? `${admission.status_label} · ${admissionPlace(admission)}`
-        : 'Not admitted now',
+      value: admission && failures.admission === undefined ? admissionDays(admission) : null,
+      note: noteFor(
+        'admission',
+        'your hospital stay',
+        admission ? `${admission.status_label} · ${admissionPlace(admission)}` : 'Not admitted now',
+      ),
       icon: BedDouble,
       tone: admission?.status === 'DischargeRequested' ? 'attention' : 'accent',
       onSelect: () => {
@@ -548,8 +603,8 @@ export default function PatientDashboardPage() {
     {
       id: 'doctors',
       label: 'Available doctors',
-      value: doctors.length,
-      note: 'Open for booking',
+      value: known(doctors.length, ['doctors']),
+      note: noteFor('doctors', 'doctors', 'Open for booking'),
       icon: Stethoscope,
       onSelect: () => {
         void navigate('/patient/doctors');
@@ -609,10 +664,10 @@ export default function PatientDashboardPage() {
       <StatStrip label="Your summary" items={stats} loading={syncedAt === null} />
 
       {error && <Alert>{error}</Alert>}
-      {!error && appointmentsWarning && (
+      {!error && failureWarning && (
         <Alert>
           <span className="flex flex-wrap items-center gap-2">
-            {appointmentsWarning}
+            {failureWarning}
             <button
               type="button"
               className="ui-btn ui-btn-neutral"
@@ -633,6 +688,7 @@ export default function PatientDashboardPage() {
         {admission && IN_HOSPITAL.includes(admission.status) && (
           <CurrentAdmissionCard
             admission={admission}
+            stale={isStale('admission')}
             onView={() => {
               void navigate('/patient/admission');
             }}
@@ -676,16 +732,18 @@ export default function PatientDashboardPage() {
               {/* Status Tabs & Search */}
               <div className="flex flex-col justify-between gap-2.5 pt-3 sm:flex-row sm:items-center">
                 <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                  {[
-                    { id: 'upcoming', label: 'Upcoming', count: statusCounts.upcoming },
-                    { id: 'completed', label: 'Completed', count: statusCounts.completed },
-                    { id: 'cancelled', label: 'Cancelled', count: statusCounts.cancelled },
-                    { id: 'all', label: 'All', count: allAppointments.length },
-                  ].map((t) => (
+                  {(
+                    [
+                      { id: 'upcoming', label: 'Upcoming' },
+                      { id: 'completed', label: 'Completed' },
+                      { id: 'cancelled', label: 'Cancelled' },
+                      { id: 'all', label: 'All' },
+                    ] as const
+                  ).map((t) => (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setApptTab(t.id as typeof apptTab)}
+                      onClick={() => setApptTab(t.id)}
                       className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
                         apptTab === t.id
                           ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
@@ -700,7 +758,7 @@ export default function PatientDashboardPage() {
                             : 'bg-slate-100 text-slate-600'
                         }`}
                       >
-                        {t.count}
+                        {countText(counts[t.id])}
                       </span>
                     </button>
                   ))}
@@ -773,8 +831,8 @@ export default function PatientDashboardPage() {
                     );
                   }}
                   emptyState={
-                    apptTab === 'upcoming' && upcomingError ? (
-                      <Alert>{upcomingError}</Alert>
+                    tabFailure ? (
+                      <Alert>{tabFailure}</Alert>
                     ) : (
                       <div className="space-y-2 py-8 text-center">
                         <div className="text-xs font-semibold text-slate-700">
@@ -822,7 +880,11 @@ export default function PatientDashboardPage() {
                 </button>
               </div>
 
-              {prescriptions.length === 0 ? (
+              {prescriptions.length === 0 && failures.prescriptions ? (
+                <div className="pt-3">
+                  <Alert>{failures.prescriptions}</Alert>
+                </div>
+              ) : prescriptions.length === 0 ? (
                 <div className="space-y-1 py-8 text-center">
                   <FileText size={28} className="mx-auto text-slate-300" />
                   <div className="text-xs font-semibold text-slate-600">No prescriptions yet</div>
@@ -924,7 +986,7 @@ export default function PatientDashboardPage() {
                   <span className="flex items-center gap-1.5">
                     {upcomingStale && (
                       <Badge tone="amber">
-                        <span title={`Loaded ${loadedAgo(upcomingLoadedAt)}; the refresh failed.`}>
+                        <span title={`Loaded ${loadedAgo(loadedAt.upcoming)}; the refresh failed.`}>
                           May be out of date
                         </span>
                       </Badge>
@@ -999,8 +1061,8 @@ export default function PatientDashboardPage() {
                     </button>
                   </div>
                 </div>
-              ) : upcomingError ? (
-                <Alert>{upcomingError}</Alert>
+              ) : failures.upcoming ? (
+                <Alert>{failures.upcoming}</Alert>
               ) : (
                 <div className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50 p-4 text-center">
                   <div className="text-xs font-semibold text-slate-700">
@@ -1024,19 +1086,27 @@ export default function PatientDashboardPage() {
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div className="rounded-lg border border-slate-200/70 bg-slate-50 p-2 text-xs">
                   <div className="text-[10.5px] text-slate-500">Upcoming</div>
-                  <div className="text-sm font-bold text-blue-700">{statusCounts.upcoming}</div>
+                  <div className="text-sm font-bold text-blue-700">
+                    {countText(counts.upcoming)}
+                  </div>
                 </div>
                 <div className="rounded-lg border border-slate-200/70 bg-slate-50 p-2 text-xs">
                   <div className="text-[10.5px] text-slate-500">Rescheduled</div>
-                  <div className="text-sm font-bold text-amber-700">{statusCounts.rescheduled}</div>
+                  <div className="text-sm font-bold text-amber-700">
+                    {countText(counts.rescheduled)}
+                  </div>
                 </div>
                 <div className="rounded-lg border border-slate-200/70 bg-slate-50 p-2 text-xs">
                   <div className="text-[10.5px] text-slate-500">Completed</div>
-                  <div className="text-sm font-bold text-emerald-700">{statusCounts.completed}</div>
+                  <div className="text-sm font-bold text-emerald-700">
+                    {countText(counts.completed)}
+                  </div>
                 </div>
                 <div className="rounded-lg border border-slate-200/70 bg-slate-50 p-2 text-xs">
                   <div className="text-[10.5px] text-slate-500">Cancelled</div>
-                  <div className="text-sm font-bold text-rose-700">{statusCounts.cancelled}</div>
+                  <div className="text-sm font-bold text-rose-700">
+                    {countText(counts.cancelled)}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1064,7 +1134,9 @@ export default function PatientDashboardPage() {
                 </button>
               </div>
 
-              {doctors.length === 0 ? (
+              {doctors.length === 0 && failures.doctors ? (
+                <Alert>{failures.doctors}</Alert>
+              ) : doctors.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-500">
                   No active doctors available right now.
                 </div>

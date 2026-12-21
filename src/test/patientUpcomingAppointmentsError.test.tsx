@@ -95,8 +95,8 @@ describe('patient portal – upcoming appointments that fail to load', () => {
 
     // "Upcoming (0)" and "No upcoming appointments" would say nothing is booked.
     expect(screen.getByRole('button', { name: 'Upcoming' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Upcomings*0/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Past & Cancelleds*1/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Upcoming\s*0/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Past & Cancelled\s*1/ })).toBeInTheDocument();
     expect(screen.queryByText('No upcoming appointments')).toBeNull();
     // Figures that need the failed list are unknown, not 0.
     const summary = screen.getByRole('list', { name: 'Appointment summary' });
@@ -105,7 +105,7 @@ describe('patient portal – upcoming appointments that fail to load', () => {
     // Retry loads it again; once it loads, the count and the visit are back.
     serve([nextVisit]);
     fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
-    expect(await screen.findByRole('button', { name: /^Upcomings*1/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Upcoming\s*1/ })).toBeInTheDocument();
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
   });
 

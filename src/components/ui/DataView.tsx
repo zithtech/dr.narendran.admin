@@ -17,6 +17,7 @@ import {
   SearchX,
   SlidersHorizontal,
   Trash2,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -306,10 +307,13 @@ export interface DataViewProps<T extends { id: string }> {
   emptyTitle?: string;
   emptyHint?: string;
   /**
-   * Replaces the button of that empty state (Create by default), e.g. Retry when the rows
-   * could not be loaded and an empty list would be wrong.
+   * Set when the rows of the current view could not be loaded. Shown in place of both the
+   * "nothing yet" and the "no matching rows" states, which would be wrong: rows of another
+   * tab, a search or a filter do not explain why this view is empty.
    */
-  emptyAction?: ReactNode;
+  loadFailure?: { title: string; hint: string; action?: ReactNode } | undefined;
+  /** Part of the list could not be loaded, so the total number of rows is not shown. */
+  totalUnknown?: boolean;
   /** Optional custom mobile card renderer for row items */
   renderMobileCard?: (
     item: T,
@@ -423,7 +427,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     scope,
     emptyTitle = `No ${nounPlural} yet`,
     emptyHint,
-    emptyAction,
+    loadFailure,
+    totalUnknown = false,
   } = props;
   const isWorkspace = layout === 'workspace';
   const { items, loading, error, syncedAt, refresh } = resource;
@@ -1164,7 +1169,16 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     );
   };
 
-  const emptyState = (
+  const emptyState = loadFailure ? (
+    <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
+      <div className="p-2.5 rounded-full bg-amber-50 text-amber-600">
+        <TriangleAlert size={22} aria-hidden="true" />
+      </div>
+      <strong className="text-xs font-semibold text-slate-700">{loadFailure.title}</strong>
+      <span className="text-[11px] text-slate-500 max-w-sm">{loadFailure.hint}</span>
+      {loadFailure.action && <div className="mt-1.5">{loadFailure.action}</div>}
+    </div>
+  ) : (
     <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
       <div className="p-2.5 rounded-full bg-slate-50 text-slate-400">
         {hasData ? <SearchX size={22} /> : <Icon size={22} />}
@@ -1189,8 +1203,6 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           >
             Clear filters
           </button>
-        ) : emptyAction !== undefined ? (
-          emptyAction
         ) : onCreate && isCreateAllowed ? (
           <button
             type="button"
@@ -1405,8 +1417,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   onReset={resetPopoverFilters}
                   summary={
                     <>
-                      <strong className="text-slate-900">{matchCount}</strong> of {overallCount}{' '}
-                      {nounPlural} shown
+                      <strong className="text-slate-900">{matchCount}</strong>
+                      {totalUnknown ? '' : ` of ${overallCount}`} {nounPlural} shown
                     </>
                   }
                 />
@@ -1516,7 +1528,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             back={back}
             tag={titleTag}
             plainTitle={plainTitle}
-            count={syncedAt ? overallCount : null}
+            count={syncedAt && !totalUnknown ? overallCount : null}
             syncedLabel={syncedLabel}
             actions={headerActions}
             primaryAction={
@@ -1747,8 +1759,13 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             chips={chips}
             summary={
               <>
-                Showing <strong className="text-slate-900">{matchCount}</strong> of{' '}
-                <strong className="text-slate-900">{overallCount}</strong>
+                Showing <strong className="text-slate-900">{matchCount}</strong>
+                {!totalUnknown && (
+                  <>
+                    {' of '}
+                    <strong className="text-slate-900">{overallCount}</strong>
+                  </>
+                )}
               </>
             }
             onClearAll={clearAll}
