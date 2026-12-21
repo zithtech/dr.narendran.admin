@@ -30,6 +30,7 @@ import { Alert, Badge, StatusDot } from '../../components/ui/primitives';
 import type { Appointment } from '../../types/appointment';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../../utils/doctorAvatar';
 import { getErrorMessage } from '../../utils/errors';
+import { useImageFailure } from '../../hooks/useImageFailure';
 import { useMediaToken } from '../../hooks/useMediaToken';
 
 const COMMON_PURPOSES = [
@@ -67,7 +68,8 @@ export default function PatientBookAppointmentPage() {
   const [patientNote, setPatientNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [bookedAppointment, setBookedAppointment] = useState<Appointment | null>(null);
-  const [imgError, setImgError] = useState(false);
+  const rawImg = doctor ? resolveImageUrl(doctor.profile_image_url || (doctor as any).profileImageUrl) : null;
+  const { failed: imgFailed, onImageError } = useImageFailure(rawImg);
 
   const loadSlots = useCallback(
     async (baseDate: string, locationFilter: string, keepSelectedDate = true) => {
@@ -108,7 +110,6 @@ export default function PatientBookAppointmentPage() {
 
   useEffect(() => {
     setLoading(true);
-    setImgError(false);
     void loadSlots(todayStr, 'all', false);
   }, [doctorId]);
 
@@ -299,8 +300,7 @@ export default function PatientBookAppointmentPage() {
     );
   }
 
-  const rawImg = doctor ? resolveImageUrl(doctor.profile_image_url || (doctor as any).profileImageUrl) : null;
-  const displayAvatar = rawImg && !imgError ? rawImg : getDoctorDefaultAvatar(doctor);
+  const displayAvatar = rawImg && !imgFailed ? rawImg : getDoctorDefaultAvatar(doctor);
 
   return (
     <div className="ui-page space-y-4">
@@ -331,7 +331,7 @@ export default function PatientBookAppointmentPage() {
             <img
               src={displayAvatar}
               alt={doctor.name}
-              onError={() => setImgError(true)}
+              onError={onImageError}
               className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-50"
             />
             <div className="min-w-0">

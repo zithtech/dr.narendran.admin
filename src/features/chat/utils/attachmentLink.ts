@@ -1,4 +1,3 @@
-import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import { chatApi } from '../api/chatApi';
 import type { ChatMessage } from '../types/chat';
 
@@ -24,13 +23,17 @@ export function isLinkExpired(url: string): boolean {
   }
 }
 
-/** A new link for the message's file, or null when there is none (e.g. not sent yet). */
+/**
+ * A new link for the message's file, or null when there is none (e.g. not sent yet).
+ * It is returned as the server gave it: pass it through resolveImageUrl each time
+ * it is used, so that one of our proxy URLs carries the media token of that moment.
+ */
 export async function fetchFreshLink(message: ChatMessage): Promise<string | null> {
   const conversationId = message.conversation_id || message.conversationId;
   if (!conversationId || !message.id) return null;
   try {
     const { downloadUrl } = await chatApi.getAttachmentDownloadUrl(conversationId, message.id);
-    return resolveImageUrl(downloadUrl);
+    return downloadUrl || null;
   } catch {
     return null;
   }

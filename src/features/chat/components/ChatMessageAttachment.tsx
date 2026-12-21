@@ -7,13 +7,14 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 
+import { useImageFailure } from '../../../hooks/useImageFailure';
+import { useMediaToken } from '../../../hooks/useMediaToken';
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import type { AttachmentCategory, ChatMessage } from '../types/chat';
 import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
 import { formatFileSize, getFileCategory } from '../utils/attachmentUtils';
 import { ChatImageLightboxModal } from './ChatImageLightboxModal';
 import { ChatVoiceMessagePlayer } from './ChatVoiceMessagePlayer';
-import { useMediaToken } from '../../../hooks/useMediaToken';
 
 export interface ChatMessageAttachmentProps {
   message: ChatMessage;
@@ -42,10 +43,14 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
   // Re-render with each new media token, so the image URLs built here carry it.
   useMediaToken();
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [imageError, setImageError] = useState(false);
   const [freshLink, setFreshLink] = useState<{ from: string; url: string } | null>(null);
 
   const rawUrl = message.attachment_url || message.attachmentUrl;
+  // A fetched link is only used until the message itself brings a newer one. Resolved on
+  // every render, whichever it is, so that a proxy URL always has the current media token.
+  const currentUrl = (freshLink?.from === rawUrl ? freshLink?.url : rawUrl) ?? '';
+  const resolvedUrl = resolveImageUrl(currentUrl) ?? currentUrl;
+  const { failed: imageError, markFailed } = useImageFailure(resolvedUrl);
   const fileName =
     message.attachment_name ||
     message.attachmentName ||
@@ -69,20 +74,17 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
     return null;
   }
 
-  // A fetched link is only used until the message itself brings a newer one.
-  const resolvedUrl = freshLink?.from === rawUrl ? freshLink.url : resolveImageUrl(rawUrl) || rawUrl;
-
   const renewUrl = async (): Promise<string> => {
     const url = await fetchFreshLink(message);
     if (!url) return resolvedUrl;
     setFreshLink({ from: rawUrl, url });
-    return url;
+    return resolveImageUrl(url) ?? url;
   };
 
   const handleImageError = async () => {
     const url = isLinkExpired(resolvedUrl) ? await fetchFreshLink(message) : null;
     if (url) setFreshLink({ from: rawUrl, url });
-    else setImageError(true);
+    else markFailed(resolvedUrl);
   };
 
   const category = getFileCategory(fileName, fileType);

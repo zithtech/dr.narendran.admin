@@ -3,10 +3,14 @@ import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '../../../utils/appUrl';
 import type { ChatMessage, SendMessagePayload } from '../types/chat';
 
+/** A second disconnect by the server within this time is not followed by a reconnect. */
+const RECONNECT_ONCE_WITHIN_MS = 30_000;
+
 class ChatSocketService {
   private socket: Socket | null = null;
   private currentToken: string | null = null;
   private activeConversationId: string | null = null;
+  private lastServerDisconnect = 0;
   private eventHandlers: Map<string, Set<(...args: any[]) => void>> = new Map();
 
   public connect(): Socket | null {
@@ -70,8 +74,18 @@ class ChatSocketService {
         }
       }
 
-      this.socket.on('disconnect', () => {
-        // Disconnected
+      // The server ends a connection when the account's role changed or its session is over,
+      // and socket.io does not reconnect after that by itself. Try once: a changed account
+      // connects with its new role, and one that is signed out is refused.
+      const socket = this.socket;
+      socket.on('disconnect', (reason) => {
+        if (reason !== 'io server disconnect') return;
+        const now = Date.now();
+        if (now - this.lastServerDisconnect < RECONNECT_ONCE_WITHIN_MS) return;
+        this.lastServerDisconnect = now;
+        setTimeout(() => {
+          if (this.socket === socket && !socket.active) socket.connect();
+        }, 1000);
       });
 
       this.socket.on('connect_error', (err: any) => {

@@ -56,14 +56,19 @@ export function ImageCropModal({
     }
   }, [imageSrc, mediaToken]);
 
-  // Reset controls whenever modal opens or image changes
+  // Reset controls whenever modal opens or image changes. Not on displaySrc: that
+  // also changes when the media token is renewed, in the middle of an adjustment.
   useEffect(() => {
     if (isOpen) {
       setZoom(1.0);
       setRotation(0);
       setPosition({ x: 0, y: 0 });
       setIsDragging(false);
+    }
+  }, [isOpen, imageSrc]);
 
+  useEffect(() => {
+    if (isOpen) {
       // Immediately detect if image is already cached in browser
       if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
         setNaturalSize({

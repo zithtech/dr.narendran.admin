@@ -43,6 +43,7 @@ import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
 import type { Doctor } from '../components/DoctorModal';
 import { getUploadSizeError } from '../utils/uploadLimits';
+import { useImageFailure } from '../hooks/useImageFailure';
 import { useMediaToken } from '../hooks/useMediaToken';
 
 interface Slot {
@@ -103,11 +104,10 @@ export default function DoctorProfilePage() {
   const [doctor, setDoctor] = useState<Doctor | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [imgError, setImgError] = useState(false);
 
-  useEffect(() => {
-    setImgError(false);
-  }, [doctor?.id, doctor?.profile_image_url, (doctor as any)?.profileImageUrl]);
+  const rawImage = doctor?.profile_image_url || (doctor as any)?.profileImageUrl;
+  const resolvedPhoto = resolveImageUrl(rawImage);
+  const { failed: photoFailed, onImageError } = useImageFailure(resolvedPhoto);
 
   // Availability slots
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -357,7 +357,7 @@ export default function DoctorProfilePage() {
 
       await api.put('/doctors/me', { profile_image_url: uploadedUrl });
       message.success('Profile photo updated successfully!');
-      setImgError(false);
+
       fetchDoctorProfile();
     } catch (err: any) {
       console.error('Failed to upload doctor photo:', err);
@@ -446,10 +446,8 @@ export default function DoctorProfilePage() {
 
   // Resolved Avatar image
   const defaultAvatar = getDoctorDefaultAvatar(doctor);
-  const rawImage = doctor?.profile_image_url || (doctor as any)?.profileImageUrl;
-  const resolvedPhoto = resolveImageUrl(rawImage);
-  const hasCustomPhoto = Boolean(resolvedPhoto && !imgError);
-  const displayPhotoSrc = !resolvedPhoto || imgError ? defaultAvatar : resolvedPhoto;
+  const hasCustomPhoto = Boolean(resolvedPhoto && !photoFailed);
+  const displayPhotoSrc = !resolvedPhoto || photoFailed ? defaultAvatar : resolvedPhoto;
 
   // Group slots by day of week
   const slotsByDay = useMemo(() => {
@@ -586,7 +584,7 @@ export default function DoctorProfilePage() {
                 src={displayPhotoSrc}
                 alt={doctor.name || 'Doctor'}
                 className={`doctor-card-photo ${!hasCustomPhoto ? 'doctor-card-photo-default' : ''}`}
-                onError={() => setImgError(true)}
+                onError={onImageError}
               />
 
               {/* Inline Photo Overlay Controls */}

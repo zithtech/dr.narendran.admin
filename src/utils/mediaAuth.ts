@@ -8,9 +8,10 @@ import { type PortalSession, SESSION_TOKEN_KEYS, sessionForPath } from './portal
  *
  * That token is never the login (session) token: a URL is kept by server and
  * proxy logs and by browser history. It is a media token from
- * POST /auth/media-token (see utils/mediaToken.ts): valid about an hour, only on
- * the media endpoints, and revoked with the session. It is fetched with the
- * page's own session and cached per session (in memory and sessionStorage).
+ * POST /auth/media-token (see utils/mediaToken.ts): short-lived, valid only on
+ * the media endpoints and only for images. It is fetched with the page's own
+ * session, cached per session (in memory and sessionStorage), and forgotten when
+ * that session ends.
  *
  * A token in a URL goes to whatever host that URL names, so it is added only
  * after the URL has been parsed and shown to be one of our own media endpoints:
@@ -59,9 +60,13 @@ interface CachedMediaToken {
   expiresAt: number;
   /** Identifies the session token it was issued to (see ownerOf). */
   owner: string;
+  /** How long it was issued for. */
+  lifetimeMs?: number;
 }
 
 const MEDIA_TOKEN_STORAGE_PREFIX = 'mediaToken:';
+/** A token is renewed with this much time left, or half its lifetime if that is less. */
+const MAX_REFRESH_BELOW_MS = 30 * 60_000;
 /** A media token with this much time left, or less, is not put in new URLs. */
 const MIN_USABLE_MS = 60_000;
 const cachedMediaTokens = new Map<PortalSession, CachedMediaToken>();
@@ -72,7 +77,9 @@ const cachedMediaTokens = new Map<PortalSession, CachedMediaToken>();
  * they subscribe here (see hooks/useMediaToken) and rebuild their URLs.
  */
 const mediaTokenListeners = new Set<() => void>();
-let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+const expiryTimers = new Map<PortalSession, ReturnType<typeof setTimeout>>();
+/** How often each session's tokens were cleared; see mediaTokenEpoch. */
+const epochs = new Map<PortalSession, number>();
 
 /** Calls `listener` whenever the media token that URLs should carry may have changed. */
 export function subscribeMediaToken(listener: () => void): () => void {
@@ -87,10 +94,15 @@ function notifyMediaTokenChange(): void {
 }
 
 /** Tells subscribers when a token stops being put in new URLs, so they drop it too. */
-function scheduleExpiryNotice(expiresAt: number): void {
-  if (expiryTimer !== undefined) clearTimeout(expiryTimer);
+function scheduleExpiryNotice(session: PortalSession, expiresAt: number): void {
+  cancelExpiryNotice(session);
   const delay = expiresAt - MIN_USABLE_MS - Date.now();
-  expiryTimer = delay > 0 ? setTimeout(notifyMediaTokenChange, delay) : undefined;
+  if (delay > 0) expiryTimers.set(session, setTimeout(notifyMediaTokenChange, delay));
+}
+
+function cancelExpiryNotice(session: PortalSession): void {
+  clearTimeout(expiryTimers.get(session));
+  expiryTimers.delete(session);
 }
 
 /** The tail of a session token (its signature): enough to tell sessions apart, never the token. */
@@ -120,6 +132,7 @@ function readCachedMediaToken(session: PortalSession): CachedMediaToken | null {
     ) {
       const entry = parsed as CachedMediaToken;
       cachedMediaTokens.set(session, entry);
+      scheduleExpiryNotice(session, entry.expiresAt);
       return entry;
     }
   } catch {
@@ -135,16 +148,39 @@ export function mediaTokenRemainingMs(session: PortalSession, sessionToken: stri
   return Math.max(0, entry.expiresAt - Date.now());
 }
 
+/** Whether this session needs a new media token: it has none, or not enough time left. */
+export function needsMediaToken(session: PortalSession, sessionToken: string): boolean {
+  const remaining = mediaTokenRemainingMs(session, sessionToken);
+  const lifetime = readCachedMediaToken(session)?.lifetimeMs ?? Infinity;
+  return remaining <= Math.min(MAX_REFRESH_BELOW_MS, lifetime / 2);
+}
+
+/**
+ * Changes each time the session's media tokens are cleared (sign-out, sign-in).
+ * A request notes it when it starts, so that an answer arriving after a clear can
+ * be recognised and dropped.
+ */
+export function mediaTokenEpoch(session: PortalSession): number {
+  return epochs.get(session) ?? 0;
+}
+
+/** Whether `sessionToken` is still the login of that portal, in this or any other tab. */
+export function isSignedInWith(session: PortalSession, sessionToken: string): boolean {
+  return localStorage.getItem(SESSION_TOKEN_KEYS[session]) === sessionToken;
+}
+
 export function storeMediaToken(
   session: PortalSession,
   sessionToken: string,
   token: string,
   expiresInSeconds: number,
 ): void {
-  const entry = {
+  const lifetimeMs = expiresInSeconds * 1000;
+  const entry: CachedMediaToken = {
     token,
-    expiresAt: Date.now() + expiresInSeconds * 1000,
+    expiresAt: Date.now() + lifetimeMs,
     owner: ownerOf(sessionToken),
+    lifetimeMs,
   };
   cachedMediaTokens.set(session, entry);
   try {
@@ -152,22 +188,27 @@ export function storeMediaToken(
   } catch {
     // Memory still has it for this page.
   }
-  scheduleExpiryNotice(entry.expiresAt);
+  scheduleExpiryNotice(session, entry.expiresAt);
   notifyMediaTokenChange();
 }
 
-/** Forgets every cached media token (sign-out, tests). */
-export function clearMediaTokens(): void {
-  cachedMediaTokens.clear();
-  try {
-    for (const session of Object.keys(SESSION_TOKEN_KEYS)) {
+/**
+ * Forgets the media token of one portal's session, and any still being fetched
+ * for it. Call it whenever that session starts or ends. Without an argument,
+ * does so for every portal.
+ */
+export function clearMediaTokens(only?: PortalSession): void {
+  const sessions = only ? [only] : (Object.keys(SESSION_TOKEN_KEYS) as PortalSession[]);
+  for (const session of sessions) {
+    cachedMediaTokens.delete(session);
+    cancelExpiryNotice(session);
+    epochs.set(session, mediaTokenEpoch(session) + 1);
+    try {
       sessionStorage.removeItem(MEDIA_TOKEN_STORAGE_PREFIX + session);
+    } catch {
+      // Nothing stored.
     }
-  } catch {
-    // Nothing stored.
   }
-  if (expiryTimer !== undefined) clearTimeout(expiryTimer);
-  expiryTimer = undefined;
   notifyMediaTokenChange();
 }
 

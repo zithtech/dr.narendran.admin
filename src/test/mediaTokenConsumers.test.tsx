@@ -6,6 +6,9 @@ const post = vi.hoisted(() => vi.fn());
 vi.mock('../utils/api', () => ({ default: { post } }));
 
 import { MediaTokenGate } from '../components/MediaTokenGate';
+import { MobileNavDrawer } from '../components/navigation/MobileNavDrawer';
+import { SubNavbar } from '../components/navigation/SubNavbar';
+import { ImageCropModal } from '../components/ui/ImageCropModal';
 import { Avatar } from '../components/ui/primitives';
 import { ProfilePhoto } from '../components/ui/ProfilePhoto';
 import { clearMediaTokens, storeMediaToken, subscribeMediaToken } from '../utils/mediaAuth';
@@ -112,6 +115,50 @@ describe('media token changes reach rendered images', () => {
     act(() => storeMediaToken('admin', SESSION, 'm1', 3600));
     expect(tokenIn(memoized())).toBe('m1');
     expect(tokenIn(avatar())).toBe('m1');
+  });
+});
+
+describe('the hospital logo', () => {
+  const LOGO = '/api/proxy/image?key=branding/logos/a.png';
+  const logo = () => screen.getByAltText('Hospital Logo');
+  const common = { activeCategory: null, activeModule: null, onSelectModule: vi.fn(), brandLogoUrl: LOGO };
+
+  it.each([
+    ['sidebar', <SubNavbar key="s" {...common} />],
+    ['mobile menu', <MobileNavDrawer key="m" {...common} isOpen onClose={vi.fn()} onLogout={vi.fn()} />],
+  ])('in the %s is tried again when the token arrives after it failed', (_where, element) => {
+    render(<BrowserRouter>{element}</BrowserRouter>);
+    expect(tokenIn(logo())).toBeNull();
+    fireEvent.error(logo());
+    expect(logo().getAttribute('src')).not.toContain('/api/proxy/image');
+
+    act(() => storeMediaToken('admin', SESSION, 'm1', 900));
+    expect(tokenIn(logo())).toBe('m1');
+
+    // And again after that one failed, with the next token.
+    fireEvent.error(logo());
+    expect(logo().getAttribute('src')).not.toContain('/api/proxy/image');
+    act(() => storeMediaToken('admin', SESSION, 'm2', 900));
+    expect(tokenIn(logo())).toBe('m2');
+  });
+});
+
+describe('ImageCropModal', () => {
+  it('keeps the zoom when the token is renewed, and resets it for another image', () => {
+    storeMediaToken('admin', SESSION, 'm1', 900);
+    const modal = (src: string) => (
+      <ImageCropModal isOpen imageSrc={src} onClose={vi.fn()} onApplyCrop={vi.fn()} />
+    );
+    const { rerender } = render(modal(PHOTO));
+    const slider = () => screen.getAllByRole<HTMLInputElement>('slider')[0]!;
+    fireEvent.change(slider(), { target: { value: '2' } });
+
+    act(() => storeMediaToken('admin', SESSION, 'm2', 900));
+    expect(tokenIn(screen.getByAltText('Crop target'))).toBe('m2');
+    expect(slider().value).toBe('2');
+
+    rerender(modal('/api/proxy/image?key=doctors/b.png'));
+    expect(slider().value).toBe('1');
   });
 });
 

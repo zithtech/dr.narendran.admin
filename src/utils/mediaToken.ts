@@ -1,15 +1,24 @@
 import api from './api';
-import { currentPageSession, mediaTokenRemainingMs, storeMediaToken } from './mediaAuth';
+import {
+  currentPageSession,
+  isSignedInWith,
+  mediaTokenEpoch,
+  needsMediaToken,
+  storeMediaToken,
+} from './mediaAuth';
 
 /**
  * Keeps a media token for the current page's session (see mediaAuth.ts).
  *
- * A token is fetched when there is none, or when less than REFRESH_BELOW_MS is
- * left, so a URL built now still works for at least that long. Lab client
- * sessions are skipped: the media endpoints do not accept them.
+ * A token is fetched when there is none, or when too little time is left (see
+ * needsMediaToken). Lab client sessions are skipped: the media endpoints do not
+ * accept them.
+ *
+ * An answer counts only while the login it was asked for is still signed in: one
+ * that arrives after a sign-out or an account switch is dropped, so it can
+ * neither bring back a session that ended nor replace the new account's token.
  */
 
-export const MEDIA_TOKEN_REFRESH_BELOW_MS = 30 * 60_000;
 const REQUEST_TIMEOUT_MS = 5_000;
 
 const inFlight = new Map<string, Promise<void>>();
@@ -18,11 +27,11 @@ export function ensureMediaToken(): Promise<void> {
   const current = currentPageSession();
   if (!current || current.session === 'lab') return Promise.resolve();
   const { session, sessionToken } = current;
-  if (mediaTokenRemainingMs(session, sessionToken) > MEDIA_TOKEN_REFRESH_BELOW_MS) {
-    return Promise.resolve();
-  }
+  if (!needsMediaToken(session, sessionToken)) return Promise.resolve();
 
-  const key = `${session}:${sessionToken}`;
+  // With the epoch in the key, a request from before a sign-out is never reused.
+  const epoch = mediaTokenEpoch(session);
+  const key = `${session}:${epoch}:${sessionToken}`;
   const pending = inFlight.get(key);
   if (pending) return pending;
 
@@ -31,6 +40,7 @@ export function ensureMediaToken(): Promise<void> {
       timeout: REQUEST_TIMEOUT_MS,
     })
     .then(({ data }) => {
+      if (mediaTokenEpoch(session) !== epoch || !isSignedInWith(session, sessionToken)) return;
       if (typeof data.token === 'string' && typeof data.expiresIn === 'number') {
         storeMediaToken(session, sessionToken, data.token, data.expiresIn);
       }

@@ -156,7 +156,7 @@ function getInitials(name: string): string {
 }
 
 export function ChatPage() {
-  const { roleName, isSystemAdmin, canView, canCreate, canWithFallback } = usePermission();
+  const { roleName, isSystemAdmin, canCreate, canWithFallback } = usePermission();
 
   // Normalize role
   const effectiveRole = useMemo(() => {
@@ -182,10 +182,11 @@ export function ChatPage() {
         });
   }, [isSystemAdmin, effectiveRole, canCreate, canWithFallback]);
 
-  // Same rule as the server's patient list: Chat itself (not a support stand-in) or Patients.
+  // Same rule as the server's patient list (mayListPatientDirectory): Patients opens it, and so
+  // does Chat itself (not a support stand-in) unless Patients is switched off for the role.
   const canViewPatientsTab = useMemo(() => {
-    return isSystemAdmin || canView('PATIENTS') || canView('CHAT');
-  }, [isSystemAdmin, canView]);
+    return isSystemAdmin || canWithFallback('PATIENTS', 'can_read', ['CHAT'], { respectDenial: true });
+  }, [isSystemAdmin, canWithFallback]);
 
   const authUser = useMemo(() => getAuthenticatedUser(), []);
 

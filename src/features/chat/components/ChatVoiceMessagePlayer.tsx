@@ -1,11 +1,12 @@
 import { AlertCircle, Download, Loader2, Pause, Play, RotateCcw } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
+import { useMediaToken } from '../../../hooks/useMediaToken';
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import type { ChatMessage } from '../types/chat';
 import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
 import { formatDuration } from '../utils/attachmentUtils';
-import { useMediaToken } from '../../../hooks/useMediaToken';
 
 export interface ChatVoiceMessagePlayerProps {
   message: ChatMessage;
@@ -16,18 +17,15 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
   message,
   mine,
 }) => {
-  // Re-render with each new media token, so the image URLs built here carry it.
+  // Re-render with each new media token, so the audio URL built here carries it.
   useMediaToken();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
 
   const rawUrl = message.attachment_url || message.attachmentUrl;
   const [freshLink, setFreshLink] = useState<{ from: string; url: string } | null>(null);
-  const resolvedUrl = !rawUrl
-    ? ''
-    : freshLink?.from === rawUrl
-      ? freshLink.url
-      : resolveImageUrl(rawUrl) || rawUrl;
+  const currentUrl = (freshLink?.from === rawUrl ? freshLink?.url : rawUrl) ?? '';
+  const resolvedUrl = resolveImageUrl(currentUrl) ?? currentUrl;
   const initialDuration = message.duration ? Number(message.duration) : 0;
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -36,6 +34,21 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
+
+  // What the player loads. A new URL for the recording (new link or media token) is taken
+  // over at once, except while playing: changing the source would stop the playback.
+  const [audioSrc, setAudioSrc] = useState(resolvedUrl);
+  if (audioSrc !== resolvedUrl && !isPlaying) {
+    setAudioSrc(resolvedUrl);
+    setHasError(false);
+  }
+
+  // A new source starts at 0: go back to where the listener was.
+  useLayoutEffect(() => {
+    if (audioRef.current && currentTime > 0) audioRef.current.currentTime = currentTime;
+    // Only when the source changes, not as the recording plays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioSrc]);
 
   // Sync initial duration if updated from props
   useEffect(() => {
@@ -94,15 +107,11 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
     };
   }, [isLoading]);
 
-  /** Replaces an expired link, keeping the position in the recording. */
+  /** Replaces an expired link. The player has the new source when this resolves. */
   const renewLink = async () => {
     const url = await fetchFreshLink(message);
-    const audio = audioRef.current;
-    if (!url || !rawUrl || !audio) return;
-    const position = audio.currentTime;
-    audio.src = url;
-    audio.currentTime = position;
-    setFreshLink({ from: rawUrl, url });
+    if (!url || !rawUrl || !audioRef.current) return;
+    flushSync(() => setFreshLink({ from: rawUrl, url }));
   };
 
   const togglePlay = async () => {
@@ -172,7 +181,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
         mine ? 'text-white' : 'text-slate-800'
       }`}
     >
-      <audio ref={audioRef} src={resolvedUrl} preload="metadata" />
+      <audio ref={audioRef} src={audioSrc} preload="metadata" />
 
       {hasError ? (
         <div className="flex items-center justify-between gap-2 text-xs py-1">
@@ -271,7 +280,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
                     if (!isLinkExpired(resolvedUrl)) return;
                     e.preventDefault();
                     void fetchFreshLink(message).then((url) => {
-                      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                      if (url) window.open(resolveImageUrl(url) ?? url, '_blank', 'noopener,noreferrer');
                     });
                   }}
                 >
