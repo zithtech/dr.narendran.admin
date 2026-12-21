@@ -1,6 +1,7 @@
 import { App } from 'antd';
-import { Pencil, Trash2, UserCog } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowLeft, Pencil, Trash2, UserCog } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { lastChangeOf, NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard } from '../components/RecordCard';
@@ -45,6 +46,16 @@ const FACETS: Facet<UserAccount>[] = [
   addedFacet<UserAccount>(),
 ];
 
+function getSafeReturnPath(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+  if (trimmed.startsWith('/doctors') || trimmed.startsWith('/patients')) {
+    return trimmed;
+  }
+  return null;
+}
+
 const COLUMN_GROUPS = [
   { id: 'account', label: 'Account details', description: 'Who logs in, and with which role.' },
   {
@@ -59,6 +70,8 @@ const changeLabel = (u: UserAccount) =>
   lastChangeOf(u) === u.created_at ? 'Account created' : 'Account updated';
 
 export default function Users() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const resource = usePagedResource<UserAccount>('user-accounts', 'user accounts');
   const onboardingStatus = useOnboardingEmailStatus('user-accounts', resource.server.refreshes);
   const { statusOf, counts: emailCounts } = onboardingStatus;
@@ -72,6 +85,20 @@ export default function Users() {
   const isUpdatable = canUpdate('USERS');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
+
+  const shouldAutoCreate = searchParams.get('create') === 'true';
+  const requestedRole = searchParams.get('role') || undefined;
+  const safeReturnPath = getSafeReturnPath(searchParams.get('returnTo'));
+  const returnModuleLabel = safeReturnPath?.startsWith('/doctors') ? 'Doctors' : 'Patients';
+  const hasAutoOpenedRef = useRef(false);
+
+  useEffect(() => {
+    if (shouldAutoCreate && isCreatable && !hasAutoOpenedRef.current) {
+      hasAutoOpenedRef.current = true;
+      setEditingUser(null);
+      setIsModalOpen(true);
+    }
+  }, [shouldAutoCreate, isCreatable]);
 
   const openEditor = (user: UserAccount | null) => {
     if (user ? !isUpdatable : !isCreatable) return;
@@ -142,6 +169,28 @@ export default function Users() {
 
   return (
     <>
+      {safeReturnPath && (
+        <div
+          data-testid="users-return-banner"
+          className="mb-4 rounded-xl border border-blue-200 bg-blue-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="text-xs sm:text-sm text-blue-950 font-medium">
+            Create a user account below, then return to{' '}
+            <span className="font-bold">{returnModuleLabel}</span> to link it and complete record
+            creation.
+          </div>
+          <button
+            type="button"
+            data-testid="return-to-module-btn"
+            onClick={() => void navigate(safeReturnPath)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 border border-blue-200 hover:bg-blue-100/60 transition-colors cursor-pointer"
+          >
+            <ArrowLeft size={13} />
+            <span>Return to {returnModuleLabel}</span>
+          </button>
+        </div>
+      )}
+
       <DataView
         moduleSlug="USERS"
         layout="workspace"
@@ -227,8 +276,18 @@ export default function Users() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         userAccount={editingUser}
-        onSave={() => {
+        initialRole={editingUser ? undefined : requestedRole}
+        onSave={(savedAccount) => {
           setIsModalOpen(false);
+          if (!editingUser && safeReturnPath) {
+            const sep = safeReturnPath.includes('?') ? '&' : '?';
+            const nextUrl = savedAccount?.id
+              ? `${safeReturnPath}${sep}linkedUserId=${encodeURIComponent(savedAccount.id)}`
+              : safeReturnPath;
+            void message.success(`Account created — returning to ${returnModuleLabel}`);
+            void navigate(nextUrl);
+            return;
+          }
           void message.success(editingUser ? 'Account updated' : 'Account created');
           void resource.refresh();
         }}

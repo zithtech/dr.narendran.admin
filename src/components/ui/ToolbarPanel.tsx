@@ -28,6 +28,7 @@ export function ToolbarPanel({
   onReset,
   canReset,
   footer,
+  sideBySide = false,
   children,
 }: {
   title: string;
@@ -44,6 +45,8 @@ export function ToolbarPanel({
   onReset: () => void;
   canReset: boolean;
   footer: ReactNode;
+  /** Keeps the groups on the left on phones too, instead of in a row above the items. */
+  sideBySide?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -72,8 +75,17 @@ export function ToolbarPanel({
         />
       </div>
 
-      <div className="flex h-[340px] min-h-0 shrink flex-col sm:flex-row">
-        <div className="flex shrink-0 gap-1 overflow-x-auto border-slate-100 bg-slate-50/60 p-2 max-sm:border-b sm:w-44 sm:flex-col sm:overflow-y-auto sm:border-r">
+      <div
+        className={cx('flex h-[340px] min-h-0 shrink', sideBySide ? 'flex-row' : 'flex-col sm:flex-row')}
+      >
+        <div
+          className={cx(
+            'flex shrink-0 gap-1 border-slate-100 bg-slate-50/60 p-2 sm:w-44',
+            sideBySide
+              ? 'w-40 flex-col overflow-y-auto border-r'
+              : 'overflow-x-auto max-sm:border-b sm:flex-col sm:overflow-y-auto sm:border-r',
+          )}
+        >
           {groups.map((g) => (
             <button
               key={g.id}
@@ -97,7 +109,10 @@ export function ToolbarPanel({
             type="button"
             onClick={onReset}
             disabled={!canReset}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent sm:mt-auto"
+            className={cx(
+              'inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium whitespace-nowrap text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent',
+              sideBySide ? 'mt-auto' : 'sm:mt-auto',
+            )}
           >
             <RotateCcw size={12} aria-hidden="true" />
             {resetLabel}

@@ -96,6 +96,33 @@ describe('DataView workspace layout', () => {
     expect(screen.getAllByRole('columnheader')).toHaveLength(COLUMNS.length);
   });
 
+  it('opens the same Filters panel on phones, not a bottom sheet', () => {
+    const original = window.matchMedia;
+    // Every "below this width" query matches: a phone.
+    window.matchMedia = ((media: string) => ({
+      matches: true,
+      media,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      renderView();
+      expect(screen.queryByTestId('filter-accordion-toggle')).not.toBeInTheDocument();
+      const panel = openPanel(/^Filters/);
+      expect(screen.queryByTestId('filter-sheet')).not.toBeInTheDocument();
+      expect(within(panel).getByRole('searchbox', { name: 'Find a filter' })).toBeInTheDocument();
+      // The quick filters of wide screens are in the panel too.
+      expect(within(panel).getByRole('button', { name: /^Role/ })).toBeInTheDocument();
+      fireEvent.click(within(panel).getByRole('button', { name: /^City/ }));
+      fireEvent.click(within(panel).getByRole('checkbox', { name: 'Madurai' }));
+      expect(screen.getByRole('button', { name: 'Remove City filter' })).toBeInTheDocument();
+      fireEvent.click(within(panel).getByRole('button', { name: 'Show 1 item' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it('filters from "More filters", shows a chip, and removes it', () => {
     renderView();
     const panel = openPanel(/^More filters/);

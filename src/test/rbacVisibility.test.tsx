@@ -502,7 +502,7 @@ describe('RBAC UI Action Visibility', () => {
     expect(screen.getByTestId('locations-delete')).toHaveTextContent('true');
   });
 
-  it('falls back to parent modules PATIENTS and DOCTORS when specific module permission is not defined', async () => {
+  it('does not leak permissions from parent or fallback slugs when a module permission is not assigned', async () => {
     localStorage.setItem('adminRole', 'NURSE');
 
     vi.mocked(api.get).mockImplementationOnce(withPaging(() => Promise.resolve({
@@ -528,10 +528,12 @@ describe('RBAC UI Action Visibility', () => {
       },
     })));
 
-    function FallbackProbe() {
+    function StrictProbe() {
       const { canView, canCreate, canUpdate, canDelete } = usePermission();
       return (
         <div>
+          <span data-testid="direct-patients-view">{String(canView('PATIENTS'))}</span>
+          <span data-testid="direct-doctors-view">{String(canView('DOCTORS'))}</span>
           <span data-testid="fb-timeline-view">{String(canView('PATIENT_TIMELINES', ['PATIENTS']))}</span>
           <span data-testid="fb-timeline-create">{String(canCreate('PATIENT_TIMELINES', ['PATIENTS']))}</span>
           <span data-testid="fb-medrec-view">{String(canView('MEDICAL_RECORDS', ['PATIENTS']))}</span>
@@ -545,19 +547,21 @@ describe('RBAC UI Action Visibility', () => {
 
     renderWithProviders(
       <PermissionProvider>
-        <FallbackProbe />
+        <StrictProbe />
       </PermissionProvider>,
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('fb-timeline-view')).toHaveTextContent('true');
+      expect(screen.getByTestId('direct-patients-view')).toHaveTextContent('true');
     });
 
-    expect(screen.getByTestId('fb-timeline-create')).toHaveTextContent('true');
-    expect(screen.getByTestId('fb-medrec-view')).toHaveTextContent('true');
+    expect(screen.getByTestId('direct-doctors-view')).toHaveTextContent('true');
+    expect(screen.getByTestId('fb-timeline-view')).toHaveTextContent('false');
+    expect(screen.getByTestId('fb-timeline-create')).toHaveTextContent('false');
+    expect(screen.getByTestId('fb-medrec-view')).toHaveTextContent('false');
     expect(screen.getByTestId('fb-medrec-update')).toHaveTextContent('false');
-    expect(screen.getByTestId('fb-loc-view')).toHaveTextContent('true');
-    expect(screen.getByTestId('fb-loc-update')).toHaveTextContent('true');
+    expect(screen.getByTestId('fb-loc-view')).toHaveTextContent('false');
+    expect(screen.getByTestId('fb-loc-update')).toHaveTextContent('false');
     expect(screen.getByTestId('fb-loc-delete')).toHaveTextContent('false');
   });
 

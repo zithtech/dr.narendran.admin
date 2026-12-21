@@ -286,6 +286,7 @@ export default function CreateEditPackageModal({
       open={open}
       onClose={onClose}
       width="min(1150px, 95vw)"
+      rootClassName="package-drawer"
       destroyOnHidden
       styles={{
         header: {
@@ -320,17 +321,17 @@ export default function CreateEditPackageModal({
         </div>
       }
       footer={
-        <div className="flex justify-between items-center">
-          <div className="text-xs text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="w-full text-center text-xs text-slate-500 whitespace-nowrap sm:w-auto sm:text-left">
             <strong className={selectedIds.length > 0 ? 'text-blue-600' : 'text-slate-400'}>
               {selectedIds.length}
             </strong>{' '}
             medicine(s) selected
           </div>
-          <div className="flex gap-2.5">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:gap-2.5">
             <button
               type="button"
-              className="h-8 px-3.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
+              className="h-10 sm:h-8 px-3.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
               onClick={onClose}
               disabled={submitting}
             >
@@ -338,7 +339,7 @@ export default function CreateEditPackageModal({
             </button>
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-8 px-4 whitespace-nowrap rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               onClick={handleSave}
               disabled={submitting}
             >
@@ -348,7 +349,7 @@ export default function CreateEditPackageModal({
                 </>
               ) : (
                 <>
-                  <Check size={14} /> {editingPackage ? 'Save Changes' : 'Save Package'}
+                  <Check size={14} className="shrink-0" /> {editingPackage ? 'Save Changes' : 'Save Package'}
                 </>
               )}
             </button>
@@ -371,6 +372,12 @@ export default function CreateEditPackageModal({
         }}
       >
         <style>{`
+          @media (max-width: 639.98px) {
+            /* Phones: footer actions get the width they need, clear of the home indicator. */
+            .package-drawer .ant-drawer-footer {
+              padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+            }
+          }
           .package-modal-scroll::-webkit-scrollbar {
             width: 6px;
           }

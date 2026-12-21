@@ -3,26 +3,32 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { usePermission } from '../context/PermissionContext';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import api from '../utils/api';
+import { clearMediaTokens } from '../utils/mediaAuth';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
+  buildPatientNavCategories,
   filterNavigationByPermissions,
   findActiveNavigation,
   type NavCategory,
   type NavModule,
-  PATIENT_NAV_CATEGORIES,
+  PATIENT_OWN_DATA_SLUGS,
+  removeHiddenModules,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
 import { TopNavbar } from './navigation/TopNavbar';
 
 /** Opened from the user card and the sidebar footer, not listed as a module. */
 const PROFILE_PATH = '/patient/profile';
+const SIDEBAR_ID = 'patient-sidebar';
 
 export default function PatientPortalLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { canView, isSystemAdmin, permissions } = usePermission();
+  const { canView, isSystemAdmin, permissions, explicitSlugs, roleName } = usePermission();
+  const currentRole = roleName || localStorage.getItem('adminRole') || 'Patient';
 
   const [currentUsername, setCurrentUsername] = useState<string>(
     () => localStorage.getItem('adminUsername') || localStorage.getItem('adminEmail') || 'Patient',
@@ -41,6 +47,8 @@ export default function PatientPortalLayout() {
     return (first ? first.slice(0, 2) : 'PT').toUpperCase();
   }, [currentUsername]);
 
+  // The same navigation as the HMS: a sidebar that folds to icons, remembered in this browser.
+  const [isSidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
 
@@ -49,17 +57,28 @@ export default function PatientPortalLayout() {
     [permissions, canView],
   );
 
+  const patientCategories = useMemo(
+    () =>
+      buildPatientNavCategories({
+        showAvailabilityPage: explicitSlugs.includes('AVAILABILITY'),
+      }),
+    [explicitSlugs],
+  );
+
   const visibleCategories = useMemo(
     () =>
       filterNavigationByPermissions(
-        PATIENT_NAV_CATEGORIES,
+        patientCategories,
         allowedSlugs,
         isSystemAdmin,
         [],
-        canView,
+        // The patient's own data (My Admission) needs no module permission.
+        (slug) => PATIENT_OWN_DATA_SLUGS.has(slug) || canView(slug),
       ),
-    [allowedSlugs, isSystemAdmin, canView],
+    [patientCategories, allowedSlugs, isSystemAdmin, canView],
   );
+
+  const menuCategories = useMemo(() => removeHiddenModules(visibleCategories), [visibleCategories]);
 
   const { activeCategory: matchedCategory, activeModule } = useMemo(
     () => findActiveNavigation(location.pathname, visibleCategories),
@@ -68,11 +87,11 @@ export default function PatientPortalLayout() {
 
   const currentCategory = useMemo(() => {
     if (selectedCategoryKey) {
-      const found = visibleCategories.find((c) => c.key === selectedCategoryKey);
+      const found = menuCategories.find((c) => c.key === selectedCategoryKey);
       if (found) return found;
     }
-    return matchedCategory;
-  }, [selectedCategoryKey, visibleCategories, matchedCategory]);
+    return menuCategories.find((c) => c.key === matchedCategory?.key) ?? menuCategories[0] ?? null;
+  }, [selectedCategoryKey, menuCategories, matchedCategory]);
 
   useEffect(() => {
     if (matchedCategory && matchedCategory.key !== selectedCategoryKey) {
@@ -101,7 +120,7 @@ export default function PatientPortalLayout() {
           if (res.data.lastName) setBrandLastName(res.data.lastName);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
 
     api
       .get('patient-portal/me')
@@ -111,7 +130,7 @@ export default function PatientPortalLayout() {
           setCurrentUsername(name);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
 
     return () => {
       ignore = true;
@@ -142,6 +161,7 @@ export default function PatientPortalLayout() {
 
   const handleLogout = () => {
     localStorage.removeItem('adminToken');
+    clearMediaTokens('admin');
     localStorage.removeItem('adminUsername');
     localStorage.removeItem('adminRole');
     localStorage.removeItem('adminUserId');
@@ -152,13 +172,15 @@ export default function PatientPortalLayout() {
   };
 
   return (
-    <div className="ui-app-layout">
+    <div className="ui-app-layout ui-nav-dark is-patient-portal">
       <SubNavbar
+        id={SIDEBAR_ID}
+        collapsed={isSidebarCollapsed}
         activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
         currentUsername={currentUsername}
-        currentRole="Patient"
+        currentRole={currentRole}
         userInitials={userInitials}
         onLogout={handleLogout}
         brandFirstName={brandFirstName}
@@ -168,17 +190,22 @@ export default function PatientPortalLayout() {
 
       <div className="ui-app-right-column">
         <TopNavbar
-          categories={visibleCategories}
+          categories={menuCategories}
           activeCategory={currentCategory}
           activeModule={activeModule}
           onSelectCategory={handleSelectCategory}
           onSelectModule={handleSelectModule}
           currentUsername={currentUsername}
-          currentRole="Patient"
+          currentRole={currentRole}
           userInitials={userInitials}
           onLogout={handleLogout}
           isMobileMenuOpen={isMobileMenuOpen}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+          sidebarToggle={{
+            collapsed: isSidebarCollapsed,
+            onToggle: toggleSidebar,
+            controls: SIDEBAR_ID,
+          }}
           trailingActions={<NotificationBell />}
         />
 
@@ -190,12 +217,12 @@ export default function PatientPortalLayout() {
       <MobileNavDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
-        categories={visibleCategories}
+        categories={menuCategories}
         activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
         currentUsername={currentUsername}
-        currentRole="Patient"
+        currentRole={currentRole}
         userInitials={userInitials}
         onLogout={handleLogout}
         brandFirstName={brandFirstName}

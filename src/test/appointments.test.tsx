@@ -309,6 +309,55 @@ describe('Appointments Feature', () => {
     });
   });
 
+  it('schedule appointment modal posts once when submitted twice before the first request finishes', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === 'doctors') return Promise.resolve({ data: mockDoctors });
+      if (url === 'patients') return Promise.resolve({ data: mockPatients });
+      if (url === 'appointments/slots') {
+        return Promise.resolve({
+          data: {
+            data: {
+              summaries: [
+                { date: '2026-11-06', dayName: 'Fri', dayNumber: 6, availableCount: 1, slots: mockSlots },
+              ],
+            },
+          },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    let resolvePost: (v: unknown) => void = () => undefined;
+    vi.mocked(api.post).mockImplementation(
+      () => new Promise((resolve) => { resolvePost = resolve; })
+    );
+    const handleSuccess = vi.fn();
+
+    const { container } = renderWithProviders(
+      <ScheduleAppointmentModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={handleSuccess}
+        preselectedPatientId="patient-1"
+      />
+    );
+
+    const slotBtn = await screen.findByTitle(/^Book for /);
+    fireEvent.click(slotBtn);
+    const form = container.ownerDocument.querySelector('form')!;
+    // Two submits in the same tick, before React re-renders the button disabled.
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith(
+      'appointments',
+      expect.objectContaining({ patientId: 'patient-1', slotId: 'slot-1', doctorId: 'doctor-1' })
+    );
+    resolvePost({ data: { status: 'success' } });
+    await waitFor(() => expect(handleSuccess).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it('reschedule modal displays slots with double booking prevention and submits', async () => {
     vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url === 'appointments/slots') {

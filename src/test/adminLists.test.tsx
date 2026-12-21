@@ -199,7 +199,7 @@ describe('figures above the lists', () => {
 });
 
 describe('Administration lists', () => {
-  it('Client Portals: shows logins, resends the invitation and has no edit or delete', async () => {
+  it('Client Portals: shows logins, resends the invitation and includes Edit and Delete buttons', async () => {
     serve({ 'client-portals': [portal, unusedPortal, legacyPortal] });
     renderWithProviders(<ClientPortals />);
     expect(await screen.findByText('Demo Lab')).toBeInTheDocument();
@@ -207,7 +207,8 @@ describe('Administration lists', () => {
     expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
     expect(within(screen.getByRole('table')).getByText('Never logged in')).toBeInTheDocument();
     expect(within(screen.getByRole('table')).getByText('Not recorded')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^(Edit|Delete)/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Edit Demo Lab' })).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Delete Demo Lab' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Resend invitation email to Demo Lab' }));
     await waitFor(() =>

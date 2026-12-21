@@ -7,9 +7,10 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 
-import { resolveImageUrl } from '../../../utils/doctorAvatar';
+import { useImageFailure } from '../../../hooks/useImageFailure';
+import { useChatFileUrl } from '../hooks/useChatFileUrl';
 import type { AttachmentCategory, ChatMessage } from '../types/chat';
-import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
+import { isLinkExpired } from '../utils/attachmentLink';
 import { formatFileSize, getFileCategory } from '../utils/attachmentUtils';
 import { ChatImageLightboxModal } from './ChatImageLightboxModal';
 import { ChatVoiceMessagePlayer } from './ChatVoiceMessagePlayer';
@@ -33,16 +34,7 @@ function renderCategoryIcon(category: AttachmentCategory, mine: boolean) {
   }
 }
 
-export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
-  message,
-  mine,
-  onOpenImage,
-}) => {
-  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [imageError, setImageError] = useState(false);
-  const [freshLink, setFreshLink] = useState<{ from: string; url: string } | null>(null);
-
-  const rawUrl = message.attachment_url || message.attachmentUrl;
+function describeFile(message: ChatMessage): { fileName: string; category: AttachmentCategory } {
   const fileName =
     message.attachment_name ||
     message.attachmentName ||
@@ -56,47 +48,52 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
     message.mimeType ||
     message.message_type ||
     message.messageType;
+  return { fileName, category: getFileCategory(fileName, fileType) };
+}
+
+export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = (props) => {
+  const { message, mine } = props;
+  if (!message.attachment_url && !message.attachmentUrl) return null;
+
+  const isVoice =
+    describeFile(message).category === 'voice' ||
+    message.message_type === 'VOICE' ||
+    message.messageType === 'VOICE';
+  // Each of the two gets the file's link itself, so only one may be rendered.
+  return isVoice ? (
+    <ChatVoiceMessagePlayer message={message} mine={mine} />
+  ) : (
+    <ChatFileAttachment {...props} />
+  );
+};
+
+/** An image, or a card for any other file. */
+const ChatFileAttachment: React.FC<ChatMessageAttachmentProps> = ({ message, mine, onOpenImage }) => {
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+
+  const { url: resolvedUrl, linkFailed, renew } = useChatFileUrl(message);
+  const { failed: imageError, markFailed } = useImageFailure(resolvedUrl);
+  const { fileName, category } = describeFile(message);
   const fileSize =
     message.attachment_size ??
     message.attachmentSize ??
     message.file_size ??
     message.fileSize;
 
-  if (!rawUrl) {
-    return null;
-  }
-
-  // A fetched link is only used until the message itself brings a newer one.
-  const resolvedUrl = freshLink?.from === rawUrl ? freshLink.url : resolveImageUrl(rawUrl) || rawUrl;
-
-  const renewUrl = async (): Promise<string> => {
-    const url = await fetchFreshLink(message);
-    if (!url) return resolvedUrl;
-    setFreshLink({ from: rawUrl, url });
-    return url;
-  };
+  const needsRenewal = !resolvedUrl || isLinkExpired(resolvedUrl);
+  const renewUrl = async (): Promise<string> => (await renew()) ?? resolvedUrl;
 
   const handleImageError = async () => {
-    const url = isLinkExpired(resolvedUrl) ? await fetchFreshLink(message) : null;
-    if (url) setFreshLink({ from: rawUrl, url });
-    else setImageError(true);
+    if (!isLinkExpired(resolvedUrl) || !(await renew())) markFailed(resolvedUrl);
   };
 
-  const category = getFileCategory(fileName, fileType);
-  const isImage = category === 'image' && !imageError;
-  const isVoice =
-    category === 'voice' ||
-    message.message_type === 'VOICE' ||
-    message.messageType === 'VOICE';
-
-  if (isVoice) {
-    return <ChatVoiceMessagePlayer message={message} mine={mine} />;
-  }
+  const isImage = category === 'image' && !imageError && !linkFailed;
 
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
     // Not awaited when the link still works, so the click counts as the user's own.
-    const url = isLinkExpired(resolvedUrl) ? await renewUrl() : resolvedUrl;
+    const url = needsRenewal ? await renewUrl() : resolvedUrl;
+    if (!url) return;
     const a = document.createElement('a');
     a.href = url;
     a.download = fileName;
@@ -108,13 +105,25 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
   };
 
   const handleImageClick = async () => {
-    const url = isLinkExpired(resolvedUrl) ? await renewUrl() : resolvedUrl;
+    const url = needsRenewal ? await renewUrl() : resolvedUrl;
+    if (!url) return;
     if (onOpenImage) {
       onOpenImage(url, fileName);
     } else {
       setIsLightboxOpen(true);
     }
   };
+
+  // The signed link is still being fetched.
+  if (isImage && !resolvedUrl) {
+    return (
+      <div
+        role="status"
+        aria-label={`Loading ${fileName}`}
+        className="mt-1 mb-1 h-[160px] w-[240px] rounded-xl border border-black/10 bg-black/5 animate-pulse"
+      />
+    );
+  }
 
   // Image Attachment Rendering
   if (isImage) {

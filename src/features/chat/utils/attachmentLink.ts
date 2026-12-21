@@ -1,4 +1,5 @@
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
+import { authenticateApiMediaUrl } from '../../../utils/mediaAuth';
 import { chatApi } from '../api/chatApi';
 import type { ChatMessage } from '../types/chat';
 
@@ -24,13 +25,45 @@ export function isLinkExpired(url: string): boolean {
   }
 }
 
-/** A new link for the message's file, or null when there is none (e.g. not sent yet). */
-export async function fetchFreshLink(message: ChatMessage): Promise<string | null> {
+/** Folders the image proxy does not serve; the same list as the server's isPrivateKey. */
+const PRIVATE_FOLDER =
+  /(?:^|[/=])(?:lab_reports|medical-documents|staff_documents|prescriptions|chats?)\//i;
+
+/**
+ * True for a URL that would load a private file through our image proxy, which
+ * refuses it: such a file only opens through its own signed link.
+ */
+export function needsSignedLink(url: string): boolean {
+  if (!url || url.startsWith('blob:') || url.startsWith('data:')) return false;
+  let target = resolveImageUrl(url) ?? url;
+  if (!authenticateApiMediaUrl(target)) {
+    // A signed link or another site; or a storage key saved without a URL around it.
+    return !/^[a-z][a-z0-9+.-]*:/i.test(target) && PRIVATE_FOLDER.test(target);
+  }
+  // The key is encoded once for each proxy link wrapped in another.
+  for (let depth = 0; depth < 5 && !PRIVATE_FOLDER.test(target); depth++) {
+    try {
+      target = decodeURIComponent(target);
+    } catch {
+      break;
+    }
+  }
+  return PRIVATE_FOLDER.test(target);
+}
+
+/**
+ * A new link for the message's file, or null when there is none (e.g. not sent yet).
+ * It is returned as the server gave it: pass it through resolveImageUrl each time
+ * it is used, so that one of our proxy URLs carries the media token of that moment.
+ */
+export async function fetchFreshLink(
+  message: Pick<ChatMessage, 'id'> & Partial<Pick<ChatMessage, 'conversation_id' | 'conversationId'>>,
+): Promise<string | null> {
   const conversationId = message.conversation_id || message.conversationId;
   if (!conversationId || !message.id) return null;
   try {
     const { downloadUrl } = await chatApi.getAttachmentDownloadUrl(conversationId, message.id);
-    return resolveImageUrl(downloadUrl);
+    return downloadUrl || null;
   } catch {
     return null;
   }

@@ -3,9 +3,10 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 
 import ClientPortalLayout, { ClientPermissionGate } from './components/ClientPortalLayout';
 import LabClientLayout from './components/LabClientLayout';
+import { MediaTokenGate } from './components/MediaTokenGate';
 import PatientPortalLayout from './components/PatientPortalLayout';
 import SidebarLayout from './components/SidebarLayout';
-import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
+import { HomeRoute, isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
 import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsPage';
 import NotificationsPage from './features/notifications/pages/NotificationsPage';
@@ -21,6 +22,7 @@ import StaffAttendancePage from './pages/attendance/StaffAttendancePage';
 import BedBookingsPage from './features/wards/pages/BedBookingsPage';
 import BedsPage from './features/wards/pages/BedsPage';
 import RoomsPage from './features/wards/pages/RoomsPage';
+import WardsPage from './features/wards/pages/WardsPage';
 import Branches from './pages/Branches';
 import ChatPage from './pages/ChatPage';
 import LabAccountPage from './pages/client/LabAccountPage';
@@ -47,6 +49,7 @@ import LinkedMedicals from './pages/LinkedMedicals';
 import Login from './pages/Login';
 import MedicineInventory from './pages/MedicineInventory';
 import MedicinePackages from './pages/MedicinePackages';
+import PatientAdmissionPage from './pages/patient/PatientAdmissionPage';
 import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
 import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
 import PatientDashboardPage from './pages/patient/PatientDashboardPage';
@@ -55,6 +58,7 @@ import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
 import PatientMedicalRecordsPage from './pages/patient/PatientMedicalRecordsPage';
 import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
 import PatientPrescriptionViewPage from './pages/patient/PatientPrescriptionViewPage';
+import PatientSupportPage from './pages/patient/PatientSupportPage';
 import PatientDetailPage from './pages/PatientDetailPage';
 import PatientFormPage from './pages/PatientFormPage';
 import Patients from './pages/Patients';
@@ -80,8 +84,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!token) {
     return <Navigate to="/login" replace />;
   }
-  const role = localStorage.getItem('adminRole');
-  if (isPatientRole(role)) {
+  return <>{children}</>;
+}
+
+/** Patients land on their dedicated dashboard rather than the staff overview. */
+function HomeDashboardRoute({ children }: { children: React.ReactNode }) {
+  if (isPatientRole(localStorage.getItem('adminRole'))) {
     return <Navigate to="/patient/dashboard" replace />;
   }
   return <>{children}</>;
@@ -132,7 +140,7 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
       if (user.must_change_password && location.pathname !== '/client/change-password') {
         return <Navigate to="/client/change-password" replace />;
       }
-    } catch { }
+    } catch {}
   }
 
   return <>{children}</>;
@@ -141,7 +149,8 @@ function LabClientProtectedRoute({ children }: { children: React.ReactNode }) {
 /** Guard for External Client / Partner Portal routes (legacy) */
 function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
   const token =
-    getUsableToken('clientPortalToken') ?? getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
+    getUsableToken('clientPortalToken') ??
+    getUsableToken('labClientToken', LAB_CLIENT_SESSION_KEYS);
   if (!token) {
     return <Navigate to="/client/login" replace />;
   }
@@ -151,6 +160,7 @@ function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <BrowserRouter>
+      <MediaTokenGate>
       <Routes>
         {/* Admin Portal Authentication */}
         <Route path="/login" element={<Login />} />
@@ -195,7 +205,7 @@ function App() {
           <Route
             path="dashboard"
             element={
-              <ModuleRouteGuard module="DASHBOARD" title="Patient Dashboard" fallbackSlugs={['APPOINTMENTS', 'DOCTORS']}>
+              <ModuleRouteGuard module="DASHBOARD" title="Patient Dashboard">
                 <PatientDashboardPage />
               </ModuleRouteGuard>
             }
@@ -205,7 +215,7 @@ function App() {
           <Route
             path="doctors"
             element={
-              <ModuleRouteGuard module="DOCTORS" title="Doctors" fallbackSlugs={['APPOINTMENTS']}>
+              <ModuleRouteGuard module="DOCTORS" title="Doctors">
                 <PatientDoctorsPage />
               </ModuleRouteGuard>
             }
@@ -213,7 +223,7 @@ function App() {
           <Route
             path="doctors/:doctorId"
             element={
-              <ModuleRouteGuard module="AVAILABILITY" title="Availability & Slots" fallbackSlugs={['DOCTORS', 'APPOINTMENTS']}>
+              <ModuleRouteGuard module="AVAILABILITY" title="Availability & Slots">
                 <PatientBookAppointmentPage />
               </ModuleRouteGuard>
             }
@@ -227,9 +237,17 @@ function App() {
             }
           />
           <Route
+            path="support"
+            element={
+              <ModuleRouteGuard module="PATIENT_SUPPORT" title="Patient Support">
+                <PatientSupportPage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
             path="prescriptions"
             element={
-              <ModuleRouteGuard module="PRESCRIPTIONS" title="My Prescriptions" fallbackSlugs={['APPOINTMENTS']}>
+              <ModuleRouteGuard module="PRESCRIPTIONS" title="My Prescriptions">
                 <PatientPrescriptionsPage />
               </ModuleRouteGuard>
             }
@@ -237,7 +255,7 @@ function App() {
           <Route
             path="prescriptions/:prescriptionId"
             element={
-              <ModuleRouteGuard module="PRESCRIPTIONS" title="Prescription Preview" fallbackSlugs={['APPOINTMENTS']}>
+              <ModuleRouteGuard module="PRESCRIPTIONS" title="Prescription Preview">
                 <PatientPrescriptionViewPage />
               </ModuleRouteGuard>
             }
@@ -245,8 +263,18 @@ function App() {
           <Route
             path="medical-records"
             element={
-              <ModuleRouteGuard module="MEDICAL_RECORDS" title="Medical Records" fallbackSlugs={['PRESCRIPTIONS', 'APPOINTMENTS']}>
+              <ModuleRouteGuard module="MEDICAL_RECORDS" title="Medical Records">
                 <PatientMedicalRecordsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          {/* The patient's own admissions, like the profile, need no module permission. */}
+          <Route path="admission" element={<PatientAdmissionPage />} />
+          <Route
+            path="chat"
+            element={
+              <ModuleRouteGuard module="CHAT" title="Patient Chat">
+                <ChatPage />
               </ModuleRouteGuard>
             }
           />
@@ -263,8 +291,26 @@ function App() {
           }
         >
           {/* Dashboard Module */}
-          <Route path="/" element={<DashboardOverviewPage />} />
-          <Route path="/dashboard" element={<DashboardOverviewPage />} />
+          <Route
+            path="/"
+            element={
+              <HomeDashboardRoute>
+                <HomeRoute>
+                  <DashboardOverviewPage />
+                </HomeRoute>
+              </HomeDashboardRoute>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <HomeDashboardRoute>
+                <ModuleRouteGuard module="DASHBOARD" title="Dashboard">
+                  <DashboardOverviewPage />
+                </ModuleRouteGuard>
+              </HomeDashboardRoute>
+            }
+          />
 
           {/* Network Modules */}
           <Route
@@ -280,6 +326,14 @@ function App() {
             element={
               <ModuleRouteGuard module="BRANCHES" title="Hospital Branches">
                 <Branches />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/wards"
+            element={
+              <ModuleRouteGuard module="ROOMS" title="Ward Management">
+                <WardsPage />
               </ModuleRouteGuard>
             }
           />
@@ -335,19 +389,12 @@ function App() {
           <Route
             path="/alliances/doctors"
             element={
-              <ModuleRouteGuard
-                module="ALLIANCE_DOCTORS"
-                fallbackSlugs={['DOCTORS', 'HOSPITALS']}
-                title="Alliances – Doctor Management"
-              >
+              <ModuleRouteGuard module="ALLIANCE_DOCTORS" title="Alliances – Doctor Management">
                 <AllianceDoctorsPage />
               </ModuleRouteGuard>
             }
           />
-          <Route
-            path="/alliance-doctors"
-            element={<Navigate to="/alliances/doctors" replace />}
-          />
+          <Route path="/alliance-doctors" element={<Navigate to="/alliances/doctors" replace />} />
 
           {/* Clinical Modules */}
           <Route
@@ -386,7 +433,7 @@ function App() {
           <Route
             path="/locations"
             element={
-              <ModuleRouteGuard module="LOCATIONS" title="Location Management" fallbackSlugs={['DOCTORS']}>
+              <ModuleRouteGuard module="LOCATIONS" title="Location Management">
                 <LocationManagementPage />
               </ModuleRouteGuard>
             }
@@ -394,7 +441,7 @@ function App() {
           <Route
             path="/locations/:doctorId"
             element={
-              <ModuleRouteGuard module="LOCATIONS" title="Location Management" fallbackSlugs={['DOCTORS']}>
+              <ModuleRouteGuard module="LOCATIONS" title="Location Management">
                 <LocationManagementPage />
               </ModuleRouteGuard>
             }
@@ -443,7 +490,7 @@ function App() {
           <Route
             path="/patient-timelines"
             element={
-              <ModuleRouteGuard module="PATIENT_TIMELINES" title="Patient Timelines" fallbackSlugs={['PATIENTS']}>
+              <ModuleRouteGuard module="PATIENT_TIMELINES" title="Patient Timelines">
                 <PatientTimelinesPage />
               </ModuleRouteGuard>
             }
@@ -451,7 +498,7 @@ function App() {
           <Route
             path="/patient-timelines/:patientId"
             element={
-              <ModuleRouteGuard module="PATIENT_TIMELINES" title="Patient Timelines" fallbackSlugs={['PATIENTS']}>
+              <ModuleRouteGuard module="PATIENT_TIMELINES" title="Patient Timelines">
                 <PatientTimelineDetailPage />
               </ModuleRouteGuard>
             }
@@ -459,7 +506,7 @@ function App() {
           <Route
             path="/medical-records"
             element={
-              <ModuleRouteGuard module="MEDICAL_RECORDS" title="Medical Records" fallbackSlugs={['PATIENTS']}>
+              <ModuleRouteGuard module="MEDICAL_RECORDS" title="Medical Records">
                 <MedicalRecordsPage />
               </ModuleRouteGuard>
             }
@@ -467,7 +514,7 @@ function App() {
           <Route
             path="/medical-records/:patientId"
             element={
-              <ModuleRouteGuard module="MEDICAL_RECORDS" title="Medical Records" fallbackSlugs={['PATIENTS']}>
+              <ModuleRouteGuard module="MEDICAL_RECORDS" title="Medical Records">
                 <MedicalRecordsPage />
               </ModuleRouteGuard>
             }
@@ -585,7 +632,7 @@ function App() {
           <Route
             path="/attendance"
             element={
-              <ModuleRouteGuard module="ATTENDANCE" title="Attendance & Shifts" fallbackSlugs={['STAFF', 'USERS']}>
+              <ModuleRouteGuard module="ATTENDANCE" title="Attendance & Shifts">
                 <AdminAttendancePage />
               </ModuleRouteGuard>
             }
@@ -593,7 +640,7 @@ function App() {
           <Route
             path="/shifts"
             element={
-              <ModuleRouteGuard module="SHIFT_MANAGEMENT" title="Shift Management" fallbackSlugs={['SHIFT_ASSIGNMENTS']}>
+              <ModuleRouteGuard module="SHIFT_MANAGEMENT" title="Shift Management">
                 <ShiftManagementPage />
               </ModuleRouteGuard>
             }
@@ -601,18 +648,26 @@ function App() {
           <Route
             path="/doctor/attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="Doctor Attendance" fallbackSlugs={['ATTENDANCE']}>
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="Doctor Attendance">
                 <DoctorAttendancePage />
               </ModuleRouteGuard>
             }
           />
           <Route
             path="/my-attendance"
-            element={<StaffAttendancePage />}
+            element={
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+                <StaffAttendancePage />
+              </ModuleRouteGuard>
+            }
           />
           <Route
             path="/staff/attendance"
-            element={<StaffAttendancePage />}
+            element={
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+                <StaffAttendancePage />
+              </ModuleRouteGuard>
+            }
           />
           <Route
             path="/roles"
@@ -633,7 +688,7 @@ function App() {
           <Route
             path="/settings"
             element={
-              <ModuleRouteGuard module="SETTINGS" title="Settings" fallbackSlugs={['USERS', 'ROLES']}>
+              <ModuleRouteGuard module="SETTINGS" title="Settings">
                 <SettingsPage />
               </ModuleRouteGuard>
             }
@@ -646,7 +701,7 @@ function App() {
           <Route
             path="/support"
             element={
-              <ModuleRouteGuard module="PATIENT_SUPPORT" title="Patient Support" fallbackSlugs={['SUPPORT']}>
+              <ModuleRouteGuard module="PATIENT_SUPPORT" title="Patient Support">
                 <SupportCenterPage defaultUserType="PATIENT" />
               </ModuleRouteGuard>
             }
@@ -654,7 +709,7 @@ function App() {
           <Route
             path="/doctor-support"
             element={
-              <ModuleRouteGuard module="DOCTOR_SUPPORT" title="Doctor Support" fallbackSlugs={['SUPPORT']}>
+              <ModuleRouteGuard module="DOCTOR_SUPPORT" title="Doctor Support">
                 <SupportCenterPage defaultUserType="DOCTOR" />
               </ModuleRouteGuard>
             }
@@ -662,7 +717,7 @@ function App() {
           <Route
             path="/support/chat"
             element={
-              <ModuleRouteGuard module="CHAT" title="Chat" fallbackSlugs={['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT']}>
+              <ModuleRouteGuard module="CHAT" title="Chat">
                 <ChatPage />
               </ModuleRouteGuard>
             }
@@ -670,7 +725,7 @@ function App() {
           <Route
             path="/chat"
             element={
-              <ModuleRouteGuard module="CHAT" title="Chat" fallbackSlugs={['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT']}>
+              <ModuleRouteGuard module="CHAT" title="Chat">
                 <ChatPage />
               </ModuleRouteGuard>
             }
@@ -713,9 +768,9 @@ function App() {
           />
         </Route>
       </Routes>
+      </MediaTokenGate>
     </BrowserRouter>
   );
 }
 
 export default App;
-

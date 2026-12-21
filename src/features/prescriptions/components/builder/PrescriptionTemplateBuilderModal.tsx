@@ -4,8 +4,11 @@ import {
   ArrowLeft,
   CheckCircle2,
   Code2,
+  FileText,
+  LayoutGrid,
   Palette,
   Save,
+  SlidersHorizontal,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
@@ -86,6 +89,8 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
 }) => {
   // Mode: Visual Studio vs Advanced HTML Code
   const [activeTab, setActiveTab] = useState<'visual' | 'code'>('visual');
+  /** Phones and tablets show one studio panel at a time (lg+ shows all three). */
+  const [mobilePane, setMobilePane] = useState<'palette' | 'canvas' | 'inspector'>('canvas');
   const [leftSidebarTab, setLeftSidebarTab] = useState<'elements' | 'sections' | 'tokens'>(
     initialMode === 'blank' && !template ? 'elements' : 'sections'
   );
@@ -500,10 +505,10 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
           padding: 0,
           margin: 0,
           borderRadius: 0,
-          height: '100vh',
+          height: '100dvh',
           width: '100vw',
           maxWidth: '100vw',
-          maxHeight: '100vh',
+          maxHeight: '100dvh',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -512,7 +517,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
         body: {
           padding: 0,
           margin: 0,
-          height: '100vh',
+          height: '100dvh',
           width: '100%',
           maxWidth: '100%',
           display: 'flex',
@@ -526,13 +531,14 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
     >
       <div className="flex flex-col h-full w-full bg-white text-slate-800 overflow-hidden font-sans select-none">
         {/* Top Studio Control Bar */}
-        <header className="h-14 px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between gap-3 shrink-0 z-30">
+        <header className="min-h-14 px-2 py-2 sm:px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0 z-30">
           {/* Left info & Title */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex flex-1 items-center gap-2 sm:gap-3 min-w-0 md:flex-none">
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              aria-label="Close Builder"
+              className="shrink-0 p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               title="Close Builder"
             >
               <ArrowLeft size={18} />
@@ -540,23 +546,23 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
 
             <div className="w-px h-6 bg-white/20 hidden sm:block" />
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <input
                 type="text"
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
                 placeholder="Template Title"
-                className="text-sm font-bold text-white placeholder:text-slate-400 bg-transparent border-b border-transparent hover:border-white/40 focus:border-blue-300 focus:outline-none px-1 py-0.5 rounded truncate"
+                className="w-full max-w-xs text-sm font-bold text-white placeholder:text-slate-400 bg-transparent border-b border-transparent hover:border-white/40 focus:border-blue-300 focus:outline-none px-1 py-0.5 rounded truncate"
               />
-              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-300">
-                <span>{hospitalName}</span>
+              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-300 min-w-0 overflow-hidden">
+                <span className="truncate">{hospitalName}</span>
                 {template?.version && (
-                  <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 font-mono font-semibold">
+                  <span className="shrink-0 px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 font-mono font-semibold">
                     v{template.version}
                   </span>
                 )}
                 <span
-                  className={`px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wide uppercase ${
+                  className={`hidden md:inline px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wide uppercase whitespace-nowrap ${
                     initialMode === 'blank' && (!template || template.status === 'DRAFT')
                       ? 'bg-slate-100 text-slate-700 border border-slate-200'
                       : 'bg-blue-50 text-blue-700 border border-blue-200'
@@ -565,7 +571,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                   {initialMode === 'blank' ? 'BLANK CANVAS MODE' : 'DEFAULT TEMPLATE MODE'}
                 </span>
                 <span
-                  className={`px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wide uppercase ${
+                  className={`shrink-0 px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wide uppercase whitespace-nowrap ${
                     template?.status === 'ACTIVE'
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -578,11 +584,11 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
           </div>
 
           {/* Center Mode Switch */}
-          <div className="flex items-center bg-white/10 p-0.5 rounded-lg border border-white/15 shrink-0">
+          <div className="order-last flex w-full items-center bg-white/10 p-0.5 rounded-lg border border-white/15 shrink-0 sm:order-none sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('visual')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`flex-1 justify-center sm:flex-none px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'visual'
                   ? 'bg-white text-blue-700 shadow-xs'
                   : 'text-slate-300 hover:text-white'
@@ -594,7 +600,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
             <button
               type="button"
               onClick={() => setActiveTab('code')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`flex-1 justify-center sm:flex-none px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'code'
                   ? 'bg-white text-blue-700 shadow-xs'
                   : 'text-slate-300 hover:text-white'
@@ -611,17 +617,20 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
               type="button"
               onClick={() => void handlePerformSave('DRAFT')}
               disabled={saving}
-              className="h-8 px-3.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              aria-label="Save Draft"
+              title="Save Draft"
+              className="h-9 w-9 justify-center md:h-8 md:w-auto px-0 md:px-3.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Save size={14} />
-              <span>Save Draft</span>
+              <span className="hidden md:inline">Save Draft</span>
             </button>
 
             <button
               type="button"
               onClick={() => void handlePerformSave('ACTIVE')}
               disabled={saving || !linterResult.isValid}
-              className="h-8 px-4 rounded-lg border border-blue-400/50 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+              aria-label="Activate Template"
+              className="h-9 w-9 justify-center md:h-8 md:w-auto px-0 md:px-4 rounded-lg border border-blue-400/50 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
               title={
                 !linterResult.isValid
                   ? 'Missing mandatory clinical tokens'
@@ -629,14 +638,14 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
               }
             >
               <CheckCircle2 size={14} />
-              <span>Activate Template</span>
+              <span className="hidden md:inline">Activate Template</span>
             </button>
           </div>
         </header>
 
         {/* Linter warnings banner if missing mandatory tokens */}
         {!linterResult.isValid && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 flex items-center gap-2 text-amber-900 text-xs">
+          <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-4 py-1.5 flex items-start sm:items-center gap-2 text-amber-900 text-xs">
             <AlertTriangle size={14} className="text-amber-600 shrink-0" />
             <span>
               <strong>Warning:</strong> Missing required placeholders:{' '}
@@ -650,7 +659,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
           {activeTab === 'visual' ? (
             <>
               {/* Left Pane: Sections & Tokens Palette (288px - 320px) */}
-              <aside className="w-72 lg:w-80 shrink-0 flex flex-col h-full min-h-0 min-w-0 bg-white text-slate-800 border-r border-slate-200 overflow-hidden z-10 box-border">
+              <aside className={`${mobilePane === 'palette' ? 'flex' : 'hidden'} lg:flex w-full lg:w-64 xl:w-80 shrink-0 flex-col h-full min-h-0 min-w-0 bg-white text-slate-800 lg:border-r border-slate-200 overflow-hidden z-10 box-border`}>
                 {/* Tab Switcher */}
                 <div className="flex items-center border-b border-slate-200 bg-slate-50 shrink-0">
                   <button
@@ -690,12 +699,20 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
 
                 <div className="flex-1 min-h-0 overflow-hidden">
                   {leftSidebarTab === 'elements' ? (
-                    <InsertElementsPalette onInsertElement={handleInsertElement} />
+                    <InsertElementsPalette
+                      onInsertElement={(def) => {
+                        handleInsertElement(def);
+                        setMobilePane('canvas');
+                      }}
+                    />
                   ) : leftSidebarTab === 'sections' ? (
                     <SectionPaletteDrawer
                       sections={layoutConfig.sections}
                       selectedSectionId={selectedSectionId}
-                      onSelectSection={(id) => setSelectedSectionId(id)}
+                      onSelectSection={(id) => {
+                        setSelectedSectionId(id);
+                        setMobilePane('inspector');
+                      }}
                       onToggleSection={handleToggleSection}
                       onMoveSection={handleMoveSection}
                       onAddImageSection={handleAddImageSection}
@@ -705,13 +722,18 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                       onOpenInsertTab={() => setLeftSidebarTab('elements')}
                     />
                   ) : (
-                    <PlaceholderPickerPanel onInsertToken={handleInsertToken} />
+                    <PlaceholderPickerPanel
+                      onInsertToken={(token) => {
+                        handleInsertToken(token);
+                        setMobilePane('canvas');
+                      }}
+                    />
                   )}
                 </div>
               </aside>
 
               {/* Center Canvas: Live A4 Virtual Sheet */}
-              <main className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden bg-slate-100 relative z-0 box-border">
+              <main className={`${mobilePane === 'canvas' ? 'flex' : 'hidden'} lg:flex flex-1 flex-col min-w-0 min-h-0 h-full overflow-hidden bg-slate-100 relative z-0 box-border`}>
                 <CanvasA4Preview
                   htmlContent={rawHtml}
                   templateName={templateName}
@@ -732,7 +754,7 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
               </main>
 
               {/* Right Pane: Property & Styling Inspector (320px - 368px) */}
-              <aside className="w-80 sm:w-84 lg:w-88 xl:w-92 shrink-0 flex flex-col h-full min-h-0 min-w-0 bg-white text-slate-800 border-l border-slate-200 overflow-hidden z-10 box-border">
+              <aside className={`${mobilePane === 'inspector' ? 'flex' : 'hidden'} lg:flex w-full lg:w-80 xl:w-92 shrink-0 flex-col h-full min-h-0 min-w-0 bg-white text-slate-800 lg:border-l border-slate-200 overflow-hidden z-10 box-border`}>
                 <SectionPropertyInspector
                   layoutConfig={layoutConfig}
                   selectedSection={selectedSection}
@@ -749,10 +771,10 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
             </>
           ) : (
             /* Advanced Code Mode */
-            <div className="flex-1 flex h-full">
+            <div className="flex-1 flex flex-col lg:flex-row h-full min-w-0">
               {/* Left Code Editor */}
-              <div className="w-1/2 h-full flex flex-col border-r border-slate-200 bg-white">
-                <div className="h-11 px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between text-xs text-slate-300">
+              <div className="w-full h-1/2 lg:w-1/2 lg:h-full min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200 bg-white">
+                <div className="h-11 shrink-0 px-3 sm:px-4 bg-(--ui-sidebar-bg) [--ui-focus-ring:#5eead4] border-b border-white/15 flex items-center justify-between gap-2 text-xs text-slate-300">
                   <div className="flex items-center gap-1.5">
                     <Code2 size={14} className="text-blue-300" />
                     <span className="font-bold whitespace-nowrap text-white">HTML &amp; CSS Source</span>
@@ -764,18 +786,55 @@ export const PrescriptionTemplateBuilderModal: React.FC<PrescriptionTemplateBuil
                 <textarea
                   value={rawHtml}
                   onChange={(e) => setRawHtml(e.target.value)}
-                  className="flex-1 p-4 font-mono text-xs text-slate-800 bg-slate-50 focus:outline-none resize-none leading-relaxed selection:bg-blue-200"
+                  className="flex-1 min-h-0 p-3 sm:p-4 font-mono text-xs text-slate-800 bg-slate-50 focus:outline-none resize-none leading-relaxed selection:bg-blue-200"
                   spellCheck={false}
                 />
               </div>
 
               {/* Right Live Canvas */}
-              <div className="w-1/2 h-full overflow-hidden">
+              <div className="w-full h-1/2 lg:w-1/2 lg:h-full min-h-0 overflow-hidden">
                 <CanvasA4Preview htmlContent={rawHtml} templateName={templateName} />
               </div>
             </div>
           )}
         </div>
+
+        {/* Phones / tablets: one studio panel at a time */}
+        {activeTab === 'visual' && (
+          <nav
+            className="lg:hidden shrink-0 grid grid-cols-3 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]"
+            aria-label="Studio panels"
+          >
+            {(
+              [
+                { key: 'palette', label: 'Elements', icon: <LayoutGrid size={18} /> },
+                { key: 'canvas', label: 'Canvas', icon: <FileText size={18} /> },
+                { key: 'inspector', label: 'Properties', icon: <SlidersHorizontal size={18} /> },
+              ] as const
+            ).map((pane) => (
+              <button
+                key={pane.key}
+                type="button"
+                onClick={() => setMobilePane(pane.key)}
+                aria-pressed={mobilePane === pane.key}
+                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+                  mobilePane === pane.key
+                    ? 'text-blue-700 bg-blue-50/60'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {pane.icon}
+                <span>{pane.label}</span>
+                {pane.key === 'inspector' && selectedSectionId && mobilePane !== 'inspector' && (
+                  <span
+                    className="absolute top-2 right-[calc(50%-18px)] h-2 w-2 rounded-full bg-blue-600"
+                    aria-label="A section is selected"
+                  />
+                )}
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
     </Modal>
   );

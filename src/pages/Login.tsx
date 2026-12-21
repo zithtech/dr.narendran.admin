@@ -18,6 +18,7 @@ import { notificationKeys } from '../features/notifications/hooks/useNotificatio
 import api from '../utils/api';
 import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
+import { clearMediaTokens } from '../utils/mediaAuth';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
 
 export default function Login({ defaultForgot = false }: { defaultForgot?: boolean }) {
@@ -137,6 +138,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
       // Axios handles non-2xx errors in the catch block
       // Clear previous cached permissions so fresh role permissions are loaded
       localStorage.removeItem('adminCachedPermissions');
+      clearMediaTokens('admin');
       localStorage.setItem('adminToken', data.token);
       localStorage.setItem('adminUsername', data.username || username);
       localStorage.setItem('adminRole', data.role || 'Administrator');

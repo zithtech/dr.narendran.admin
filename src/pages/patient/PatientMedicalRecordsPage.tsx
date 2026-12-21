@@ -1,16 +1,24 @@
 import { App } from 'antd';
-import { Calendar, Download, Eye, FileText, FlaskConical } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  CalendarRange,
+  Download,
+  ExternalLink,
+  FileText,
+  FlaskConical,
+  FolderOpen,
+  Link2,
+  ScrollText,
+  Stethoscope,
+} from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import {
-  CommonFilterBar,
-  CommonPageHeader,
-  CommonPagination,
-  CommonTable,
-  type CommonTableColumn,
-  StatusPill,
-} from '../../components/ui/CommonTable';
+import { StatusPill } from '../../components/ui/CommonTable';
+import { type Column, DataView, type Facet } from '../../components/ui/DataView';
+import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { usePortalList } from '../../hooks/usePortalList';
+import { monthKey } from '../../lib/format';
 import api from '../../utils/api';
 
 interface PatientMedicalRecord {
@@ -41,6 +49,16 @@ interface PatientPrescriptionSummary {
   diagnosis?: string;
 }
 
+interface RecordsResponse {
+  data?: { records?: PatientMedicalRecord[] };
+  records?: PatientMedicalRecord[];
+}
+
+type PrescriptionsResponse = PatientPrescriptionSummary[] | { data?: PatientPrescriptionSummary[] };
+
+/** A record with the prescription it belongs to, when there is one. */
+type Row = PatientMedicalRecord & { rx: PatientPrescriptionSummary | null };
+
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '—';
   if (bytes < 1024) return `${bytes} B`;
@@ -52,100 +70,108 @@ function formatDate(dateStr?: string | null): string {
   if (!dateStr) return '—';
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+const isLab = (rec: PatientMedicalRecord) => Boolean(rec.uploadedBy?.toLowerCase().includes('lab'));
+const sourceOf = (rec: PatientMedicalRecord) => (isLab(rec) ? 'Lab reports' : 'Doctor uploads');
+const doctorText = (rec: PatientMedicalRecord) =>
+  rec.doctorName ? `Dr. ${rec.doctorName.replace(/^Dr\.\s*/i, '')}` : 'Doctor Visit';
+
+function visitLabel(rec: Row): string | null {
+  if (!rec.prescriptionId) return null;
+  return rec.rx?.prescription_number
+    ? `Rx #${rec.rx.prescription_number}`
+    : `Visit (${formatDate([rec.prescriptionDate, rec.createdAt].find(Boolean))})`;
+}
+
+const FACETS: Facet<Row>[] = [
+  { id: 'source', label: 'Sources', allLabel: 'All sources', quick: true, value: sourceOf },
+  {
+    id: 'prescription',
+    label: 'Prescriptions',
+    allLabel: 'All prescriptions',
+    value: (rec) => visitLabel(rec) ?? 'General documents',
+  },
+];
+
+/** The figures above the list. They cover every record, whatever is filtered. */
+function recordStats(rows: Row[]): StatItem[] {
+  const thisMonth = monthKey(new Date().toISOString());
+  const visits = new Set(rows.map((r) => r.prescriptionId).filter(Boolean)).size;
+  const latest = [...rows].sort((a, b) =>
+    String(b.reportDate || b.createdAt).localeCompare(String(a.reportDate || a.createdAt)),
+  )[0];
+  return [
+    {
+      id: 'total',
+      label: 'Medical records',
+      value: rows.length,
+      note: latest ? `Latest on ${formatDate(latest.reportDate || latest.createdAt)}` : 'None yet',
+      icon: FolderOpen,
+    },
+    {
+      id: 'lab',
+      label: 'Lab reports',
+      value: rows.filter(isLab).length,
+      note: 'Uploaded by the lab',
+      icon: FlaskConical,
+    },
+    {
+      id: 'doctor',
+      label: 'Doctor uploads',
+      value: rows.filter((r) => !isLab(r)).length,
+      note: 'Shared by your doctors',
+      icon: Stethoscope,
+    },
+    {
+      id: 'linked',
+      label: 'Linked to a visit',
+      value: rows.filter((r) => r.prescriptionId).length,
+      note: 'Attached to a prescription',
+      icon: Link2,
+    },
+    {
+      id: 'visits',
+      label: 'Prescriptions covered',
+      value: visits,
+      note: 'Visits with a report or document',
+      icon: ScrollText,
+    },
+    {
+      id: 'month',
+      label: 'This month',
+      value: rows.filter((r) => monthKey([r.reportDate, r.createdAt].find(Boolean)) === thisMonth)
+        .length,
+      note: 'Reports dated this month',
+      icon: CalendarRange,
+    },
+  ];
 }
 
 export default function PatientMedicalRecordsPage() {
   const { message } = App.useApp();
   const navigate = useNavigate();
-
-  const [records, setRecords] = useState<PatientMedicalRecord[]>([]);
-  const [prescriptions, setPrescriptions] = useState<PatientPrescriptionSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<string>('all');
-  const [prescriptionFilter, setPrescriptionFilter] = useState<string>('all');
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(10);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const fetchMedicalRecords = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [recordsRes, rxRes] = await Promise.all([
-        api.get('/patient-portal/medical-records'),
-        api.get('/patient-portal/prescriptions'),
-      ]);
-
-      const recPayload = recordsRes.data?.data ?? recordsRes.data ?? {};
-      setRecords(Array.isArray(recPayload.records) ? recPayload.records : []);
-
-      const rxPayload = rxRes.data?.data ?? rxRes.data ?? [];
-      setPrescriptions(Array.isArray(rxPayload) ? rxPayload : []);
-    } catch (err: any) {
-      void message.error(err?.response?.data?.error || 'Failed to load medical records.');
-    } finally {
-      setLoading(false);
-    }
-  }, [message]);
-
-  useEffect(() => {
-    void fetchMedicalRecords();
-  }, [fetchMedicalRecords]);
-
-  const prescriptionMap = useMemo(() => {
-    const map = new Map<string, PatientPrescriptionSummary>();
-    for (const rx of prescriptions) {
-      map.set(rx.id, rx);
-    }
-    return map;
-  }, [prescriptions]);
-
-  const prescriptionOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const rec of records) {
-      if (!rec.prescriptionId) continue;
-      const rx = prescriptionMap.get(rec.prescriptionId);
-      const label = rx?.prescription_number
-        ? `Rx #${rx.prescription_number}`
-        : `Visit (${formatDate(rec.prescriptionDate || rec.createdAt)})`;
-      seen.set(rec.prescriptionId, label);
-    }
-    return Array.from(seen.entries()).map(([value, label]) => ({ value, label }));
-  }, [records, prescriptionMap]);
-
-  const filteredRecords = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    return records.filter((rec) => {
-      const isLab = rec.uploadedBy?.toLowerCase().includes('lab');
-      if (sourceFilter === 'lab' && !isLab) return false;
-      if (sourceFilter === 'doctor' && isLab) return false;
-      if (prescriptionFilter !== 'all' && rec.prescriptionId !== prescriptionFilter) return false;
-
-      if (!q) return true;
-      const rx = rec.prescriptionId ? prescriptionMap.get(rec.prescriptionId) : undefined;
-      return [
-        rec.testName,
-        rec.fileName,
-        rec.doctorName,
-        rec.uploaderName,
-        rec.notes,
-        rx?.prescription_number,
-        rx?.diagnosis,
-      ]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q));
-    });
-  }, [records, sourceFilter, prescriptionFilter, searchTerm, prescriptionMap]);
-
-  const pageCount = Math.max(1, Math.ceil(filteredRecords.length / perPage));
-  const current = Math.min(page, pageCount);
-  const startIdx = (current - 1) * perPage;
-  const pageRows = filteredRecords.slice(startIdx, startIdx + perPage);
+  const loadRecords = useCallback(async (): Promise<Row[]> => {
+    // Both endpoints answer `{ data: … }`; older ones answered with the payload itself.
+    const [recordsRes, rxRes] = await Promise.all([
+      api.get<RecordsResponse>('/patient-portal/medical-records'),
+      api.get<PrescriptionsResponse>('/patient-portal/prescriptions'),
+    ]);
+    const recPayload = recordsRes.data.data ?? recordsRes.data;
+    const records = Array.isArray(recPayload.records) ? recPayload.records : [];
+    const rxPayload = Array.isArray(rxRes.data) ? rxRes.data : rxRes.data.data;
+    const prescriptions = Array.isArray(rxPayload) ? rxPayload : [];
+    const byId = new Map(prescriptions.map((rx) => [rx.id, rx]));
+    return records.map((rec) => ({
+      ...rec,
+      rx: rec.prescriptionId ? (byId.get(rec.prescriptionId) ?? null) : null,
+    }));
+  }, []);
+  const resource = usePortalList(loadRecords, 'medical records');
+  const stats = useMemo(() => recordStats(resource.items), [resource.items]);
 
   const handleOpenFile = async (record: PatientMedicalRecord, download: boolean) => {
     try {
@@ -179,79 +205,93 @@ export default function PatientMedicalRecordsPage() {
     }
   };
 
-  const columns: CommonTableColumn<PatientMedicalRecord>[] = [
-    {
-      id: 'prescription',
-      header: 'Prescription / Visit',
-      cell: (rec: PatientMedicalRecord) => {
-        const rx = rec.prescriptionId ? prescriptionMap.get(rec.prescriptionId) : undefined;
-        if (!rec.prescriptionId) {
-          return <span className="text-xs text-slate-400">General Document</span>;
-        }
-        return (
-          <div className="flex flex-col gap-0.5">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(`/patient/prescriptions/${rec.prescriptionId}`);
-              }}
-              className="inline-flex items-center gap-1.5 text-left text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline bg-transparent border-0 p-0 cursor-pointer"
-            >
-              <FileText size={14} className="shrink-0" />
-              <span>{rx?.prescription_number ? `Rx #${rx.prescription_number}` : 'View Prescription'}</span>
-            </button>
-            <span className="text-xs text-slate-500">
-              {rec.doctorName ? `Dr. ${rec.doctorName.replace(/^Dr\.\s*/i, '')}` : 'Doctor Visit'}
-              {rec.prescriptionDate ? ` · ${formatDate(rec.prescriptionDate)}` : ''}
-            </span>
-          </div>
-        );
-      },
-    },
+  const columns: Column<Row>[] = [
     {
       id: 'test',
-      header: 'Test / Document',
-      cell: (rec: PatientMedicalRecord) => (
-        <div className="flex flex-col gap-0.5 min-w-0">
+      header: 'Test / document',
+      hideable: false,
+      sort: (rec) => (rec.testName || rec.fileName).toLowerCase(),
+      exportAs: [
+        { header: 'Test / document', value: (rec) => rec.testName || rec.fileName },
+        { header: 'File', value: (rec) => rec.fileName },
+      ],
+      cell: (rec) => (
+        <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-1.5">
-            <FlaskConical size={14} className="text-slate-500 shrink-0" />
-            <span className="font-semibold text-slate-900 text-sm truncate">
+            <FlaskConical size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+            <span className="truncate text-sm font-semibold text-slate-900">
               {rec.testName || rec.fileName}
             </span>
           </div>
-          <span className="text-xs text-slate-500 truncate">
+          <span className="truncate text-xs text-slate-500">
             {rec.fileName} · {formatBytes(rec.fileSize)}
           </span>
         </div>
       ),
     },
     {
-      id: 'source',
-      header: 'Uploaded By',
-      cell: (rec: PatientMedicalRecord) => {
-        const isLab = rec.uploadedBy?.toLowerCase().includes('lab');
-        return (
-          <div className="flex flex-col gap-1">
-            <div>
-              <StatusPill
-                label={isLab ? 'Lab Report' : rec.uploadedBy || 'Doctor Upload'}
-                tone={isLab ? 'green' : 'blue'}
-              />
-            </div>
-            {rec.uploaderName && (
-              <span className="text-xs text-slate-500">{rec.uploaderName}</span>
-            )}
+      id: 'prescription',
+      header: 'Prescription / visit',
+      sort: (rec) => visitLabel(rec) ?? '',
+      exportAs: [
+        { header: 'Prescription / visit', value: (rec) => visitLabel(rec) ?? 'General document' },
+        { header: 'Doctor', value: (rec) => rec.doctorName },
+      ],
+      cell: (rec) =>
+        rec.prescriptionId ? (
+          <div className="flex flex-col gap-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void navigate(`/patient/prescriptions/${rec.prescriptionId}`);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+            >
+              <FileText size={14} className="shrink-0" aria-hidden="true" />
+              <span>
+                {rec.rx?.prescription_number
+                  ? `Rx #${rec.rx.prescription_number}`
+                  : 'View Prescription'}
+              </span>
+            </button>
+            <span className="text-xs text-slate-500">
+              {doctorText(rec)}
+              {rec.prescriptionDate ? ` · ${formatDate(rec.prescriptionDate)}` : ''}
+            </span>
           </div>
-        );
-      },
+        ) : (
+          <span className="text-xs text-slate-400">General Document</span>
+        ),
+    },
+    {
+      id: 'source',
+      header: 'Uploaded by',
+      sort: (rec) => sourceOf(rec),
+      exportAs: [
+        { header: 'Source', value: sourceOf },
+        { header: 'Uploaded by', value: (rec) => rec.uploaderName },
+      ],
+      cell: (rec) => (
+        <div className="flex flex-col gap-1">
+          <div>
+            <StatusPill
+              label={isLab(rec) ? 'Lab Report' : rec.uploadedBy || 'Doctor Upload'}
+              tone={isLab(rec) ? 'green' : 'blue'}
+            />
+          </div>
+          {rec.uploaderName && <span className="text-xs text-slate-500">{rec.uploaderName}</span>}
+        </div>
+      ),
     },
     {
       id: 'reportDate',
-      header: 'Report Date',
-      cell: (rec: PatientMedicalRecord) => (
+      header: 'Report date',
+      sort: (rec) => String(rec.reportDate || rec.createdAt),
+      exportValue: (rec) => formatDate(rec.reportDate || rec.createdAt),
+      cell: (rec) => (
         <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-          <Calendar size={13} className="text-slate-400" />
+          <Calendar size={13} className="text-slate-400" aria-hidden="true" />
           {formatDate(rec.reportDate || rec.createdAt)}
         </span>
       ),
@@ -259,134 +299,106 @@ export default function PatientMedicalRecordsPage() {
   ];
 
   return (
-    <div className="h-full flex flex-col gap-3 min-h-0">
-      <div className="shrink-0">
-        <CommonPageHeader
-          title="Medical Records"
-          subtitle="View lab reports and medical documents uploaded by your doctors and labs, linked to your prescriptions."
-          loading={loading}
-          onRefresh={() => {
-            void fetchMedicalRecords();
-          }}
-        />
-      </div>
-
-      <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs overflow-hidden flex flex-col flex-1 min-h-0">
-        <CommonFilterBar
-          className="!justify-start shrink-0"
-          search={searchTerm}
-          onSearchChange={(val) => {
-            setSearchTerm(val);
-            setPage(1);
-          }}
-          searchPlaceholder="Search test name, file, doctor, or prescription #..."
-          dropdowns={[
-            {
-              id: 'source',
-              label: 'Source',
-              allLabel: 'All Sources',
-              value: sourceFilter === 'all' ? '' : sourceFilter,
-              onChange: (val) => {
-                setSourceFilter(val || 'all');
-                setPage(1);
-              },
-              options: [
-                { value: 'lab', label: 'Lab Reports' },
-                { value: 'doctor', label: 'Doctor Uploads' },
-              ],
-            },
-            ...(prescriptionOptions.length > 0
-              ? [
-                {
-                  id: 'prescription',
-                  label: 'Prescription',
-                  allLabel: 'All Prescriptions',
-                  value: prescriptionFilter === 'all' ? '' : prescriptionFilter,
-                  onChange: (val: string) => {
-                    setPrescriptionFilter(val || 'all');
-                    setPage(1);
-                  },
-                  options: prescriptionOptions,
-                },
-              ]
-              : []),
-          ]}
-          hasActiveFilters={
-            Boolean(searchTerm.trim()) || sourceFilter !== 'all' || prescriptionFilter !== 'all'
-          }
-          onReset={() => {
-            setSearchTerm('');
-            setSourceFilter('all');
-            setPrescriptionFilter('all');
-            setPage(1);
-          }}
-        />
-
-        <div className="flex-1 min-h-0 overflow-y-auto [&>div]:border-0 [&>div]:rounded-none [&>div]:shadow-none">
-          <CommonTable<PatientMedicalRecord>
-            columns={columns}
-            data={pageRows}
-            loading={loading}
-            onRowClick={(rec) => void handleOpenFile(rec, false)}
-            rowActions={(rec) => (
-              <div className="flex items-center justify-end gap-1">
-                <button
-                  type="button"
-                  disabled={downloadingId === rec.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleOpenFile(rec, false);
-                  }}
-                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer disabled:opacity-50"
-                  title="View Document"
-                  aria-label="View Document"
-                >
-                  <Eye size={13} />
-                </button>
-                <button
-                  type="button"
-                  disabled={downloadingId === rec.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleOpenFile(rec, true);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                  title="Download Document"
-                  aria-label="Download Document"
-                >
-                  <Download size={12} /> Download
-                </button>
+    <DataView<Row>
+      prefsKey="patient-medical-records"
+      layout="workspace"
+      accent="teal"
+      summary={
+        resource.error && !resource.syncedAt ? null : (
+          <StatStrip label="Medical record summary" items={stats} loading={!resource.syncedAt} />
+        )
+      }
+      title="Medical Records"
+      subtitle="Lab reports and medical documents uploaded by your doctors and labs, linked to your prescriptions."
+      icon={FolderOpen}
+      noun="record"
+      nounPlural="records"
+      resource={resource}
+      searchPlaceholder="Search test name, file, doctor, or prescription #…"
+      searchFields={(rec) => [
+        rec.testName,
+        rec.fileName,
+        rec.doctorName,
+        rec.uploaderName,
+        rec.notes,
+        rec.rx?.prescription_number,
+        rec.rx?.diagnosis,
+      ]}
+      facets={FACETS}
+      dateOf={(rec) => rec.reportDate || rec.createdAt}
+      dateLabel="Report"
+      columns={columns}
+      canCreate={false}
+      canUpdate={false}
+      canDelete={false}
+      nameOf={(rec) => rec.testName || rec.fileName}
+      // Clicking a row opens the document; the View button shows the record in a drawer.
+      onRowClick={(rec) => {
+        void handleOpenFile(rec, false);
+      }}
+      view="drawer"
+      viewProfile={(rec) => ({
+        name: rec.testName || rec.fileName,
+        sub: visitLabel(rec) ?? 'General document',
+        status: { label: isLab(rec) ? 'Lab report' : 'Doctor upload', active: true },
+      })}
+      viewOpenLabel="Open document"
+      viewExtra={(rec) => (
+        <div className="space-y-3">
+          {rec.notes && (
+            <div>
+              <div className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">
+                Notes
               </div>
-            )}
-            emptyState={
-              <div className="py-10 text-center">
-                <FlaskConical size={36} className="text-slate-300 mx-auto mb-2" />
-                <div className="text-xs font-semibold text-slate-600">
-                  No medical records found
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  Lab reports and medical documents uploaded by your doctors or labs will appear here.
-                </div>
-              </div>
-            }
-          />
+              <p className="m-0 mt-0.5 text-sm whitespace-pre-wrap text-slate-800">{rec.notes}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={downloadingId === rec.id}
+            onClick={() => {
+              void handleOpenFile(rec, true);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
+          >
+            <Download size={13} aria-hidden="true" /> Download
+          </button>
         </div>
-
-        <CommonPagination
-          total={filteredRecords.length}
-          startIdx={filteredRecords.length === 0 ? 0 : startIdx + 1}
-          endIdx={startIdx + pageRows.length}
-          nounPlural="records"
-          page={current}
-          pageCount={pageCount}
-          perPage={perPage}
-          onPageChange={setPage}
-          onPerPageChange={(n) => {
-            setPerPage(n);
-            setPage(1);
-          }}
-        />
-      </div>
-    </div>
+      )}
+      emptyTitle="No medical records yet"
+      emptyHint="Lab reports and medical documents uploaded by your doctors or labs will appear here."
+      rowActions={(rec) => (
+        <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            disabled={downloadingId === rec.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleOpenFile(rec, false);
+            }}
+            className="cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:opacity-50"
+            title="Open Document"
+            aria-label="Open Document"
+          >
+            <ExternalLink size={13} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            disabled={downloadingId === rec.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleOpenFile(rec, true);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
+            title="Download Document"
+            aria-label="Download Document"
+          >
+            <Download size={12} aria-hidden="true" /> Download
+          </button>
+        </div>
+      )}
+      keepDefaultActions
+      minTableWidth={760}
+    />
   );
 }

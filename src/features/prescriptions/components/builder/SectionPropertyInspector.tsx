@@ -39,6 +39,8 @@ import {
   type VitalFieldConfig,
 } from '../../types/template';
 import { atomicPlaceholderFieldProps, replaceSelectedPlaceholder } from './atomicPlaceholderInput';
+import { useImageFailure } from '../../../../hooks/useImageFailure';
+import { useMediaToken } from '../../../../hooks/useMediaToken';
 
 export interface SectionPropertyInspectorProps {
   layoutConfig: TemplateLayoutConfig;
@@ -97,7 +99,6 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [showUrlInput, setShowUrlInput] = useState<boolean>(false);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
-  const [imageLoadError, setImageLoadError] = useState<boolean>(false);
 
   const displayImage = previewBlobUrl || imageUrl;
 
@@ -107,6 +108,8 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
     return () => URL.revokeObjectURL(previewBlobUrl);
   }, [previewBlobUrl]);
 
+  const mediaToken = useMediaToken();
+
   // Resolve storage keys and unsigned S3 URLs through image proxy
   const resolvedSrc = useMemo(() => {
     if (!displayImage) return '';
@@ -114,12 +117,9 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
       return displayImage;
     }
     return resolveImageUrl(displayImage) || displayImage;
-  }, [displayImage]);
+  }, [displayImage, mediaToken]);
 
-  // Reset load error whenever display source changes
-  useEffect(() => {
-    setImageLoadError(false);
-  }, [displayImage]);
+  const { failed: imageLoadError, onImageError } = useImageFailure(resolvedSrc);
 
   const handleUploadFile = async (file: File) => {
     // 1. Validate file format
@@ -173,7 +173,7 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
     e.stopPropagation();
     setPreviewBlobUrl(null);
     setUploadError(null);
-    setImageLoadError(false);
+
     onChange({ imageUrl: '' });
     if (onRemove) {
       onRemove();
@@ -222,7 +222,7 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
             <img
               src={resolvedSrc}
               alt={altText}
-              onError={() => setImageLoadError(true)}
+              onError={onImageError}
               style={{
                 width: '100%',
                 height: '100%',

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PatientModal from '../components/PatientModal';
 import api from '../utils/api';
+import { linkableReply } from './linkableAccounts';
 
 vi.mock('../utils/api', () => ({
   default: vi.fn(),
@@ -19,6 +20,7 @@ describe('Unified Register New Patient Drawer with Save & Next Workflow', () => 
     (api as any).get = vi.fn().mockImplementation((url: string) => {
       if (url === 'hospitals') return Promise.resolve({ data: mockHospitals });
       if (url === 'branches') return Promise.resolve({ data: mockBranches });
+      if (url === 'patients/linkable-accounts') return Promise.resolve(linkableReply(mockUsers, 'PATIENT'));
       if (url === 'user-accounts') return Promise.resolve({ data: mockUsers });
       if (url.includes('medical-histories')) return Promise.resolve({ data: [] });
       if (url.includes('medical-documents')) return Promise.resolve({ data: [] });
@@ -106,6 +108,9 @@ describe('Unified Register New Patient Drawer with Save & Next Workflow', () => 
     });
 
     // Fill Step 1 required personal fields
+    fireEvent.change(screen.getByLabelText(/Linked User Account/i), {
+      target: { value: 'user-1' },
+    });
     fireEvent.change(screen.getByPlaceholderText(/e.g. John Doe/i), {
       target: { value: 'Ramesh Sundaram' },
     });

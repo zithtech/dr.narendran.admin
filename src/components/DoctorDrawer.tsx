@@ -28,6 +28,8 @@ import { type Doctor } from './DoctorModal';
 import { Drawer } from './ui/Drawer';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../utils/doctorAvatar';
 import { DoctorQualificationView } from './DoctorQualificationBadge';
+import { useImageFailure } from '../hooks/useImageFailure';
+import { useMediaToken } from '../hooks/useMediaToken';
 
 interface Slot {
   id: string;
@@ -63,6 +65,8 @@ export default function DoctorDrawer({
   onSchedule,
   scheduleVersion,
 }: DoctorDrawerProps) {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const { canUpdate } = usePermission();
   const isDoctorEditable = canUpdate('DOCTORS');
   const isScheduleEditable = canUpdate('AVAILABILITY');
@@ -70,12 +74,8 @@ export default function DoctorDrawer({
   const [schedule, setSchedule] = useState<{ key: string; slots: Slot[]; error: string } | null>(
     null,
   );
-  const [imgError, setImgError] = useState(false);
-  const key = doctor ? `${doctor.id}:${scheduleVersion}` : '';
 
-  useEffect(() => {
-    setImgError(false);
-  }, [doctor?.id, doctor?.profile_image_url, (doctor as any)?.profileImageUrl]);
+  const key = doctor ? `${doctor.id}:${scheduleVersion}` : '';
 
   useEffect(() => {
     if (!doctor || !doctor.id) return;
@@ -213,6 +213,14 @@ export default function DoctorDrawer({
     };
   }, [doctor?.id]);
 
+  const rawPhoto =
+    doctor?.profile_image_url ||
+    (doctor as any)?.profileImageUrl ||
+    (doctor as any)?.image_url ||
+    (doctor as any)?.image;
+  const resolvedPhoto = resolveImageUrl(rawPhoto);
+  const { failed: photoFailed, onImageError } = useImageFailure(resolvedPhoto);
+
   if (!doctor) return null;
 
   const isActive = Boolean(
@@ -221,13 +229,7 @@ export default function DoctorDrawer({
   );
 
   const defaultAvatar = getDoctorDefaultAvatar(doctor);
-  const rawPhoto =
-    doctor?.profile_image_url ||
-    (doctor as any)?.profileImageUrl ||
-    (doctor as any)?.image_url ||
-    (doctor as any)?.image;
-  const resolvedPhoto = resolveImageUrl(rawPhoto);
-  const hasCustomPhoto = !imgError && Boolean(resolvedPhoto);
+  const hasCustomPhoto = !photoFailed && Boolean(resolvedPhoto);
   const displayPhotoSrc = hasCustomPhoto ? resolvedPhoto! : defaultAvatar;
 
   const footer = (
@@ -315,7 +317,7 @@ export default function DoctorDrawer({
                   src={displayPhotoSrc}
                   alt={doctor.name || 'Doctor'}
                   className={`doctor-card-photo ${!hasCustomPhoto ? 'doctor-card-photo-default' : ''}`}
-                  onError={() => setImgError(true)}
+                  onError={onImageError}
                 />
                 <div className="doctor-card-photo-badge">
                   <Stethoscope size={13} />

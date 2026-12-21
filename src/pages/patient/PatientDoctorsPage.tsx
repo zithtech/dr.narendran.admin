@@ -1,5 +1,13 @@
-import { Building2, CalendarClock, MapPin, Stethoscope } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  Building2,
+  CalendarClock,
+  Hospital,
+  MapPin,
+  Stethoscope,
+  Tags,
+  UserPlus,
+} from 'lucide-react';
+import { useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 
 import { patientPortalApi } from '../../api/patientPortalApi';
@@ -7,20 +15,79 @@ import type { Doctor } from '../../components/DoctorModal';
 import { DoctorQualificationTable } from '../../components/DoctorQualificationBadge';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../components/ui/DataView';
 import { Badge, StatusDot } from '../../components/ui/primitives';
-import type { Resource } from '../../hooks/useResource';
-import { getErrorMessage } from '../../utils/errors';
+import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { usePortalList } from '../../hooks/usePortalList';
+import { monthKey } from '../../lib/format';
+
+const specializationOf = (d: Doctor): string =>
+  [d.specialization?.trim(), (d as { specialty?: string }).specialty].find(Boolean) ?? 'General';
+
+/** The figures above the list. They cover every doctor, whatever is filtered. */
+function doctorStats(doctors: Doctor[]): StatItem[] {
+  const distinct = (value: (d: Doctor) => string | null | undefined) =>
+    new Set(doctors.map(value).filter(Boolean)).size;
+  const experienced = doctors.filter((d) => (d.years_of_experience ?? 0) >= 10).length;
+  const thisMonth = monthKey(new Date().toISOString());
+  const joined = doctors.filter((d) => monthKey(d.created_at) === thisMonth).length;
+  return [
+    {
+      id: 'doctors',
+      label: 'Available doctors',
+      value: doctors.length,
+      note: 'Active and open for booking',
+      icon: Stethoscope,
+    },
+    {
+      id: 'specializations',
+      label: 'Specializations',
+      value: distinct(specializationOf),
+      note: 'Areas of care you can book',
+      icon: Tags,
+    },
+    {
+      id: 'hospitals',
+      label: 'Hospitals',
+      value: distinct((d) => d.hospital_name),
+      note: 'Where the doctors practise',
+      icon: Hospital,
+    },
+    {
+      id: 'branches',
+      label: 'Branches',
+      value: distinct((d) => d.branch_name),
+      note: 'Locations for a visit',
+      icon: MapPin,
+    },
+    {
+      id: 'experienced',
+      label: '10+ years experience',
+      value: experienced,
+      note: 'Senior consultants',
+      icon: CalendarClock,
+    },
+    {
+      id: 'joined',
+      label: 'New this month',
+      value: joined,
+      note: 'Doctors who joined recently',
+      icon: UserPlus,
+    },
+  ];
+}
 
 const FACETS: Facet<Doctor>[] = [
   {
     id: 'specialization',
     label: 'Specializations',
     allLabel: 'All specializations',
-    value: (d) => d.specialization?.trim() || (d as any).specialty || 'General',
+    quick: true,
+    value: specializationOf,
   },
   {
     id: 'hospital',
     label: 'Hospitals',
     allLabel: 'All hospitals',
+    quick: true,
     value: (d) => d.hospital_name || (d as any).clinic || 'Main Clinic',
   },
   {
@@ -35,36 +102,9 @@ const FACETS: Facet<Doctor>[] = [
 export default function PatientDoctorsPage() {
   const navigate = useNavigate();
 
-  const [items, setItems] = useState<Doctor[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [syncedAt, setSyncedAt] = useState<number | null>(null);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const list = await patientPortalApi.getDoctors();
-      setItems(list);
-      setSyncedAt(Date.now());
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Unable to load available doctors.'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const resource: Resource<Doctor> = {
-    items,
-    loading,
-    error,
-    syncedAt,
-    refresh,
-  };
+  const loadDoctors = useCallback(() => patientPortalApi.getDoctors(), []);
+  const resource = usePortalList(loadDoctors, 'available doctors');
+  const stats = useMemo(() => doctorStats(resource.items), [resource.items]);
 
   const openBookingPage = (doc: Doctor) => {
     void navigate(`/patient/doctors/${doc.id}`);
@@ -95,9 +135,7 @@ export default function PatientDoctorsPage() {
       header: 'Specialization',
       sort: (d) => (d.specialization || (d as any).specialty || '').toLowerCase(),
       cell: (d) => (
-        <Badge tone="green">
-          {d.specialization || (d as any).specialty || 'General'}
-        </Badge>
+        <Badge tone="green">{d.specialization || (d as any).specialty || 'General'}</Badge>
       ),
     },
     {
@@ -135,7 +173,15 @@ export default function PatientDoctorsPage() {
   return (
     <DataView
       moduleSlug="DOCTORS"
-      title="Available Doctors"
+      prefsKey="patient-doctors"
+      layout="workspace"
+      accent="teal"
+      summary={
+        resource.error && !resource.syncedAt ? null : (
+          <StatStrip label="Doctor summary" items={stats} loading={!resource.syncedAt} />
+        )
+      }
+      title="Doctors & Booking"
       subtitle="Select an active doctor to view weekly availability, time slots, and book an appointment."
       icon={Stethoscope}
       noun="doctor"
@@ -157,14 +203,28 @@ export default function PatientDoctorsPage() {
       ]}
       facets={FACETS}
       dateOf={(d) => d.created_at}
+      dateLabel="Joined"
+      emptyTitle="No doctors available"
+      emptyHint="Doctors open for booking will appear here."
       columns={columns}
       nameOf={(d) => d.name}
       view="drawer"
+      // The Client Portals look: the doctor on a teal header, then cards of details.
+      viewProfile={(d) => ({
+        name: d.name,
+        sub: specializationOf(d),
+        avatarSrc: d.profile_image_url,
+        status: {
+          label: (d.status || 'ACTIVE').toUpperCase() === 'ACTIVE' ? 'Available' : 'Unavailable',
+          active: (d.status || 'ACTIVE').toUpperCase() === 'ACTIVE',
+        },
+      })}
+      viewOpenLabel="View Slots"
       onRowClick={openBookingPage}
       rowActions={(d) => (
         <button
           type="button"
-          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+          className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700"
           onClick={(e) => {
             e.stopPropagation();
             openBookingPage(d);
@@ -190,28 +250,26 @@ export default function PatientDoctorsPage() {
           <div
             key={d.id}
             data-testid={`patient-doctor-card-${d.id}`}
-            className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors"
+            className="cursor-pointer space-y-3 rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition-colors hover:border-slate-300"
             onClick={() => openBookingPage(d)}
           >
             <div className="flex items-start justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-linear-to-br from-indigo-500 to-purple-600 text-white font-bold text-xs grid place-items-center shrink-0 overflow-hidden border border-slate-200">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-slate-200 bg-linear-to-br from-indigo-500 to-purple-600 text-xs font-bold text-white">
                   {d.profile_image_url ? (
                     <img
                       src={d.profile_image_url}
                       alt={d.name}
-                      className="w-full h-full object-cover"
+                      className="h-full w-full object-cover"
                     />
                   ) : (
                     initials
                   )}
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                    {d.name}
-                  </h4>
-                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                    <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200/60">
+                  <h4 className="truncate text-xs font-bold text-slate-900 sm:text-sm">{d.name}</h4>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <span className="rounded border border-blue-200/60 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">
                       {d.specialization || (d as any).specialty || 'General Specialist'}
                     </span>
                     {d.years_of_experience ? (
@@ -226,29 +284,29 @@ export default function PatientDoctorsPage() {
             </div>
 
             {(d.hospital_name || (d as any).clinic || d.branch_name) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
+              <div className="grid grid-cols-1 gap-1.5 rounded-lg border border-slate-100 bg-slate-50/70 p-2 text-[11px] text-slate-600 sm:grid-cols-2">
                 {(d.hospital_name || (d as any).clinic) && (
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Building2 size={12} className="text-slate-400 shrink-0" />
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <Building2 size={12} className="shrink-0 text-slate-400" />
                     <span className="truncate">{d.hospital_name || (d as any).clinic}</span>
                   </div>
                 )}
                 {(d.branch_name || d.city) && (
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MapPin size={12} className="text-slate-400 shrink-0" />
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <MapPin size={12} className="shrink-0 text-slate-400" />
                     <span className="truncate">{d.branch_name || d.city}</span>
                   </div>
                 )}
               </div>
             )}
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
               <span className="text-[11px] text-slate-500">
                 {(d as any).fee ? `Fee: ₹${(d as any).fee}` : 'In-Clinic Consultation'}
               </span>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
                 onClick={(e) => {
                   e.stopPropagation();
                   openBookingPage(d);

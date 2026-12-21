@@ -53,6 +53,7 @@ interface MedicineInventoryDrawerProps {
   onAdjust?: (variant: MedicineStrength) => void;
   onHistory?: (variant: MedicineStrength) => void;
   onEdit?: (variant: MedicineStrength) => void;
+  onDelete?: (variant: MedicineStrength) => void;
 }
 
 export default function MedicineInventoryDrawer({
@@ -63,10 +64,12 @@ export default function MedicineInventoryDrawer({
   onAdjust,
   onHistory,
   onEdit,
+  onDelete,
 }: MedicineInventoryDrawerProps) {
   const navigate = useNavigate();
-  const { canUpdate, canView } = usePermission();
+  const { canUpdate, canDelete, canView } = usePermission();
   const isInvUpdatable = canUpdate('INVENTORY');
+  const isInvDeletable = canDelete('INVENTORY');
   const isPharmViewable = canView('PHARMACY');
 
   // Recent stock transactions ledger preview
@@ -155,6 +158,16 @@ export default function MedicineInventoryDrawer({
       }}
       footer={
         <>
+          {isInvDeletable && onDelete && (
+            <button
+              type="button"
+              className="ui-btn ui-btn-danger"
+              onClick={() => onDelete(variant)}
+              title="Delete this strength variant"
+            >
+              Delete
+            </button>
+          )}
           <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
             Close
           </button>

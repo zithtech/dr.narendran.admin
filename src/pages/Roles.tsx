@@ -9,7 +9,7 @@ import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { usePagedResource, withRows } from '../hooks/usePagedResource';
+import { fetchPagedList, usePagedResource, withRows } from '../hooks/usePagedResource';
 import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
 import { accessOf, roleStats } from './adminStats';
@@ -87,6 +87,31 @@ export default function Roles() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
+  /** Says a role was saved only once the server lists it. The table holds just one page. */
+  const confirmSaved = async (name: string, verb: 'created' | 'updated') => {
+    const same = (r: Role) => r.name.trim().toLowerCase() === name.trim().toLowerCase();
+    try {
+      const [found] = await Promise.all([
+        fetchPagedList<Role>('rbac/roles', {
+          page: 1,
+          perPage: 100,
+          search: name.trim(),
+          filters: {},
+          from: null,
+          to: null,
+          sort: null,
+        }),
+        rawResource.refresh(),
+      ]);
+      if (found.items.some(same)) void message.success(`Role ${verb}`);
+      else void message.error(`Role "${name}" was saved but is not in the roles list.`);
+    } catch {
+      // The reload failed; the save itself succeeded on the server.
+      void message.warning(
+        `Role ${verb}, but the roles list could not be refreshed. Use Refresh to reload it.`,
+      );
+    }
+  };
 
   const openEditor = (r: Role | null) => {
     if (r ? !isUpdatable : !isCreatable) return;
@@ -218,10 +243,9 @@ export default function Roles() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         role={editingRole}
-        onSave={() => {
+        onSave={(savedName) => {
           setIsModalOpen(false);
-          void message.success(editingRole ? 'Role updated' : 'Role created');
-          void resource.refresh();
+          void confirmSaved(savedName, editingRole ? 'updated' : 'created');
         }}
       />
     </>

@@ -8,6 +8,7 @@ import {
   PackagePlus,
   Pencil,
   Scale,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -35,6 +36,7 @@ import { filled, formatExportDate, formatRupees, timeAgo } from '../lib/format';
 import type { InventorySummary, MedicineStrength } from '../types/inventory';
 import type { Medicine } from '../types/pharmacy';
 import api from '../utils/api';
+import { getErrorMessage } from '../utils/errors';
 import { downloadSampleTemplate } from '../utils/excelTemplate';
 import { isPercentageDiscount } from '../utils/pricing';
 import { type InventoryCounts, inventoryStats, type StockLevel } from './operationsStats';
@@ -306,12 +308,13 @@ interface OpenForm {
 }
 
 export default function MedicineInventory() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { canCreate, canUpdate } = usePermission();
+  const { canCreate, canUpdate, canDelete } = usePermission();
   const isInvCreatable = canCreate('INVENTORY');
   const isInvUpdatable = canUpdate('INVENTORY');
+  const isInvDeletable = canDelete('INVENTORY');
   // The medicine drawer on the Pharmacy page links here with ?search=<medicine>.
   const linkedSearch = searchParams.get('search') ?? '';
 
@@ -353,6 +356,26 @@ export default function MedicineInventory() {
   const saved = (text: string) => () => {
     void message.success(text);
     void resource.refresh();
+  };
+
+  const handleDeleteVariant = (v: MedicineStrength) => {
+    if (!isInvDeletable) return;
+    modal.confirm({
+      title: 'Delete strength variant?',
+      content: `${nameOf(v)} ${strengthOf(v)} will be removed from inventory. This cannot be undone.`,
+      okText: 'Delete',
+      okType: 'danger',
+      onOk: async () => {
+        try {
+          await api.delete(`medicine-strengths/${v.id}`);
+          void message.success('Strength variant deleted');
+          setViewing((cur) => (cur?.id === v.id ? null : cur));
+          void resource.refresh();
+        } catch (err: unknown) {
+          void message.error(getErrorMessage(err, 'Failed to delete strength variant'));
+        }
+      },
+    });
   };
 
   const actions = (v: MedicineStrength) => {
@@ -397,6 +420,14 @@ export default function MedicineInventory() {
             icon={Pencil}
             label={`Edit ${name}`}
             onClick={() => openForm('variant', v)}
+          />
+        )}
+        {isInvDeletable && (
+          <RecordAction
+            icon={Trash2}
+            label={`Delete ${name}`}
+            iconClassName="text-rose-600"
+            onClick={() => handleDeleteVariant(v)}
           />
         )}
       </>
@@ -556,6 +587,7 @@ export default function MedicineInventory() {
           setViewing(null);
           openForm('variant', v);
         }}
+        onDelete={handleDeleteVariant}
       />
 
       <MedicineStrengthModal

@@ -11,6 +11,7 @@ export default function PatientFormPage() {
   const { hash, state } = useLocation();
   const openedFromProfile = (state as { fromProfile?: boolean } | null)?.fromProfile === true;
   const stepParam = searchParams.get('step') as PatientModalStep | null;
+  const linkedUserIdParam = searchParams.get('linkedUserId') || undefined;
 
   const isEditing = Boolean(patientId && patientId !== 'new');
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -113,6 +114,7 @@ export default function PatientFormPage() {
       isPage={true}
       patient={patient}
       initialStep={stepParam || undefined}
+      initialUserAccountId={linkedUserIdParam}
       onClose={backToList}
       onCancel={isEditing && openedFromProfile ? openProfile : backToList}
       onSave={isEditing ? openProfile : backToList}

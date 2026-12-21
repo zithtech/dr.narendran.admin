@@ -1,7 +1,7 @@
 import { App } from 'antd';
 import { CalendarClock, Clock, Settings, Stethoscope } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import DoctorAvailabilityModal from '../components/DoctorAvailabilityModal';
 import { DoctorCard, experienceLabel } from '../components/DoctorCard';
@@ -72,6 +72,7 @@ const photoOf = (d: Doctor & { profileImageUrl?: string | null }): string | null
 
 export default function Doctors() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = usePagedResource<Doctor>('doctors', 'doctors');
   const onboardingStatus = useOnboardingEmailStatus('doctors', resource.server.refreshes);
@@ -88,6 +89,19 @@ export default function Doctors() {
 
   const [isDoctorModalOpen, setIsDoctorModalOpen] = useState(false);
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
+  const [preselectedUserAccountId, setPreselectedUserAccountId] = useState<string>('');
+
+  const openCreateParam = searchParams.get('openCreate') === '1';
+  const linkedUserIdParam = searchParams.get('linkedUserId') || '';
+
+  useEffect(() => {
+    if ((openCreateParam || linkedUserIdParam) && canCreate('DOCTORS')) {
+      setEditingDoctor(null);
+      setPreselectedUserAccountId(linkedUserIdParam);
+      setIsDoctorModalOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [openCreateParam, linkedUserIdParam, canCreate, setSearchParams]);
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
   const [availabilityDoctor, setAvailabilityDoctor] = useState<Doctor | null>(null);
   const [viewingId, setViewingId] = useState<string | null>(null);
@@ -357,10 +371,15 @@ export default function Doctors() {
 
       <DoctorModal
         isOpen={isDoctorModalOpen}
-        onClose={() => setIsDoctorModalOpen(false)}
+        onClose={() => {
+          setIsDoctorModalOpen(false);
+          setPreselectedUserAccountId('');
+        }}
         doctor={editingDoctor}
+        initialUserAccountId={editingDoctor ? undefined : preselectedUserAccountId || undefined}
         onSave={() => {
           setIsDoctorModalOpen(false);
+          setPreselectedUserAccountId('');
           void message.success(editingDoctor ? 'Doctor updated' : 'Doctor created');
           void resource.refresh();
         }}
