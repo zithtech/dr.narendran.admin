@@ -1,8 +1,10 @@
 import { HeartPulse, LogOut, User } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 
 import brandLogoImg from '../../assets/brand-logo.png';
+import { useImageFailure } from '../../hooks/useImageFailure';
+import { useMediaToken } from '../../hooks/useMediaToken';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
 import { cx } from '../ui/primitives';
 import { getProfilePath, type NavCategory, type NavModule } from './navigationConfig';
@@ -44,8 +46,6 @@ export function SubNavbar({
   const profilePath = getProfilePath(currentRole);
   const profileTitle = `${currentRole?.toUpperCase() === 'DOCTOR' ? 'Doctor' : 'Patient'} Profile`;
 
-  const [logoError, setLogoError] = useState<boolean>(false);
-
   const firstName =
     brandFirstName && brandFirstName.trim()
       ? brandFirstName.trim()
@@ -59,13 +59,12 @@ export function SubNavbar({
   const logoUrl =
     brandLogoUrl !== undefined ? brandLogoUrl : localStorage.getItem('adminLogoUrl') || '';
 
-  useEffect(() => {
-    setLogoError(false);
-  }, [logoUrl]);
+  const mediaToken = useMediaToken();
+  const proxiedLogo = useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl, mediaToken]);
 
-  const proxiedLogo = useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl]);
+  const { failed: logoFailed, onImageError } = useImageFailure(proxiedLogo);
 
-  const activeDisplayLogo = proxiedLogo && !logoError ? proxiedLogo : brandLogoImg;
+  const activeDisplayLogo = proxiedLogo && !logoFailed ? proxiedLogo : brandLogoImg;
 
   const handleBrandClick = () => {
     if (navigate) {
@@ -97,7 +96,7 @@ export function SubNavbar({
             src={activeDisplayLogo}
             alt="Hospital Logo"
             className="h-12 w-12 shrink-0 object-contain"
-            onError={() => setLogoError(true)}
+            onError={onImageError}
           />
         ) : (
           <div className="ui-sidebar-brand-icon">

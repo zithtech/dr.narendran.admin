@@ -1,43 +1,96 @@
 import { App } from 'antd';
-import { BedDouble, DoorClosed, DoorOpen, Eye, Hotel } from 'lucide-react';
-import { useState } from 'react';
+import { Eye, Hotel } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { type Column, DataView, type Facet, PrimaryCell } from '../../../components/ui/DataView';
-import { Badge, StatusDot } from '../../../components/ui/primitives';
+import { NetworkNameCell } from '../../../components/NetworkListParts';
+import { RecordCard, TwoLineCell } from '../../../components/RecordCard';
+import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
+import { addedFacet } from '../../../components/ui/facets';
+import { ActivityCell, Badge, StatusDot } from '../../../components/ui/primitives';
+import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
+import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
 import RoomModal from '../components/RoomModal';
 import { RoomDrawer } from '../components/WardDrawers';
-import { RowAction, StatCards, WardCard } from '../components/WardUi';
-import { type Room, ROOM_TYPE_TONE, ROOM_TYPES } from '../types';
+import { CardActions, OccupancyCell, RowAction } from '../components/WardUi';
+import { type Room, ROOM_TYPE_TONE, ROOM_TYPES, wardLabel } from '../types';
+import { roomStats } from '../wardStats';
+
+/** Rooms with beds, by how full they are; for the Occupancy filter. */
+function occupancyBand(r: Room): string {
+  if (r.bed_count === 0) return 'No beds';
+  if (r.available_beds === 0) return 'Full';
+  if (r.occupied_beds === 0) return 'Empty';
+  return 'Partly occupied';
+}
 
 const FACETS: Facet<Room>[] = [
   {
     id: 'hospital',
-    label: 'Hospital',
+    label: 'Hospitals',
     allLabel: 'All hospitals',
-    value: (r) => r.hospital_name,
+    quick: true,
+    value: (r) => filled(r.hospital_name) ?? 'Unknown hospital',
   },
-  { id: 'branch', label: 'Branch', allLabel: 'All branches', value: (r) => r.branch_name },
+  { id: 'branch', label: 'Branches', allLabel: 'All branches', value: (r) => r.branch_name },
+  {
+    id: 'ward',
+    label: 'Ward',
+    allLabel: 'All wards',
+    quick: true,
+    // Ward names repeat across branches, so the branch is part of the choice.
+    value: (r) => (r.ward_name ? `${wardLabel(r)} (${r.branch_name})` : 'No ward'),
+  },
   {
     id: 'room_type',
-    label: 'Room Type',
+    label: 'Room type',
     allLabel: 'All room types',
+    quick: true,
     value: (r) => r.room_type,
     order: ROOM_TYPES,
+  },
+  {
+    id: 'occupancy',
+    label: 'Occupancy',
+    allLabel: 'Any occupancy',
+    value: occupancyBand,
+    order: ['Empty', 'Partly occupied', 'Full', 'No beds'],
+  },
+  {
+    id: 'floor',
+    label: 'Floor',
+    allLabel: 'All floors',
+    value: (r) => filled(r.floor) ?? 'Not set',
   },
   {
     id: 'status',
     label: 'Status',
     allLabel: 'All statuses',
+    quick: true,
     value: (r) => r.status,
     order: ['Active', 'Inactive'],
   },
+  addedFacet<Room>(),
+];
+
+const COLUMN_GROUPS = [
+  { id: 'room', label: 'Room details', description: 'Which room it is and its type.' },
+  { id: 'location', label: 'Location', description: 'Ward, hospital, branch and floor.' },
+  { id: 'beds', label: 'Beds & status', description: 'Occupancy and recent changes.' },
 ];
 
 const bedSummary = (r: Room) =>
   r.bed_count === 0 ? 'No beds' : `${r.available_beds} of ${r.bed_count} available`;
+
+const capacityNote = (r: Room) =>
+  `${r.bed_count} of ${r.capacity} placed · ${r.layout_rows} × ${r.layout_columns} layout`;
+
+const lastActivity = (r: Room) =>
+  r.updated_at && r.updated_at !== r.created_at
+    ? { label: 'Room updated', when: timeAgo(r.updated_at) }
+    : { label: 'Room added', when: timeAgo(r.created_at) };
 
 export default function RoomsPage() {
   const resource = useResource<Room>('rooms', 'rooms');
@@ -45,19 +98,23 @@ export default function RoomsPage() {
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ room: Room | null } | null>(null);
   const [viewing, setViewing] = useState<Room | null>(null);
-  const rooms = resource.items;
-  const active = rooms.filter((r) => r.status === 'Active').length;
+  const stats = useMemo(() => roomStats(resource.items), [resource.items]);
 
   const columns: Column<Room>[] = [
     {
       id: 'room_number',
       header: 'Room',
+      group: 'room',
+      hideable: false,
       sort: (r) => r.room_number.toLowerCase(),
-      exportValue: (r) => r.room_number,
+      exportAs: [
+        { header: 'Room Number', value: (r) => r.room_number },
+        { header: 'Room Name', value: (r) => r.room_name },
+      ],
       cell: (r) => (
-        <PrimaryCell
-          name={r.room_number}
-          sub={r.room_name ?? <span className="ui-muted">No name</span>}
+        <NetworkNameCell
+          name={`Room ${r.room_number}`}
+          sub={r.room_name ?? 'No name'}
           onOpen={() => setViewing(r)}
         />
       ),
@@ -65,47 +122,85 @@ export default function RoomsPage() {
     {
       id: 'room_type',
       header: 'Type',
-      sort: (r) => r.room_type,
+      group: 'room',
+      sort: (r) => ROOM_TYPES.indexOf(r.room_type),
       exportValue: (r) => r.room_type,
       cell: (r) => <Badge tone={ROOM_TYPE_TONE[r.room_type]}>{r.room_type}</Badge>,
     },
     {
-      id: 'hospital_name',
-      header: 'Hospital',
-      hideBelow: 'lg',
-      sort: (r) => (r.hospital_name ?? '').toLowerCase(),
-      exportValue: (r) => r.hospital_name ?? '',
-      cell: (r) => r.hospital_name ?? '—',
+      id: 'ward',
+      header: 'Ward',
+      group: 'location',
+      sort: (r) => (r.ward_name ?? '').toLowerCase(),
+      exportAs: [
+        { header: 'Ward', value: (r) => r.ward_name },
+        { header: 'Ward Code', value: (r) => r.ward_code },
+      ],
+      cell: (r) => (
+        <TwoLineCell
+          main={r.ward_name}
+          empty="No ward"
+          sub={r.ward_status === 'Inactive' ? 'Ward inactive' : r.ward_code}
+        />
+      ),
     },
     {
-      id: 'branch_name',
-      header: 'Branch',
-      hideBelow: 'md',
-      sort: (r) => r.branch_name.toLowerCase(),
-      exportValue: (r) => r.branch_name,
-      cell: (r) => r.branch_name,
+      id: 'location',
+      header: 'Hospital & branch',
+      group: 'location',
+      sort: (r) => (r.hospital_name ?? '').toLowerCase(),
+      exportAs: [
+        { header: 'Hospital', value: (r) => r.hospital_name },
+        { header: 'Branch', value: (r) => r.branch_name },
+      ],
+      cell: (r) => <TwoLineCell main={filled(r.hospital_name) ?? 'Unknown'} sub={r.branch_name} />,
     },
     {
       id: 'floor',
       header: 'Floor',
+      group: 'location',
       hideBelow: 'lg',
       sort: (r) => r.floor ?? '',
       exportValue: (r) => r.floor ?? '',
-      cell: (r) => r.floor ?? '—',
+      cell: (r) => filled(r.floor) ?? <span className="ui-muted">—</span>,
     },
     {
-      id: 'bed_count',
+      id: 'beds',
       header: 'Beds',
-      sort: (r) => r.bed_count,
-      exportValue: (r) => r.bed_count,
-      cell: bedSummary,
+      group: 'beds',
+      sort: (r) => (r.bed_count ? r.occupied_beds / r.bed_count : -1),
+      exportAs: [
+        { header: 'Capacity', value: (r) => r.capacity },
+        { header: 'Layout', value: (r) => `${r.layout_rows} x ${r.layout_columns}` },
+        { header: 'Total Beds', value: (r) => r.bed_count },
+        { header: 'Available Beds', value: (r) => r.available_beds },
+        { header: 'Occupied Beds', value: (r) => r.occupied_beds },
+      ],
+      cell: (r) => (
+        <OccupancyCell
+          total={r.bed_count}
+          occupied={r.occupied_beds}
+          available={r.available_beds}
+          note={capacityNote(r)}
+        />
+      ),
     },
     {
       id: 'status',
       header: 'Status',
+      group: 'beds',
       sort: (r) => r.status,
       exportValue: (r) => r.status,
       cell: (r) => <StatusDot active={r.status === 'Active'} />,
+    },
+    {
+      id: 'activity',
+      header: 'Last activity',
+      group: 'beds',
+      hideBelow: 'xl',
+      sort: (r) => new Date(r.updated_at || r.created_at).getTime(),
+      export: false,
+      cell: (r) => <ActivityCell {...lastActivity(r)} />,
     },
   ];
 
@@ -113,40 +208,42 @@ export default function RoomsPage() {
     <>
       <DataView
         moduleSlug="ROOMS"
+        layout="workspace"
+        accent="teal"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          // Nothing to count when the list itself failed to load; the table shows the error.
+          resource.error && !resource.syncedAt ? null : (
+            <StatStrip label="Room summary" items={stats} loading={!resource.syncedAt} />
+          )
+        }
         title="Room Management"
-        subtitle="Rooms of each hospital and branch."
+        subtitle="Rooms of each hospital and branch, and how full they are."
         icon={Hotel}
         noun="room"
         nounPlural="rooms"
         resource={resource}
-        stats={
-          <StatCards
-            ready={resource.syncedAt !== null}
-            stats={[
-              { label: 'Total Rooms', value: rooms.length, icon: Hotel },
-              { label: 'Active Rooms', value: active, icon: DoorOpen },
-              {
-                label: 'Inactive Rooms',
-                value: rooms.length - active,
-                icon: DoorClosed,
-              },
-              {
-                label: 'Total Beds',
-                value: rooms.reduce((sum, r) => sum + r.bed_count, 0),
-                icon: BedDouble,
-              },
-            ]}
-          />
-        }
-        searchPlaceholder="Search room number, name, floor…"
-        searchFields={(r) => [r.room_number, r.room_name, r.floor, r.hospital_name, r.branch_name]}
+        searchPlaceholder="Search room number, name, ward, floor…"
+        searchFields={(r) => [
+          r.room_number,
+          r.room_name,
+          r.room_type,
+          r.floor,
+          r.ward_name,
+          r.ward_code,
+          r.hospital_name,
+          r.branch_name,
+        ]}
         facets={FACETS}
+        dateOf={(r) => r.created_at}
+        dateLabel="Added"
         columns={columns}
         createLabel="Add Room"
         onCreate={() => setEditing({ room: null })}
         onEdit={(room) => setEditing({ room })}
         onDelete={(r) => api.delete(`rooms/${r.id}`)}
         nameOf={(r) => `room ${r.room_number}`}
+        deleteWarning="A room with beds cannot be deleted. Delete or move its beds first, or mark it Inactive."
         view="own"
         rowActions={(r) => (
           <RowAction
@@ -163,24 +260,35 @@ export default function RoomsPage() {
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(r, h) => (
-          <WardCard
+          <RecordCard
             key={r.id}
-            name={`Room ${r.room_number}`}
-            subtitle={r.room_name ?? r.branch_name}
+            testId={`room-card-${r.id}`}
             icon={Hotel}
-            status={<StatusDot active={r.status === 'Active'} />}
+            name={`Room ${r.room_number}`}
+            sub={r.room_name ?? r.branch_name}
+            badge={<StatusDot active={r.status === 'Active'} />}
+            isActive={viewing?.id === r.id}
+            onOpen={() => setViewing(r)}
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
             details={[
-              { label: 'Type', value: r.room_type },
-              { label: 'Beds', value: bedSummary(r) },
-              { label: 'Hospital', value: r.hospital_name },
-              { label: 'Branch', value: r.branch_name },
-              { label: 'Floor', value: r.floor },
+              {
+                label: 'Type',
+                value: <Badge tone={ROOM_TYPE_TONE[r.room_type]}>{r.room_type}</Badge>,
+              },
+              { label: 'Beds', value: bedSummary(r), sub: capacityNote(r) },
+              { label: 'Ward', value: r.ward_name ?? 'No ward', sub: r.ward_code ?? undefined },
+              { label: 'Hospital', value: r.hospital_name ?? 'Unknown', sub: r.branch_name },
+              { label: 'Floor', value: filled(r.floor) ?? 'Not set' },
             ]}
-            selected={h.isSel}
-            onToggle={h.showCheckCol ? h.toggleRow : undefined}
-            onView={() => setViewing(r)}
-            onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
-            onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+            footer={`${lastActivity(r).label} ${lastActivity(r).when}`}
+            actions={
+              <CardActions
+                name={`room ${r.room_number}`}
+                onView={() => setViewing(r)}
+                onEdit={h.isUpdateAllowed ? h.onEdit : undefined}
+                onDelete={h.isDeleteAllowed ? h.onDelete : undefined}
+              />
+            }
           />
         )}
       />

@@ -41,6 +41,11 @@ const mockRole: Role = {
   ],
 };
 
+const mockRbacRoles = [
+  { name: 'ADMIN', description: 'System Admin', is_system_role: true, permissions: [] },
+  { name: 'DOCTOR', description: 'Doctor access', is_system_role: false, permissions: [] },
+];
+
 describe('User Accounts & Roles & Permissions Drawers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,7 +53,8 @@ describe('User Accounts & Roles & Permissions Drawers', () => {
   });
 
   describe('UserModal (User Accounts Drawer)', () => {
-    it('renders create drawer with credentials, role selector cards, and status cards', () => {
+    it('renders create drawer with credentials, role selector cards, and status cards', async () => {
+      vi.mocked(api.get).mockResolvedValue({ data: mockRbacRoles });
       renderWithProviders(
         <UserModal isOpen={true} onClose={vi.fn()} userAccount={null} onSave={vi.fn()} />,
       );
@@ -61,9 +67,9 @@ describe('User Accounts & Roles & Permissions Drawers', () => {
       expect(screen.getByPlaceholderText(/Enter a strong secret passphrase/i)).toBeInTheDocument();
       expect(screen.getByText(/Authentication Credentials/i)).toBeInTheDocument();
       expect(screen.getByText(/Role & Permission Scope/i)).toBeInTheDocument();
-      expect(screen.getByText('Administrator')).toBeInTheDocument();
-      expect(screen.getByText('Doctor / Clinician')).toBeInTheDocument();
-      expect(screen.getByText('Patient')).toBeInTheDocument();
+      // Role cards come from Roles & Permissions, not a hardcoded list.
+      expect(await screen.findByText('System Admin')).toBeInTheDocument();
+      expect(screen.getByText('Doctor access')).toBeInTheDocument();
       expect(screen.getByText('Active Account')).toBeInTheDocument();
       expect(screen.getByText('Inactive / Suspended')).toBeInTheDocument();
     });
@@ -106,6 +112,7 @@ describe('User Accounts & Roles & Permissions Drawers', () => {
     });
 
     it('creates a new user account with role selection', async () => {
+      vi.mocked(api.get).mockResolvedValue({ data: mockRbacRoles });
       vi.mocked(api).mockResolvedValue({ data: { id: 'new-user', success: true } });
       const handleSave = vi.fn();
       const handleClose = vi.fn();
@@ -120,8 +127,8 @@ describe('User Accounts & Roles & Permissions Drawers', () => {
       const passwordInput = screen.getByPlaceholderText(/Enter a strong secret passphrase/i);
       fireEvent.change(passwordInput, { target: { value: 'Secret123!' } });
 
-      // Click Administrator role
-      const adminRoleBtn = screen.getByText('Administrator');
+      // Click the ADMIN role card
+      const adminRoleBtn = await screen.findByText('System Admin');
       fireEvent.click(adminRoleBtn);
 
       const submitBtn = screen.getByRole('button', { name: /Create User Account/i });

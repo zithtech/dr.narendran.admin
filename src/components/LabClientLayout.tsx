@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import api from '../utils/api';
+import { clearMediaTokens } from '../utils/mediaAuth';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
   findActiveNavigation,
@@ -121,6 +122,7 @@ export default function LabClientLayout() {
 
   const handleLogout = () => {
     localStorage.removeItem('labClientToken');
+    clearMediaTokens('lab');
     localStorage.removeItem('labClientUser');
     localStorage.removeItem('labClientLab');
     void navigate('/client/login');

@@ -556,6 +556,34 @@ export function SearchableSelect({
           opacity: 0.5;
           cursor: not-allowed;
         }
+        @media (max-width: 639.98px) {
+          /* The menu is rendered in <body>, outside any drawer: 16px stops iOS Safari
+             zooming the page when the search box takes focus, which pushed the menu
+             past the right edge of the screen. */
+          .ui-searchable-search-input {
+            font-size: 16px;
+          }
+          .ui-searchable-search-box {
+            padding: 10px 12px;
+          }
+          .ui-searchable-options-list {
+            max-height: min(320px, 45vh);
+          }
+          .ui-searchable-option {
+            padding: 9px 10px;
+          }
+          /* Phone-width menus are narrow: names wrap to two lines instead of being
+             cut to a few characters. */
+          .ui-searchable-option-label,
+          .ui-searchable-option-sublabel {
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+          }
+        }
       `}</style>
 
       {/* Hidden Native Select for standard accessibility and automated test compatibility */}
@@ -849,6 +877,7 @@ export function SearchableSelect({
                         )}
                         <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
                           <div
+                            className="ui-searchable-option-label"
                             style={{
                               fontWeight: isSelected ? 600 : 500,
                               color: isSelected ? brandDark : '#1e293b',
@@ -862,7 +891,10 @@ export function SearchableSelect({
                             {opt.label}
                           </div>
                           {opt.sublabel && (
-                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: 1 }}>
+                            <div
+                              className="ui-searchable-option-sublabel"
+                              style={{ fontSize: 11, color: '#64748b', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingLeft: 1 }}
+                            >
                               {opt.sublabel}
                             </div>
                           )}

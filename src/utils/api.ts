@@ -1,8 +1,14 @@
-import axios from 'axios';
+import axios, { AxiosHeaders } from 'axios';
 
 import { API_BASE_URL } from '@/shared/config/env';
 
-import { isLabClientRoute, isPartnerPortalRoute } from './portalScope';
+import { clearMediaTokens } from './mediaAuth';
+import {
+  isLabClientRoute,
+  isPartnerPortalRoute,
+  type PortalSession,
+  SESSION_TOKEN_KEYS,
+} from './portalScope';
 
 const api = axios.create({
   // Resolved by utils/appUrl via env.ts (production falls back to same-origin
@@ -16,6 +22,17 @@ function readStoredToken(key: string): string | null {
     return null;
   }
   return val;
+}
+
+/**
+ * Whether a refused request was sent by a login that is no longer the current
+ * one: its answer came after a sign-out or an account switch, and must not sign
+ * out whoever is signed in now.
+ */
+function isFromEarlierLogin(headers: unknown, session: PortalSession): boolean {
+  const sent = AxiosHeaders.from((headers ?? {}) as AxiosHeaders).get('Authorization');
+  if (typeof sent !== 'string' || !sent) return false;
+  return sent !== `Bearer ${readStoredToken(SESSION_TOKEN_KEYS[session]) ?? ''}`;
 }
 
 // Request interceptor for adding the auth token strictly scoped to the active portal/endpoint
@@ -77,12 +94,16 @@ api.interceptors.response.use(
           if (!requestUrl.includes('lab-portal')) {
             return Promise.reject(error);
           }
+          if (isFromEarlierLogin(error.config?.headers, 'lab')) return Promise.reject(error);
           localStorage.removeItem('labClientToken');
+          clearMediaTokens('lab');
         } else {
           if (requestUrl.includes('lab-portal')) {
             return Promise.reject(error);
           }
+          if (isFromEarlierLogin(error.config?.headers, 'partner')) return Promise.reject(error);
           localStorage.removeItem('clientPortalToken');
+          clearMediaTokens('partner');
         }
         if (pathname !== '/client/login') {
           window.location.assign('/client/login');
@@ -91,8 +112,10 @@ api.interceptors.response.use(
         if (requestUrl.includes('lab-portal') || requestUrl.includes('client-portals')) {
           return Promise.reject(error);
         }
+        if (isFromEarlierLogin(error.config?.headers, 'admin')) return Promise.reject(error);
         localStorage.removeItem('adminToken');
         localStorage.removeItem('adminUserId');
+        clearMediaTokens('admin');
         if (window.location.pathname !== '/login') {
           window.location.assign('/login');
         }

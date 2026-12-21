@@ -22,6 +22,7 @@ import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
 import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../utils/uploadLimits';
+import { useMediaToken } from '../hooks/useMediaToken';
 
 interface SettingsResponse {
   firstName?: string;
@@ -87,6 +88,8 @@ function SettingsSection({
 
 export default function SettingsPage() {
   const { message } = App.useApp();
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const { canUpdate, canDelete, canManage } = usePermission();
   const isSettingsEditable =
     canUpdate('SETTINGS', ['USERS', 'ROLES']) || canManage('SETTINGS', ['USERS', 'ROLES']);

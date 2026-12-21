@@ -7,13 +7,11 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  RefreshCw,
   Send,
   Shield,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Stethoscope,
-  User,
   UserCog,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -77,7 +75,8 @@ interface UserModalProps {
   isOpen: boolean;
   onClose: () => void;
   userAccount: UserAccount | null;
-  onSave: () => void;
+  onSave: (savedAccount?: UserAccount) => void;
+  initialRole?: string | undefined;
 }
 
 interface RoleOptionItem {
@@ -86,6 +85,8 @@ interface RoleOptionItem {
   subtitle: string;
   icon: typeof UserCog;
   isSystemRole?: boolean;
+  /** True when the role is not (or no longer) defined in Roles & Permissions. */
+  isUnlisted?: boolean;
 }
 
 interface ApiRbacRole {
@@ -102,44 +103,58 @@ interface ApiRbacRole {
   }>;
 }
 
-const DEFAULT_ROLE_DEFINITIONS: RoleOptionItem[] = [
-  {
-    role: 'ADMIN',
-    title: 'Administrator',
-    subtitle: 'Full access to clinical settings, staff, hospitals, and analytics.',
-    icon: ShieldAlert,
-    isSystemRole: true,
-  },
-  {
-    role: 'DOCTOR',
-    title: 'Doctor / Clinician',
-    subtitle: 'Access to appointment queues, patient consults, and e-prescriptions.',
-    icon: Stethoscope,
-    isSystemRole: false,
-  },
-  {
-    role: 'PATIENT',
-    title: 'Patient',
-    subtitle: 'Patient portal access for viewing personal records and visit summaries.',
-    icon: User,
-    isSystemRole: false,
-  },
-];
+/**
+ * Normalises the GET rbac/roles payload (a plain array, or { data: [...] }) to
+ * the list of roles defined in Roles & Permissions. Entries that are not roles
+ * (no name, or a module row with a slug) are dropped.
+ */
+export function parseRbacRolesResponse(payload: unknown): ApiRbacRole[] {
+  const raw: unknown[] = Array.isArray(payload)
+    ? payload
+    : Array.isArray((payload as { data?: unknown } | null)?.data)
+      ? ((payload as { data: unknown[] }).data)
+      : [];
+  const seen = new Set<string>();
+  const roles: ApiRbacRole[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || 'slug' in item) continue;
+    const name = typeof (item as ApiRbacRole).name === 'string' ? (item as ApiRbacRole).name.trim() : '';
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    roles.push({ ...(item as ApiRbacRole), name });
+  }
+  return roles;
+}
+
+/**
+ * Finds the role a stored value refers to: the exact name first, then a
+ * case-insensitive match (legacy accounts may store e.g. "PATIENT" for "Patient").
+ */
+export function matchRoleName(value: string, roleNames: string[]): string | undefined {
+  const clean = (value || '').trim();
+  if (!clean) return undefined;
+  return (
+    roleNames.find((r) => r === clean) ??
+    roleNames.find((r) => r.toLowerCase() === clean.toLowerCase())
+  );
+}
 
 export default function UserModal({
   isOpen,
   onClose,
   userAccount,
   onSave,
+  initialRole,
 }: UserModalProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<string>('PATIENT');
+  const [role, setRole] = useState<string>('');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [rbacRoles, setRbacRoles] = useState<ApiRbacRole[]>([]);
   const [rolesLoading, setRolesLoading] = useState(false);
+  const [rolesError, setRolesError] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -153,23 +168,11 @@ export default function UserModal({
   const fetchAvailableRoles = useCallback(async () => {
     setRolesLoading(true);
     try {
-      const promise = api?.get?.('rbac/roles');
-      if (promise && typeof promise.then === 'function') {
-        const res = await promise;
-        const raw = Array.isArray(res?.data)
-          ? res.data
-          : Array.isArray((res?.data as any)?.data)
-            ? (res.data as any).data
-            : [];
-        const looksLikeRbacRoles = raw.some(
-          (item: any) => item && typeof item.name === 'string' && !('slug' in item),
-        );
-        if (looksLikeRbacRoles) {
-          setRbacRoles(raw.filter((item: any) => item && typeof item.name === 'string'));
-        }
-      }
-    } catch {
-      // Keep default fallback roles if RBAC endpoint is unavailable
+      const res = await api.get('rbac/roles');
+      setRbacRoles(parseRbacRolesResponse(res?.data));
+      setRolesError('');
+    } catch (err: unknown) {
+      setRolesError(getErrorMessage(err, 'Could not load roles from Roles & Permissions.'));
     } finally {
       setRolesLoading(false);
     }
@@ -189,22 +192,7 @@ export default function UserModal({
   }, [isOpen, fetchAvailableRoles]);
 
   const roleDefinitions = useMemo<RoleOptionItem[]>(() => {
-    const byKey = new Map<string, RoleOptionItem>();
-    const defaultMetaMap = new Map(
-      DEFAULT_ROLE_DEFINITIONS.map((d) => [d.role.toUpperCase(), d]),
-    );
-
-    // Seed built-in defaults first so familiar cards remain in place
-    for (const def of DEFAULT_ROLE_DEFINITIONS) {
-      byKey.set(def.role.toUpperCase(), def);
-    }
-
-    // Merge all roles fetched from Role Management (preserving every newly created custom role)
-    for (const r of rbacRoles) {
-      const roleName = (r.name || '').trim();
-      if (!roleName) continue;
-      const upper = roleName.toUpperCase();
-      const builtin = defaultMetaMap.get(upper);
+    const defs: RoleOptionItem[] = rbacRoles.map((r) => {
       const accessibleCount = Array.isArray(r.permissions)
         ? r.permissions.filter(
             (p) =>
@@ -221,37 +209,52 @@ export default function UserModal({
           ? `${accessibleCount} module${accessibleCount === 1 ? '' : 's'} accessible`
           : r.is_system_role
             ? 'Full system access'
-            : 'Custom role defined in Role Management';
-
-      byKey.set(upper, {
-        role: roleName,
-        title: builtin ? builtin.title : roleName,
-        subtitle: (r.description && r.description.trim()) || builtin?.subtitle || permNote,
-        icon: builtin ? builtin.icon : r.is_system_role ? Shield : UserCog,
+            : 'Role defined in Roles & Permissions';
+      return {
+        role: r.name,
+        title: r.name,
+        subtitle: (r.description && r.description.trim()) || permNote,
+        icon: r.is_system_role ? Shield : UserCog,
         isSystemRole: Boolean(r.is_system_role),
-      });
-    }
+      };
+    });
 
-    // Preserve currently assigned role if editing a legacy account
+    // An account being edited may hold a role that no longer exists in
+    // Roles & Permissions: show it (flagged) so the form reflects reality.
     const currentRole = (role || '').trim();
-    if (currentRole && !byKey.has(currentRole.toUpperCase())) {
-      byKey.set(currentRole.toUpperCase(), {
+    if (
+      currentRole &&
+      !rolesLoading &&
+      !matchRoleName(
+        currentRole,
+        defs.map((d) => d.role),
+      )
+    ) {
+      defs.push({
         role: currentRole,
         title: currentRole,
-        subtitle: 'Assigned user role',
+        subtitle: 'Not found in Roles & Permissions — choose an existing role.',
         icon: UserCog,
         isSystemRole: false,
+        isUnlisted: true,
       });
     }
+    return defs;
+  }, [rbacRoles, role, rolesLoading]);
 
-    return Array.from(byKey.values());
-  }, [rbacRoles, role]);
+  const listedRoleNames = useMemo(
+    () => roleDefinitions.filter((d) => !d.isUnlisted).map((d) => d.role),
+    [roleDefinitions],
+  );
+  /** The Roles & Permissions entry the current value refers to (case-tolerant for legacy data). */
+  const selectedRoleName = matchRoleName(role, roleDefinitions.map((d) => d.role)) ?? role;
 
   const roleSelectOptions = useMemo<SearchableSelectOption[]>(
     () =>
       roleDefinitions.map((def) => ({
         value: def.role,
         label: def.title === def.role ? def.role : `${def.title} (${def.role})`,
+        disabled: def.isUnlisted,
         sublabel: def.subtitle,
       })),
     [roleDefinitions],
@@ -262,13 +265,13 @@ export default function UserModal({
       setUsername(userAccount.username || '');
       setPassword('');
       setShowPassword(false);
-      setRole(userAccount.role || 'PATIENT');
+      setRole(userAccount.role || '');
       setStatus(userAccount.status || 'ACTIVE');
     } else {
       setUsername('');
       setPassword('');
       setShowPassword(false);
-      setRole('PATIENT');
+      setRole(initialRole || '');
       setStatus('ACTIVE');
     }
     setTouched({});
@@ -278,7 +281,7 @@ export default function UserModal({
     setCopied(false);
     setIsSendingOtp(false);
     setOtpMessage(null);
-  }, [userAccount, isOpen]);
+  }, [userAccount, isOpen, initialRole]);
 
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -300,6 +303,7 @@ export default function UserModal({
 
   const usernameError = touched['username'] ? validateUserUsername(username) : undefined;
   const passwordError = touched['password'] ? validateUserPassword(password, !userAccount) : undefined;
+  const roleError = touched.role ? validateUserRole(role, listedRoleNames) : undefined;
 
   const handleGeneratePassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*';
@@ -364,7 +368,7 @@ export default function UserModal({
         setOtpMessage(`Verification reset OTP dispatched to registered mobile: ${target}`);
       } else if (target.includes('@')) {
         try {
-          await api.post('/api/tenant/auth/forgot-password', { email: target });
+          await api.post('tenant/auth/forgot-password', { email: target });
         } catch {
           // fallback in sandbox/mock environments
         }
@@ -383,13 +387,10 @@ export default function UserModal({
 
     const usernameValidation = validateUserUsername(username);
     const passwordValidation = validateUserPassword(password, !userAccount);
-    const roleValidation = validateUserRole(
-      role,
-      roleDefinitions.map((d) => d.role),
-    );
+    const roleValidation = validateUserRole(role, listedRoleNames);
 
     if (usernameValidation || passwordValidation || roleValidation) {
-      setTouched({ username: true, password: true });
+      setTouched({ username: true, password: true, role: true });
       if (usernameValidation) {
         document.getElementById('user-username-input')?.focus();
       } else if (passwordValidation) {
@@ -405,18 +406,18 @@ export default function UserModal({
       const url = userAccount ? `user-accounts/${userAccount.id}` : `user-accounts`;
       const method = userAccount ? 'PUT' : 'POST';
 
-      await api({
+      const response = await api<UserAccount>({
         method,
         url,
         data: {
           username: username.trim(),
           password: password || null,
-          role,
+          role: matchRoleName(role, listedRoleNames) ?? role.trim(),
           status,
         },
       });
 
-      onSave();
+      onSave(response?.data);
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save user account.'));
@@ -647,6 +648,41 @@ export default function UserModal({
             justify-content: flex-end;
             gap: 10px;
           }
+          @media (max-width: 639.98px) {
+            .user-drawer-modal .ui-modal-head {
+              padding: 14px 16px;
+            }
+            .user-drawer-modal .ui-modal-body {
+              padding: 12px;
+              gap: 12px;
+            }
+            .user-section-card {
+              padding: 16px 14px;
+            }
+            /* 16px stops iOS zooming into a field on focus; 44px is a comfortable tap target. */
+            .user-drawer-modal .ui-input {
+              height: 44px;
+              font-size: 16px;
+            }
+            .user-drawer-modal .user-reset-btn {
+              min-height: 42px;
+            }
+            .user-role-card,
+            .user-status-btn {
+              padding: 12px;
+              gap: 10px;
+            }
+            .user-drawer-modal .user-modal-foot {
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+              gap: 8px;
+              padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+            }
+            .user-drawer-modal .user-modal-foot > button {
+              min-height: 44px;
+              justify-content: center;
+            }
+          }
         `}</style>
 
         <div className="ui-modal-body">
@@ -704,13 +740,13 @@ export default function UserModal({
                     Password{' '}
                     {!userAccount && <span className="font-bold text-rose-500">*</span>}
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {userAccount && (
                       <span className="text-[11px] text-slate-400">
                         Leave blank to preserve current password
                       </span>
                     )}
-                    {userAccount && <span className="text-slate-300">•</span>}
+                    {userAccount && <span className="hidden text-slate-300 sm:inline">•</span>}
                     <button
                       type="button"
                       onClick={() => setShowForgotPanel((prev) => !prev)}
@@ -753,7 +789,7 @@ export default function UserModal({
                   </div>
                 )}
 
-                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <div className="mt-1.5 flex flex-col items-start gap-1 text-[11px] sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                   <span className="text-slate-500">
                     Must be at least 6 characters with a combination of letters and digits
                   </span>
@@ -773,15 +809,15 @@ export default function UserModal({
                     data-testid="forgot-password-panel"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-white shadow-xs">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-600 text-white shadow-xs">
                           <KeyRound size={13} />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <h4 className="text-xs font-bold text-slate-900">
                             Forgot Password &amp; Reset Helper
                           </h4>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="break-words text-[11px] text-slate-500">
                             {username.trim()
                               ? `Manage credentials & recovery for @${username.trim()}`
                               : 'Manage credentials & recovery for this account'}
@@ -791,7 +827,7 @@ export default function UserModal({
                       <button
                         type="button"
                         onClick={() => setShowForgotPanel(false)}
-                        className="text-[11px] font-medium text-slate-400 hover:text-slate-600 cursor-pointer"
+                        className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-400 hover:text-slate-600 cursor-pointer"
                         aria-label="Close reset helper"
                       >
                         &times; Close
@@ -802,7 +838,7 @@ export default function UserModal({
                       <button
                         type="button"
                         onClick={handleGeneratePassword}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors shadow-2xs cursor-pointer"
+                        className="user-reset-btn flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors shadow-2xs cursor-pointer"
                       >
                         <Sparkles size={13} className="text-blue-600" />
                         <span>Generate Random</span>
@@ -811,7 +847,7 @@ export default function UserModal({
                       <button
                         type="button"
                         onClick={handleResetToDefault}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+                        className="user-reset-btn flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
                       >
                         <KeyRound size={13} className="text-slate-600" />
                         <span>Set Welcome@123</span>
@@ -821,7 +857,7 @@ export default function UserModal({
                         type="button"
                         onClick={handleSendResetOtp}
                         disabled={isSendingOtp}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                        className="user-reset-btn flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
                       >
                         {isSendingOtp ? (
                           <Loader2 size={13} className="animate-spin text-blue-600" />
@@ -833,8 +869,8 @@ export default function UserModal({
                     </div>
 
                     {resetFeedback && (
-                      <div className="mt-2.5 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
-                        <div className="flex items-center gap-1.5">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
+                        <div className="flex min-w-0 items-center gap-1.5">
                           <Check size={13} className="text-emerald-600 shrink-0" />
                           <span>{resetFeedback}</span>
                         </div>
@@ -842,7 +878,7 @@ export default function UserModal({
                           <button
                             type="button"
                             onClick={handleCopyPassword}
-                            className="ml-2 inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline cursor-pointer"
+                            className="inline-flex shrink-0 items-center gap-1 font-bold text-emerald-700 hover:underline cursor-pointer"
                           >
                             {copied ? <Check size={11} /> : <Copy size={11} />}
                             {copied ? 'Copied' : 'Copy'}
@@ -889,7 +925,7 @@ export default function UserModal({
                   htmlFor="user-assigned-role-select"
                   className="block text-xs font-semibold text-slate-800"
                 >
-                  Assigned By Role <span className="font-bold text-rose-500">*</span>
+                  Assigned Role <span className="font-bold text-rose-500">*</span>
                 </label>
                 {rolesLoading && (
                   <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
@@ -899,25 +935,61 @@ export default function UserModal({
               </div>
 
               <SearchableSelect
-                value={role}
+                value={selectedRoleName}
                 onChange={(val) => {
-                  if (val) setRole(val);
+                  if (val) {
+                    setRole(val);
+                    setTouched((prev) => ({ ...prev, role: true }));
+                  }
                 }}
                 options={roleSelectOptions}
-                placeholder="Select a role from Role Management…"
+                placeholder="Select a role from Roles & Permissions…"
                 searchPlaceholder="Search roles..."
+                emptyText={rolesLoading ? 'Loading roles…' : 'No roles found in Roles & Permissions'}
               />
 
-              <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-0.5">
+              {rolesError && (
+                <div
+                  role="alert"
+                  data-testid="user-roles-error"
+                  className="flex items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <AlertCircle size={13} className="shrink-0 text-rose-600" />
+                    {rolesError}
+                  </span>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 font-semibold text-rose-700 hover:underline"
+                    onClick={() => {
+                      fetchAvailableRoles().catch(() => undefined);
+                    }}
+                  >
+                    <RefreshCw size={11} /> Retry
+                  </button>
+                </div>
+              )}
+              {touched.role && roleError && (
+                <div className="flex items-center gap-1.5 text-[11px] text-rose-600">
+                  <AlertCircle size={13} className="shrink-0 text-rose-600" />
+                  {roleError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:max-h-72 sm:overflow-y-auto sm:pr-0.5">
                 {roleDefinitions.map((def) => {
                   const Icon = def.icon;
-                  const isSelected = role.toLowerCase() === def.role.toLowerCase();
+                  const isSelected = selectedRoleName === def.role;
                   return (
                     <button
                       key={def.role}
                       type="button"
                       className={`user-role-card ${isSelected ? 'is-active' : ''}`}
-                      onClick={() => setRole(def.role)}
+                      disabled={def.isUnlisted}
+                      onClick={() => {
+                        setRole(def.role);
+                        setTouched((prev) => ({ ...prev, role: true }));
+                      }}
                     >
                       <div className="user-radio-circle">
                         {isSelected && <div className="user-radio-inner" />}
@@ -943,7 +1015,7 @@ export default function UserModal({
                         <div className="text-xs font-bold text-slate-900 flex items-center justify-between gap-2">
                           <span className="truncate">{def.title}</span>
                           <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                            className={`inline-block max-w-[45%] truncate px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                               isSelected
                                 ? 'bg-purple-100 text-purple-700'
                                 : 'bg-slate-100 text-slate-600'
@@ -952,7 +1024,7 @@ export default function UserModal({
                             {def.role}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-slate-500 mt-0.5 break-words">
                           {def.subtitle}
                         </div>
                       </div>
@@ -988,8 +1060,8 @@ export default function UserModal({
                   <div className="user-radio-circle">
                     {status === 'ACTIVE' && <div className="user-radio-inner" />}
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                       Active Account
                       <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700">
                         Enabled
@@ -1009,8 +1081,8 @@ export default function UserModal({
                   <div className="user-radio-circle">
                     {status === 'INACTIVE' && <div className="user-radio-inner" />}
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                       Inactive / Suspended
                       <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
                         Revoked
@@ -1027,11 +1099,11 @@ export default function UserModal({
         </div>
 
         {/* Docked Drawer Footer */}
-        <div className="ui-modal-foot">
+        <div className="ui-modal-foot user-modal-foot">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+            className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
             disabled={loading}
           >
             Cancel
@@ -1039,7 +1111,7 @@ export default function UserModal({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <>

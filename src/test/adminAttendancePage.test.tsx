@@ -158,6 +158,81 @@ describe('Attendance & Shifts', () => {
     });
   });
 
+  it('gives a doctor only their own Check In and Dashboard, never the admin view', async () => {
+    localStorage.setItem('adminRole', 'Doctor');
+    get.mockImplementation((url: string) => {
+      if (url === 'attendance/today-status') {
+        return Promise.resolve({
+          data: { data: { user: { userType: 'DOCTOR', role: 'Doctor', name: 'Dr. Asha' } } },
+        });
+      }
+      if (url === 'attendance/my-history') {
+        return Promise.resolve({ data: { data: { history: [], kpis: {} } } });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+    renderWithProviders(<AdminAttendancePage />, { initialEntries: ['/attendance'] });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Doctor Attendance' }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(get.mock.calls.some(([url]) => url === 'attendance/today-status')).toBe(true),
+    );
+    const tabs = within(screen.getByRole('group', { name: 'Attendance sections' }));
+    expect(tabs.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Dashboard',
+      'Check In / Out',
+    ]);
+    expect(tabs.getByRole('button', { name: 'Check In / Out' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(tabs.getByRole('button', { name: 'Dashboard' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Doctor Attendance' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Attendance & Shift Management')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Attendance & Shifts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Manage Attendance' })).toBeNull();
+    // Nothing hospital-wide is loaded for a doctor.
+    expect(get.mock.calls.map(([url]) => url)).not.toContainEqual(
+      expect.stringContaining('attendance/admin/'),
+    );
+  });
+
+  it('shows the new personal layout when the server reports the login as staff', async () => {
+    // e.g. a doctor whose role is named "Consultant" and has no linked doctor profile.
+    localStorage.setItem('adminRole', 'Consultant');
+    get.mockImplementation((url: string) => {
+      if (url === 'attendance/today-status') {
+        return Promise.resolve({
+          data: { data: { user: { userType: 'STAFF', role: 'Consultant', name: 'Dr. Ravi' } } },
+        });
+      }
+      if (url === 'attendance/my-history') {
+        return Promise.resolve({ data: { data: { history: [], kpis: {} } } });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+    renderWithProviders(<AdminAttendancePage />, {
+      initialEntries: ['/attendance?tab=dashboard'],
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'My Attendance' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Attendance summary' })).toBeInTheDocument();
+    expect(screen.queryByText('Attendance & Shift Management')).toBeNull();
+    expect(screen.queryByText('Personal Duty & Attendance Logs')).toBeNull();
+    const tabs = within(screen.getByRole('group', { name: 'Attendance sections' }));
+    expect(tabs.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Dashboard',
+      'Check In / Out',
+    ]);
+  });
+
   it('opens a member’s sessions in a drawer', async () => {
     renderWithProviders(<AdminAttendancePage />, {
       initialEntries: ['/attendance?tab=manage'],

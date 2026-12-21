@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
 
 import api from '../utils/api';
 
@@ -71,6 +71,41 @@ describe('Client Portal API token isolation & session retention', () => {
     const sentConfig = adapterSpy.mock.calls[0]?.[0];
     const authHeader = sentConfig?.headers?.get?.('Authorization') ?? sentConfig?.headers?.Authorization;
     expect(authHeader).toBe('Bearer admin-jwt-token');
+  });
+
+  it.each([
+    ['admin', 'adminToken', '/dashboard', 'patients', '/login'],
+    ['partner', 'clientPortalToken', '/portal', 'labs', '/client/login'],
+    ['lab', 'labClientToken', '/client/dashboard', 'lab-portal/me', '/client/login'],
+  ])('a late 401 of an earlier %s login does not sign out the current one', async (_who, key, path, url, login) => {
+    setPathname(path);
+    const assignMock = window.location.assign as ReturnType<typeof vi.fn>;
+    const refuse = (config: InternalAxiosRequestConfig) =>
+      new axios.AxiosError('Unauthorized', '401', config, {}, {
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: {},
+        config,
+        data: { error: 'Your session has expired.' },
+      });
+
+    localStorage.setItem(key, 'old-login');
+    api.defaults.adapter = async (config) => {
+      // The user signs in as somebody else before the answer comes.
+      localStorage.setItem(key, 'new-login');
+      throw refuse(config);
+    };
+    await expect(api.get(url)).rejects.toThrow();
+    expect(localStorage.getItem(key)).toBe('new-login');
+    expect(assignMock).not.toHaveBeenCalled();
+
+    // A 401 of the current login still ends it.
+    api.defaults.adapter = async (config) => {
+      throw refuse(config);
+    };
+    await expect(api.get(url)).rejects.toThrow();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(assignMock).toHaveBeenCalledWith(login);
   });
 
   it('does not clear labClientToken or log out on wrong current password or non-lab-portal 401', async () => {

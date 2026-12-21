@@ -17,6 +17,7 @@ import {
   SearchX,
   SlidersHorizontal,
   Trash2,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -229,6 +230,8 @@ export interface DataViewProps<T extends { id: string }> {
   keepDefaultActions?: boolean;
   /** Makes the whole row clickable (e.g. to open a details drawer). */
   onRowClick?: (item: T) => void;
+  /** Disables row-level click navigation/editing so actions stay on explicit row buttons. */
+  disableRowClick?: boolean;
   /**
    * What the View button of each row opens. 'auto' (default): the same as clicking the row,
    * else a read-only drawer built from the columns. 'drawer': always that drawer, for lists
@@ -310,6 +313,14 @@ export interface DataViewProps<T extends { id: string }> {
   /** Heading and hint of the empty state when there are no rows at all. */
   emptyTitle?: string;
   emptyHint?: string;
+  /**
+   * Set when the rows of the current view could not be loaded. Shown in place of both the
+   * "nothing yet" and the "no matching rows" states, which would be wrong: rows of another
+   * tab, a search or a filter do not explain why this view is empty.
+   */
+  loadFailure?: { title: string; hint: string; action?: ReactNode } | undefined;
+  /** Part of the list could not be loaded, so the total number of rows is not shown. */
+  totalUnknown?: boolean;
   /** Optional custom mobile card renderer for row items */
   renderMobileCard?: (
     item: T,
@@ -391,6 +402,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     rowActions,
     keepDefaultActions,
     onRowClick,
+    disableRowClick = false,
     view = 'auto',
     rowOpensView = false,
     viewOpenLabel,
@@ -425,6 +437,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     scope,
     emptyTitle = `No ${nounPlural} yet`,
     emptyHint,
+    loadFailure,
+    totalUnknown = false,
   } = props;
   const isWorkspace = layout === 'workspace';
   const { items, loading, error, syncedAt, refresh } = resource;
@@ -1188,7 +1202,16 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     );
   };
 
-  const emptyState = (
+  const emptyState = loadFailure ? (
+    <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
+      <div className="p-2.5 rounded-full bg-amber-50 text-amber-600">
+        <TriangleAlert size={22} aria-hidden="true" />
+      </div>
+      <strong className="text-xs font-semibold text-slate-700">{loadFailure.title}</strong>
+      <span className="text-[11px] text-slate-500 max-w-sm">{loadFailure.hint}</span>
+      {loadFailure.action && <div className="mt-1.5">{loadFailure.action}</div>}
+    </div>
+  ) : (
     <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
       <div className="rounded-full bg-slate-50 p-2.5 text-slate-400">
         {hasData ? <SearchX size={22} /> : <Icon size={22} />}
@@ -1367,7 +1390,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       },
       count: from || to || (preset !== 'any' && preset !== 'custom') ? '1' : undefined,
       extra: (
-        <div className="mt-1.5 grid grid-cols-2 gap-2 border-t border-slate-100 px-1.5 pt-2.5">
+        <div className="mt-1.5 grid grid-cols-1 gap-2 border-t border-slate-100 px-1.5 pt-2.5 sm:grid-cols-2">
           <label className="min-w-0 text-[11px] text-slate-500">
             From
             <input
@@ -1408,41 +1431,38 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
   const workspaceControls = isWorkspace && (
     <>
-      {!isBelowMd && (
-        <>
-          {quickFacets.map((f) => (
-            <div key={f.facet.id} className="w-36 shrink-0 2xl:w-44">
-              {renderFacetSelect(f, 'sm')}
-            </div>
-          ))}
-          {filterSections.length > 0 && (
-            <ToolbarPopover
-              label={quickFacets.length > 0 ? 'More filters' : 'Filters'}
-              icon={SlidersHorizontal}
-              badge={popoverFilterCount > 0 ? popoverFilterCount : undefined}
-              active={popoverFilterCount > 0}
-              width={600}
-            >
-              {(close) => (
-                <FiltersPanel
-                  title={quickFacets.length > 0 ? 'More filters' : 'Filters'}
-                  subtitle={`Narrow the list to the ${nounPlural} you need.`}
-                  sections={filterSections}
-                  activeCount={popoverFilterCount}
-                  applyLabel={resultsLabel}
-                  onApply={close}
-                  onReset={resetPopoverFilters}
-                  summary={
-                    <>
-                      <strong className="text-slate-900">{matchCount}</strong> of {overallCount}{' '}
-                      {nounPlural} shown
-                    </>
-                  }
-                />
-              )}
-            </ToolbarPopover>
+      {quickFacets.map((f) => (
+        <div key={f.facet.id} className="w-36 shrink-0 2xl:w-44">
+          {renderFacetSelect(f, 'sm')}
+        </div>
+      ))}
+      {filterSections.length > 0 && (
+        <ToolbarPopover
+          label={quickFacets.length > 0 ? 'More filters' : 'Filters'}
+          icon={SlidersHorizontal}
+          badge={popoverFilterCount > 0 ? popoverFilterCount : undefined}
+          active={popoverFilterCount > 0}
+          width={600}
+          labelOnPhones
+        >
+          {(close) => (
+            <FiltersPanel
+              title={quickFacets.length > 0 ? 'More filters' : 'Filters'}
+              subtitle={`Narrow the list to the ${nounPlural} you need.`}
+              sections={filterSections}
+              activeCount={popoverFilterCount}
+              applyLabel={resultsLabel}
+              onApply={close}
+              onReset={resetPopoverFilters}
+              summary={
+                <>
+                  <strong className="text-slate-900">{matchCount}</strong>
+                  {totalUnknown ? '' : ` of ${overallCount}`} {nounPlural} shown
+                </>
+              }
+            />
           )}
-        </>
+        </ToolbarPopover>
       )}
       {toolbarExtra}
       {showTableView && (
@@ -1545,7 +1565,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             back={back}
             tag={titleTag}
             plainTitle={plainTitle}
-            count={syncedAt ? overallCount : null}
+            count={syncedAt && !totalUnknown ? overallCount : null}
             syncedLabel={syncedLabel}
             actions={headerActions}
             primaryAction={
@@ -1661,8 +1681,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               )}
             </div>
 
-            {/* Phones: one "Filters" button opens the bottom sheet */}
-            {hasFilterControls && (
+            {/* Phones: one "Filters" button opens the bottom sheet (the workspace layout has its
+                Filters panel at every width, see workspaceControls) */}
+            {hasFilterControls && !isWorkspace && (
               <button
                 type="button"
                 onClick={() => setIsFilterSheetOpen(true)}
@@ -1776,8 +1797,13 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             chips={chips}
             summary={
               <>
-                Showing <strong className="text-slate-900">{matchCount}</strong> of{' '}
-                <strong className="text-slate-900">{overallCount}</strong>
+                Showing <strong className="text-slate-900">{matchCount}</strong>
+                {!totalUnknown && (
+                  <>
+                    {' of '}
+                    <strong className="text-slate-900">{overallCount}</strong>
+                  </>
+                )}
               </>
             }
             onClearAll={clearAll}
@@ -2045,12 +2071,14 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                               className={cx(
                                 'group transition-colors duration-100 hover:bg-slate-50/70',
                                 isSel && 'bg-blue-50/40',
-                                (onRowClick || (onEdit && isUpdateAllowed) || rowOpensView) &&
+                                !disableRowClick &&
+                                  (onRowClick || (onEdit && isUpdateAllowed) || rowOpensView) &&
                                   'cursor-pointer',
                                 (activeId === item.id || (rowOpensView && viewingId === item.id)) &&
                                   'bg-blue-50/60',
                               )}
                               onClick={(e) => {
+                                if (disableRowClick) return;
                                 // Let buttons, links, inputs, and selects handle their own clicks
                                 if (
                                   (e.target as HTMLElement).closest(
@@ -2245,7 +2273,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       </div>
 
       {/* ── Phones: filter bottom sheet ── */}
-      {hasFilterControls && (
+      {hasFilterControls && !isWorkspace && (
         <FilterSheet
           id={filterSheetId}
           open={isFilterSheetOpen}

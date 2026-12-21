@@ -8,6 +8,7 @@ import {
 } from '../templates/templateData';
 import type { LetterPadDataContext, PrescriptionTemplate } from '../types/template';
 import { resolvePrescriptionTemplate } from '../utils/resolvePrescriptionTemplate';
+import { useMediaToken } from '../../../hooks/useMediaToken';
 
 interface PrescriptionPreviewModalProps {
   isOpen: boolean;
@@ -29,9 +30,10 @@ export const PrescriptionPreviewModal: React.FC<PrescriptionPreviewModalProps> =
   const dataToUse = customData || SAMPLE_ADMIN_PREVIEW_DATA;
   const templateHtml = template?.html_content || STANDARD_PRESCRIPTION_TEMPLATE_HTML;
 
+  const mediaToken = useMediaToken();
   const resolved = useMemo(() => {
     return resolvePrescriptionTemplate(templateHtml, dataToUse);
-  }, [templateHtml, dataToUse]);
+  }, [templateHtml, dataToUse, mediaToken]);
 
   // Escape closes only the preview, never the form underneath it.
   useEffect(() => {

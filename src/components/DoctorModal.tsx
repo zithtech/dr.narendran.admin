@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
+import { getLinkableAccounts, type LinkableAccount } from '../api/linkableAccountsApi';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -24,7 +25,10 @@ import { Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
 import { ImageUploadField } from './ui/ImageUploadField';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
-import { type UserAccount } from './UserModal';
+import {
+  UserAccountPrerequisiteSection,
+  validateRequiredUserAccountLink,
+} from './UserAccountPrerequisiteSection';
 import { getDoctorDefaultAvatar } from '../utils/doctorAvatar';
 
 export interface Doctor {
@@ -262,9 +266,16 @@ interface DoctorModalProps {
   onClose: () => void;
   doctor: Doctor | null;
   onSave: () => void;
+  initialUserAccountId?: string | undefined;
 }
 
-export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorModalProps) {
+export default function DoctorModal({
+  isOpen,
+  onClose,
+  doctor,
+  onSave,
+  initialUserAccountId,
+}: DoctorModalProps) {
   const [name, setName] = useState('');
   const [hospitalId, setHospitalId] = useState<string>('');
   const [branchId, setBranchId] = useState<string>('');
@@ -289,7 +300,9 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
 
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [users, setUsers] = useState<LinkableAccount[]>([]);
+  const [totalDoctorAccountsCount, setTotalDoctorAccountsCount] = useState(0);
+  const [checkingAccounts, setCheckingAccounts] = useState(false);
   const [existingDoctors, setExistingDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -297,27 +310,36 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
   useEffect(() => {
     if (isOpen) {
       const fetchData = async () => {
+        setCheckingAccounts(true);
         try {
-          const [hRes, bRes, uRes, docsRes] = await Promise.all([
+          const [hRes, bRes, linkable, docsRes] = await Promise.all([
             api.get('hospitals'),
             api.get('branches'),
-            api.get('user-accounts'),
+            getLinkableAccounts('doctors', doctor?.id),
             api.get('doctors').catch(() => ({ data: [] })),
           ]);
           setHospitals(hRes.data);
           setBranches(bRes.data);
-          const allUsers: UserAccount[] = uRes.data;
-          setUsers(allUsers.filter((u) => u.role === 'DOCTOR' && u.status === 'ACTIVE'));
           const rawDocs = docsRes.data;
-          const parsedDocs = Array.isArray(rawDocs) ? rawDocs : Array.isArray(rawDocs?.data) ? rawDocs.data : [];
+          const parsedDocs: Doctor[] = Array.isArray(rawDocs)
+            ? rawDocs
+            : Array.isArray(rawDocs?.data)
+              ? rawDocs.data
+              : [];
           setExistingDoctors(parsedDocs);
+
+          // Active doctor accounts not linked to another doctor, and this doctor's own.
+          setTotalDoctorAccountsCount(linkable.total_active);
+          setUsers(linkable.accounts);
         } catch (err) {
           console.error('Failed to fetch required data for doctor modal', err);
+        } finally {
+          setCheckingAccounts(false);
         }
       };
       fetchData();
     }
-  }, [isOpen]);
+  }, [isOpen, doctor?.id]);
 
   useEffect(() => {
     if (doctor) {
@@ -344,7 +366,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       setName('');
       setHospitalId('');
       setBranchId('');
-      setUserAccountId('');
+      setUserAccountId(initialUserAccountId || '');
       setPhone('');
       setEmail('');
       setSpecialization('');
@@ -363,7 +385,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
     }
     setError('');
     setErrors({});
-  }, [doctor, isOpen]);
+  }, [doctor, isOpen, initialUserAccountId]);
 
   // Filter branches by selected hospital
   const availableBranches = useMemo(
@@ -419,25 +441,29 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
   const userAccountOptions = useMemo<SearchableSelectOption[]>(() => {
     const unlinkedOption: SearchableSelectOption = {
       value: '',
-      label: 'No account linked (External / Guest Doctor)',
-      sublabel: 'Practicing without doctor portal web login credentials',
-      badge: 'Unlinked',
-      badgeTone: 'neutral',
+      label: doctor
+        ? 'No account linked (External / Guest Doctor)'
+        : 'Select an existing Doctor user account...',
+      sublabel: doctor
+        ? 'Practicing without doctor portal web login credentials'
+        : 'A created Doctor user account must be linked to this profile',
+      badge: doctor ? 'Unlinked' : 'Required',
+      badgeTone: doctor ? 'neutral' : 'blue',
       icon: <User size={14} style={{ color: '#94a3b8' }} />,
     };
 
     const uOpts: SearchableSelectOption[] = users.map((u) => ({
       value: u.id,
-      label: u.username,
+      label: u.username || (u as any).name || 'Doctor User',
       sublabel: `Doctor Portal Login · Active Account`,
       badge: 'Doctor Login',
       badgeTone: 'green',
       icon: <ShieldCheck size={14} style={{ color: '#16a34a' }} />,
-      extraSearchTerms: [u.username, u.role],
+      extraSearchTerms: [u.username || (u as any).name || '', u.role],
     }));
 
     return [unlinkedOption, ...uOpts];
-  }, [users]);
+  }, [users, doctor]);
 
   const selectedUserAccount = useMemo(
     () => users.find((u) => u.id === userAccountId) || null,
@@ -465,8 +491,12 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
     const expErr = validateDoctorExperience(yearsOfExperience);
     const podErr = validateDoctorPodcastUrl(podcastUrl);
     const imgErr = validateDoctorImageUrl(profileImageUrl);
+    const userAccountErr = !doctor
+      ? validateRequiredUserAccountLink(userAccountId, users.length, 'Doctor', 'doctor')
+      : undefined;
 
     const validationErrors = {
+      userAccount: userAccountErr,
       name: nameErr,
       hospitalId: hospErr,
       phone: phoneErr,
@@ -487,6 +517,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
     setErrors(validationErrors);
 
     const firstMsg =
+      userAccountErr ||
       nameErr ||
       hospErr ||
       phoneErr ||
@@ -565,6 +596,91 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
       setLoading(false);
     }
   };
+
+  const linkedUserAccountField = (
+    <div>
+      <label
+        htmlFor="doctor-user-account"
+        style={{
+          fontSize: 12,
+          fontWeight: 600,
+          color: '#334155',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 5,
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <ShieldCheck size={13} style={{ color: '#2563eb' }} />
+          <span>Linked User Account</span>
+          {!doctor && <span style={{ color: '#ef4444' }}>*</span>}
+        </span>
+        <span style={{ fontSize: 10.5, fontWeight: 400, color: '#64748b' }}>
+          Doctor portal web login credentials
+        </span>
+      </label>
+      <SearchableSelect
+        id="doctor-user-account"
+        aria-label="Linked User Account"
+        value={userAccountId}
+        onChange={(val) => {
+          setUserAccountId(val);
+          setErrors((prev) => ({ ...prev, userAccount: undefined }));
+          setError((prev) => (prev && prev === errors.userAccount ? '' : prev));
+        }}
+        options={userAccountOptions}
+        placeholder={
+          doctor
+            ? 'No account linked (External / Guest Doctor)'
+            : 'Select an existing Doctor user account...'
+        }
+        searchPlaceholder="Search doctor portal usernames..."
+      />
+      <div
+        style={{
+          marginTop: 6,
+          padding: '9px 12px',
+          background: selectedUserAccount ? '#f0fdf4' : '#f8fafc',
+          border: `1px solid ${selectedUserAccount ? '#bbf7d0' : '#e2e8f0'}`,
+          borderRadius: 8,
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: 8,
+          fontSize: 11.5,
+          color: selectedUserAccount ? '#166534' : '#64748b',
+        }}
+      >
+        {selectedUserAccount ? (
+          <>
+            <ShieldCheck size={15} style={{ color: '#16a34a', flexShrink: 0, marginTop: 1 }} />
+            <div>
+              <div style={{ fontWeight: 650, color: '#14532d' }}>
+                Portal Login Linked: @{selectedUserAccount.username}
+              </div>
+              <div style={{ fontSize: 11, color: '#15803d', marginTop: 1 }}>
+                Doctor can authenticate with this username to access their consultation schedules and patient records.
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <User size={15} style={{ color: '#94a3b8', flexShrink: 0, marginTop: 1 }} />
+            <div>
+              <div style={{ fontWeight: 600, color: '#334155' }}>
+                No portal account linked
+              </div>
+              <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
+                {doctor
+                  ? 'Doctor profile will appear on booking schedules, but the doctor will not have self-service doctor portal login.'
+                  : 'Select a Doctor user account above to link credentials to this profile.'}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <Modal
@@ -840,6 +956,23 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
 
         <div className="ui-modal-body">
           {error && <Alert>{error}</Alert>}
+
+          <UserAccountPrerequisiteSection
+            isCreateMode={!doctor}
+            isChecking={checkingAccounts}
+            roleLabel="Doctor"
+            expectedRole="DOCTOR"
+            entityLabel="doctor"
+            entityPluralLabel="doctors"
+            totalRoleAccountsCount={totalDoctorAccountsCount}
+            availableAccountsCount={users.length}
+            userAccountId={userAccountId}
+            returnPath="/doctors?openCreate=1"
+            onCloseDrawer={onClose}
+            error={errors.userAccount}
+          >
+            {linkedUserAccountField}
+          </UserAccountPrerequisiteSection>
 
           {/* Section 1: Basic Information */}
           <div className="doctor-section-card">
@@ -1655,77 +1788,7 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
               <div className="doctor-section-tag">Access & System Status</div>
             </div>
 
-            <div>
-              <label
-                htmlFor="doctor-user-account"
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: '#334155',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 5,
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <ShieldCheck size={13} style={{ color: 'var(--color-blue-600)' }} />
-                  <span>Linked User Account</span>
-                </span>
-                <span style={{ fontSize: 10.5, fontWeight: 400, color: '#64748b' }}>
-                  Doctor portal web login credentials
-                </span>
-              </label>
-              <SearchableSelect
-                id="doctor-user-account"
-                aria-label="Linked User Account"
-                value={userAccountId}
-                onChange={(val) => setUserAccountId(val)}
-                options={userAccountOptions}
-                placeholder="No account linked (External / Guest Doctor)"
-                searchPlaceholder="Search doctor portal usernames..."
-              />
-              <div
-                style={{
-                  marginTop: 6,
-                  padding: '9px 12px',
-                  background: selectedUserAccount ? '#f0fdf4' : '#f8fafc',
-                  border: `1px solid ${selectedUserAccount ? '#bbf7d0' : '#e2e8f0'}`,
-                  borderRadius: 8,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 8,
-                  fontSize: 11.5,
-                  color: selectedUserAccount ? '#166534' : '#64748b',
-                }}
-              >
-                {selectedUserAccount ? (
-                  <>
-                    <ShieldCheck size={15} style={{ color: '#16a34a', flexShrink: 0, marginTop: 1 }} />
-                    <div>
-                      <div style={{ fontWeight: 650, color: '#14532d' }}>
-                        Portal Login Linked: @{selectedUserAccount.username}
-                      </div>
-                      <div style={{ fontSize: 11, color: '#15803d', marginTop: 1 }}>
-                        Doctor can authenticate with this username to access their consultation schedules and patient records.
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <User size={15} style={{ color: '#94a3b8', flexShrink: 0, marginTop: 1 }} />
-                    <div>
-                      <div style={{ fontWeight: 600, color: '#334155' }}>
-                        No portal account linked
-                      </div>
-                      <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                        Doctor profile will appear on booking schedules, but the doctor will not have self-service doctor portal login.
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
+            {doctor && linkedUserAccountField}
 
             <div>
               <label
@@ -1820,7 +1883,16 @@ export default function DoctorModal({ isOpen, onClose, doctor, onSave }: DoctorM
             <button type="button" onClick={onClose} className="ui-btn ui-btn-neutral">
               Cancel
             </button>
-            <button type="submit" disabled={loading} className="doctor-submit-btn">
+            <button
+              type="submit"
+              disabled={loading || (!doctor && !checkingAccounts && users.length === 0)}
+              className="doctor-submit-btn"
+              style={
+                !doctor && !checkingAccounts && users.length === 0
+                  ? { opacity: 0.55, cursor: 'not-allowed' }
+                  : undefined
+              }
+            >
               {loading ? (
                 'Saving…'
               ) : doctor ? (

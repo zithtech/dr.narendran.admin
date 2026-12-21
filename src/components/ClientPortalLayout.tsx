@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
 
 import api from '../utils/api';
+import { clearMediaTokens } from '../utils/mediaAuth';
 import { ClientMobileDrawer } from './client/ClientMobileDrawer';
 import {
   type ClientNavCategory,
@@ -195,6 +196,7 @@ export default function ClientPortalLayout() {
 
   const handleLogout = () => {
     localStorage.removeItem('clientPortalToken');
+    clearMediaTokens('partner');
     localStorage.removeItem('clientPortalUser');
     localStorage.removeItem('clientPortalRole');
     localStorage.removeItem('clientPortalKey');

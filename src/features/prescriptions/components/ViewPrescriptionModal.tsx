@@ -26,6 +26,7 @@ import {
   resolvePrescriptionTemplate,
   sanitizePrescriptionHtml,
 } from '../utils/resolvePrescriptionTemplate';
+import { useMediaToken } from '../../../hooks/useMediaToken';
 
 interface HospitalSettingsData {
   logoUrl?: string;
@@ -356,6 +357,8 @@ export function usePrescriptionDocumentPreview(
 
   const activeRx = rxData || prescription;
 
+  const mediaToken = useMediaToken();
+
   // Resolve template HTML with full logo sanitization, proxying, and error fallbacks
   const renderedHtml = useMemo(() => {
     const hosp = getHospitalInfo(activeRx, hospitalSettings);
@@ -372,7 +375,7 @@ export function usePrescriptionDocumentPreview(
       context,
     );
     return sanitizePrescriptionHtml(resolved.renderedHtml, effectiveLogo, effectiveHospName);
-  }, [backendHtml, activeRx, activeTemplateHtml, hospitalSettings]);
+  }, [backendHtml, activeRx, activeTemplateHtml, hospitalSettings, mediaToken]);
 
   const handleDownloadPdf = useCallback(async () => {
     if (!activeRx) return;

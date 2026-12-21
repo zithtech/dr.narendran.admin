@@ -3047,9 +3047,9 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 /* ───────────────────────────────────────────────────────────── */
-/* Dark navigation theme: admin sidebar + its mobile drawer.     */
-/* Scoped to .ui-nav-dark (SidebarLayout); the patient and       */
-/* client portals keep the light sidebar.                        */
+/* Dark navigation theme: sidebar + its mobile drawer.           */
+/* Scoped to .ui-nav-dark (SidebarLayout and the Patient Portal  */
+/* layout); the client portals keep the light sidebar.           */
 /* ───────────────────────────────────────────────────────────── */
 
 .ui-nav-dark {
@@ -3633,6 +3633,9 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 .ui-app-right-column .ui-main {
   /* Fills whatever the column leaves below the top bar - no calc(100vh - 52px),
      which mis-measured on mobile browsers and cut off the bottom of pages. */
+  /* Holds absolutely positioned content (e.g. .sr-only labels). Without it they
+     escape this scroll area and add empty scroll space under the whole app. */
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -3731,11 +3734,13 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   --color-indigo-500: #0d9488;
 }
 
-/* Every drawer and side panel uses the teal accent, whatever page opens it. */
+/* Every drawer and side panel uses the teal accent, whatever page opens it, and so do the
+   Patient Portal pages: their primary buttons (Reschedule, Book…) are green, not indigo. */
 .ui-drawer,
 .ui-overlay.is-drawer,
 .ant-drawer,
-.patient-page-container.ui-theme-teal {
+.patient-page-container.ui-theme-teal,
+.is-patient-portal .ui-theme-teal {
   --ui-primary: #0f766e;
   --ui-primary-hover: #115e59;
   --ui-primary-soft: #f0fdfa;
@@ -6612,6 +6617,26 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   box-shadow: -12px 0 36px rgb(15 23 42 / 0.14);
 }
 
+/* A wider form drawer for multi-step forms with two columns, e.g. Admit Patient. */
+.ui-modal.is-drawer.ui-form-drawer.is-wide {
+  width: min(920px, 100vw);
+}
+
+.ui-modal.is-drawer.ui-form-drawer.is-wide .ui-modal-body {
+  padding: 24px 32px 28px;
+}
+
+.ui-modal.is-drawer.ui-form-drawer.is-wide .ui-form-grid {
+  column-gap: 20px;
+  row-gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .ui-modal.is-drawer.ui-form-drawer.is-wide .ui-modal-body {
+    padding: 18px 16px 22px;
+  }
+}
+
 .ui-modal.is-drawer.ui-form-drawer .ui-modal-head {
   align-items: center;
   padding: 18px 24px;
@@ -7003,6 +7028,16 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 
 .ui-form-status:hover {
   border-color: #cbd5e1;
+}
+
+/* A choice that is not open right now, e.g. Inactive for a room with patients in it. */
+.ui-form-status:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ui-form-status:disabled:hover {
+  border-color: #e2e8f0;
 }
 
 .ui-form-status strong {
@@ -8484,4 +8519,106 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 .ui-modal.is-drawer.profile-drawer .ui-modal-foot {
   flex-direction: column;
   padding: 11px 16px 13px;
+}
+
+/* ───────── Knowledge article drawer (Doctor / Patient Support): phone layout ───────── */
+@media (max-width: 639.98px) {
+  /* Padding stacked from drawer + form + section ate ~52px per side; keep one gutter. */
+  .kb-article-drawer .ui-drawer-content {
+    padding: 12px 12px 20px;
+  }
+
+  .kb-article-drawer .kb-article-form {
+    padding: 0;
+  }
+
+  .kb-article-drawer .kb-article-section {
+    padding: 14px 12px;
+  }
+
+  /* Long uppercase section titles wrap cleanly; the dot stays aligned. */
+  .kb-article-drawer .kb-article-section h3 {
+    align-items: flex-start;
+    line-height: 1.35;
+  }
+
+  .kb-article-drawer .kb-article-section h3 > span:first-child {
+    flex-shrink: 0;
+    margin-top: 5px;
+  }
+
+  /* 16px text stops iOS zooming on focus; 40px height meets the touch target. */
+  .kb-article-drawer .kb-article-form :is(input[type='text'], select, textarea) {
+    font-size: 16px;
+  }
+
+  .kb-article-drawer .kb-article-form :is(input[type='text'], select),
+  .kb-article-drawer .kb-article-form button {
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .kb-article-drawer .kb-article-form textarea {
+    min-height: 180px;
+  }
+
+  .kb-article-drawer .kb-article-form input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Keyword tag remove buttons stay compact inside their chip. */
+  .kb-article-drawer .kb-article-form span > button {
+    height: auto;
+    min-height: 0;
+    padding: 2px;
+  }
+
+  /* Footer clears the home indicator on notched phones. */
+  .kb-article-drawer .ui-drawer-foot {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ───────── Create / Add forms in drawers and dialogs: never wider than a phone ───────── */
+
+/* Fields shrink inside flex rows and grid cells instead of forcing the row wider
+   than the drawer (an input otherwise keeps a ~20-character minimum width). */
+.ui-input,
+.ui-select,
+.ui-textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 639.98px) {
+  /* The panel itself is capped at the screen, whatever width a page asks for. */
+  .ui-drawer,
+  .ui-modal.is-drawer {
+    max-width: 100vw !important;
+  }
+
+  /* iOS Safari gives date/time inputs a built-in minimum width that ignores
+     width: 100%, so they spill out of half-width columns and get clipped. */
+  :is(.ui-drawer, .ui-modal, .ant-modal, .ant-drawer)
+    input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week']) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  :is(.ui-drawer, .ui-modal, .ant-modal, .ant-drawer) input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  /* Text under 16px makes iOS zoom the page on focus, which pushes the form past
+     the screen edge. Applies to typed fields only, not checkboxes or radios. */
+  :is(.ui-drawer, .ui-modal, .ant-modal, .ant-drawer)
+    :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select, textarea),
+  :is(.ui-drawer, .ui-modal, .ant-modal, .ant-drawer) .ant-select-selection-search-input {
+    font-size: 16px;
+  }
 }

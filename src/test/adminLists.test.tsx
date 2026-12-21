@@ -202,7 +202,7 @@ describe('figures above the lists', () => {
 });
 
 describe('Administration lists', () => {
-  it('Client Portals: shows logins, resends the invitation and has no edit or delete', async () => {
+  it('Client Portals: shows logins, resends the invitation and includes Edit and Delete buttons', async () => {
     serve({ 'client-portals': [portal, unusedPortal, legacyPortal] });
     renderWithProviders(<ClientPortals />);
     expect(await screen.findByText('Demo Lab')).toBeInTheDocument();
@@ -210,7 +210,8 @@ describe('Administration lists', () => {
     expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
     expect(within(screen.getByRole('table')).getByText('Never logged in')).toBeInTheDocument();
     expect(within(screen.getByRole('table')).getByText('Not recorded')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^(Edit|Delete)/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Edit Demo Lab' })).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Delete Demo Lab' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Resend invitation email to Demo Lab' }));
     await waitFor(() =>
@@ -226,15 +227,18 @@ describe('Administration lists', () => {
     expect(screen.queryByRole('button', { name: /Resend/ })).not.toBeInTheDocument();
   });
 
-  it('Client Portals: clicking a portal opens its view drawer, like the View button', async () => {
+  it('Client Portals: clicking the View button opens its view drawer without row click', async () => {
     serve({ 'client-portals': [portal, unusedPortal] });
     renderWithProviders(<ClientPortals />);
     const table = within(screen.getByRole('table'));
-    // A row button keeps its own action and opens nothing.
+    // A row button or row cell click keeps Edit/View closed until explicit View button click.
     fireEvent.click(await screen.findByRole('button', { name: /Copy login link for Demo Lab/ }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(table.getByText('Second Lab'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(table.getByRole('button', { name: 'View Second Lab' }));
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).getAllByText('Second Lab').length).toBeGreaterThan(0);
     expect(within(drawer).getAllByText('second@example.com').length).toBeGreaterThan(0);

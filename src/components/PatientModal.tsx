@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { getLinkableAccounts, type LinkableAccount } from '../api/linkableAccountsApi';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -42,7 +43,10 @@ import { Modal, SwitchRow } from './ui/Modal';
 import { Alert } from './ui/primitives';
 import { ImageUploadField } from './ui/ImageUploadField';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
-import { type UserAccount } from './UserModal';
+import {
+  UserAccountPrerequisiteSection,
+  validateRequiredUserAccountLink,
+} from './UserAccountPrerequisiteSection';
 import {
   ClinicalHistorySectionContent,
   type ClinicalHistorySectionHandle,
@@ -144,6 +148,7 @@ export interface PatientModalProps {
   onSave: () => void;
   initialStep?: PatientModalStep | undefined;
   isPage?: boolean | undefined;
+  initialUserAccountId?: string | undefined;
 }
 
 export function validatePatientName(val: string): string | undefined {
@@ -500,6 +505,7 @@ export default function PatientModal({
   onSave,
   initialStep,
   isPage = false,
+  initialUserAccountId,
 }: PatientModalProps) {
   const app = App.useApp();
   const toastMessage =
@@ -849,7 +855,9 @@ export default function PatientModal({
 
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [users, setUsers] = useState<LinkableAccount[]>([]);
+  const [totalPatientAccountsCount, setTotalPatientAccountsCount] = useState(0);
+  const [checkingAccounts, setCheckingAccounts] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -923,11 +931,13 @@ export default function PatientModal({
   useEffect(() => {
     if (isOpen) {
       const fetchData = async () => {
+        setCheckingAccounts(true);
         try {
-          const [hRes, bRes, uRes, docRes, refRes, allianceRes] = await Promise.all([
+          const currentPatient = activePatient || patient;
+          const [hRes, bRes, linkable, docRes, refRes, allianceRes] = await Promise.all([
             api.get('hospitals'),
             api.get('branches'),
-            api.get('user-accounts'),
+            getLinkableAccounts('patients', currentPatient?.id),
             // All doctors: active ones are offered below; an inactive one is kept only as
             // the patient's unchanged historical referrer.
             api.get('doctors').catch(() => ({ data: [] })),
@@ -936,8 +946,9 @@ export default function PatientModal({
           ]);
           setHospitals(hRes.data);
           setBranches(bRes.data);
-          const allUsers: UserAccount[] = uRes.data;
-          setUsers(allUsers.filter((u) => u.role === 'PATIENT' && u.status === 'ACTIVE'));
+          // Active patient accounts not linked to another patient, and this patient's own.
+          setTotalPatientAccountsCount(linkable.total_active);
+          setUsers(linkable.accounts);
           const rawDocs = docRes.data as typeof doctorList | { data?: typeof doctorList } | null;
           const parsedDocs: typeof doctorList = Array.isArray(rawDocs) ? rawDocs : (rawDocs?.data ?? []);
           const isActiveDoc = (d: { status?: string | null; is_active?: boolean | null }) =>
@@ -953,11 +964,13 @@ export default function PatientModal({
           );
         } catch (err) {
           console.error('Failed to fetch required data for patient modal', err);
+        } finally {
+          setCheckingAccounts(false);
         }
       };
       fetchData();
     }
-  }, [isOpen]);
+  }, [isOpen, patient?.id]);
 
   useEffect(() => {
     if (patient) {
@@ -1068,7 +1081,7 @@ export default function PatientModal({
       setName('');
       setHospitalId('');
       setBranchId('');
-      setUserAccountId('');
+      setUserAccountId(initialUserAccountId || '');
       setPhone('');
       setEmail('');
       setDateOfBirth('');
@@ -1102,7 +1115,7 @@ export default function PatientModal({
     }
     setError('');
     setErrors({});
-  }, [patient, isOpen]);
+  }, [patient, isOpen, initialUserAccountId]);
 
   const availableBranches = branches.filter((b) => b.hospital_id === hospitalId);
 
@@ -1132,21 +1145,30 @@ export default function PatientModal({
     return opts;
   }, [availableBranches]);
 
+  const isCreatingNewPatient = !(activePatient || patient);
+  const isCreateBlockedNoAccount = isCreatingNewPatient && !checkingAccounts && users.length === 0;
+
   const userAccountOptions = useMemo<SearchableSelectOption[]>(() => {
     const opts: SearchableSelectOption[] = [
-      { value: '', label: 'No account linked (Walk-in / Offline)' },
+      {
+        value: '',
+        label: isCreatingNewPatient
+          ? 'Select an existing Patient user account...'
+          : 'No account linked (Walk-in / Offline)',
+      },
     ];
     users.forEach((u) => {
+      const displayHandle = u.username || (u as any).name || 'patient';
       opts.push({
         value: u.id,
-        label: `@${u.username}`,
+        label: u.username ? `@${u.username}` : displayHandle,
         badge: u.role || 'PATIENT',
         badgeTone: 'blue',
         sublabel: u.status === 'ACTIVE' ? 'Active Account' : 'Inactive',
       });
     });
     return opts;
-  }, [users]);
+  }, [users, isCreatingNewPatient]);
 
   const selectedReferral = useMemo(
     () => (referredByType === 'REFERRAL' && referralId ? referralList.find((r) => r.id === referralId) : null),
@@ -1295,6 +1317,9 @@ export default function PatientModal({
   };
 
   const validatePersonalStep = () => {
+    const userAccountErr = isCreatingNewPatient
+      ? validateRequiredUserAccountLink(userAccountId, users.length, 'Patient', 'patient')
+      : undefined;
     const nameErr = validatePatientName(name);
     const hospErr = validatePatientHospital(hospitalId);
     const phoneErr =
@@ -1322,6 +1347,7 @@ export default function PatientModal({
     const imgErr = validatePatientImageUrl(profileImageUrl);
 
     const validationErrors = {
+      userAccount: userAccountErr,
       name: nameErr,
       hospitalId: hospErr,
       phone: phoneErr,
@@ -1354,6 +1380,7 @@ export default function PatientModal({
     }
 
     const firstMsg =
+      userAccountErr ||
       nameErr ||
       hospErr ||
       phoneErr ||
@@ -1419,8 +1446,8 @@ export default function PatientModal({
     } catch (err: unknown) {
       const errMsg = getErrorMessage(err, 'Failed to save patient.');
       if (
-        errMsg.toLowerCase().includes('already registered') ||
-        (err as any)?.response?.status === 409
+        errMsg.toLowerCase().includes('mobile number') ||
+        errMsg.toLowerCase().includes('already registered')
       ) {
         setError(DUPLICATE_PHONE_MESSAGE);
         setErrors((prev) => ({
@@ -1538,8 +1565,8 @@ export default function PatientModal({
     } catch (err: unknown) {
       const errMsg = getErrorMessage(err, 'Failed to save patient.');
       if (
-        errMsg.toLowerCase().includes('already registered') ||
-        (err as any)?.response?.status === 409
+        errMsg.toLowerCase().includes('mobile number') ||
+        errMsg.toLowerCase().includes('already registered')
       ) {
         setError(DUPLICATE_PHONE_MESSAGE);
         setErrors((prev) => ({
@@ -1632,6 +1659,45 @@ export default function PatientModal({
       isComplete: isAppointmentComplete,
     },
   ];
+
+  const linkedPatientUserAccountField = (
+    <div>
+      <label
+        htmlFor="patient-user-account"
+        style={{
+          fontSize: 12,
+          fontWeight: 600,
+          color: '#334155',
+          display: 'block',
+          marginBottom: 5,
+        }}
+      >
+        Linked User Account
+        {isCreatingNewPatient && <span style={{ color: '#ef4444', marginLeft: 4 }}>*</span>}
+      </label>
+      <SearchableSelect
+        id="patient-user-account"
+        aria-label="Linked User Account"
+        value={userAccountId}
+        onChange={(val) => {
+          setUserAccountId(val);
+          setErrors((prev) => ({ ...prev, userAccount: undefined }));
+          setError((prev) => (prev && prev === errors.userAccount ? '' : prev));
+        }}
+        options={userAccountOptions}
+        placeholder={
+          isCreatingNewPatient
+            ? 'Select an existing Patient user account...'
+            : 'No account linked (Walk-in / Offline)'
+        }
+        searchPlaceholder="Search username..."
+        searchable={true}
+      />
+      <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+        Only active, unlinked patient user credentials are listed.
+      </div>
+    </div>
+  );
 
   const isHistoryActive =
     activeStep === 'history' ||
@@ -1960,6 +2026,23 @@ export default function PatientModal({
 
           <div className="ui-modal-body">
             {error && <Alert>{error}</Alert>}
+
+            <UserAccountPrerequisiteSection
+              isCreateMode={isCreatingNewPatient}
+              isChecking={checkingAccounts}
+              roleLabel="Patient"
+              expectedRole="PATIENT"
+              entityLabel="patient"
+              entityPluralLabel="patients"
+              totalRoleAccountsCount={totalPatientAccountsCount}
+              availableAccountsCount={users.length}
+              userAccountId={userAccountId}
+              returnPath="/patients/new"
+              onCloseDrawer={isPage ? undefined : onClose}
+              error={errors.userAccount}
+            >
+              {linkedPatientUserAccountField}
+            </UserAccountPrerequisiteSection>
 
             <div className="patient-form-grid is-cards">
               <div id="sec-basic" className="patient-section-card">
@@ -2925,23 +3008,7 @@ export default function PatientModal({
               </div>
 
               <div className="patient-form-grid">
-                <div>
-                  <label htmlFor="patient-user-account" className="patient-label">
-                    Linked User Account
-                  </label>
-                  <SearchableSelect
-                    id="patient-user-account"
-                    value={userAccountId}
-                    onChange={(val) => setUserAccountId(val)}
-                    options={userAccountOptions}
-                    placeholder="No account linked (Walk-in / Offline)"
-                    searchPlaceholder="Search username..."
-                    searchable={true}
-                  />
-                  <div className="patient-hint">
-                    Only active patient user credentials are listed.
-                  </div>
-              </div>
+              {!isCreatingNewPatient && linkedPatientUserAccountField}
 
               <div>
                 <span id="patient-status-label" className="patient-label">
@@ -2992,8 +3059,9 @@ export default function PatientModal({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || isCreateBlockedNoAccount}
                   className="patient-footer-btn patient-footer-btn-secondary"
+                  style={isCreateBlockedNoAccount ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                 >
                   {loading ? (
                     'Saving…'
@@ -3021,9 +3089,10 @@ export default function PatientModal({
                 <button
                   type="button"
                   onClick={handleSaveAndNextFromStep1}
-                  disabled={loading}
+                  disabled={loading || isCreateBlockedNoAccount}
                   data-testid="save-and-next-from-personal"
                   className="patient-footer-btn patient-footer-btn-primary"
+                  style={isCreateBlockedNoAccount ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                 >
                   <span>{loading ? 'Saving…' : 'Save & Next'}</span>
                   <ChevronRight size={15} />
@@ -3563,8 +3632,8 @@ export default function PatientModal({
         onClose={() => setIsApptDrawerOpen(false)}
         preselectedPatientId={activePatient?.id || patient?.id}
         onSuccess={() => {
+          // ScheduleAppointmentModal shows its own success toast.
           setIsApptDrawerOpen(false);
-          toastMessage.success('Appointment scheduled successfully!');
           void fetchPatientAppointments();
         }}
         zIndex={1150}
@@ -3634,8 +3703,9 @@ export default function PatientModal({
                   onClick={(e) => {
                     void handleSubmit(e);
                   }}
-                  disabled={loading}
+                  disabled={loading || isCreateBlockedNoAccount}
                   className="patient-footer-btn patient-footer-btn-secondary"
+                  style={isCreateBlockedNoAccount ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                 >
                   {loading ? (
                     'Saving…'
@@ -3663,9 +3733,10 @@ export default function PatientModal({
                 <button
                   type="button"
                   onClick={handleSaveAndNextFromStep1}
-                  disabled={loading}
+                  disabled={loading || isCreateBlockedNoAccount}
                   data-testid="save-and-next-from-personal"
                   className="patient-footer-btn patient-footer-btn-primary"
+                  style={isCreateBlockedNoAccount ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                 >
                   <span>{loading ? 'Saving…' : 'Save & Next'}</span>
                   <ChevronRight size={15} />

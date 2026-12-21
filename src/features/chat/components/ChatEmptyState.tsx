@@ -37,7 +37,7 @@ export const ChatEmptyState: React.FC<ChatEmptyStateProps> = ({ onStartNewChat }
         </p>
 
         <p className="text-xs text-slate-400 mt-2 max-w-xs leading-relaxed">
-          Select a user or conversation to start chatting. You can browse doctors, patients, or administrators from the sidebar.
+          Select a user or conversation to start chatting. Browse your contacts from the sidebar.
         </p>
 
         {onStartNewChat && (

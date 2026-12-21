@@ -216,6 +216,87 @@ export const PrescriptionTemplatesPage: React.FC = () => {
     }
   };
 
+  /** Row actions, shared by the table (tablet / desktop) and the cards (phones). */
+  const renderTemplateActions = (tpl: PrescriptionTemplate, align: string) => {
+    const isActive = tpl.status === 'ACTIVE';
+    const isDefault = Boolean(tpl.is_default);
+    return (
+      <div className={`flex flex-wrap items-center gap-1.5 ${align}`}>
+        {/* Preview */}
+        <Tooltip title="Preview A4 Layout">
+          <button
+            type="button"
+            onClick={() => setPreviewTemplate(tpl)}
+            className="p-2 md:p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+          >
+            <Eye size={14} />
+          </button>
+        </Tooltip>
+
+        {/* Design / Edit */}
+        {isTemplateUpdatable && (
+          <Tooltip title="Open in Visual Studio Builder">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingTemplate(tpl);
+                setBuilderOpen(true);
+              }}
+              className="p-2 md:p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+            >
+              <Palette size={14} />
+            </button>
+          </Tooltip>
+        )}
+
+        {/* Duplicate */}
+        {isTemplateCreatable && (
+          <Tooltip title="Duplicate as new Draft">
+            <button
+              type="button"
+              onClick={() => void handleDuplicateTemplate(tpl.id)}
+              className="p-2 md:p-1.5 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-50 cursor-pointer"
+            >
+              <Copy size={14} />
+            </button>
+          </Tooltip>
+        )}
+
+        {/* Activate */}
+        {!isActive && isTemplateUpdatable && (
+          <Tooltip title="Set as Active for this hospital">
+            <button
+              type="button"
+              onClick={() => void handleActivateTemplate(tpl.id)}
+              className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 cursor-pointer"
+            >
+              Activate
+            </button>
+          </Tooltip>
+        )}
+
+        {/* Delete (only for non-default drafts/archived) */}
+        {!isActive && !isDefault && isTemplateDeletable && (
+          <Popconfirm
+            title="Delete template?"
+            description="Are you sure you want to delete this template record?"
+            onConfirm={() => void handleDeleteTemplate(tpl.id)}
+            okText="Delete"
+            okType="danger"
+          >
+            <button
+              type="button"
+              className="p-2 md:p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+              title="Delete Template"
+            >
+              <Trash2 size={14} />
+            </button>
+          </Popconfirm>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-4 w-full">
       {/* Top Header Row with Hospital Selector */}
@@ -240,12 +321,12 @@ export const PrescriptionTemplatesPage: React.FC = () => {
         {/* Header Actions & Hospital Selector */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Hospital Filter Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-            <Building2 size={13} className="text-slate-500" />
+          <div className="flex w-full min-w-0 items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 sm:w-auto">
+            <Building2 size={13} className="shrink-0 text-slate-500" />
             <select
               value={selectedHospitalId}
               onChange={(e) => setSelectedHospitalId(e.target.value)}
-              className="text-xs font-semibold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+              className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800 bg-transparent focus:outline-none cursor-pointer sm:max-w-[260px]"
             >
               <option value="all">All Hospitals (System Default)</option>
               {hospitals.map((h) => (
@@ -301,7 +382,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-bold text-slate-900 m-0">
+                  <h3 className="text-sm font-bold text-slate-900 m-0 break-words">
                     {activeTemplate.name}
                   </h3>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
@@ -326,11 +407,11 @@ export const PrescriptionTemplatesPage: React.FC = () => {
             </div>
 
             {/* Actions for Active Template */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="grid grid-cols-2 gap-2 shrink-0 sm:flex sm:items-center">
               <button
                 type="button"
                 onClick={() => setPreviewTemplate(activeTemplate)}
-                className="h-8 px-3 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 sm:h-8 justify-center whitespace-nowrap px-3 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Eye size={13} />
                 <span>Preview</span>
@@ -343,7 +424,7 @@ export const PrescriptionTemplatesPage: React.FC = () => {
                     setEditingTemplate(activeTemplate);
                     setBuilderOpen(true);
                   }}
-                  className="h-8 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 sm:h-8 justify-center whitespace-nowrap px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Palette size={13} />
                   <span>Design in Studio</span>
@@ -391,9 +472,9 @@ export const PrescriptionTemplatesPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="px-4 py-2 bg-slate-100/70 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-500">
+        <div className="px-4 py-2 bg-slate-100/70 border-t border-slate-200/70 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 text-[11px] text-slate-500">
           <span>Doctors automatically prescribe using this design. Changes reflect immediately.</span>
-          <span className="font-mono text-slate-400 text-[10px]">ID: {activeTemplate.id}</span>
+          <span className="font-mono text-slate-400 text-[10px] break-all">ID: {activeTemplate.id}</span>
         </div>
       </div>
 
@@ -408,22 +489,22 @@ export const PrescriptionTemplatesPage: React.FC = () => {
             </h3>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search templates..."
-                className="pl-8 pr-3 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 w-48"
+                className="pl-8 pr-3 py-2 sm:py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 w-full sm:w-48"
               />
             </div>
 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="text-xs py-1 px-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none cursor-pointer"
+              className="shrink-0 text-xs py-2 sm:py-1 px-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none cursor-pointer"
             >
               <option value="all">All Statuses</option>
               <option value="active">Active Only</option>
@@ -433,9 +514,9 @@ export const PrescriptionTemplatesPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Templates Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        {/* Templates Table (tablet / desktop); phones get the cards below */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
               <tr>
                 <th className="py-2.5 px-4">Template Name</th>
@@ -462,14 +543,14 @@ export const PrescriptionTemplatesPage: React.FC = () => {
                     <tr key={tpl.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">{tpl.name}</div>
-                        <div className="text-[11px] text-slate-400 truncate max-w-xs">
+                        <div className="text-[11px] text-slate-400 truncate max-w-[260px]">
                           {tpl.description || 'A4 prescription template'}
                         </div>
                       </td>
 
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${isActive
+                          className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${isActive
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : tpl.status === 'DRAFT'
                                 ? 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -497,84 +578,12 @@ export const PrescriptionTemplatesPage: React.FC = () => {
                         )}
                       </td>
 
-                      <td className="py-3 px-4 text-slate-500 text-[11px]">
+                      <td className="py-3 px-4 text-slate-500 text-[11px] whitespace-nowrap">
                         {tpl.updated_at ? new Date(tpl.updated_at).toLocaleDateString() : 'System'}
                       </td>
 
                       <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Preview */}
-                          <Tooltip title="Preview A4 Layout">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewTemplate(tpl)}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
-                            >
-                              <Eye size={14} />
-                            </button>
-                          </Tooltip>
-
-                          {/* Design / Edit */}
-                          {isTemplateUpdatable && (
-                            <Tooltip title="Open in Visual Studio Builder">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingTemplate(tpl);
-                                  setBuilderOpen(true);
-                                }}
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
-                              >
-                                <Palette size={14} />
-                              </button>
-                            </Tooltip>
-                          )}
-
-                          {/* Duplicate */}
-                          {isTemplateCreatable && (
-                            <Tooltip title="Duplicate as new Draft">
-                              <button
-                                type="button"
-                                onClick={() => void handleDuplicateTemplate(tpl.id)}
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-50 cursor-pointer"
-                              >
-                                <Copy size={14} />
-                              </button>
-                            </Tooltip>
-                          )}
-
-                          {/* Activate */}
-                          {!isActive && isTemplateUpdatable && (
-                            <Tooltip title="Set as Active for this hospital">
-                              <button
-                                type="button"
-                                onClick={() => void handleActivateTemplate(tpl.id)}
-                                className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 cursor-pointer"
-                              >
-                                Activate
-                              </button>
-                            </Tooltip>
-                          )}
-
-                          {/* Delete (only for non-default drafts/archived) */}
-                          {!isActive && !isDefault && isTemplateDeletable && (
-                            <Popconfirm
-                              title="Delete template?"
-                              description="Are you sure you want to delete this template record?"
-                              onConfirm={() => void handleDeleteTemplate(tpl.id)}
-                              okText="Delete"
-                              okType="danger"
-                            >
-                              <button
-                                type="button"
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                title="Delete Template"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </Popconfirm>
-                          )}
-                        </div>
+                        {renderTemplateActions(tpl, 'justify-end')}
                       </td>
                     </tr>
                   );
@@ -583,6 +592,55 @@ export const PrescriptionTemplatesPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Templates as cards (phones) */}
+        <ul className="md:hidden divide-y divide-slate-100 m-0 p-0 list-none">
+          {filteredTemplates.length === 0 ? (
+            <li className="p-6 text-center text-xs text-slate-400">
+              No prescription templates found. Tap <strong>Create Template</strong> to build one.
+            </li>
+          ) : (
+            filteredTemplates.map((tpl) => {
+              const isActive = tpl.status === 'ACTIVE';
+              return (
+                <li key={tpl.id} className="p-3.5 space-y-2.5">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 break-words">{tpl.name}</div>
+                    <div className="text-[11px] text-slate-400 break-words">
+                      {tpl.description || 'A4 prescription template'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : tpl.status === 'DRAFT'
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                            : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {isActive && <CheckCircle2 size={10} />}
+                      {tpl.status}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-700">v{tpl.version ?? 1}</span>
+                    <span className="text-slate-300">·</span>
+                    <span className="min-w-0 truncate text-slate-600">
+                      {tpl.is_default && !tpl.hospital_id
+                        ? 'Global Default'
+                        : hospitals.find((h) => h.id === tpl.hospital_id)?.name ?? 'Hospital Custom'}
+                    </span>
+                    <span className="text-slate-300">·</span>
+                    <span className="text-slate-500">
+                      {tpl.updated_at ? new Date(tpl.updated_at).toLocaleDateString() : 'System'}
+                    </span>
+                  </div>
+                  {renderTemplateActions(tpl, 'justify-start')}
+                </li>
+              );
+            })
+          )}
+        </ul>
       </div>
 
       {/* Contract Placeholders Guide Drawer */}

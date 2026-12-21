@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PatientModal, { type Patient } from '../components/PatientModal';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
+import { linkableReply } from './linkableAccounts';
 
 vi.mock('../utils/api', () => {
   const fn = vi.fn();
@@ -78,7 +79,12 @@ describe('Patient Create/Edit Modal - Residential Address fields', () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url === 'hospitals') return Promise.resolve({ data: mockHospitals });
       if (url === 'branches') return Promise.resolve({ data: mockBranches });
-      if (url === 'user-accounts') return Promise.resolve({ data: [] });
+      if (url === 'patients/linkable-accounts') return Promise.resolve(linkableReply([{ id: 'usr-pat-1', username: 'karthik.pat', role: 'PATIENT', status: 'ACTIVE' }], 'PATIENT'));
+      if (url === 'user-accounts') {
+        return Promise.resolve({
+          data: [{ id: 'usr-pat-1', username: 'karthik.pat', role: 'PATIENT', status: 'ACTIVE' }],
+        });
+      }
       if (url === 'doctors') return Promise.resolve({ data: mockDoctors });
       if (url === 'referrals') return Promise.resolve({ data: mockReferrals });
       if (url.startsWith('alliances/doctors')) return Promise.resolve({ data: mockAllianceDoctors });
@@ -114,6 +120,9 @@ describe('Patient Create/Edit Modal - Residential Address fields', () => {
       expect(screen.getByLabelText(/Assigned Hospital/i)).toBeInTheDocument();
     });
 
+    fireEvent.change(screen.getByLabelText(/Linked User Account/i), {
+      target: { value: 'usr-pat-1' },
+    });
     fireEvent.change(screen.getByPlaceholderText(/e.g. John Doe/i), {
       target: { value: 'Karthik Subramanian' },
     });

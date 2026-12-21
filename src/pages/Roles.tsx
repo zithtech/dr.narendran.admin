@@ -1,6 +1,6 @@
 import { App } from 'antd';
 import { Pencil, Shield, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
@@ -88,6 +88,30 @@ export default function Roles() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
+  // A save waiting for the list to reload: the toast confirms the role is listed.
+  const pendingSaveRef = useRef<{
+    name: string;
+    verb: 'created' | 'updated';
+    syncedBefore: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const pendingSave = pendingSaveRef.current;
+    if (!pendingSave || rawResource.loading) return;
+    if (rawResource.syncedAt === pendingSave.syncedBefore) {
+      // The reload failed; the save itself succeeded on the server.
+      void message.warning(
+        `Role ${pendingSave.verb}, but the roles list could not be refreshed. Use Refresh to reload it.`,
+      );
+    } else if (
+      rawResource.items.some((r) => r.name.trim().toLowerCase() === pendingSave.name.trim().toLowerCase())
+    ) {
+      void message.success(`Role ${pendingSave.verb}`);
+    } else {
+      void message.error(`Role "${pendingSave.name}" was saved but is not in the roles list.`);
+    }
+    pendingSaveRef.current = null;
+  }, [rawResource.loading, rawResource.syncedAt, rawResource.items, message]);
 
   const openEditor = (r: Role | null) => {
     if (r ? !isUpdatable : !isCreatable) return;
@@ -234,10 +258,14 @@ export default function Roles() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         role={editingRole}
-        onSave={() => {
+        onSave={(savedName) => {
           setIsModalOpen(false);
-          void message.success(editingRole ? 'Role updated' : 'Role created');
-          void resource.refresh();
+          pendingSaveRef.current = {
+            name: savedName,
+            verb: editingRole ? 'updated' : 'created',
+            syncedBefore: rawResource.syncedAt,
+          };
+          void rawResource.refresh();
         }}
       />
     </>
