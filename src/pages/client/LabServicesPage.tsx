@@ -320,7 +320,6 @@ export default function LabServicesPage() {
           {...(s.service_code
             ? { code: s.service_code, codeLabel: 'service code' }
             : { sub: 'No code' })}
-          onOpen={() => openEditModal(s)}
         />
       ),
     },
@@ -463,6 +462,7 @@ export default function LabServicesPage() {
         createLabel="Add New Investigation"
         onCreate={openAddModal}
         onEdit={openEditModal}
+        rowOpensView
         onDelete={async (s) => {
           await api.delete(`lab-portal/services/${s.id}`);
           // DataView shows this as the success toast.
@@ -527,7 +527,7 @@ export default function LabServicesPage() {
               </>
             }
             selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
-            onOpen={() => openEditModal(s)}
+            onOpen={h.onView}
           />
         )}
       />

@@ -236,8 +236,8 @@ export interface DataViewProps<T extends { id: string }> {
    */
   view?: 'auto' | 'drawer' | 'own';
   /**
-   * Clicking a row (or a card) opens the read-only view drawer, as its View button does.
-   * For lists whose rows have nothing else to open; ignored with `onRowClick`.
+   * Clicking a row (or a card) opens the read-only view drawer, as its View button does,
+   * also when the list can be edited: Edit is then in that drawer. Ignored with `onRowClick`.
    */
   rowOpensView?: boolean;
   /** Adds a button to the read-only drawer that does what clicking the row does. */
@@ -2060,10 +2060,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                                   return;
                                 if (onRowClick) {
                                   onRowClick(item);
-                                } else if (onEdit && isUpdateAllowed) {
-                                  onEdit(item);
                                 } else if (rowOpensView) {
                                   setViewingId(item.id);
+                                } else if (onEdit && isUpdateAllowed) {
+                                  onEdit(item);
                                 }
                               }}
                             >

@@ -1,14 +1,19 @@
 import { App } from 'antd';
 import {
+  AlertTriangle,
   Calendar,
   CalendarClock,
+  CalendarDays,
+  CalendarRange,
   Eye,
   FileText,
+  FileUp,
   FlaskConical,
-  Upload,
+  Loader2,
+  StickyNote,
+  Trash2,
   UploadCloud,
   Users,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,8 +21,13 @@ import { createPortal } from 'react-dom';
 import { TwoLineCell } from '../../components/AppointmentListParts';
 import { CopyableCode } from '../../components/ui/CopyableCode';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../components/ui/DataView';
+import {
+  FormDrawerField,
+  FormDrawerSection,
+  FormDrawerTitle,
+} from '../../components/ui/FormDrawerParts';
 import { Modal } from '../../components/ui/Modal';
-import { Avatar, Badge, type BadgeTone } from '../../components/ui/primitives';
+import { Avatar, Badge, type BadgeTone, cx } from '../../components/ui/primitives';
 import {
   emailRow,
   phoneRow,
@@ -515,6 +525,7 @@ export default function LabUpcomingTestsPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [notes, setNotes] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   // Status tab; search, the other filters, sorting and paging live in the DataView.
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_TABS)[number]>('ALL');
@@ -599,11 +610,21 @@ export default function LabUpcomingTestsPage() {
   const stats = useMemo((): StatItem[] => {
     let scheduledToday = 0;
     let inProgress = 0;
+    let overdue = 0;
+    let nextWeek = 0;
     const patientIds = new Set<string>();
+    // Days as YYYY-MM-DD, compared the way isDateToday compares them.
+    const today = toDateOnly(new Date().toISOString());
+    const weekEnd = new Date();
+    weekEnd.setDate(weekEnd.getDate() + 7);
+    const lastDay = toDateOnly(weekEnd.toISOString());
 
     tests.forEach((t) => {
+      const day = toDateOnly(t.scheduled_date);
       if (isDateToday(t.scheduled_date)) scheduledToday += 1;
       if (t.status === 'In Progress') inProgress += 1;
+      if (day && day < today) overdue += 1;
+      if (day && day > today && day <= lastDay) nextWeek += 1;
       if (t.patient_id) patientIds.add(t.patient_id);
     });
 
@@ -621,6 +642,21 @@ export default function LabUpcomingTestsPage() {
         value: scheduledToday,
         note: 'Expected for test today',
         icon: Calendar,
+      },
+      {
+        id: 'next-week',
+        label: 'Next 7 days',
+        value: nextWeek,
+        note: 'Scheduled after today',
+        icon: CalendarRange,
+      },
+      {
+        id: 'overdue',
+        label: 'Overdue',
+        value: overdue,
+        note: 'Scheduled date has passed',
+        icon: AlertTriangle,
+        tone: 'attention',
       },
       {
         id: 'in-progress',
@@ -666,16 +702,18 @@ export default function LabUpcomingTestsPage() {
     setNotes('');
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const sizeError = getUploadSizeError(file);
-      if (sizeError) {
-        void message.error(sizeError);
-        return;
-      }
-      setSelectedFile(file);
+  const chooseFile = (file: File | undefined) => {
+    if (!file) return;
+    const sizeError = getUploadSizeError(file);
+    if (sizeError) {
+      void message.error(sizeError);
+      return;
     }
+    setSelectedFile(file);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    chooseFile(e.target.files?.[0]);
   };
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
@@ -996,179 +1034,180 @@ export default function LabUpcomingTestsPage() {
           document.body,
         )}
 
-      {/* ── Direct Upload Report Modal ── */}
+      {/* ── Upload report: the Web App's common form drawer ── */}
       <Modal
         open={isUploadModalOpen && Boolean(uploadingTest)}
         onClose={handleCloseUploadModal}
+        variant="drawer"
+        size="lg"
+        className="ui-form-drawer"
         title={
-          <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-blue-50 p-1.5 text-blue-600">
-              <UploadCloud size={16} />
-            </div>
-            <span>Upload Test Report</span>
-          </div>
+          <FormDrawerTitle
+            icon={<UploadCloud size={19} />}
+            title="Upload Test Report"
+            subtitle={
+              uploadingTest
+                ? `${uploadingTest.patient_name}${uploadingTest.patient_phone ? ` (${uploadingTest.patient_phone})` : ''} · add the report of a prescribed test`
+                : 'Add the report of a prescribed test'
+            }
+          />
         }
-        description={
-          uploadingTest ? (
-            <span>
-              Patient:{' '}
-              <strong className="font-semibold text-slate-800">{uploadingTest.patient_name}</strong>
-              {uploadingTest.patient_phone ? ` (${uploadingTest.patient_phone})` : ''}
-            </span>
-          ) : undefined
-        }
-        size="md"
       >
         <form
+          noValidate
+          className="ui-modal-form"
           onSubmit={(e) => {
             void handleUploadSubmit(e);
           }}
-          className="space-y-3.5 p-4 text-xs sm:p-5"
         >
-          {/* Prescribed Test Info Badge */}
-          {uploadingTest && (
-            <div className="flex items-center justify-between rounded-lg border border-slate-200/90 bg-slate-50/70 p-3 text-xs">
-              <div>
-                <span className="text-[11px] font-medium text-slate-500">
-                  Doctor Prescribed Test
-                </span>
-                <div className="mt-0.5 text-xs font-bold text-slate-900">
-                  {uploadingTest.test_name}
-                </div>
-                {uploadingTest.instructions && (
-                  <p className="mt-1 text-[11px] text-slate-600 italic">
-                    Note: {uploadingTest.instructions}
-                  </p>
-                )}
-              </div>
-              <div className="ml-3 shrink-0 text-right text-[11px] text-slate-500">
-                <div>Prescribed by</div>
-                <div className="font-semibold text-slate-800">
-                  {uploadingTest.doctor_name || 'Dr. Narendran'}
-                </div>
-                <div className="text-[10px] text-slate-400">{uploadingTest.prescription_date}</div>
-              </div>
-            </div>
-          )}
-
-          {/* Report Date */}
-          <div>
-            <label
-              htmlFor="reportDateInput"
-              className="mb-1 block text-xs font-semibold text-slate-700"
-            >
-              Report Date <span className="text-rose-500">*</span>
-            </label>
-            <input
-              id="reportDateInput"
-              type="date"
-              value={reportDate}
-              onChange={(e) => setReportDate(e.target.value)}
-              max={new Date().toISOString().split('T')[0]}
-              className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 shadow-2xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-              required
-            />
-          </div>
-
-          {/* File Upload Zone */}
-          <div>
-            <span className="mb-1 block text-xs font-semibold text-slate-700">
-              Report Document (PDF, PNG, JPG) <span className="text-rose-500">*</span>
-            </span>
-            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/50 p-4 text-center transition-colors hover:border-blue-500">
-              <input
-                type="file"
-                id="reportFileInput"
-                onChange={handleFileChange}
-                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                className="hidden"
+          <div className="ui-modal-body">
+            {uploadingTest && (
+              <ProfileSection
+                title="Doctor prescribed test"
+                rows={[
+                  {
+                    label: 'Test',
+                    value: uploadingTest.test_name,
+                    sub: uploadingTest.test_category,
+                  },
+                  {
+                    label: 'Prescribed by',
+                    value: uploadingTest.doctor_name || 'Dr. Narendran',
+                    sub: formatDate(uploadingTest.prescription_date),
+                  },
+                  ...(uploadingTest.instructions
+                    ? [
+                        {
+                          label: "Doctor's instructions",
+                          mark: 'In',
+                          value: (
+                            <span className="profile-row-note">{uploadingTest.instructions}</span>
+                          ),
+                        },
+                      ]
+                    : []),
+                ]}
               />
-              {selectedFile ? (
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <FileText size={18} className="shrink-0 text-blue-600" />
-                    <div className="min-w-0 text-left">
-                      <div className="truncate text-xs font-semibold text-slate-900">
-                        {selectedFile.name}
-                      </div>
-                      <div className="text-[10.5px] text-slate-400">
-                        {formatFileSize(selectedFile.size)}
-                      </div>
-                    </div>
+            )}
+
+            <FormDrawerSection icon={<FileText size={13} />} title="Report">
+              <FormDrawerField
+                label="Report date"
+                htmlFor="reportDateInput"
+                required
+                icon={<CalendarDays size={15} />}
+                hint="When the test was done; not later than today."
+              >
+                <input
+                  id="reportDateInput"
+                  type="date"
+                  className="ui-input"
+                  aria-required="true"
+                  aria-describedby="reportDateInput-note"
+                  value={reportDate}
+                  onChange={(e) => setReportDate(e.target.value)}
+                  max={new Date().toISOString().split('T')[0]}
+                  required
+                />
+              </FormDrawerField>
+
+              <FormDrawerField label="Report document" htmlFor="reportFileInput" required>
+                <input
+                  type="file"
+                  id="reportFileInput"
+                  hidden
+                  onChange={(e) => {
+                    handleFileChange(e);
+                    // So that choosing the same file again is noticed.
+                    e.target.value = '';
+                  }}
+                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                />
+                {selectedFile ? (
+                  <div className="ui-form-file">
+                    <FileText size={14} aria-hidden="true" />
+                    <strong className="ml-0! flex-1" title={selectedFile.name}>
+                      {selectedFile.name}
+                    </strong>
+                    <span>{formatFileSize(selectedFile.size)}</span>
+                    <button
+                      type="button"
+                      className="ui-tap inline-flex cursor-pointer items-center rounded-md p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                      onClick={() => setSelectedFile(null)}
+                      aria-label={`Remove ${selectedFile.name}`}
+                      title="Remove file"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
                   </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => setSelectedFile(null)}
-                    className="cursor-pointer rounded p-1 text-slate-400 hover:text-rose-600"
-                    title="Remove file"
+                    className={cx('ui-form-drop', dragging && 'is-over')}
+                    onClick={() => document.getElementById('reportFileInput')?.click()}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragging(true);
+                    }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragging(false);
+                      chooseFile(e.dataTransfer.files[0]);
+                    }}
                   >
-                    <X size={14} />
+                    <FileUp size={20} aria-hidden="true" />
+                    <strong>Click to choose a file, or drop it here</strong>
+                    <span>PDF, PNG or JPG, up to {MAX_UPLOAD_SIZE_MB} MB</span>
                   </button>
-                </div>
-              ) : (
-                <label
-                  htmlFor="reportFileInput"
-                  className="flex cursor-pointer flex-col items-center justify-center space-y-1.5 py-1"
-                >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-blue-600">
-                    <Upload size={15} />
-                  </div>
-                  <div className="text-xs font-semibold text-slate-700">
-                    Click to browse or drop report file here
-                  </div>
-                  <p className="text-[10.5px] text-slate-400">
-                    Supported: PDF, JPG, PNG (Max {MAX_UPLOAD_SIZE_MB}MB)
-                  </p>
-                </label>
-              )}
+                )}
+              </FormDrawerField>
+            </FormDrawerSection>
+
+            <FormDrawerSection icon={<StickyNote size={13} />} title="Notes">
+              <FormDrawerField
+                label="Notes / observations"
+                htmlFor="reportNotesInput"
+                icon={<StickyNote size={15} />}
+                hint="Optional."
+              >
+                <textarea
+                  id="reportNotesInput"
+                  rows={3}
+                  className="ui-textarea"
+                  aria-describedby="reportNotesInput-note"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g. Test completed successfully, values within standard range…"
+                />
+              </FormDrawerField>
+            </FormDrawerSection>
+          </div>
+
+          <div className="ui-modal-foot">
+            <span className="ui-form-foot-note">Fields marked * are required.</span>
+            <div className="ui-form-foot-actions">
+              <button
+                type="button"
+                className="ui-btn ui-btn-subtle"
+                onClick={handleCloseUploadModal}
+                disabled={uploading}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="ui-btn ui-btn-primary"
+                disabled={uploading || !selectedFile}
+              >
+                {uploading ? (
+                  <Loader2 size={14} className="is-spinning" aria-hidden="true" />
+                ) : (
+                  <UploadCloud size={14} aria-hidden="true" />
+                )}
+                {uploading ? 'Uploading…' : 'Upload Report'}
+              </button>
             </div>
-          </div>
-
-          {/* Notes */}
-          <div>
-            <label
-              htmlFor="reportNotesInput"
-              className="mb-1 block text-xs font-semibold text-slate-700"
-            >
-              Notes / Observations (Optional)
-            </label>
-            <textarea
-              id="reportNotesInput"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              placeholder="e.g. Test completed successfully, values within standard range..."
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 shadow-2xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-            />
-          </div>
-
-          {/* Modal Footer */}
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-2">
-            <button
-              type="button"
-              onClick={handleCloseUploadModal}
-              disabled={uploading}
-              className="h-8 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={uploading || !selectedFile}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 disabled:opacity-50"
-            >
-              {uploading ? (
-                <>
-                  <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  <span>Uploading...</span>
-                </>
-              ) : (
-                <>
-                  <UploadCloud size={13} />
-                  <span>Upload Report</span>
-                </>
-              )}
-            </button>
           </div>
         </form>
       </Modal>

@@ -74,6 +74,26 @@ describe('Client Portal view drawers use the Web App view drawer', () => {
     expect(drawer.getByRole('button', { name: /Edit service/ })).toBeInTheDocument();
   });
 
+  it('Services & Tests: clicking a row opens the view drawer, and Edit there opens the form', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [service] });
+    renderWithProviders(<LabServicesPage />);
+    const cell = (await screen.findAllByText('Hematology'))[0]!;
+    fireEvent.click(cell.closest('tr') ?? cell);
+
+    const drawer = await viewDrawer('Complete Blood Count');
+    expect(screen.queryByRole('button', { name: /Update Diagnostic Service/ })).toBeNull();
+    fireEvent.click(drawer.getByRole('button', { name: /Edit service/ }));
+    expect(await screen.findByDisplayValue('Complete Blood Count')).toBeInTheDocument();
+  });
+
+  it('Services & Tests: clicking the service name opens the view drawer too', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [service] });
+    renderWithProviders(<LabServicesPage />);
+    fireEvent.click((await screen.findAllByText('Complete Blood Count'))[0]!);
+    await viewDrawer('Complete Blood Count');
+    expect(screen.queryByDisplayValue('Complete Blood Count')).toBeNull();
+  });
+
   it('Upcoming Tests: a row, with the patient contacts first', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: [

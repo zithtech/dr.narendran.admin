@@ -1,6 +1,7 @@
 import { App } from 'antd';
 import {
   Calendar,
+  CalendarCheck,
   ClipboardList,
   Clock,
   ExternalLink,
@@ -13,6 +14,7 @@ import {
   Phone,
   RefreshCw,
   Search,
+  Stethoscope,
   Trash2,
   Upload,
   X,
@@ -468,6 +470,12 @@ export default function LabReportsPage() {
   const pendingCount = requiredTests.length - uploadedCount;
   const fileCount = requiredTests.reduce((n, t) => n + (t.reports?.length ?? 0), 0);
   const hasPatient = Boolean(selectedPatient);
+  const doctorCount = new Set(requiredTests.map(doctorOf)).size;
+  const monthKey = new Date().toISOString().slice(0, 7);
+  const filesThisMonth = requiredTests.reduce(
+    (n, t) => n + (t.reports ?? []).filter((r) => r.createdAt?.startsWith(monthKey)).length,
+    0,
+  );
 
   const stats = useMemo<StatItem[]>(() => {
     const value = (n: number) => (hasPatient ? n : null);
@@ -511,8 +519,31 @@ export default function LabReportsPage() {
         note: hasPatient ? 'Files on record' : 'Select a patient',
         icon: Files,
       },
+      {
+        id: 'this-month',
+        label: 'Uploaded this month',
+        value: value(filesThisMonth),
+        note: hasPatient ? 'Report files added' : 'Select a patient',
+        icon: CalendarCheck,
+      },
+      {
+        id: 'doctors',
+        label: 'Prescribing doctors',
+        value: value(doctorCount),
+        note: hasPatient ? 'Ordered these tests' : 'Select a patient',
+        icon: Stethoscope,
+      },
     ];
-  }, [hasPatient, requiredTests.length, uploadedCount, pendingCount, fileCount, statusTab]);
+  }, [
+    hasPatient,
+    requiredTests.length,
+    uploadedCount,
+    pendingCount,
+    fileCount,
+    filesThisMonth,
+    doctorCount,
+    statusTab,
+  ]);
 
   const tabs: DataViewTab[] = [
     { id: 'all', label: 'All Tests', count: requiredTests.length },

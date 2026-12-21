@@ -1,9 +1,14 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LabReportsPage from '../pages/client/LabReportsPage';
 import api from '../utils/api';
 import { renderWithProviders } from './renderWithProviders';
+
+/** The value a stat card shows, found by its label. */
+const statValue = (summary: HTMLElement, label: string) =>
+  within(within(summary).getByText(label).closest('li') as HTMLElement).getByText(/^([0-9]+|—)$/)
+    .textContent;
 
 vi.mock('../utils/api', () => {
   const fn = vi.fn();
@@ -76,6 +81,22 @@ describe('Lab client reports page', () => {
     expect(api.get).not.toHaveBeenCalled();
   });
 
+  it('counts the report files uploaded this month', async () => {
+    // lipid.pdf was uploaded on 2 Dec 2026.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-21T06:00:00.000Z'));
+      renderWithProviders(<LabReportsPage />, {
+        initialEntries: ['/client/reports?patientId=pat-1'],
+      });
+      await screen.findByText('Complete Blood Count');
+      const summary = screen.getByRole('list', { name: 'Prescribed lab tests summary' });
+      expect(statValue(summary, 'Uploaded this month')).toBe('1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lists the prescribed tests of the linked patient in the DataView', async () => {
     renderWithProviders(<LabReportsPage />, {
       initialEntries: ['/client/reports?patientId=pat-1'],
@@ -91,7 +112,10 @@ describe('Lab client reports page', () => {
     expect(
       screen.getByRole('button', { name: 'Re-upload report for Lipid Profile' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Prescribed lab tests summary' })).toBeInTheDocument();
+    const summary = screen.getByRole('list', { name: 'Prescribed lab tests summary' });
+    expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
+    // Both tests are from Dr. Meera.
+    expect(statValue(summary, 'Prescribing doctors')).toBe('1');
 
     // The Pending Upload tab keeps only the test without a report.
     fireEvent.click(screen.getByRole('button', { name: /Pending Upload/, pressed: false }));
