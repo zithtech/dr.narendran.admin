@@ -3,14 +3,32 @@ import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '../../../utils/appUrl';
 import type { ChatMessage, SendMessagePayload } from '../types/chat';
 
-/** A second disconnect by the server within this time is not followed by a reconnect. */
-const RECONNECT_ONCE_WITHIN_MS = 30_000;
+/**
+ * Waits before each reconnect after the server ended or refused a connection:
+ * 1s, 2s, 4s ... up to 30s. After MAX_RETRIES in a row it stops, until connect() is
+ * called again (another chat opened, tab shown again, network back). The count starts
+ * over once a connection has lasted STABLE_AFTER_MS.
+ */
+const FIRST_RETRY_MS = 1_000;
+const MAX_RETRY_MS = 30_000;
+const MAX_RETRIES = 10;
+const STABLE_AFTER_MS = 30_000;
+
+/** Whether the server refused this login itself, so that trying again is useless. */
+function isLoginRefused(err: unknown): boolean {
+  const { message, data } = (err ?? {}) as { message?: unknown; data?: { code?: unknown } };
+  if (typeof data?.code === 'string') return data.code !== 'UNAVAILABLE';
+  // Servers that send no code.
+  return typeof message === 'string' && /Authentication|token|revoked|valid|Unauthorized|expired/.test(message);
+}
 
 class ChatSocketService {
   private socket: Socket | null = null;
   private currentToken: string | null = null;
   private activeConversationId: string | null = null;
-  private lastServerDisconnect = 0;
+  private retries = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private stableTimer: ReturnType<typeof setTimeout> | undefined;
   private eventHandlers: Map<string, Set<(...args: any[]) => void>> = new Map();
 
   public connect(): Socket | null {
@@ -60,6 +78,11 @@ class ChatSocketService {
       });
 
       this.socket.on('connect', () => {
+        clearTimeout(this.retryTimer);
+        clearTimeout(this.stableTimer);
+        this.stableTimer = setTimeout(() => {
+          this.retries = 0;
+        }, STABLE_AFTER_MS);
         if (this.activeConversationId) {
           this.joinConversation(this.activeConversationId);
         }
@@ -74,32 +97,18 @@ class ChatSocketService {
         }
       }
 
-      // The server ends a connection when the account's role changed or its session is over,
-      // and socket.io does not reconnect after that by itself. Try once: a changed account
-      // connects with its new role, and one that is signed out is refused.
-      const socket = this.socket;
-      socket.on('disconnect', (reason) => {
-        if (reason !== 'io server disconnect') return;
-        const now = Date.now();
-        if (now - this.lastServerDisconnect < RECONNECT_ONCE_WITHIN_MS) return;
-        this.lastServerDisconnect = now;
-        setTimeout(() => {
-          if (this.socket === socket && !socket.active) socket.connect();
-        }, 1000);
+      // The server ends a connection when the account's role changed or its session is
+      // over, and socket.io does not reconnect after that by itself. Try again: a changed
+      // account connects with its new role, and one that is signed out is refused.
+      this.socket.on('disconnect', (reason) => {
+        clearTimeout(this.stableTimer);
+        if (reason === 'io server disconnect') this.scheduleRetry();
       });
 
-      this.socket.on('connect_error', (err: any) => {
-        // If authentication error or invalid session, halt automatic reconnect loop
-        const msg = String(err?.message || '');
-        if (
-          msg.includes('Authentication') ||
-          msg.includes('token') ||
-          msg.includes('revoked') ||
-          msg.includes('valid') ||
-          msg.includes('Unauthorized')
-        ) {
-          this.disconnect();
-        }
+      this.socket.on('connect_error', (err: unknown) => {
+        if (isLoginRefused(err)) this.disconnect();
+        // Refused for another reason. While `active`, socket.io itself keeps trying.
+        else if (this.socket && !this.socket.active) this.scheduleRetry();
       });
 
       this.socket.on('error', () => {
@@ -112,7 +121,20 @@ class ChatSocketService {
     }
   }
 
+  /** Reconnects after a wait, for as long as the same login is signed in. */
+  private scheduleRetry(): void {
+    clearTimeout(this.retryTimer);
+    if (this.retries >= MAX_RETRIES) return;
+    const delay = Math.min(FIRST_RETRY_MS * 2 ** this.retries, MAX_RETRY_MS);
+    this.retries += 1;
+    // connect() closes the socket when the login is gone, and replaces it when it changed.
+    this.retryTimer = setTimeout(() => this.connect(), delay);
+  }
+
   public disconnect(): void {
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.stableTimer);
+    this.retries = 0;
     if (this.socket) {
       this.socket.disconnect();
       this.socket.removeAllListeners();

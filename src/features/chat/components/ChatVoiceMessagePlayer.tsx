@@ -1,11 +1,9 @@
 import { AlertCircle, Download, Loader2, Pause, Play, RotateCcw } from 'lucide-react';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 
-import { useMediaToken } from '../../../hooks/useMediaToken';
-import { resolveImageUrl } from '../../../utils/doctorAvatar';
+import { useChatFileUrl } from '../hooks/useChatFileUrl';
 import type { ChatMessage } from '../types/chat';
-import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
+import { isLinkExpired } from '../utils/attachmentLink';
 import { formatDuration } from '../utils/attachmentUtils';
 
 export interface ChatVoiceMessagePlayerProps {
@@ -17,22 +15,20 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
   message,
   mine,
 }) => {
-  // Re-render with each new media token, so the audio URL built here carries it.
-  useMediaToken();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
 
   const rawUrl = message.attachment_url || message.attachmentUrl;
-  const [freshLink, setFreshLink] = useState<{ from: string; url: string } | null>(null);
-  const currentUrl = (freshLink?.from === rawUrl ? freshLink?.url : rawUrl) ?? '';
-  const resolvedUrl = resolveImageUrl(currentUrl) ?? currentUrl;
+  const { url: resolvedUrl, linkFailed, renew } = useChatFileUrl(message);
+  const needsRenewal = () => !resolvedUrl || isLinkExpired(resolvedUrl);
   const initialDuration = message.duration ? Number(message.duration) : 0;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(initialDuration);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [playbackFailed, setHasError] = useState(false);
+  const hasError = playbackFailed || linkFailed;
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
 
   // What the player loads. A new URL for the recording (new link or media token) is taken
@@ -107,21 +103,18 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
     };
   }, [isLoading]);
 
-  /** Replaces an expired link. The player has the new source when this resolves. */
-  const renewLink = async () => {
-    const url = await fetchFreshLink(message);
-    if (!url || !rawUrl || !audioRef.current) return;
-    flushSync(() => setFreshLink({ from: rawUrl, url }));
-  };
-
   const togglePlay = async () => {
-    if (!audioRef.current || hasError || !resolvedUrl) return;
+    if (!audioRef.current || hasError) return;
 
     if (isPlaying) {
       audioRef.current.pause();
     } else {
       setIsLoading(true);
-      if (isLinkExpired(resolvedUrl)) await renewLink();
+      // The player has the new source once this resolves.
+      if (needsRenewal() && !(await renew()) && !resolvedUrl) {
+        setIsLoading(false);
+        return;
+      }
       if (!audioRef.current) return;
       audioRef.current.playbackRate = playbackSpeed;
       audioRef.current.play().catch(() => {
@@ -154,7 +147,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
   };
 
   const handleRetry = async () => {
-    if (isLinkExpired(resolvedUrl)) await renewLink();
+    if (needsRenewal()) await renew();
     setHasError(false);
     if (audioRef.current) {
       audioRef.current.load();
@@ -164,7 +157,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
   const totalDuration = duration > 0 ? duration : initialDuration;
   const progressPercent = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0;
 
-  if (!resolvedUrl) {
+  if (!rawUrl) {
     return (
       <div className={`p-2.5 rounded-xl text-xs flex items-center gap-2 ${
         mine ? 'bg-blue-700/60 text-blue-100' : 'bg-slate-100 text-slate-500'
@@ -181,7 +174,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
         mine ? 'text-white' : 'text-slate-800'
       }`}
     >
-      <audio ref={audioRef} src={audioSrc} preload="metadata" />
+      <audio ref={audioRef} src={audioSrc || undefined} preload="metadata" />
 
       {hasError ? (
         <div className="flex items-center justify-between gap-2 text-xs py-1">
@@ -267,7 +260,7 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
 
                 {/* Direct download icon */}
                 <a
-                  href={resolvedUrl}
+                  href={resolvedUrl || undefined}
                   download={message.attachment_name || `voice_${message.id}.webm`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -277,10 +270,10 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
                   }`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (!isLinkExpired(resolvedUrl)) return;
+                    if (!needsRenewal()) return;
                     e.preventDefault();
-                    void fetchFreshLink(message).then((url) => {
-                      if (url) window.open(resolveImageUrl(url) ?? url, '_blank', 'noopener,noreferrer');
+                    void renew().then((url) => {
+                      if (url) window.open(url, '_blank', 'noopener,noreferrer');
                     });
                   }}
                 >
