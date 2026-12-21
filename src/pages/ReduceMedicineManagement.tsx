@@ -24,7 +24,7 @@ import {
   medicineName,
   SlipButton,
 } from '../components/DispenseListParts';
-import DispenseSlipModal from '../components/DispenseSlipModal';
+import DispenseSlipDrawer from '../components/DispenseSlipDrawer';
 import { DataView } from '../components/ui/DataView';
 import { Modal } from '../components/ui/Modal';
 import { headerButtonClass } from '../components/ui/PageHeader';
@@ -1896,7 +1896,7 @@ export default function ReduceMedicineManagement() {
       </Drawer>
 
       {selectedReceipt && (
-        <DispenseSlipModal item={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
+        <DispenseSlipDrawer item={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
       )}
     </>
   );

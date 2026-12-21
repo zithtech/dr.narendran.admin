@@ -6803,7 +6803,7 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   max-width: 440px;
 }
 
-:is(.ui-confirm, .dispense-slip) .ui-modal-head {
+.ui-confirm .ui-modal-head {
   align-items: center;
   padding: 16px 20px;
   border-bottom-color: #f1f5f9;
@@ -6848,14 +6848,14 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   margin-top: 1px;
 }
 
-:is(.ui-confirm, .dispense-slip) .ui-modal-foot {
+.ui-confirm .ui-modal-foot {
   gap: 10px;
   padding: 14px 20px;
   border-top-color: #e2e8f0;
   background: #ffffff;
 }
 
-:is(.ui-confirm, .dispense-slip) .ui-modal-foot .ui-btn {
+.ui-confirm .ui-modal-foot .ui-btn {
   height: 36px;
   padding: 0 16px;
   border-radius: 8px;
@@ -6863,17 +6863,7 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   font-weight: 600;
 }
 
-/* The slip of one dispense (DispenseSlipModal.tsx). */
-.dispense-slip {
-  --ui-primary: var(--color-blue-600);
-  --ui-primary-hover: var(--color-blue-700);
-}
-
-.dispense-slip .ui-modal-body {
-  padding: 16px 20px;
-  background: #f8fafc;
-}
-
+/* The slip of one dispense (DispenseSlipDrawer.tsx). */
 .dispense-voucher {
   display: flex;
   flex-direction: column;
@@ -6949,6 +6939,7 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 
 .dispense-voucher-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 12px;
@@ -7007,7 +6998,7 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   color: #64748b;
 }
 
-/* Print only the voucher: not the page behind it, nor the popup's title and buttons. */
+/* Print only the voucher: not the page behind it, nor the drawer's title and buttons. */
 @media print {
   body:has(.dispense-slip) > :not(.ui-overlay),
   .dispense-slip > :is(.ui-modal-head, .ui-modal-foot) {
@@ -7029,8 +7020,11 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
     backdrop-filter: none;
   }
 
-  .ui-modal.dispense-slip,
-  .dispense-slip .ui-modal-body {
+  .ui-modal.is-drawer.dispense-slip,
+  .ui-modal.is-drawer.dispense-slip .ui-modal-body {
+    width: 100%;
+    max-width: none;
+    height: auto;
     max-height: none;
     animation: none;
     padding: 0;

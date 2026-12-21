@@ -8,7 +8,7 @@ import { FormDrawerTitle } from './ui/FormDrawerParts';
 import { Modal } from './ui/Modal';
 
 /** The slip of one dispense. Print gives only the voucher (`.dispense-slip` in ui.css). */
-export default function DispenseSlipModal({
+export default function DispenseSlipDrawer({
   item,
   onClose,
 }: {
@@ -27,7 +27,9 @@ export default function DispenseSlipModal({
     <Modal
       open
       onClose={onClose}
-      className="ui-form-drawer ui-theme-teal dispense-slip"
+      variant="drawer"
+      size="lg"
+      className="ui-form-drawer dispense-slip"
       title={
         <FormDrawerTitle
           icon={<Printer size={18} />}
@@ -61,11 +63,11 @@ export default function DispenseSlipModal({
               <span className="dispense-voucher-icon" aria-hidden="true">
                 <Pill size={16} />
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-32 flex-1">
                 <strong>{medicineName(item)}</strong>
                 <span>{formulation(item)}</span>
               </div>
-              <div className="shrink-0 text-right">
+              <div className="ml-auto shrink-0 text-right">
                 <strong className="is-units">
                   −{units} {units === 1 ? 'unit' : 'units'}
                 </strong>
@@ -87,13 +89,16 @@ export default function DispenseSlipModal({
         </div>
       </div>
       <div className="ui-modal-foot">
-        <button type="button" className="ui-btn" onClick={onClose}>
-          Close
-        </button>
-        <button type="button" className="ui-btn ui-btn-primary" onClick={() => window.print()}>
-          <Printer size={14} aria-hidden="true" />
-          Print Voucher
-        </button>
+        <span className="ui-form-foot-note">Only the voucher is printed.</span>
+        <div className="ui-form-foot-actions">
+          <button type="button" className="ui-btn" onClick={onClose}>
+            Close
+          </button>
+          <button type="button" className="ui-btn ui-btn-primary" onClick={() => window.print()}>
+            <Printer size={14} aria-hidden="true" />
+            Print Voucher
+          </button>
+        </div>
       </div>
     </Modal>
   );
