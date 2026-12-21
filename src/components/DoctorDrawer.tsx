@@ -28,6 +28,7 @@ import { type Doctor } from './DoctorModal';
 import { Drawer } from './ui/Drawer';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../utils/doctorAvatar';
 import { DoctorQualificationView } from './DoctorQualificationBadge';
+import { useMediaToken } from '../hooks/useMediaToken';
 
 interface Slot {
   id: string;
@@ -63,6 +64,8 @@ export default function DoctorDrawer({
   onSchedule,
   scheduleVersion,
 }: DoctorDrawerProps) {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const { canUpdate } = usePermission();
   const isDoctorEditable = canUpdate('DOCTORS');
   const isScheduleEditable = canUpdate('AVAILABILITY');

@@ -5,6 +5,7 @@ import { resolveImageUrl } from '../../../utils/doctorAvatar';
 import type { ChatMessage } from '../types/chat';
 import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
 import { formatDuration } from '../utils/attachmentUtils';
+import { useMediaToken } from '../../../hooks/useMediaToken';
 
 export interface ChatVoiceMessagePlayerProps {
   message: ChatMessage;
@@ -15,6 +16,8 @@ export const ChatVoiceMessagePlayer: React.FC<ChatVoiceMessagePlayerProps> = ({
   message,
   mine,
 }) => {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
 

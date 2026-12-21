@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import defaultBrandLogo from '../../assets/brand-logo.png';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 export type CropShape = 'circle' | 'square';
 
@@ -37,6 +38,8 @@ export function ImageCropModal({
   const imgRef = useRef<HTMLImageElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
+  const mediaToken = useMediaToken();
+
   // Active display image source with safe fallback
   const [displaySrc, setDisplaySrc] = useState<string>(() => {
     if (!imageSrc || !imageSrc.trim()) return defaultBrandLogo;
@@ -51,7 +54,7 @@ export function ImageCropModal({
     } else {
       setDisplaySrc(defaultBrandLogo);
     }
-  }, [imageSrc]);
+  }, [imageSrc, mediaToken]);
 
   // Reset controls whenever modal opens or image changes
   useEffect(() => {

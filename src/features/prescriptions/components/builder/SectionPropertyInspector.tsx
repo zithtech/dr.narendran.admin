@@ -39,6 +39,7 @@ import {
   type VitalFieldConfig,
 } from '../../types/template';
 import { atomicPlaceholderFieldProps, replaceSelectedPlaceholder } from './atomicPlaceholderInput';
+import { useMediaToken } from '../../../../hooks/useMediaToken';
 
 export interface SectionPropertyInspectorProps {
   layoutConfig: TemplateLayoutConfig;
@@ -107,6 +108,8 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
     return () => URL.revokeObjectURL(previewBlobUrl);
   }, [previewBlobUrl]);
 
+  const mediaToken = useMediaToken();
+
   // Resolve storage keys and unsigned S3 URLs through image proxy
   const resolvedSrc = useMemo(() => {
     if (!displayImage) return '';
@@ -114,7 +117,7 @@ export const TemplateImageControl: React.FC<TemplateImageControlProps> = ({
       return displayImage;
     }
     return resolveImageUrl(displayImage) || displayImage;
-  }, [displayImage]);
+  }, [displayImage, mediaToken]);
 
   // Reset load error whenever display source changes
   useEffect(() => {

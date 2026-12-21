@@ -62,9 +62,36 @@ interface CachedMediaToken {
 }
 
 const MEDIA_TOKEN_STORAGE_PREFIX = 'mediaToken:';
-/** A media token with less time left than this is not put in new URLs. */
+/** A media token with this much time left, or less, is not put in new URLs. */
 const MIN_USABLE_MS = 60_000;
 const cachedMediaTokens = new Map<PortalSession, CachedMediaToken>();
+
+/*
+ * Components build media URLs while they render (often memoized or kept in
+ * state), so a new token, a cleared one, or one that runs out must reach them:
+ * they subscribe here (see hooks/useMediaToken) and rebuild their URLs.
+ */
+const mediaTokenListeners = new Set<() => void>();
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Calls `listener` whenever the media token that URLs should carry may have changed. */
+export function subscribeMediaToken(listener: () => void): () => void {
+  mediaTokenListeners.add(listener);
+  return () => {
+    mediaTokenListeners.delete(listener);
+  };
+}
+
+function notifyMediaTokenChange(): void {
+  for (const listener of [...mediaTokenListeners]) listener();
+}
+
+/** Tells subscribers when a token stops being put in new URLs, so they drop it too. */
+function scheduleExpiryNotice(expiresAt: number): void {
+  if (expiryTimer !== undefined) clearTimeout(expiryTimer);
+  const delay = expiresAt - MIN_USABLE_MS - Date.now();
+  expiryTimer = delay > 0 ? setTimeout(notifyMediaTokenChange, delay) : undefined;
+}
 
 /** The tail of a session token (its signature): enough to tell sessions apart, never the token. */
 function ownerOf(sessionToken: string): string {
@@ -125,6 +152,8 @@ export function storeMediaToken(
   } catch {
     // Memory still has it for this page.
   }
+  scheduleExpiryNotice(entry.expiresAt);
+  notifyMediaTokenChange();
 }
 
 /** Forgets every cached media token (sign-out, tests). */
@@ -137,6 +166,9 @@ export function clearMediaTokens(): void {
   } catch {
     // Nothing stored.
   }
+  if (expiryTimer !== undefined) clearTimeout(expiryTimer);
+  expiryTimer = undefined;
+  notifyMediaTokenChange();
 }
 
 /**
@@ -148,7 +180,7 @@ export function clearMediaTokens(): void {
 export function getMediaAuthToken(): string | null {
   const current = currentPageSession();
   if (!current) return null;
-  if (mediaTokenRemainingMs(current.session, current.sessionToken) < MIN_USABLE_MS) return null;
+  if (mediaTokenRemainingMs(current.session, current.sessionToken) <= MIN_USABLE_MS) return null;
   return readCachedMediaToken(current.session)?.token ?? null;
 }
 

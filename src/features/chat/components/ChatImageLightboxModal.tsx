@@ -2,6 +2,7 @@ import { Download, X } from 'lucide-react';
 import React, { useEffect } from 'react';
 
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
+import { useMediaToken } from '../../../hooks/useMediaToken';
 
 export interface ChatImageLightboxModalProps {
   open: boolean;
@@ -16,6 +17,8 @@ export const ChatImageLightboxModal: React.FC<ChatImageLightboxModalProps> = ({
   imageUrl,
   fileName = 'Image',
 }) => {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {

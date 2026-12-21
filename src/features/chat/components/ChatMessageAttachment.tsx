@@ -13,6 +13,7 @@ import { fetchFreshLink, isLinkExpired } from '../utils/attachmentLink';
 import { formatFileSize, getFileCategory } from '../utils/attachmentUtils';
 import { ChatImageLightboxModal } from './ChatImageLightboxModal';
 import { ChatVoiceMessagePlayer } from './ChatVoiceMessagePlayer';
+import { useMediaToken } from '../../../hooks/useMediaToken';
 
 export interface ChatMessageAttachmentProps {
   message: ChatMessage;
@@ -38,6 +39,8 @@ export const ChatMessageAttachment: React.FC<ChatMessageAttachmentProps> = ({
   mine,
   onOpenImage,
 }) => {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [freshLink, setFreshLink] = useState<{ from: string; url: string } | null>(null);

@@ -42,6 +42,7 @@ import ViewPrescriptionModal from '../../features/prescriptions/components/ViewP
 import { titleCase } from '../../lib/format';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../../utils/doctorAvatar';
 import { getErrorMessage } from '../../utils/errors';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   scheduled: 'blue',
@@ -61,6 +62,8 @@ function getPrescriptionTone(status: string): 'green' | 'blue' | 'red' | 'gray' 
 }
 
 export default function PatientDashboardPage() {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const navigate = useNavigate();
   const { message } = App.useApp();
 

@@ -25,6 +25,7 @@ import {
   resolvePrescriptionTemplate,
   resolveTemplateImageSources,
 } from '../../utils/resolvePrescriptionTemplate';
+import { useMediaToken } from '../../../../hooks/useMediaToken';
 
 /** A4 at 96 dpi: 210mm x 297mm. */
 const SHEET_WIDTH_PX = 794;
@@ -145,6 +146,7 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
   }>({});
 
   // Compile final HTML for display in iframe
+  const mediaToken = useMediaToken();
   const compiledHtml = useMemo(() => {
     if (!htmlContent) return '';
     if (useSampleData) {
@@ -153,7 +155,7 @@ export const CanvasA4Preview: React.FC<CanvasA4PreviewProps> = ({
     }
     // Raw Placeholders: keep {{tokens}} as typed, but load uploaded images.
     return resolveTemplateImageSources(htmlContent);
-  }, [htmlContent, useSampleData, customData]);
+  }, [htmlContent, useSampleData, customData, mediaToken]);
 
   // Wire up interactive selection, live inline editing and drag-and-drop in iframe
   const setupIframeInteractivity = () => {

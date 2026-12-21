@@ -30,6 +30,7 @@ import { Alert, Badge, StatusDot } from '../../components/ui/primitives';
 import type { Appointment } from '../../types/appointment';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../../utils/doctorAvatar';
 import { getErrorMessage } from '../../utils/errors';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 const COMMON_PURPOSES = [
   'General Consultation',
@@ -41,6 +42,8 @@ const COMMON_PURPOSES = [
 ];
 
 export default function PatientBookAppointmentPage() {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const { doctorId = '' } = useParams<{ doctorId: string }>();
   const navigate = useNavigate();
   const { message } = App.useApp();

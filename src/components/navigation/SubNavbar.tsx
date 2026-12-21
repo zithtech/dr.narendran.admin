@@ -7,6 +7,7 @@ import { getMediaProxyUrl } from '../../utils/mediaProxy';
 import { cx } from '../ui/primitives';
 import { getProfilePath, type NavCategory, type NavModule } from './navigationConfig';
 import { SidebarNavList } from './SidebarNavList';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 interface SubNavbarProps {
   activeCategory: NavCategory | null;
@@ -62,7 +63,8 @@ export function SubNavbar({
     setLogoError(false);
   }, [logoUrl]);
 
-  const proxiedLogo = useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl]);
+  const mediaToken = useMediaToken();
+  const proxiedLogo = useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl, mediaToken]);
 
   const activeDisplayLogo = proxiedLogo && !logoError ? proxiedLogo : brandLogoImg;
 

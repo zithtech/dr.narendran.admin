@@ -5,6 +5,7 @@ import brandLogoImg from '../../assets/brand-logo.png';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
 import type { NavCategory, NavModule } from './navigationConfig';
 import { SidebarNavList } from './SidebarNavList';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 export interface MobileNavDrawerProps {
   isOpen: boolean;
@@ -59,7 +60,8 @@ export function MobileNavDrawer({
     setLogoError(false);
   }, [logoUrl]);
 
-  const proxiedLogo = React.useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl]);
+  const mediaToken = useMediaToken();
+  const proxiedLogo = React.useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl, mediaToken]);
 
   if (!isOpen) return null;
 

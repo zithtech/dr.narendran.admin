@@ -43,6 +43,7 @@ import { findAvailabilityConflict } from '../utils/availabilityConflict';
 import { getErrorMessage } from '../utils/errors';
 import type { Doctor } from '../components/DoctorModal';
 import { getUploadSizeError } from '../utils/uploadLimits';
+import { useMediaToken } from '../hooks/useMediaToken';
 
 interface Slot {
   id: string;
@@ -95,6 +96,8 @@ const DURATION_OPTIONS: SearchableSelectOption[] = [
 
 export default function DoctorProfilePage() {
   const { message } = App.useApp();
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const navigate = useNavigate();
 
   const [doctor, setDoctor] = useState<Doctor | null>(null);

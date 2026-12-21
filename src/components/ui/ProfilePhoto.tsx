@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 
 import { resolveImageUrl } from '../../utils/doctorAvatar';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 export interface ProfilePhotoProps {
   /** The image reference as returned by the API (presigned S3 URL, storage key, legacy URL...). */
@@ -20,7 +21,8 @@ export interface ProfilePhotoProps {
  * image never shows a broken-image icon or retries in a loop.
  */
 export function ProfilePhoto({ src, alt, fallback, className, style }: ProfilePhotoProps) {
-  const resolved = useMemo(() => resolveImageUrl(src), [src]);
+  const mediaToken = useMediaToken();
+  const resolved = useMemo(() => resolveImageUrl(src), [src, mediaToken]);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   if (!resolved || failedSrc === resolved) {

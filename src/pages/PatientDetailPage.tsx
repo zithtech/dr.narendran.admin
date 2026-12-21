@@ -44,6 +44,7 @@ import { PatientProfileCard } from './PatientProfileCard';
 import { PatientTabs } from './PatientTabs';
 
 import './PatientDetailPage.css';
+import { useMediaToken } from '../hooks/useMediaToken';
 
 /** Same teal as `.ui-theme-teal`, for the antd buttons, fields and pop-ups of this page. */
 const TEAL_THEME = {
@@ -307,6 +308,8 @@ export default function PatientDetailPage() {
     );
   }, [patient]);
 
+  const mediaToken = useMediaToken();
+
   useEffect(() => {
     const resolved = resolveImageUrl(rawPhoto);
     setCurrentImageSrc(resolved || DEFAULT_PATIENT_AVATAR);
@@ -316,7 +319,7 @@ export default function PatientDetailPage() {
         resolved?.includes('/api/patients/proxy-image')
       )
     );
-  }, [patient?.id, rawPhoto]);
+  }, [patient?.id, rawPhoto, mediaToken]);
 
   const handleImageError = useCallback(() => {
     if (currentImageSrc === DEFAULT_PATIENT_AVATAR) return;
