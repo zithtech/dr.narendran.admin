@@ -2,14 +2,18 @@ import { App } from 'antd';
 import {
   ArrowLeft,
   Building2,
+  CalendarCheck,
+  CalendarDays,
   CalendarPlus,
+  CalendarX,
   CheckCircle2,
   Clock,
   Loader2,
   MapPin,
+  RefreshCw,
   Stethoscope,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
 import {
@@ -24,14 +28,16 @@ import DoctorSlotPicker, {
   formatSlotTimeLabel,
   getTodayIstDateKey,
 } from '../../components/patient/DoctorSlotPicker';
-import { CommonPageHeader } from '../../components/ui/CommonTable';
+import { WorkspaceHeader } from '../../components/ui/DataViewWorkspace';
 import { Field } from '../../components/ui/Modal';
+import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Alert, Badge, StatusDot } from '../../components/ui/primitives';
+import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { useImageFailure } from '../../hooks/useImageFailure';
+import { useMediaToken } from '../../hooks/useMediaToken';
 import type { Appointment } from '../../types/appointment';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../../utils/doctorAvatar';
 import { getErrorMessage } from '../../utils/errors';
-import { useImageFailure } from '../../hooks/useImageFailure';
-import { useMediaToken } from '../../hooks/useMediaToken';
 
 const COMMON_PURPOSES = [
   'General Consultation',
@@ -41,6 +47,103 @@ const COMMON_PURPOSES = [
   'Review Lab Reports',
   'Medication Review',
 ];
+
+/** The six figures above the schedule: the week shown, the chosen day and the doctor. */
+function scheduleStats(
+  summaries: PatientDateSlotSummary[],
+  selectedDate: string,
+  locations: PatientDoctorLocation[],
+  doctor: Doctor | null,
+): StatItem[] {
+  const slots = summaries.flatMap((d) => d.slots);
+  const open = summaries.reduce((sum, d) => sum + d.availableCount, 0);
+  const openDays = summaries.filter((d) => d.availableCount > 0);
+  const day = summaries.find((d) => d.date === selectedDate);
+  const unavailable = summaries.filter((d) => !d.isDoctorAvailable).length;
+  return [
+    {
+      id: 'open',
+      label: 'Open slots',
+      value: open,
+      note: `In the ${summaries.length} days shown`,
+      icon: CalendarCheck,
+    },
+    {
+      id: 'days',
+      label: 'Days with slots',
+      value: openDays.length,
+      note: openDays[0] ? `First on ${openDays[0].date}` : 'No free day in this week',
+      icon: CalendarDays,
+    },
+    {
+      id: 'selected',
+      label: 'Chosen day',
+      value: day ? day.availableCount : null,
+      note: day ? `Open slots on ${day.date}` : 'Pick a date',
+      icon: Clock,
+    },
+    {
+      id: 'booked',
+      label: 'Already booked',
+      value: slots.filter((sl) => sl.isBooked).length,
+      note: 'Taken in the days shown',
+      icon: CalendarX,
+      tone: 'attention',
+    },
+    {
+      id: 'away',
+      label: 'Doctor away',
+      value: unavailable,
+      note: 'Days the doctor is unavailable',
+      icon: CalendarX,
+    },
+    {
+      id: 'locations',
+      label: 'Clinic locations',
+      value: locations.length,
+      note: doctor?.years_of_experience
+        ? `${doctor.years_of_experience} years experience`
+        : 'Where you can be seen',
+      icon: MapPin,
+    },
+  ];
+}
+
+/** A titled card in the scroll area, like the dashboard cards. */
+function Panel({
+  icon,
+  title,
+  hint,
+  children,
+  as: Tag = 'section',
+  onSubmit,
+}: {
+  icon: ReactNode;
+  title: string;
+  hint: string;
+  children: ReactNode;
+  as?: 'section' | 'form';
+  onSubmit?: (e: React.FormEvent) => void;
+}) {
+  return (
+    <Tag
+      aria-label={title}
+      onSubmit={onSubmit}
+      className="space-y-3 rounded-lg border border-slate-200/90 bg-white p-3 shadow-2xs"
+    >
+      <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600">
+          {icon}
+        </span>
+        <div>
+          <h2 className="m-0 text-sm font-bold text-slate-900">{title}</h2>
+          <p className="m-0 text-[11px] text-slate-500">{hint}</p>
+        </div>
+      </div>
+      {children}
+    </Tag>
+  );
+}
 
 export default function PatientBookAppointmentPage() {
   // Re-render with each new media token, so the image URLs built here carry it.
@@ -68,7 +171,13 @@ export default function PatientBookAppointmentPage() {
   const [patientNote, setPatientNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [bookedAppointment, setBookedAppointment] = useState<Appointment | null>(null);
-  const rawImg = doctor ? resolveImageUrl(doctor.profile_image_url || (doctor as any).profileImageUrl) : null;
+  const rawImg = doctor
+    ? resolveImageUrl(
+        [doctor.profile_image_url, (doctor as { profileImageUrl?: string }).profileImageUrl].find(
+          Boolean,
+        ),
+      )
+    : null;
   const { failed: imgFailed, onImageError } = useImageFailure(rawImg);
 
   const loadSlots = useCallback(
@@ -91,8 +200,7 @@ export default function PatientBookAppointmentPage() {
           : undefined;
 
         if (!matchedDay) {
-          const firstAvailDay =
-            res.summaries.find((d) => d.availableCount > 0) || res.summaries[0];
+          const firstAvailDay = res.summaries.find((d) => d.availableCount > 0) || res.summaries[0];
           if (firstAvailDay) {
             setSelectedDate(firstAvailDay.date);
           }
@@ -179,32 +287,80 @@ export default function PatientBookAppointmentPage() {
     }
   };
 
+  const backToDoctors = {
+    label: 'Doctors',
+    onClick: () => {
+      void navigate('/patient/doctors');
+    },
+  };
+
+  /** The page frame of every Patient Portal module: header, then a scroll area. */
+  const frame = (props: {
+    title: string;
+    subtitle: string;
+    icon: typeof CalendarPlus;
+    tag?: string | undefined;
+    actions?: ReactNode;
+    summary?: ReactNode;
+    children: ReactNode;
+  }) => (
+    <div className="ui-page ui-page--workspace ui-theme-teal flex h-full min-h-0 flex-col">
+      <WorkspaceHeader
+        title={props.title}
+        subtitle={props.subtitle}
+        icon={props.icon}
+        back={backToDoctors}
+        tag={props.tag}
+        count={null}
+        syncedLabel=""
+        actions={props.actions}
+      />
+      {props.summary}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-2.5 pb-8">
+        {props.children}
+      </div>
+    </div>
+  );
+
   if (loading) {
-    return (
-      <div className="ui-page">
-        <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-500">
-          <Loader2 size={24} className="animate-spin text-blue-600" />
+    return frame({
+      title: 'Schedule Appointment',
+      subtitle: 'Doctor availability and time slots.',
+      icon: CalendarPlus,
+      children: (
+        <div className="flex flex-col items-center justify-center gap-3 py-16 text-slate-500">
+          <Loader2 size={24} className="animate-spin text-blue-600" aria-hidden="true" />
           <span className="text-xs">Loading doctor schedule &amp; slots...</span>
         </div>
-      </div>
-    );
+      ),
+    });
   }
 
   if (error && !doctor) {
-    return (
-      <div className="ui-page space-y-4">
-        <Alert>{error}</Alert>
-        <button
-          type="button"
-          className="ui-btn"
-          onClick={() => void navigate('/patient/doctors')}
-        >
-          <ArrowLeft size={14} />
-          <span>Back to Doctors</span>
-        </button>
-      </div>
-    );
+    return frame({
+      title: 'Schedule Appointment',
+      subtitle: 'Doctor availability and time slots.',
+      icon: CalendarPlus,
+      children: (
+        <div className="space-y-3">
+          <Alert>{error}</Alert>
+          <button
+            type="button"
+            className={headerButtonClass.secondary}
+            onClick={backToDoctors.onClick}
+          >
+            <ArrowLeft size={13} aria-hidden="true" />
+            <span>Back to Doctors</span>
+          </button>
+        </div>
+      ),
+    });
   }
+
+  const specialty = doctor
+    ? ([doctor.specialization, (doctor as { specialty?: string }).specialty].find(Boolean) ??
+      undefined)
+    : undefined;
 
   if (bookedAppointment && doctor) {
     const startDt = new Date(bookedAppointment.scheduledStart);
@@ -222,301 +378,304 @@ export default function PatientBookAppointmentPage() {
       timeZone: 'Asia/Kolkata',
     });
 
-    return (
-      <div className="ui-page space-y-4">
-        <CommonPageHeader
-          title="Appointment Confirmed"
-          subtitle={`Your consultation with ${doctor.name} has been scheduled.`}
-          icon={CheckCircle2}
-          extraActions={
-            <button
-              type="button"
-              className="ui-btn"
-              onClick={() => void navigate('/patient/doctors')}
-            >
-              <ArrowLeft size={14} />
-              <span>Back to Doctors</span>
-            </button>
-          }
-        />
-
-        <div className="bg-white rounded-xl border border-slate-200/90 p-6 shadow-2xs max-w-2xl space-y-5">
+    return frame({
+      title: 'Appointment Confirmed',
+      subtitle: `Your consultation with ${doctor.name} has been scheduled.`,
+      icon: CheckCircle2,
+      tag: specialty,
+      children: (
+        <section
+          aria-label="Appointment confirmed"
+          className="max-w-2xl space-y-4 rounded-lg border border-slate-200/90 bg-white p-4 shadow-2xs"
+        >
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
-              <CheckCircle2 size={22} />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600">
+              <CheckCircle2 size={20} aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900">Appointment Confirmed!</h2>
+                <h2 className="m-0 text-base font-bold text-slate-900">Appointment Confirmed!</h2>
                 <Badge tone="blue">Token {bookedAppointment.tokenNumber}</Badge>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="m-0 mt-0.5 text-xs text-slate-500">
                 Please arrive 10 minutes before your scheduled slot time.
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
+          <dl className="m-0 grid grid-cols-1 gap-3 rounded-lg border border-slate-200/80 bg-slate-50 p-3 text-xs sm:grid-cols-2">
             <div>
-              <div className="text-slate-400 font-semibold uppercase text-[10px]">Doctor</div>
-              <div className="font-bold text-slate-900 mt-0.5">{doctor.name}</div>
-              <div className="text-slate-600">{doctor.specialization || (doctor as any).specialty}</div>
+              <dt className="text-[11px] font-medium text-slate-500">Doctor</dt>
+              <dd className="m-0 font-bold text-slate-900">{doctor.name}</dd>
+              <dd className="m-0 text-slate-600">{specialty}</dd>
             </div>
             <div>
-              <div className="text-slate-400 font-semibold uppercase text-[10px]">Date &amp; Time</div>
-              <div className="font-bold text-slate-900 mt-0.5">{formattedDate}</div>
-              <div className="text-blue-600 font-semibold">{formattedTime}</div>
+              <dt className="text-[11px] font-medium text-slate-500">Date &amp; time</dt>
+              <dd className="m-0 font-bold text-slate-900">{formattedDate}</dd>
+              <dd className="m-0 font-semibold text-blue-600">{formattedTime}</dd>
             </div>
             <div>
-              <div className="text-slate-400 font-semibold uppercase text-[10px]">Purpose</div>
-              <div className="font-semibold text-slate-800 mt-0.5">{bookedAppointment.purpose}</div>
+              <dt className="text-[11px] font-medium text-slate-500">Purpose</dt>
+              <dd className="m-0 font-semibold text-slate-800">{bookedAppointment.purpose}</dd>
             </div>
             <div>
-              <div className="text-slate-400 font-semibold uppercase text-[10px]">Status</div>
-              <div className="mt-0.5">
+              <dt className="text-[11px] font-medium text-slate-500">Status</dt>
+              <dd className="m-0">
                 <Badge tone="green">{bookedAppointment.status}</Badge>
-              </div>
+              </dd>
             </div>
-          </div>
+          </dl>
 
-          <div className="flex items-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 h-8.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              onClick={() => void navigate('/patient/appointments')}
+              className={headerButtonClass.primary}
+              onClick={() => {
+                void navigate('/patient/appointments');
+              }}
             >
               <span>View My Appointments</span>
             </button>
             <button
               type="button"
-              className="ui-btn"
-              onClick={() => void navigate('/patient/doctors')}
+              className={headerButtonClass.secondary}
+              onClick={backToDoctors.onClick}
             >
               <span>Browse Doctors</span>
             </button>
           </div>
-        </div>
-      </div>
-    );
+        </section>
+      ),
+    });
   }
 
   const displayAvatar = rawImg && !imgFailed ? rawImg : getDoctorDefaultAvatar(doctor);
+  const extra = (doctor ?? {}) as {
+    degrees?: string;
+    clinic?: string;
+    experience?: string;
+    fee?: string;
+  };
+  const qualification = [doctor?.qualification, extra.degrees].find(Boolean);
+  const stats = scheduleStats(summaries, selectedDate, locations, doctor);
 
-  return (
-    <div className="ui-page space-y-4">
-      <CommonPageHeader
-        title="Schedule Appointment"
-        subtitle="Review doctor availability, pick a consultation date & time slot, and confirm your booking."
-        icon={CalendarPlus}
-        loading={slotsLoading}
-        onRefresh={() => void loadSlots(startDate, selectedLocationId, true)}
-        extraActions={
-          <button
-            type="button"
-            className="ui-btn"
-            onClick={() => void navigate('/patient/doctors')}
+  return frame({
+    title: doctor ? doctor.name : 'Schedule Appointment',
+    subtitle:
+      'Review doctor availability, pick a consultation date & time slot, and confirm your booking.',
+    icon: CalendarPlus,
+    tag: specialty,
+    actions: (
+      <button
+        type="button"
+        className={headerButtonClass.icon}
+        onClick={() => {
+          void loadSlots(startDate, selectedLocationId, true);
+        }}
+        disabled={slotsLoading}
+        aria-label="Refresh slots"
+        title="Refresh slots"
+      >
+        <RefreshCw size={13} className={slotsLoading ? 'animate-spin' : ''} aria-hidden="true" />
+      </button>
+    ),
+    summary: (
+      <>
+        <StatStrip
+          label="Availability summary"
+          items={stats}
+          loading={slotsLoading && summaries.length === 0}
+        />
+        {doctor && (
+          <section
+            aria-label="Doctor"
+            className="flex shrink-0 flex-col gap-3 border-b border-slate-100 px-2.5 py-2 sm:flex-row sm:items-center sm:justify-between"
           >
-            <ArrowLeft size={13} />
-            <span>Back to Doctors</span>
-          </button>
-        }
-      />
-
-      {error && <Alert>{error}</Alert>}
-
-      {/* Doctor Details Card (matches DoctorDrawer / Doctors UI) */}
-      {doctor && (
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <img
-              src={displayAvatar}
-              alt={doctor.name}
-              onError={onImageError}
-              className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-50"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-slate-900 m-0">{doctor.name}</h2>
-                <Badge tone="green">
-                  {doctor.specialization || (doctor as any).specialty || 'General'}
-                </Badge>
-                <StatusDot active={true} />
+            <div className="flex min-w-0 items-center gap-3">
+              <img
+                src={displayAvatar}
+                alt={doctor.name}
+                onError={onImageError}
+                className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-cover"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-slate-900">{doctor.name}</span>
+                  <Badge tone="green">{specialty ?? 'General'}</Badge>
+                  <StatusDot active={true} />
+                </div>
+                {qualification && (
+                  <div className="mt-0.5">
+                    <DoctorQualificationView qualification={qualification} />
+                  </div>
+                )}
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Building2 size={13} className="text-slate-400" aria-hidden="true" />
+                    {[doctor.hospital_name, extra.clinic].find(Boolean) ?? 'Main Clinic'}
+                    {doctor.branch_name ? ` · ${doctor.branch_name}` : ''}
+                  </span>
+                  {[doctor.city, doctor.clinic_address].some(Boolean) && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin size={13} className="text-slate-400" aria-hidden="true" />
+                      {[doctor.city, doctor.clinic_address].find(Boolean)}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1">
+                    <Stethoscope size={13} className="text-slate-400" aria-hidden="true" />
+                    {extra.experience ??
+                      (doctor.years_of_experience
+                        ? `${doctor.years_of_experience} yrs exp`
+                        : 'Specialist')}
+                  </span>
+                </div>
               </div>
+            </div>
+            <div className="shrink-0 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-left sm:text-right">
+              <div className="text-[11px] font-medium text-slate-500">Consultation fee</div>
+              <div className="text-sm font-bold text-slate-900">
+                {extra.fee ? `₹${extra.fee}` : 'In-Clinic'}
+              </div>
+            </div>
+          </section>
+        )}
+        {error && <Alert>{error}</Alert>}
+      </>
+    ),
+    children: (
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <Panel
+            icon={<Clock size={14} aria-hidden="true" />}
+            title="Availability & Time Slots"
+            hint="Select a date and an available slot"
+          >
+            <DoctorSlotPicker
+              todayStr={todayStr}
+              selectedDate={selectedDate}
+              selectedLocationId={selectedLocationId}
+              locations={locations}
+              summaries={summaries}
+              selectedSlot={selectedSlot}
+              slotsLoading={slotsLoading}
+              disabled={submitting}
+              onDateSelect={(date) => {
+                setSelectedDate(date);
+                setSelectedSlot(null);
+                setBookingError('');
+              }}
+              onDatePickerChange={handleDatePickerChange}
+              onLocationChange={handleLocationChange}
+              onSelectSlot={(slot) => {
+                setSelectedSlot(slot);
+                setBookingError('');
+              }}
+            />
+          </Panel>
+        </div>
 
-              {(doctor.qualification || (doctor as any).degrees) && (
-                <div className="mt-1">
-                  <DoctorQualificationView qualification={doctor.qualification || (doctor as any).degrees} />
+        <div className="lg:col-span-5">
+          <Panel
+            as="form"
+            onSubmit={(e) => {
+              void handleConfirmBooking(e);
+            }}
+            icon={<CalendarPlus size={14} aria-hidden="true" />}
+            title="Appointment Details"
+            hint="Verify selected slot and confirm booking"
+          >
+            {bookingError && <Alert>{bookingError}</Alert>}
+
+            <dl className="m-0 space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50 p-3 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-500">Doctor</dt>
+                <dd className="m-0 font-semibold text-slate-900">{doctor?.name}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-500">Date</dt>
+                <dd className="m-0 font-semibold text-slate-900">{selectedDate}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-500">Selected Slot</dt>
+                <dd className="m-0">
+                  {selectedSlot ? (
+                    <span className="font-bold text-blue-600">
+                      {formatSlotTimeLabel(selectedSlot)}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">Select a slot on the left</span>
+                  )}
+                </dd>
+              </div>
+              {selectedSlot?.location_name && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Clinic Location</dt>
+                  <dd className="m-0 font-medium text-slate-800">{selectedSlot.location_name}</dd>
                 </div>
               )}
+            </dl>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  <Building2 size={13} className="text-slate-400" />
-                  {doctor.hospital_name || (doctor as any).clinic || 'Main Clinic'}
-                  {doctor.branch_name ? ` · ${doctor.branch_name}` : ''}
-                </span>
-                {(doctor.city || doctor.clinic_address) && (
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin size={13} className="text-slate-400" />
-                    {doctor.city || doctor.clinic_address}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1">
-                  <Stethoscope size={13} className="text-slate-400" />
-                  {(doctor as any).experience ||
-                    (doctor.years_of_experience ? `${doctor.years_of_experience} yrs exp` : 'Specialist')}
-                </span>
+            <Field label="Purpose / Reason for Visit" required>
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {COMMON_PURPOSES.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setPurpose(preset)}
+                    aria-pressed={purpose === preset}
+                    className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                      purpose === preset
+                        ? 'border-blue-500 bg-blue-50 text-blue-700'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
               </div>
-            </div>
-          </div>
+              <input
+                id="patient-visit-purpose"
+                className="ui-input"
+                value={purpose}
+                onChange={(e) => setPurpose(e.target.value)}
+                maxLength={255}
+                required
+                placeholder="e.g. General Consultation"
+              />
+            </Field>
 
-          <div className="px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-left sm:text-right shrink-0">
-            <div className="text-[10px] font-semibold uppercase text-slate-400">Consultation Fee</div>
-            <div className="text-sm font-bold text-slate-900 mt-0.5">
-              {(doctor as any).fee ? `₹${(doctor as any).fee}` : 'In-Clinic'}
-            </div>
-          </div>
-        </div>
-      )}
+            <Field label="Notes or Symptoms (Optional)">
+              <textarea
+                id="patient-visit-note"
+                className="ui-textarea"
+                rows={3}
+                value={patientNote}
+                onChange={(e) => setPatientNote(e.target.value)}
+                maxLength={500}
+                placeholder="Any symptoms or notes for the doctor..."
+              />
+            </Field>
 
-      {/* Two-Column Schedule & Booking Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left: Availability & Time Slots */}
-        <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/70 flex items-center justify-center">
-              <Clock size={14} />
-            </span>
-            <div>
-              <div className="text-sm font-bold text-slate-900">Availability &amp; Time Slots</div>
-              <div className="text-[11px] text-slate-500">Select a date and an available slot</div>
-            </div>
-          </div>
-
-          <DoctorSlotPicker
-            todayStr={todayStr}
-            selectedDate={selectedDate}
-            selectedLocationId={selectedLocationId}
-            locations={locations}
-            summaries={summaries}
-            selectedSlot={selectedSlot}
-            slotsLoading={slotsLoading}
-            disabled={submitting}
-            onDateSelect={(date) => {
-              setSelectedDate(date);
-              setSelectedSlot(null);
-              setBookingError('');
-            }}
-            onDatePickerChange={handleDatePickerChange}
-            onLocationChange={handleLocationChange}
-            onSelectSlot={(slot) => {
-              setSelectedSlot(slot);
-              setBookingError('');
-            }}
-          />
-        </div>
-
-        {/* Right: Booking Details Form (matches ScheduleAppointmentModal form styling) */}
-        <form
-          onSubmit={(e) => void handleConfirmBooking(e)}
-          className="lg:col-span-5 bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-4"
-        >
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/70 flex items-center justify-center">
-              <CalendarPlus size={14} />
-            </span>
-            <div>
-              <div className="text-sm font-bold text-slate-900">Appointment Details</div>
-              <div className="text-[11px] text-slate-500">Verify selected slot and confirm booking</div>
-            </div>
-          </div>
-
-          {bookingError && <Alert>{bookingError}</Alert>}
-
-          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5 text-xs">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Doctor</span>
-              <span className="font-semibold text-slate-900">{doctor?.name}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Date</span>
-              <span className="font-semibold text-slate-900">{selectedDate}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Selected Slot</span>
-              {selectedSlot ? (
-                <span className="font-bold text-blue-600">{formatSlotTimeLabel(selectedSlot)}</span>
+            <button
+              type="submit"
+              disabled={!selectedSlot || submitting}
+              className={`${headerButtonClass.primary} h-9! w-full!`}
+            >
+              {submitting ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  <span>Confirming...</span>
+                </>
               ) : (
-                <span className="text-slate-400">Select a slot on the left</span>
+                <>
+                  <CalendarPlus size={14} aria-hidden="true" />
+                  <span>Confirm Appointment Booking</span>
+                </>
               )}
-            </div>
-            {selectedSlot?.location_name && (
-              <div className="flex justify-between">
-                <span className="text-slate-500">Clinic Location</span>
-                <span className="font-medium text-slate-800">{selectedSlot.location_name}</span>
-              </div>
-            )}
-          </div>
-
-          <Field label="Purpose / Reason for Visit" required>
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {COMMON_PURPOSES.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setPurpose(preset)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
-                    purpose === preset
-                      ? 'bg-blue-50 border-blue-500 text-blue-700'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-            <input
-              id="patient-visit-purpose"
-              className="ui-input"
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              maxLength={255}
-              required
-              placeholder="e.g. General Consultation"
-            />
-          </Field>
-
-          <Field label="Notes or Symptoms (Optional)">
-            <textarea
-              id="patient-visit-note"
-              className="ui-textarea"
-              rows={3}
-              value={patientNote}
-              onChange={(e) => setPatientNote(e.target.value)}
-              maxLength={500}
-              placeholder="Any symptoms or notes for the doctor..."
-            />
-          </Field>
-
-          <button
-            type="submit"
-            disabled={!selectedSlot || submitting}
-            className="w-full h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {submitting ? (
-              <>
-                <Loader2 size={14} className="animate-spin" />
-                <span>Confirming...</span>
-              </>
-            ) : (
-              <>
-                <CalendarPlus size={14} />
-                <span>Confirm Appointment Booking</span>
-              </>
-            )}
-          </button>
-        </form>
+            </button>
+          </Panel>
+        </div>
       </div>
-    </div>
-  );
+    ),
+  });
 }

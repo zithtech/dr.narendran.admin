@@ -14,6 +14,7 @@ import {
   History,
   Hotel,
   LayoutDashboard,
+  LayoutGrid,
   LifeBuoy,
   type LucideIcon,
   MapPin,
@@ -67,7 +68,7 @@ export interface NavCategory {
 /**
  * Top Navigation Restructuring:
  * 1. Dashboard: Dashboard
- * 2. Clinical: Doctors, Availability & Slots, Patients, Appointments, Today's Schedule, Rooms, Beds, Bed Booking, Ratings & Reviews
+ * 2. Clinical: Doctors, Availability & Slots, Patients, Appointments, Today's Schedule, Wards, Rooms, Beds, Bed Booking, Ratings & Reviews
  * 3. Network: Hospitals, Branches, Linked Labs, Linked Medicals
  * 4. Operations: Pharmacy, Medicine Inventory, Medicine Package, Prescription, Orders, Lab Services
  * 5. Administration: Client Portals, User Accounts, Staff Management, Roles & Permissions
@@ -179,6 +180,13 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         slug: 'DOCTOR_ATTENDANCE',
         description: 'Doctor personal shift, check-in/out and duty history',
         hiddenFromMenu: true,
+      },
+      {
+        name: 'Ward Management',
+        path: '/wards',
+        icon: LayoutGrid,
+        slug: 'ROOMS',
+        description: 'Wards in each branch, with their rooms and bed occupancy',
       },
       {
         name: 'Room Management',
@@ -428,7 +436,8 @@ export function findActiveNavigation(
   activeModule: NavModule | null;
 } {
   // Normalize pathname (remove trailing slash except for root)
-  const cleanPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const cleanPath =
+    pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
   // 1. Exact match against module path or child module path
   for (const cat of categories) {
@@ -559,6 +568,14 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       slug: 'MEDICAL_RECORDS',
       description: 'View lab reports and medical documents linked to your prescriptions',
     },
+    {
+      name: 'My Admission',
+      path: '/patient/admission',
+      icon: BedDouble,
+      slug: 'MY_ADMISSION',
+      description:
+        'Your hospital stay: ward, room and bed, transfers, discharge and past admissions',
+    },
   ]),
   patientCategory('operations', 'View prescriptions issued by your doctors and download PDFs', [
     {
@@ -569,7 +586,14 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       description: 'View your prescriptions & download official A4 letterhead PDFs',
     },
   ]),
-  patientCategory('support', 'Message your doctors and the hospital team', [
+  patientCategory('support', 'Get help from the support team and message your doctors', [
+    {
+      name: 'Patient Support',
+      path: '/patient/support',
+      icon: LifeBuoy,
+      slug: 'PATIENT_SUPPORT',
+      description: 'Raise support tickets and follow replies from our team',
+    },
     {
       name: 'Patient Chat',
       path: '/patient/chat',
@@ -580,12 +604,21 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
   ]),
 ];
 
+/**
+ * Patient pages that show only the patient's own data, like the profile: every patient
+ * sees them, without a module permission. The backend reads them for the signed-in
+ * patient only.
+ */
+export const PATIENT_OWN_DATA_SLUGS = new Set(['MY_ADMISSION']);
+
 const PATIENT_OVERRIDE_SLUGS = new Set([
   'DASHBOARD',
   'DOCTORS',
   'APPOINTMENTS',
   'MEDICAL_RECORDS',
   'PRESCRIPTIONS',
+  // A patient sees only their own tickets, never the staff ticket queue.
+  'PATIENT_SUPPORT',
 ]);
 
 /**

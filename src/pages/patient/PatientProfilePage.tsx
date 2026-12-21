@@ -40,7 +40,10 @@ import {
 } from '../../api/patientPortalApi';
 import { EditableProfileCard } from '../../components/profile/EditableProfileCard';
 import { ProfilePageStyles } from '../../components/profile/ProfilePageStyles';
+import { WorkspaceHeader } from '../../components/ui/DataViewWorkspace';
+import { headerButtonClass } from '../../components/ui/PageHeader';
 import { ProfilePhoto } from '../../components/ui/ProfilePhoto';
+import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import { usePermission } from '../../context/PermissionContext';
 import { formatDate, formatPatientAge, initials, titleCase, toneFor } from '../../lib/format';
 import { getErrorMessage } from '../../utils/errors';
@@ -68,35 +71,40 @@ function NotRecorded() {
   );
 }
 
+/** Every Patient Portal module: the HMS header, its figures, then a scroll area. */
+function ProfileFrame({
+  actions,
+  summary,
+  children,
+}: {
+  actions?: ReactNode;
+  summary?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="ui-page ui-page--workspace ui-theme-teal flex h-full min-h-0 flex-col">
+      <WorkspaceHeader
+        title="My Profile"
+        subtitle="Your personal details, contact information, and appointment summary."
+        icon={User}
+        count={null}
+        syncedLabel=""
+        actions={actions}
+      />
+      {summary}
+      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/50">
+        <div className="doctor-profile-container" style={{ width: '100%' }}>
+          {children}
+        </div>
+        <ProfilePageStyles />
+      </div>
+    </div>
+  );
+}
+
 interface Tone {
   background: string;
   color: string;
-}
-
-function CountRow({
-  icon: Icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: number;
-  tone: Tone;
-}) {
-  return (
-    <div className="doctor-count-row">
-      <div className="doctor-count-row-left">
-        <span className="doctor-count-icon-badge" style={tone}>
-          <Icon size={12} />
-        </span>
-        <span className="doctor-count-label">{label}</span>
-      </div>
-      <span className="doctor-count-pill" style={tone}>
-        {value}
-      </span>
-    </div>
-  );
 }
 
 function CardSection({
@@ -264,10 +272,7 @@ export default function PatientProfilePage() {
         const settledVersion = profileVersionRef.current;
         try {
           const fresh = await patientPortalApi.getProfile();
-          if (
-            pendingMutationsRef.current === 0 &&
-            settledVersion === profileVersionRef.current
-          ) {
+          if (pendingMutationsRef.current === 0 && settledVersion === profileVersionRef.current) {
             appliedVersionRef.current = settledVersion;
             setProfile(fresh);
           }
@@ -339,21 +344,20 @@ export default function PatientProfilePage() {
 
   if (loading) {
     return (
-      <div className="doctor-profile-container" style={{ width: '100%' }}>
+      <ProfileFrame>
         <div className="doctor-profile-loading" role="status">
           <Activity size={32} className="animate-spin text-blue-600" />
           <span style={{ fontSize: 14, color: '#64748b', fontWeight: 500 }}>
             Loading your profile…
           </span>
         </div>
-        <ProfilePageStyles />
-      </div>
+      </ProfileFrame>
     );
   }
 
   if (error || !account) {
     return (
-      <div className="doctor-profile-container" style={{ width: '100%' }}>
+      <ProfileFrame>
         <div className="doctor-profile-error" role="alert">
           <AlertCircle size={40} style={{ color: '#ef4444' }} />
           <h2 style={{ fontSize: 18, fontWeight: 750, color: '#0f172a', margin: '12px 0 6px' }}>
@@ -370,8 +374,7 @@ export default function PatientProfilePage() {
             <span>Retry</span>
           </button>
         </div>
-        <ProfilePageStyles />
-      </div>
+      </ProfileFrame>
     );
   }
 
@@ -420,33 +423,86 @@ export default function PatientProfilePage() {
     });
   }
 
+  const stats: StatItem[] = [
+    {
+      id: 'total',
+      label: 'Total Appointments',
+      value: all.length,
+      note: 'Upcoming and past together',
+      icon: CalendarCheck,
+    },
+    {
+      id: 'upcoming',
+      label: 'Upcoming Scheduled',
+      value: upcoming.length,
+      note: upcoming[0] ? `Next: ${upcoming[0].date}, ${upcoming[0].time}` : 'Nothing booked yet',
+      icon: Clock3,
+    },
+    {
+      id: 'completed',
+      label: 'Completed Consultations',
+      value: completed.length,
+      note: 'Visits you attended',
+      icon: CheckCircle2,
+    },
+    {
+      id: 'cancelled',
+      label: 'Cancelled / No-show',
+      value: cancelled.length,
+      note: 'Visits that did not happen',
+      icon: XCircle,
+      tone: 'attention',
+    },
+    {
+      id: 'doctors',
+      label: 'Doctors Consulted',
+      value: new Set(completed.map((a) => a.doctorId)).size,
+      note: 'Across completed visits',
+      icon: Stethoscope,
+    },
+    {
+      id: 'prescriptions',
+      label: 'Prescriptions',
+      value: prescriptionCount,
+      note: canViewPrescriptions ? 'Issued for you' : 'Not available',
+      icon: FileText,
+    },
+  ];
+
   return (
-    <div className="doctor-profile-container" style={{ width: '100%' }}>
-      {/* ── Top Header Bar ── */}
-      <div className="doctor-profile-topbar">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h1 className="doctor-profile-title">Patient Profile</h1>
-            {pills}
+    <ProfileFrame
+      actions={actions.map((a, i) => (
+        <button
+          key={a.path}
+          type="button"
+          onClick={() => {
+            void navigate(a.path);
+          }}
+          className={
+            i === actions.length - 1 ? headerButtonClass.primary : headerButtonClass.secondary
+          }
+        >
+          <a.icon size={13} aria-hidden="true" />
+          <span>{a.label}</span>
+        </button>
+      ))}
+      summary={
+        canViewAppointments &&
+        (appointmentsError ? (
+          <div className="border-b border-slate-100 px-2.5 py-2 text-xs text-rose-700" role="alert">
+            {appointmentsError}
           </div>
-          <p className="doctor-profile-subtitle">
-            Your personal details, contact information, and appointment summary.
-          </p>
+        ) : (
+          <StatStrip label="Appointment Summary" items={stats} loading={!appointments} />
+        ))
+      }
+    >
+      {/* ── Status line (the title lives in the header) ── */}
+      {pills && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {pills}
         </div>
-        <div className="doctor-topbar-actions">
-          {actions.map((a) => (
-            <button
-              key={a.path}
-              type="button"
-              onClick={() => void navigate(a.path)}
-              className="doctor-topbar-secondary-btn"
-            >
-              <a.icon size={14} style={{ color: a.color }} />
-              <span>{a.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
 
       <div className="doctor-drawer-split">
         {/* ── Left: patient card ── */}
@@ -703,66 +759,7 @@ export default function PatientProfilePage() {
           )}
 
           {canViewAppointments && (
-            <div className="doctor-right-top-split">
-              <div className="doctor-view-card doctor-counts-card">
-                <ViewHeader
-                  icon={Activity}
-                  title="Appointment Summary"
-                  subtitle="Your visits and prescriptions"
-                  tone={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
-                />
-                {appointmentsError ? (
-                  <div className="doctor-inline-error" role="alert">
-                    {appointmentsError}
-                  </div>
-                ) : !appointments ? (
-                  <div className="doctor-schedule-empty">
-                    <Activity size={18} className="animate-spin text-blue-500" />
-                  </div>
-                ) : (
-                  <div className="doctor-counts-list">
-                    <CountRow
-                      icon={CalendarCheck}
-                      label="Total Appointments"
-                      value={all.length}
-                      tone={{ background: '#e0e7ff', color: '#3730a3' }}
-                    />
-                    <CountRow
-                      icon={Clock3}
-                      label="Upcoming Scheduled"
-                      value={upcoming.length}
-                      tone={{ background: '#fef3c7', color: '#92400e' }}
-                    />
-                    <CountRow
-                      icon={CheckCircle2}
-                      label="Completed Consultations"
-                      value={completed.length}
-                      tone={{ background: '#dcfce7', color: '#15803d' }}
-                    />
-                    <CountRow
-                      icon={XCircle}
-                      label="Cancelled / No-show"
-                      value={cancelled.length}
-                      tone={{ background: '#fee2e2', color: '#991b1b' }}
-                    />
-                    <CountRow
-                      icon={Stethoscope}
-                      label="Doctors Consulted"
-                      value={new Set(completed.map((a) => a.doctorId)).size}
-                      tone={{ background: '#dbeafe', color: '#1e40af' }}
-                    />
-                    {prescriptionCount !== null && (
-                      <CountRow
-                        icon={FileText}
-                        label="Prescriptions"
-                        value={prescriptionCount}
-                        tone={{ background: '#f3e8ff', color: '#6b21a8' }}
-                      />
-                    )}
-                  </div>
-                )}
-              </div>
-
+            <>
               <div className="doctor-view-card doctor-schedule-card">
                 <ViewHeader
                   icon={Calendar}
@@ -799,7 +796,7 @@ export default function PatientProfilePage() {
                   </div>
                 )}
               </div>
-            </div>
+            </>
           )}
 
           {profile && (
@@ -934,8 +931,6 @@ export default function PatientProfilePage() {
           )}
         </section>
       </div>
-
-      <ProfilePageStyles />
-    </div>
+    </ProfileFrame>
   );
 }

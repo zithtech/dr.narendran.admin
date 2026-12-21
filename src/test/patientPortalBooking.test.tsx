@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -354,7 +354,9 @@ describe('Patient Login & Appointment Booking Flow', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/You already have an active appointment with Dr\. Narendran on this date\./i),
+          screen.getByText(
+            /You already have an active appointment with Dr\. Narendran on this date\./i,
+          ),
         ).toBeInTheDocument();
       });
     });
@@ -448,8 +450,11 @@ describe('Patient Login & Appointment Booking Flow', () => {
       expect(screen.getByText('Adjuvant Chemotherapy Review')).toBeInTheDocument();
       expect(screen.getByText(/1 medicine/i)).toBeInTheDocument();
 
-      // Open the exact ViewPrescriptionModal used in the Create Prescription module
-      fireEvent.click(screen.getByRole('button', { name: /View Prescription/i }));
+      // The view drawer (Client Portals look) opens first, then the letterhead from its footer
+      fireEvent.click(screen.getByRole('button', { name: 'View #RX-2026-001' }));
+      const drawer = within(await screen.findByRole('dialog'));
+      expect(drawer.getAllByText(/Paracetamol 650mg/).length).toBeGreaterThan(0);
+      fireEvent.click(drawer.getByRole('button', { name: /View Prescription/i }));
 
       await waitFor(() => {
         expect(screen.getByText('Prescription Preview')).toBeInTheDocument();
@@ -459,7 +464,9 @@ describe('Patient Login & Appointment Booking Flow', () => {
 
       // Patients do not get Edit Prescription button inside the shared ViewPrescriptionModal
       expect(screen.queryByRole('button', { name: /Edit Prescription/i })).not.toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: /Download PDF/i }).length).toBeGreaterThanOrEqual(2);
+      expect(
+        screen.getAllByRole('button', { name: /Download PDF/i }).length,
+      ).toBeGreaterThanOrEqual(2);
     });
   });
 
@@ -625,7 +632,10 @@ describe('Patient Login & Appointment Booking Flow', () => {
         if (url === 'patient-portal/appointments') {
           return Promise.resolve({ data: { status: 'success', data: [] } }) as any;
         }
-        if (url === 'patient-portal/prescriptions/rx-completed-1' || url === '/prescriptions/rx-completed-1') {
+        if (
+          url === 'patient-portal/prescriptions/rx-completed-1' ||
+          url === '/prescriptions/rx-completed-1'
+        ) {
           return Promise.resolve({ data: { status: 'success', data: sampleRx } }) as any;
         }
         return Promise.resolve({ data: {} }) as any;

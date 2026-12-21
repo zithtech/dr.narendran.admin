@@ -1,10 +1,24 @@
 import { App } from 'antd';
-import { Ban, ClipboardList, Eye, LogOut, Pencil } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  ArrowRightLeft,
+  Ban,
+  ClipboardList,
+  Eye,
+  LogOut,
+  Pencil,
+  Undo2,
+  UserPlus,
+} from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { NetworkNameCell } from '../../../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../../../components/RecordCard';
-import { type Column, DataView, type Facet } from '../../../components/ui/DataView';
+import {
+  type Column,
+  DataView,
+  type DataViewTab,
+  type Facet,
+} from '../../../components/ui/DataView';
 import { ActivityCell, Badge } from '../../../components/ui/primitives';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
@@ -13,67 +27,76 @@ import { filled, formatExportDate, monthKey, monthLabel, timeAgo } from '../../.
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
 import BedBookingModal from '../components/BedBookingModal';
+import { type BookingAction, BookingActionDrawer } from '../components/BookingParts';
 import { BookingDrawer, stayLength } from '../components/WardDrawers';
 import { CardActions, RowAction } from '../components/WardUi';
 import {
+  ADMISSION_TYPES,
   type Bed,
   type BedBooking,
+  BOOKING_STATUS_LABEL,
   BOOKING_STATUS_TONE,
   BOOKING_STATUSES,
   type BookingStatus,
   formatDateTime,
-  ROOM_TYPES,
-  roomLabel,
+  inBed,
+  placeLabel,
+  wardLabel,
 } from '../types';
 import { bookingStats } from '../wardStats';
 
-// Names and numbers repeat across patients and branches, so each choice also
-// carries what tells them apart.
+/** The admission queues, as in Bahmni's in-patient lists. */
+const QUEUES: { id: string; label: string; statuses: BookingStatus[] }[] = [
+  { id: 'to-admit', label: 'To Admit', statuses: ['Requested'] },
+  { id: 'admitted', label: 'Admitted', statuses: ['Active'] },
+  { id: 'to-discharge', label: 'To Discharge', statuses: ['DischargeRequested'] },
+  { id: 'history', label: 'History', statuses: ['Discharged', 'Cancelled'] },
+];
+
 const FACETS: Facet<BedBooking>[] = [
   {
     id: 'branch',
     label: 'Branches',
     allLabel: 'All branches',
-    quick: true,
     value: (b) => b.branch_name,
   },
   {
-    id: 'room_type',
-    label: 'Room type',
-    allLabel: 'All room types',
+    id: 'ward',
+    label: 'Ward',
+    allLabel: 'All wards',
     quick: true,
-    value: (b) => b.room_type,
-    order: ROOM_TYPES,
+    value: (b) => (b.ward_name ? `${wardLabel(b)} (${b.branch_name})` : 'No ward'),
+  },
+  {
+    id: 'admission_type',
+    label: 'Admission type',
+    allLabel: 'All types',
+    quick: true,
+    value: (b) => b.admission_type ?? 'Not set',
+    order: [...ADMISSION_TYPES, 'Not set'],
+  },
+  {
+    id: 'doctor',
+    label: 'Attending doctor',
+    allLabel: 'All doctors',
+    value: (b) => b.attending_doctor_name ?? 'Not set',
+  },
+  {
+    id: 'department',
+    label: 'Department',
+    allLabel: 'All departments',
+    value: (b) => filled(b.department) ?? 'Not set',
   },
   {
     id: 'booking_status',
-    label: 'Booking status',
+    label: 'Status',
     allLabel: 'All statuses',
-    quick: true,
-    value: (b) => b.booking_status,
-    order: BOOKING_STATUSES,
-  },
-  {
-    id: 'patient',
-    label: 'Patient',
-    allLabel: 'All patients',
-    value: (b) => [b.patient_name, b.patient_code].filter(Boolean).join(' · '),
-  },
-  {
-    id: 'room',
-    label: 'Room',
-    allLabel: 'All rooms',
-    value: (b) => `${roomLabel(b)} (${b.branch_name})`,
-  },
-  {
-    id: 'bed',
-    label: 'Bed',
-    allLabel: 'All beds',
-    value: (b) => `${b.bed_number} · Room ${b.room_number} (${b.branch_name})`,
+    value: (b) => BOOKING_STATUS_LABEL[b.booking_status],
+    order: BOOKING_STATUSES.map((s) => BOOKING_STATUS_LABEL[s]),
   },
   {
     id: 'admitted',
-    label: 'Admitted',
+    label: 'Admission month',
     allLabel: 'All months',
     value: (b) => monthKey(b.admission_date),
     optionLabel: monthLabel,
@@ -83,18 +106,19 @@ const FACETS: Facet<BedBooking>[] = [
 
 const COLUMN_GROUPS = [
   { id: 'patient', label: 'Patient', description: 'Who is admitted.' },
-  { id: 'allocation', label: 'Bed allocation', description: 'Room, bed, hospital and branch.' },
-  { id: 'stay', label: 'Stay & status', description: 'Admission, discharge and recent changes.' },
+  { id: 'allocation', label: 'Location', description: 'Ward, room and bed.' },
+  { id: 'stay', label: 'Admission & status', description: 'Admission, care team and discharge.' },
 ];
 
 const StatusBadge = ({ status }: { status: BookingStatus }) => (
-  <Badge tone={BOOKING_STATUS_TONE[status]}>{status}</Badge>
+  <Badge tone={BOOKING_STATUS_TONE[status]}>{BOOKING_STATUS_LABEL[status]}</Badge>
 );
 
-/** "3 days so far", "stayed 2 days", or nothing for a cancelled booking. */
+/** "3 days so far", "stayed 2 days", "waiting since …". */
 function stayNote(b: BedBooking): string {
   if (b.booking_status === 'Cancelled') return 'Cancelled';
-  if (b.booking_status === 'Active') return `${stayLength(b.admission_date, Date.now())} so far`;
+  if (b.booking_status === 'Requested') return `Waiting ${stayLength(b.created_at, Date.now())}`;
+  if (inBed(b)) return `${stayLength(b.admission_date, Date.now())} so far`;
   return b.discharge_date
     ? `Stayed ${stayLength(b.admission_date, new Date(b.discharge_date).getTime())}`
     : '—';
@@ -104,20 +128,32 @@ function lastActivity(b: BedBooking) {
   if (b.booking_status === 'Discharged' && b.discharge_date) {
     return { label: 'Discharged', when: timeAgo(b.discharge_date) };
   }
-  if (b.booking_status === 'Cancelled') return { label: 'Cancelled', when: timeAgo(b.updated_at) };
-  if (b.updated_at && b.updated_at !== b.created_at) {
-    return { label: 'Booking updated', when: timeAgo(b.updated_at) };
+  if (b.booking_status === 'Cancelled') {
+    return { label: 'Cancelled', when: timeAgo(b.cancelled_at ?? b.updated_at) };
   }
-  return { label: 'Bed booked', when: timeAgo(b.created_at) };
+  if (b.booking_status === 'DischargeRequested' && b.discharge_requested_at) {
+    return { label: 'Discharge requested', when: timeAgo(b.discharge_requested_at) };
+  }
+  if (b.updated_at && b.updated_at !== b.created_at) {
+    return { label: 'Admission updated', when: timeAgo(b.updated_at) };
+  }
+  return {
+    label: b.booking_status === 'Requested' ? 'Added to To Admit' : 'Admitted',
+    when: timeAgo(b.created_at),
+  };
 }
 
 export default function BedBookingsPage() {
-  const resource = useResource<BedBooking>('bed-bookings', 'bed bookings');
+  const resource = useResource<BedBooking>('bed-bookings', 'admissions');
   const availableBeds = useResource<Bed>('beds?bookable=true', 'available beds');
   const { message, modal } = App.useApp();
-  const { canUpdate, canDelete } = usePermission();
+  const { canCreate, canUpdate, canDelete } = usePermission();
+  const [queue, setQueue] = useState('admitted');
   const [editing, setEditing] = useState<{ booking: BedBooking | null } | null>(null);
-  const [viewing, setViewing] = useState<BedBooking | null>(null);
+  const [acting, setActing] = useState<{ action: BookingAction; booking: BedBooking } | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  // The drawer shows the admission as last loaded, so it follows each change.
+  const viewing = resource.items.find((b) => b.id === viewingId) ?? null;
   const stats = useMemo(
     () =>
       bookingStats(
@@ -127,61 +163,183 @@ export default function BedBookingsPage() {
       ),
     [resource.items, resource.syncedAt, availableBeds.items, availableBeds.syncedAt],
   );
+  const tabs: DataViewTab[] = [
+    ...QUEUES.map((q) => ({
+      id: q.id,
+      label: q.label,
+      count: resource.items.filter((b) => q.statuses.includes(b.booking_status)).length,
+    })),
+    // 'Clear filters' in the list goes back to this tab.
+    { id: 'ALL', label: 'All', count: resource.items.length },
+  ];
 
   const refresh = () => Promise.all([resource.refresh(), availableBeds.refresh()]);
+  const done = (text: string) => {
+    void message.success(text);
+    setEditing(null);
+    setActing(null);
+    void refresh();
+  };
 
-  const close = (b: BedBooking, action: 'discharge' | 'cancel') => {
-    const discharge = action === 'discharge';
+  const mayUpdate = canUpdate('BED_BOOKINGS');
+  const mayCancel = canDelete('BED_BOOKINGS');
+  const open = (b: BedBooking) => b.booking_status === 'Requested' || inBed(b);
+  const act = (action: BookingAction, booking: BedBooking) => setActing({ action, booking });
+
+  const withdraw = (b: BedBooking) => {
     modal.confirm({
-      title: discharge ? `Discharge ${b.patient_name}?` : 'Cancel this booking?',
-      content: discharge
-        ? `The discharge time is recorded as now and bed ${b.bed_number} in room ${b.room_number} becomes available.`
-        : `The booking of ${b.patient_name} is cancelled and bed ${b.bed_number} in room ${b.room_number} becomes available.`,
-      okText: discharge ? 'Discharge' : 'Cancel Booking',
-      cancelText: discharge ? 'Not now' : 'Keep Booking',
-      okButtonProps: { danger: !discharge },
+      title: `Keep ${b.patient_name} admitted?`,
+      content: 'The discharge request is withdrawn and the patient moves back to Admitted.',
+      okText: 'Withdraw Request',
+      cancelText: 'Keep Request',
       onOk: async () => {
         try {
-          await api.post(`bed-bookings/${b.id}/${action}`);
-          void message.success(discharge ? 'Patient discharged' : 'Booking cancelled');
+          await api.delete(`bed-bookings/${b.id}/discharge-request`);
+          done('Discharge request withdrawn');
         } catch (err: unknown) {
-          void message.error(getErrorMessage(err, `Failed to ${action} the booking.`));
+          void message.error(getErrorMessage(err, 'Failed to withdraw the discharge request.'));
         }
-        setViewing(null);
-        await refresh();
       },
     });
   };
 
-  // Only an active booking can be changed, discharged or cancelled.
-  const isActive = (b: BedBooking) => b.booking_status === 'Active';
-  const mayUpdate = (b: BedBooking) => isActive(b) && canUpdate('BED_BOOKINGS');
-  const mayCancel = (b: BedBooking) => isActive(b) && canDelete('BED_BOOKINGS');
+  /** The next steps allowed for an admission, as [icon, label, run, tone]. */
+  function stepsOf(b: BedBooking) {
+    const steps: {
+      key: string;
+      icon: typeof Eye;
+      title: string;
+      label: string;
+      tone: 'blue' | 'green' | 'red';
+      run: () => void;
+    }[] = [];
+    const who = b.patient_name;
+    if (b.booking_status === 'Requested') {
+      if (mayUpdate) {
+        steps.push({
+          key: 'admit',
+          icon: UserPlus,
+          title: 'Admit',
+          label: `Admit ${who}`,
+          tone: 'green',
+          run: () => act('admit', b),
+        });
+      }
+      if (mayCancel) {
+        steps.push({
+          key: 'cancel',
+          icon: Ban,
+          title: 'Cancel',
+          label: `Cancel admission request of ${who}`,
+          tone: 'red',
+          run: () => act('cancel', b),
+        });
+      }
+    }
+    if (inBed(b) && mayUpdate) {
+      steps.push({
+        key: 'transfer',
+        icon: ArrowRightLeft,
+        title: 'Transfer',
+        label: `Transfer ${who}`,
+        tone: 'blue',
+        run: () => act('transfer', b),
+      });
+      if (b.booking_status === 'Active') {
+        steps.push({
+          key: 'request',
+          icon: ClipboardList,
+          title: 'Request discharge',
+          label: `Request discharge of ${who}`,
+          tone: 'blue',
+          run: () => act('discharge-request', b),
+        });
+      } else {
+        steps.push({
+          key: 'withdraw',
+          icon: Undo2,
+          title: 'Withdraw discharge request',
+          label: `Withdraw discharge request of ${who}`,
+          tone: 'blue',
+          run: () => withdraw(b),
+        });
+        steps.push({
+          key: 'discharge',
+          icon: LogOut,
+          title: 'Discharge',
+          label: `Discharge ${who}`,
+          tone: 'green',
+          run: () => act('discharge', b),
+        });
+      }
+    }
+    return steps;
+  }
 
-  const closeActions = (b: BedBooking) => (
-    <span className="inline-flex items-center gap-1">
-      {mayUpdate(b) && (
-        <RecordAction
-          icon={LogOut}
-          label={`Discharge ${b.patient_name}`}
-          text="Discharge"
-          iconClassName="text-emerald-600"
-          onClick={() => close(b, 'discharge')}
-        />
+  const rowSteps = (b: BedBooking) =>
+    stepsOf(b).map((s) => (
+      <RowAction
+        key={s.key}
+        label={s.label}
+        title={s.title}
+        icon={s.icon}
+        tone={s.tone}
+        onClick={s.run}
+      />
+    ));
+
+  const drawerActions = (b: BedBooking): ReactNode => (
+    <>
+      {inBed(b) && mayCancel && (
+        <button
+          type="button"
+          className="ui-btn ui-btn-subtle"
+          onClick={() => act('cancel-admission', b)}
+        >
+          <Ban size={13} aria-hidden="true" /> Cancel admission
+        </button>
       )}
-      {mayCancel(b) && (
-        <RecordAction
-          icon={Ban}
-          label={`Cancel booking of ${b.patient_name}`}
-          text="Cancel"
-          iconClassName="text-rose-600"
-          onClick={() => close(b, 'cancel')}
-        />
+      {open(b) && mayUpdate && (
+        <button
+          type="button"
+          className="ui-btn ui-btn-neutral"
+          onClick={() => {
+            setEditing({ booking: b });
+            setViewingId(null);
+          }}
+        >
+          <Pencil size={13} aria-hidden="true" /> Edit
+        </button>
       )}
-    </span>
+      {stepsOf(b).map((s, i, all) => (
+        <button
+          key={s.key}
+          type="button"
+          className={i === all.length - 1 ? 'ui-btn ui-btn-primary' : 'ui-btn ui-btn-neutral'}
+          onClick={s.run}
+        >
+          <s.icon size={13} aria-hidden="true" /> {s.title}
+        </button>
+      ))}
+    </>
   );
 
   const columns: Column<BedBooking>[] = [
+    {
+      id: 'admission_number',
+      header: 'Admission No.',
+      hideable: false,
+      sort: (b) => b.admission_number ?? '',
+      exportAs: [{ header: 'Admission Number', value: (b) => b.admission_number }],
+      cell: (b) =>
+        b.admission_number ? (
+          <span className="font-mono text-[13px] font-semibold whitespace-nowrap text-slate-800">
+            {b.admission_number}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400 italic">Not numbered</span>
+        ),
+    },
     {
       id: 'patient_name',
       header: 'Patient',
@@ -198,72 +356,99 @@ export default function BedBookingsPage() {
           name={b.patient_name}
           {...(b.patient_code ? { code: b.patient_code } : {})}
           codeLabel="patient code"
-          sub="No patient code"
-          onOpen={() => setViewing(b)}
-        />
-      ),
-    },
-    {
-      id: 'room_bed',
-      header: 'Room & bed',
-      group: 'allocation',
-      sort: (b) => `${b.room_number}-${b.bed_number}`.toLowerCase(),
-      exportAs: [
-        { header: 'Room', value: roomLabel },
-        { header: 'Bed', value: (b) => b.bed_number },
-        { header: 'Room Type', value: (b) => b.room_type },
-      ],
-      cell: (b) => (
-        <TwoLineCell
-          main={`Room ${b.room_number} · Bed ${b.bed_number}`}
-          sub={[b.room_name, b.room_type].filter(Boolean).join(' · ')}
+          sub={b.patient_phone ?? 'No patient code'}
+          onOpen={() => setViewingId(b.id)}
         />
       ),
     },
     {
       id: 'location',
-      header: 'Hospital & branch',
+      header: 'Ward, room & bed',
       group: 'allocation',
-      hideBelow: 'xl',
-      sort: (b) => (b.hospital_name ?? '').toLowerCase(),
+      sort: (b) => placeLabel(b).toLowerCase(),
       exportAs: [
-        { header: 'Hospital', value: (b) => b.hospital_name },
-        { header: 'Branch', value: (b) => b.branch_name },
+        { header: 'Ward', value: (b) => b.ward_name },
+        { header: 'Room', value: (b) => b.room_number },
+        { header: 'Bed', value: (b) => b.bed_number },
+        { header: 'Bed Type', value: (b) => b.bed_type },
       ],
-      cell: (b) => <TwoLineCell main={filled(b.hospital_name) ?? 'Unknown'} sub={b.branch_name} />,
+      cell: (b) =>
+        b.bed_number ? (
+          <TwoLineCell
+            main={`Room ${b.room_number} · Bed ${b.bed_number}`}
+            sub={[b.ward_name ?? 'No ward', b.bed_type].filter(Boolean).join(' · ')}
+          />
+        ) : (
+          <TwoLineCell main={null} empty="No bed yet" sub={b.branch_name} />
+        ),
     },
     {
       id: 'admission_date',
-      header: 'Admitted',
+      header: 'Admission',
       group: 'stay',
       hideBelow: 'md',
       sort: (b) => new Date(b.admission_date).getTime(),
-      exportValue: (b) => formatExportDate(b.admission_date, true),
-      cell: (b) => <TwoLineCell main={formatDateTime(b.admission_date)} sub={stayNote(b)} />,
+      exportAs: [
+        { header: 'Admission Date', value: (b) => formatExportDate(b.admission_date, true) },
+        { header: 'Admission Type', value: (b) => b.admission_type },
+        { header: 'Admission Reason', value: (b) => b.admission_reason },
+      ],
+      cell: (b) => (
+        <TwoLineCell
+          main={formatDateTime(b.admission_date)}
+          sub={[b.admission_type, stayNote(b)].filter(Boolean).join(' · ')}
+        />
+      ),
     },
     {
-      id: 'discharge_date',
-      header: 'Discharged',
+      id: 'doctor',
+      header: 'Doctor & department',
       group: 'stay',
       hideBelow: 'lg',
-      sort: (b) => (b.discharge_date ? new Date(b.discharge_date).getTime() : 0),
-      exportValue: (b) => formatExportDate(b.discharge_date, true),
+      sort: (b) => (b.attending_doctor_name ?? '').toLowerCase(),
+      exportAs: [
+        { header: 'Attending Doctor', value: (b) => b.attending_doctor_name },
+        { header: 'Department', value: (b) => b.department },
+      ],
+      cell: (b) => (
+        <TwoLineCell main={b.attending_doctor_name} empty="No doctor set" sub={b.department} />
+      ),
+    },
+    {
+      id: 'discharge',
+      header: 'Discharge',
+      group: 'stay',
+      hideBelow: 'xl',
+      sort: (b) => new Date(b.discharge_date ?? b.discharge_planned_date ?? 0).getTime(),
+      exportAs: [
+        {
+          header: 'Planned Discharge',
+          value: (b) => formatExportDate(b.discharge_planned_date, true),
+        },
+        { header: 'Discharge Date', value: (b) => formatExportDate(b.discharge_date, true) },
+      ],
       cell: (b) =>
-        b.discharge_date ? formatDateTime(b.discharge_date) : <span className="ui-muted">—</span>,
+        b.discharge_date ? (
+          <TwoLineCell main={formatDateTime(b.discharge_date)} sub="Discharged" />
+        ) : b.discharge_planned_date ? (
+          <TwoLineCell main={formatDateTime(b.discharge_planned_date)} sub="Planned" />
+        ) : (
+          <span className="ui-muted">—</span>
+        ),
     },
     {
       id: 'booking_status',
       header: 'Status',
       group: 'stay',
       sort: (b) => BOOKING_STATUSES.indexOf(b.booking_status),
-      exportValue: (b) => b.booking_status,
+      exportValue: (b) => BOOKING_STATUS_LABEL[b.booking_status],
       cell: (b) => <StatusBadge status={b.booking_status} />,
     },
     {
       id: 'activity',
       header: 'Last activity',
       group: 'stay',
-      hideBelow: 'xl',
+      hideBelow: '2xl',
       sort: (b) => new Date(b.updated_at || b.created_at).getTime(),
       export: false,
       cell: (b) => <ActivityCell {...lastActivity(b)} />,
@@ -279,59 +464,72 @@ export default function BedBookingsPage() {
         columnGroups={COLUMN_GROUPS}
         summary={
           resource.error && !resource.syncedAt ? null : (
-            <StatStrip label="Bed booking summary" items={stats} loading={!resource.syncedAt} />
+            <StatStrip label="Admission summary" items={stats} loading={!resource.syncedAt} />
           )
         }
         title="Bed Booking"
-        subtitle="Admit patients to beds, discharge them and cancel bookings."
+        subtitle="Admit patients, allocate and transfer beds, and discharge them."
         icon={ClipboardList}
-        noun="booking"
-        nounPlural="bookings"
+        noun="admission"
+        nounPlural="admissions"
         resource={resource}
-        searchPlaceholder="Search patient, phone, room, bed…"
+        tabs={tabs}
+        activeTab={queue}
+        onTabChange={setQueue}
+        tabFilter={(b, tab) =>
+          QUEUES.find((q) => q.id === tab)?.statuses.includes(b.booking_status) ?? true
+        }
+        searchPlaceholder="Search admission no., patient, phone, ward, room, bed, doctor…"
         searchFields={(b) => [
+          b.admission_number,
           b.patient_name,
           b.patient_code,
           b.patient_phone,
+          b.ward_name,
           b.room_number,
           b.room_name,
           b.bed_number,
+          b.attending_doctor_name,
+          b.assigned_nurse_name,
+          b.department,
+          b.admission_reason,
           b.branch_name,
-          b.hospital_name,
           b.remarks,
         ]}
         facets={FACETS}
         dateOf={(b) => b.admission_date}
         dateLabel="Admitted"
         columns={columns}
-        createLabel="Add Booking"
-        onCreate={() => setEditing({ booking: null })}
-        nameOf={(b) => `booking of ${b.patient_name}`}
+        {...(canCreate('BED_BOOKINGS')
+          ? { createLabel: 'Admit Patient', onCreate: () => setEditing({ booking: null }) }
+          : {})}
+        nameOf={(b) => `admission of ${b.patient_name}`}
         view="own"
         rowActions={(b) => (
           <>
             <RowAction
-              label={`View booking of ${b.patient_name}`}
+              label={`View admission of ${b.patient_name}`}
               title="View"
               icon={Eye}
-              onClick={() => setViewing(b)}
+              onClick={() => setViewingId(b.id)}
             />
-            {mayUpdate(b) && (
+            {open(b) && mayUpdate && (
               <RowAction
-                label={`Edit booking of ${b.patient_name}`}
+                label={`Edit admission of ${b.patient_name}`}
                 title="Edit"
                 icon={Pencil}
                 onClick={() => setEditing({ booking: b })}
               />
             )}
-            {closeActions(b)}
+            {rowSteps(b)}
           </>
         )}
-        onRowClick={setViewing}
-        activeId={viewing?.id ?? null}
-        minTableWidth={900}
+        onRowClick={(b) => setViewingId(b.id)}
+        activeId={viewingId}
+        minTableWidth={1080}
         enableDesktopCardView
         desktopViewModePlacement="header"
+        emptyTitle={`No patients in ${QUEUES.find((q) => q.id === queue)?.label ?? 'the list'}`}
         renderMobileCard={(b) => (
           <RecordCard
             key={b.id}
@@ -342,25 +540,45 @@ export default function BedBookingsPage() {
             codeLabel="patient code"
             sub={b.patient_phone}
             badge={<StatusBadge status={b.booking_status} />}
-            isActive={viewing?.id === b.id}
-            onOpen={() => setViewing(b)}
+            isActive={viewingId === b.id}
+            onOpen={() => setViewingId(b.id)}
             details={[
-              { label: 'Room', value: `Room ${roomLabel(b)}`, sub: b.room_type },
-              { label: 'Bed', value: b.bed_number, sub: b.bed_type ?? undefined },
-              { label: 'Admitted', value: formatDateTime(b.admission_date), sub: stayNote(b) },
+              { label: 'Location', value: placeLabel(b), sub: b.bed_type ?? undefined },
               {
-                label: 'Discharged',
-                value: b.discharge_date ? formatDateTime(b.discharge_date) : '—',
+                label: 'Admission',
+                value: formatDateTime(b.admission_date),
+                sub: [b.admission_type, stayNote(b)].filter(Boolean).join(' · '),
+              },
+              {
+                label: 'Doctor',
+                value: b.attending_doctor_name ?? 'Not set',
+                sub: b.department ?? undefined,
+              },
+              {
+                label: 'Discharge',
+                value: b.discharge_date
+                  ? formatDateTime(b.discharge_date)
+                  : b.discharge_planned_date
+                    ? `Planned ${formatDateTime(b.discharge_planned_date)}`
+                    : '—',
               },
             ]}
             footer={`${lastActivity(b).label} ${lastActivity(b).when}`}
             actions={
               <CardActions
-                name={`booking of ${b.patient_name}`}
-                onView={() => setViewing(b)}
-                onEdit={mayUpdate(b) ? () => setEditing({ booking: b }) : undefined}
+                name={`admission of ${b.patient_name}`}
+                onView={() => setViewingId(b.id)}
+                onEdit={open(b) && mayUpdate ? () => setEditing({ booking: b }) : undefined}
               >
-                {closeActions(b)}
+                {stepsOf(b).map((s) => (
+                  <RecordAction
+                    key={s.key}
+                    icon={s.icon}
+                    label={s.label}
+                    text={s.title}
+                    onClick={s.run}
+                  />
+                ))}
               </CardActions>
             }
           />
@@ -370,17 +588,8 @@ export default function BedBookingsPage() {
       {viewing && (
         <BookingDrawer
           booking={viewing}
-          onClose={() => setViewing(null)}
-          onEdit={
-            mayUpdate(viewing)
-              ? () => {
-                  setEditing({ booking: viewing });
-                  setViewing(null);
-                }
-              : undefined
-          }
-          onDischarge={mayUpdate(viewing) ? () => close(viewing, 'discharge') : undefined}
-          onCancel={mayCancel(viewing) ? () => close(viewing, 'cancel') : undefined}
+          onClose={() => setViewingId(null)}
+          actions={drawerActions(viewing)}
         />
       )}
 
@@ -388,11 +597,16 @@ export default function BedBookingsPage() {
         <BedBookingModal
           booking={editing.booking}
           onClose={() => setEditing(null)}
-          onSaved={() => {
-            void message.success(editing.booking ? 'Booking updated' : 'Bed booked');
-            setEditing(null);
-            void refresh();
-          }}
+          onSaved={done}
+        />
+      )}
+
+      {acting && (
+        <BookingActionDrawer
+          action={acting.action}
+          booking={acting.booking}
+          onClose={() => setActing(null)}
+          onDone={done}
         />
       )}
     </>
