@@ -132,18 +132,6 @@ function defaultExportValue(item: unknown, id: string): string {
   return text(val);
 }
 
-/**
- * Rejection reason for an `onDelete` handler whose own (second) confirmation the
- * user cancelled. DataView then treats that row as untouched: no "deleted" toast,
- * no error toast, no refresh, and the selection is kept.
- */
-export class DeleteCancelledError extends Error {
-  constructor() {
-    super('Delete cancelled');
-    this.name = 'DeleteCancelledError';
-  }
-}
-
 /** Tailwind classes per breakpoint (literal strings so Tailwind generates them). */
 const HIDE_BELOW_CLASS = {
   md: 'hidden md:table-cell',
@@ -789,11 +777,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     deleteInFlight.current = true;
     try {
       const results = await Promise.allSettled(targets.map((t) => onDelete(t)));
-      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-      // A handler whose own confirmation was cancelled did not delete anything.
-      const cancelled = rejected.filter((r) => r.reason instanceof DeleteCancelledError).length;
-      const failed = rejected.filter((r) => !(r.reason instanceof DeleteCancelledError));
-      const done = targets.length - rejected.length;
+      const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      const done = targets.length - failed.length;
 
       if (done > 0) {
         const firstSuccess = results.find(
@@ -813,7 +798,6 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         void message.error(getErrorMessage(failed[0].reason, `Failed to delete ${noun}.`));
       }
       setPendingDelete(null);
-      if (cancelled === targets.length) return; // nothing changed: keep selection, skip refresh
       setSelected(new Set());
       await refresh();
     } finally {
@@ -1057,7 +1041,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       );
 
     const dateInputClass = inSheet
-      ? 'h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer'
+      ? 'h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-[13px] text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer'
       : 'bg-transparent text-xs text-slate-700 outline-none flex-1 min-w-0 cursor-pointer';
 
     return (
@@ -2247,10 +2231,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                 </>
               ) : (
                 <>The selected {nounPlural} will be permanently removed.</>
-              )}{' '}
-              {deleteWarning ?? 'This cannot be undone.'}
+              )}
             </>
           }
+          warning={deleteWarning ?? 'This cannot be undone.'}
           onClose={() => setPendingDelete(null)}
           onConfirm={() => (pendingDelete ? runDelete(pendingDelete) : undefined)}
         />

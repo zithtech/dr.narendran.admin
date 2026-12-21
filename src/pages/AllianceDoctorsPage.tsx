@@ -15,6 +15,7 @@ import {
 import { PatientContactCell } from '../components/PatientListParts';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
+import { ConfirmDialog } from '../components/ui/Modal';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
@@ -70,7 +71,8 @@ export default function AllianceDoctorsPage() {
     [resource.server, resource.syncedAt],
   );
   const isPhone = useIsBelow('md');
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
+  const [doctorToDelete, setDoctorToDelete] = useState<AllianceDoctor | null>(null);
   const { canCreate, canUpdate, canDelete, canManage } = usePermission();
 
   const isCreatable = canCreate('ALLIANCE_DOCTORS', ['DOCTORS', 'HOSPITALS']);
@@ -112,27 +114,17 @@ export default function AllianceDoctorsPage() {
     return res;
   };
 
-  const handleDelete = (d: AllianceDoctor): Promise<void> => {
-    return new Promise((resolve) => {
-      modal.confirm({
-        title: `Delete Alliance Doctor ${d.name}?`,
-        content: `Are you sure you want to remove Dr. ${d.name} from alliances? This action cannot be undone.`,
-        okText: 'Delete',
-        okType: 'danger',
-        onOk: async () => {
-          try {
-            await performDelete(d);
-            void message.success('Alliance doctor deleted successfully');
-            void resource.refresh();
-            resolve();
-          } catch (err: unknown) {
-            void message.error(getErrorMessage(err, 'Failed to delete alliance doctor'));
-            resolve();
-          }
-        },
-        onCancel: () => resolve(),
-      });
-    });
+  const confirmDelete = async () => {
+    if (!doctorToDelete) return;
+    try {
+      await performDelete(doctorToDelete);
+      void message.success('Alliance doctor deleted successfully');
+      void resource.refresh();
+    } catch (err: unknown) {
+      void message.error(getErrorMessage(err, 'Failed to delete alliance doctor'));
+    } finally {
+      setDoctorToDelete(null);
+    }
   };
 
   const columns: Column<AllianceDoctor>[] = [
@@ -329,11 +321,23 @@ export default function AllianceDoctorsPage() {
           setSelectedDoctor(null);
         }}
         onEdit={openEditor}
-        onDelete={(d) => {
-          void handleDelete(d);
-        }}
+        onDelete={setDoctorToDelete}
         isEditable={isUpdatable}
         isDeletable={isDeletable}
+      />
+
+      {/* After the drawer: Esc then closes only this popup. */}
+      <ConfirmDialog
+        open={doctorToDelete !== null}
+        title="Delete alliance doctor?"
+        message={
+          <>
+            <strong>{doctorToDelete?.name}</strong> will be removed from alliances.
+          </>
+        }
+        warning="This cannot be undone."
+        onConfirm={confirmDelete}
+        onClose={() => setDoctorToDelete(null)}
       />
 
       <AllianceSettingsDrawer

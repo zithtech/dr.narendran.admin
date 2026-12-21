@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
 import RoleModal, { type Role } from '../components/RoleModal';
-import { type Column, DataView, DeleteCancelledError, type Facet } from '../components/ui/DataView';
+import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
@@ -80,7 +80,7 @@ export default function Roles() {
     [resource.server, resource.syncedAt],
   );
 
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
   const isCreatable = canCreate('ROLES');
   const isUpdatable = canUpdate('ROLES');
@@ -94,26 +94,11 @@ export default function Roles() {
     setIsModalOpen(true);
   };
 
-  // DataView reports the result, so a cancelled or failed delete must reject.
-  const deleteRole = (r: Role) =>
-    new Promise<void>((resolve, reject) => {
-      modal.confirm({
-        title: `Delete Role: ${r.name}`,
-        content: 'Are you sure you want to delete this role?',
-        okText: 'Delete',
-        okType: 'danger',
-        onOk: async () => {
-          try {
-            await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
-            window.dispatchEvent(new Event('rbac-roles-changed'));
-            resolve();
-          } catch (err: unknown) {
-            reject(err instanceof Error ? err : new Error('Failed to delete role'));
-          }
-        },
-        onCancel: () => reject(new DeleteCancelledError()),
-      });
-    });
+  // DataView asks first and reports the result.
+  const deleteRole = async (r: Role) => {
+    await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
+    window.dispatchEvent(new Event('rbac-roles-changed'));
+  };
 
   const columns: Column<RoleRow>[] = [
     {

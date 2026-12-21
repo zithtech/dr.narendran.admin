@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { CalendarClock, CalendarDays, Clock, Eye, FileText, XCircle } from 'lucide-react';
+import { CalendarClock, CalendarDays, CalendarX, Clock, Eye, FileText, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -356,6 +356,7 @@ export default function PatientAppointmentsPage() {
       <ConfirmDialog
         open={cancelTarget !== null}
         title="Cancel Appointment"
+        icon={<CalendarX size={18} />}
         message={
           cancelTarget
             ? `Are you sure you want to cancel your appointment with ${

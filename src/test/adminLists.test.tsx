@@ -281,7 +281,7 @@ describe('Administration lists', () => {
     expect(screen.queryByText('Delete Staff Member')).not.toBeInTheDocument();
   });
 
-  it('Roles: describes the access and does not report a cancelled delete as done', async () => {
+  it('Roles: describes the access and asks once before deleting', async () => {
     serve({ 'rbac/roles': ROLES });
     renderWithProviders(<Roles />);
     const row = (await screen.findByText('RECEPTION')).closest('tr');
@@ -289,15 +289,18 @@ describe('Administration lists', () => {
     expect(row).toHaveTextContent('Can change 1');
     expect(screen.getByText('Full system access')).toBeInTheDocument();
 
-    fireEvent.click(within(row!).getByRole('button', { name: /Delete/ }));
-    fireEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: /Delete/ }),
-    );
-    const second = await screen.findByText('Are you sure you want to delete this role?');
-    const popup = second.closest<HTMLElement>('.ant-modal-container, .ant-modal-content');
-    fireEvent.click(within(popup!).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByText(/Deleting/)).not.toBeInTheDocument());
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+    const askToDelete = async () => {
+      fireEvent.click(within(row!).getByRole('button', { name: /Delete/ }));
+      return within(await screen.findByRole('dialog', { name: 'Delete role?' }));
+    };
+    fireEvent.click((await askToDelete()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.delete).not.toHaveBeenCalled();
-    expect(screen.queryByText('Role deleted')).not.toBeInTheDocument();
+
+    fireEvent.click((await askToDelete()).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Role deleted')).toBeInTheDocument();
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith('rbac/roles/RECEPTION');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
