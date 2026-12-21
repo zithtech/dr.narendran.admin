@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import api from '../utils/api';
+import { clearMediaTokens } from '../utils/mediaAuth';
 import { isPatientRole, usePermission } from '../context/PermissionContext';
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
@@ -410,6 +411,7 @@ export default function SidebarLayout() {
       // ignore
     }
     localStorage.removeItem('adminToken');
+    clearMediaTokens('admin');
     localStorage.removeItem('adminUsername');
     localStorage.removeItem('adminRole');
     localStorage.removeItem('adminUserId');

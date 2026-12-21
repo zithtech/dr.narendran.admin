@@ -3,9 +3,10 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 
 import ClientPortalLayout, { ClientPermissionGate } from './components/ClientPortalLayout';
 import LabClientLayout from './components/LabClientLayout';
+import { MediaTokenGate } from './components/MediaTokenGate';
 import PatientPortalLayout from './components/PatientPortalLayout';
 import SidebarLayout from './components/SidebarLayout';
-import { isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
+import { HomeRoute, isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
 import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsPage';
 import NotificationsPage from './features/notifications/pages/NotificationsPage';
@@ -87,11 +88,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 /** Patients land on their dedicated dashboard rather than the staff overview. */
-function HomeDashboardRoute() {
+function HomeDashboardRoute({ children }: { children: React.ReactNode }) {
   if (isPatientRole(localStorage.getItem('adminRole'))) {
     return <Navigate to="/patient/dashboard" replace />;
   }
-  return <DashboardOverviewPage />;
+  return <>{children}</>;
 }
 
 /**
@@ -159,6 +160,7 @@ function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <BrowserRouter>
+      <MediaTokenGate>
       <Routes>
         {/* Admin Portal Authentication */}
         <Route path="/login" element={<Login />} />
@@ -268,6 +270,14 @@ function App() {
           />
           {/* The patient's own admissions, like the profile, need no module permission. */}
           <Route path="admission" element={<PatientAdmissionPage />} />
+          <Route
+            path="chat"
+            element={
+              <ModuleRouteGuard module="CHAT" title="Patient Chat">
+                <ChatPage />
+              </ModuleRouteGuard>
+            }
+          />
           {/* Everyone signed in sees their own notifications; no module permission needed. */}
           <Route path="notifications" element={<NotificationsPage />} />
         </Route>
@@ -281,8 +291,26 @@ function App() {
           }
         >
           {/* Dashboard Module */}
-          <Route path="/" element={<HomeDashboardRoute />} />
-          <Route path="/dashboard" element={<HomeDashboardRoute />} />
+          <Route
+            path="/"
+            element={
+              <HomeDashboardRoute>
+                <HomeRoute>
+                  <DashboardOverviewPage />
+                </HomeRoute>
+              </HomeDashboardRoute>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <HomeDashboardRoute>
+                <ModuleRouteGuard module="DASHBOARD" title="Dashboard">
+                  <DashboardOverviewPage />
+                </ModuleRouteGuard>
+              </HomeDashboardRoute>
+            }
+          />
 
           {/* Network Modules */}
           <Route
@@ -625,8 +653,22 @@ function App() {
               </ModuleRouteGuard>
             }
           />
-          <Route path="/my-attendance" element={<StaffAttendancePage />} />
-          <Route path="/staff/attendance" element={<StaffAttendancePage />} />
+          <Route
+            path="/my-attendance"
+            element={
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+                <StaffAttendancePage />
+              </ModuleRouteGuard>
+            }
+          />
+          <Route
+            path="/staff/attendance"
+            element={
+              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+                <StaffAttendancePage />
+              </ModuleRouteGuard>
+            }
+          />
           <Route
             path="/roles"
             element={
@@ -726,6 +768,7 @@ function App() {
           />
         </Route>
       </Routes>
+      </MediaTokenGate>
     </BrowserRouter>
   );
 }

@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import { initials, toneFor } from '../../lib/format';
 import { toApiUrl } from '../../utils/doctorAvatar';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 /**
  * Joins class names, dropping falsy ones. Use this instead of `${cond ? ' x' : ''}`
@@ -24,6 +25,7 @@ export function Avatar({
   const [imgSrc, setImgSrc] = useState<string | null>(null);
   const [triedProxy, setTriedProxy] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const mediaToken = useMediaToken();
 
   useEffect(() => {
     if (!src?.trim()) {
@@ -51,7 +53,7 @@ export function Avatar({
       setTriedProxy(false);
     }
     setHasError(false);
-  }, [src]);
+  }, [src, mediaToken]);
 
   const handleError = () => {
     // If direct load fails (CORS, blocked referrer, forbidden), try via backend proxy

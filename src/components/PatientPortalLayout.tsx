@@ -5,6 +5,7 @@ import { usePermission } from '../context/PermissionContext';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import api from '../utils/api';
+import { clearMediaTokens } from '../utils/mediaAuth';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
   buildPatientNavCategories,
@@ -160,6 +161,7 @@ export default function PatientPortalLayout() {
 
   const handleLogout = () => {
     localStorage.removeItem('adminToken');
+    clearMediaTokens('admin');
     localStorage.removeItem('adminUsername');
     localStorage.removeItem('adminRole');
     localStorage.removeItem('adminUserId');

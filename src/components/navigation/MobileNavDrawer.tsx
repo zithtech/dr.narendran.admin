@@ -5,6 +5,8 @@ import brandLogoImg from '../../assets/brand-logo.png';
 import { getMediaProxyUrl } from '../../utils/mediaProxy';
 import type { NavCategory, NavModule } from './navigationConfig';
 import { SidebarNavList } from './SidebarNavList';
+import { useImageFailure } from '../../hooks/useImageFailure';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 export interface MobileNavDrawerProps {
   isOpen: boolean;
@@ -38,7 +40,6 @@ export function MobileNavDrawer({
   brandLastName,
   brandLogoUrl,
 }: MobileNavDrawerProps) {
-  const [logoError, setLogoError] = React.useState<boolean>(false);
 
   const firstName =
     brandFirstName && brandFirstName.trim()
@@ -55,11 +56,9 @@ export function MobileNavDrawer({
       ? brandLogoUrl
       : localStorage.getItem('adminLogoUrl') || '';
 
-  React.useEffect(() => {
-    setLogoError(false);
-  }, [logoUrl]);
-
-  const proxiedLogo = React.useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl]);
+  const mediaToken = useMediaToken();
+  const proxiedLogo = React.useMemo(() => getMediaProxyUrl(logoUrl), [logoUrl, mediaToken]);
+  const { failed: logoFailed, onImageError } = useImageFailure(proxiedLogo);
 
   if (!isOpen) return null;
 
@@ -93,10 +92,10 @@ export function MobileNavDrawer({
         <div className="ui-mobile-drawer-header">
           <div className="ui-sidebar-brand" style={{ padding: 0, height: 'auto', minHeight: 'unset' }}>
             <img
-              src={proxiedLogo && !logoError ? proxiedLogo : brandLogoImg}
+              src={proxiedLogo && !logoFailed ? proxiedLogo : brandLogoImg}
               alt="Hospital Logo"
               className="w-12 h-12 object-contain shrink-0"
-              onError={() => setLogoError(true)}
+              onError={onImageError}
             />
             <div className="ui-sidebar-brand-text">
               <span className="ui-sidebar-brand-name" title={firstName}>

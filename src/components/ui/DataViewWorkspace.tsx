@@ -132,8 +132,13 @@ export interface ToolbarPopoverProps {
   /** Highlights the trigger, e.g. while filters are applied. */
   active?: boolean;
   width: number;
+  /** Keeps the label and badge on phones, where other triggers show only their icon. */
+  labelOnPhones?: boolean;
   children: (close: () => void) => ReactNode;
 }
+
+/** Height a panel needs to show its header, list and footer. */
+const PHONE_PANEL_HEIGHT = 490;
 
 /**
  * Toolbar button that opens a panel under it. The panel is portalled so the
@@ -145,6 +150,7 @@ export function ToolbarPopover({
   badge,
   active = false,
   width,
+  labelOnPhones = false,
   children,
 }: ToolbarPopoverProps) {
   const [open, setOpen] = useState(false);
@@ -164,7 +170,12 @@ export function ToolbarPopover({
       setIsTeal(trigger.closest('.ui-theme-teal') !== null);
       const gutter = 8;
       const panelWidth = Math.min(width, window.innerWidth - gutter * 2);
-      const top = rect.bottom + 4;
+      const below = rect.bottom + 4;
+      // Phones: little room is left under the toolbar, so the panel moves up over it.
+      const top =
+        window.innerWidth < 768
+          ? Math.max(gutter, Math.min(below, window.innerHeight - PHONE_PANEL_HEIGHT - gutter))
+          : below;
       setPosition({
         top,
         left: Math.max(gutter, Math.min(rect.left, window.innerWidth - panelWidth - gutter)),
@@ -221,6 +232,7 @@ export function ToolbarPopover({
         aria-controls={open ? panelId : undefined}
         className={cx(
           'ui-tap inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
+          labelOnPhones && 'max-md:h-10',
           active || open
             ? 'border-blue-200 bg-blue-50 text-blue-700'
             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
@@ -228,11 +240,12 @@ export function ToolbarPopover({
       >
         <Icon size={13} aria-hidden="true" />
         {/* Phones: icon only, so the search box keeps its width. */}
-        <span className="max-md:sr-only">{label}</span>
+        <span className={cx(!labelOnPhones && 'max-md:sr-only')}>{label}</span>
         {badge !== undefined && (
           <span
             className={cx(
-              'rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums max-md:hidden',
+              'rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums',
+              !labelOnPhones && 'max-md:hidden',
               active ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600',
             )}
           >
@@ -241,7 +254,11 @@ export function ToolbarPopover({
         )}
         <ChevronDown
           size={12}
-          className={cx('text-slate-400 transition-transform max-md:hidden', open && 'rotate-180')}
+          className={cx(
+            'text-slate-400 transition-transform',
+            !labelOnPhones && 'max-md:hidden',
+            open && 'rotate-180',
+          )}
           aria-hidden="true"
         />
       </button>

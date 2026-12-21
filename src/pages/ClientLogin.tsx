@@ -11,6 +11,7 @@ import { Alert } from '../components/ui/primitives';
 import api from '../utils/api';
 import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
+import { clearMediaTokens } from '../utils/mediaAuth';
 
 export default function ClientLogin() {
   const navigate = useNavigate();
@@ -76,6 +77,8 @@ export default function ClientLogin() {
       localStorage.removeItem('clientPortalUser');
       localStorage.removeItem('clientPortalRole');
       localStorage.removeItem('clientPortalData');
+      clearMediaTokens('partner');
+      clearMediaTokens('lab');
       localStorage.setItem('labClientToken', token);
       localStorage.setItem('labClientUser', JSON.stringify(user));
       localStorage.setItem('labClientLab', JSON.stringify(lab));
@@ -99,6 +102,8 @@ export default function ClientLogin() {
         localStorage.removeItem('labClientToken');
         localStorage.removeItem('labClientUser');
         localStorage.removeItem('labClientLab');
+        clearMediaTokens('lab');
+        clearMediaTokens('partner');
         localStorage.setItem('clientPortalToken', token);
         localStorage.setItem('clientPortalUser', email || cleanUsername);
         localStorage.setItem('clientPortalRole', role || 'Client');

@@ -1096,6 +1096,61 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
             background: linear-gradient(135deg, var(--color-blue-700) 0%, var(--color-blue-800) 100%) !important;
             box-shadow: 0 4px 12px color-mix(in srgb, var(--color-blue-600) 36%, transparent) !important;
           }
+          @media (max-width: 639.98px) {
+            .staff-create-drawer-modal .ui-modal-head {
+              padding: 14px 16px;
+            }
+            .staff-create-drawer-modal .ui-modal-body {
+              padding: 12px;
+              gap: 12px;
+            }
+            .staff-section-card {
+              padding: 16px 14px;
+              gap: 16px;
+            }
+            /* One field per row: side-by-side fields were cramped on phones. */
+            .staff-create-drawer-modal .staff-field-grid {
+              grid-template-columns: minmax(0, 1fr) !important;
+              gap: 14px !important;
+            }
+            /* 16px stops iOS zooming into a field on focus; 44px is a comfortable tap target. */
+            .staff-create-drawer-modal .ui-input {
+              height: 44px;
+              font-size: 16px;
+            }
+            .staff-create-drawer-modal textarea.ui-input {
+              height: auto;
+            }
+            .staff-create-drawer-modal input[type='date'].ui-input {
+              min-width: 0;
+              width: 100%;
+              -webkit-appearance: none;
+              appearance: none;
+            }
+            .staff-create-drawer-modal .staff-status-row {
+              flex-direction: column;
+            }
+            .staff-create-drawer-modal .staff-modal-foot {
+              flex-wrap: wrap;
+              gap: 8px;
+              padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+            }
+            .staff-create-drawer-modal .staff-foot-note {
+              width: 100%;
+              text-align: center;
+            }
+            .staff-create-drawer-modal .staff-foot-actions {
+              width: 100%;
+              display: grid !important;
+              grid-template-columns: 1fr 1fr;
+              gap: 8px !important;
+            }
+            .staff-create-drawer-modal .staff-foot-actions > button {
+              height: 44px !important;
+              justify-content: center;
+              white-space: nowrap;
+            }
+          }
         `}</style>
           <div className="ui-modal-body">
             {error && <Alert>{error}</Alert>}
@@ -1113,7 +1168,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div className="staff-field-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                 <div>
                   <label htmlFor="staff-full-name" style={{ fontSize: 12, fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', marginBottom: 5 }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -1188,7 +1243,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div className="staff-field-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                 <div>
                   <label htmlFor="staff-email" style={{ fontSize: 12, fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', marginBottom: 5 }}>
                     <span>Email Address</span>                  </label>
@@ -1272,6 +1327,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div
+                    className="staff-field-grid"
                     style={{
                       display: 'grid',
                       gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
@@ -1366,6 +1422,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                   </div>
 
                   <div
+                    className="staff-field-grid"
                     style={{
                       display: 'grid',
                       gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
@@ -1584,7 +1641,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div className="staff-field-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                 <div>
                   <label htmlFor="staff-hospital" style={{ fontSize: 12, fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 5 }}>
                     <Building2 size={13} style={{ color: '#94a3b8' }} />
@@ -1752,7 +1809,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div className="staff-status-row" style={{ display: 'flex', gap: 10 }}>
                 {/* Active Option */}
                 <button
                   type="button"
@@ -1868,7 +1925,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
                   </div>
                 )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                <div className="staff-field-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                   <div>
                     <label htmlFor="staff-document-title" style={{ fontSize: 12, fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', marginBottom: 5 }}>
                       <span>Document Title</span>
@@ -2218,7 +2275,7 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
 
           {/* Docked Action Footer */}
           <div
-            className="ui-modal-foot"
+            className="ui-modal-foot staff-modal-foot"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -2229,11 +2286,11 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
               flexShrink: 0,
             }}
           >
-            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+            <div className="staff-foot-note" style={{ fontSize: 11.5, color: '#64748b' }}>
               Fields marked with <span style={{ color: '#ef4444' }}>*</span> are required
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="staff-foot-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <button
                 type="button"
                 onClick={onClose}

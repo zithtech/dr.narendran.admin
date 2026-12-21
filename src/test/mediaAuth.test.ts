@@ -7,7 +7,12 @@ vi.mock('../utils/appUrl', async (importOriginal) => {
 });
 
 import { resolveImageUrl, toApiUrl } from '../utils/doctorAvatar';
-import { authenticateApiMediaUrl, getMediaAuthToken } from '../utils/mediaAuth';
+import {
+  authenticateApiMediaUrl,
+  clearMediaTokens,
+  getMediaAuthToken,
+  storeMediaToken,
+} from '../utils/mediaAuth';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
 
 /** A well-formed JWT; only its payload matters to the client. */
@@ -17,9 +22,12 @@ function jwt(sub: string, expInSeconds = 3600): string {
   return `${enc({ alg: 'HS256' })}.${enc({ sub, exp: Math.floor(Date.now() / 1000) + expInSeconds })}.sig`;
 }
 
-const ADMIN = jwt('admin');
-const LAB = jwt('lab');
-const PARTNER = jwt('partner');
+/** Each portal's login (session) token: these must never appear in a URL. */
+const SESSION = { admin: jwt('admin'), lab: jwt('lab'), partner: jwt('partner') };
+/** The media token issued to each session: the only credential URLs may carry. */
+const ADMIN = 'media-admin';
+const LAB = 'media-lab';
+const PARTNER = 'media-partner';
 
 function tokenOf(url: string): string | null {
   return new URL(url, window.location.origin).searchParams.get('token');
@@ -32,14 +40,19 @@ function goTo(path: string) {
 beforeEach(() => {
   apiBase = '/api';
   localStorage.clear();
-  localStorage.setItem('adminToken', ADMIN);
-  localStorage.setItem('labClientToken', LAB);
-  localStorage.setItem('clientPortalToken', PARTNER);
+  clearMediaTokens();
+  localStorage.setItem('adminToken', SESSION.admin);
+  localStorage.setItem('labClientToken', SESSION.lab);
+  localStorage.setItem('clientPortalToken', SESSION.partner);
+  storeMediaToken('admin', SESSION.admin, ADMIN, 3600);
+  storeMediaToken('lab', SESSION.lab, LAB, 3600);
+  storeMediaToken('partner', SESSION.partner, PARTNER, 3600);
   goTo('/dashboard');
 });
 
 afterEach(() => {
   localStorage.clear();
+  clearMediaTokens();
   goTo('/');
 });
 
@@ -59,6 +72,7 @@ describe('P1: credentials only reach our own API media endpoints', () => {
     expect(authenticateApiMediaUrl(url)).toBeNull();
     for (const out of [getMediaProxyUrl(url), toApiUrl(url), resolveImageUrl(url) ?? '']) {
       expect(out).not.toContain(ADMIN);
+      expect(out).not.toContain(SESSION.admin);
     }
   });
 
@@ -171,7 +185,7 @@ describe('P2: each portal uses only its own session', () => {
 
   it('works with only the page’s own token stored', () => {
     localStorage.clear();
-    localStorage.setItem('clientPortalToken', PARTNER);
+    localStorage.setItem('clientPortalToken', SESSION.partner);
     goTo('/portal/reports');
     expect(getMediaAuthToken()).toBe(PARTNER);
   });
@@ -189,11 +203,48 @@ describe('P2: each portal uses only its own session', () => {
     const first = getMediaProxyUrl('uploads/a.png');
     expect(tokenOf(first)).toBe(LAB);
 
+    // A new login of the same portal never reuses the media token issued to the old one.
     const other = jwt('lab-2');
     localStorage.setItem('labClientToken', other);
-    expect(tokenOf(getMediaProxyUrl(first))).toBe(other);
+    expect(tokenOf(getMediaProxyUrl(first))).toBeNull();
+    storeMediaToken('lab', other, 'media-lab-2', 3600);
+    expect(tokenOf(getMediaProxyUrl(first))).toBe('media-lab-2');
 
     localStorage.removeItem('labClientToken');
     expect(tokenOf(getMediaProxyUrl(first))).toBeNull();
+  });
+});
+
+describe('P2: login tokens never go into a URL', () => {
+  const urls = [
+    'uploads/a.png',
+    '/api/proxy/image?key=a.png',
+    '/api/patients/proxy-image?key=a',
+    '/api/profile/media-proxy?key=a',
+    'https://bucket.s3.ap-south-1.amazonaws.com/uploads/a.png',
+  ];
+
+  it.each(['/dashboard', '/portal/dashboard', '/client/dashboard'])(
+    'on %s, media URLs carry the media token, not the session token',
+    (path) => {
+      goTo(path);
+      for (const url of urls) {
+        for (const out of [getMediaProxyUrl(url), resolveImageUrl(url) ?? '']) {
+          for (const session of Object.values(SESSION)) expect(out).not.toContain(session);
+        }
+      }
+    },
+  );
+
+  it('leaves the token out rather than send the session token when there is no media token', () => {
+    clearMediaTokens();
+    const out = getMediaProxyUrl('/api/proxy/image?key=a.png&token=OLD');
+    expect(tokenOf(out)).toBeNull();
+    expect(out).not.toContain(SESSION.admin);
+  });
+
+  it('does not use a media token that is about to expire', () => {
+    storeMediaToken('admin', SESSION.admin, 'nearly-expired', 30);
+    expect(getMediaAuthToken()).toBeNull();
   });
 });

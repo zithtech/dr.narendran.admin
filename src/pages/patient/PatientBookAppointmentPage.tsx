@@ -33,6 +33,8 @@ import { Field } from '../../components/ui/Modal';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Alert, Badge, StatusDot } from '../../components/ui/primitives';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { useImageFailure } from '../../hooks/useImageFailure';
+import { useMediaToken } from '../../hooks/useMediaToken';
 import type { Appointment } from '../../types/appointment';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../../utils/doctorAvatar';
 import { getErrorMessage } from '../../utils/errors';
@@ -144,6 +146,8 @@ function Panel({
 }
 
 export default function PatientBookAppointmentPage() {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const { doctorId = '' } = useParams<{ doctorId: string }>();
   const navigate = useNavigate();
   const { message } = App.useApp();
@@ -167,7 +171,14 @@ export default function PatientBookAppointmentPage() {
   const [patientNote, setPatientNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [bookedAppointment, setBookedAppointment] = useState<Appointment | null>(null);
-  const [imgError, setImgError] = useState(false);
+  const rawImg = doctor
+    ? resolveImageUrl(
+        [doctor.profile_image_url, (doctor as { profileImageUrl?: string }).profileImageUrl].find(
+          Boolean,
+        ),
+      )
+    : null;
+  const { failed: imgFailed, onImageError } = useImageFailure(rawImg);
 
   const loadSlots = useCallback(
     async (baseDate: string, locationFilter: string, keepSelectedDate = true) => {
@@ -207,7 +218,6 @@ export default function PatientBookAppointmentPage() {
 
   useEffect(() => {
     setLoading(true);
-    setImgError(false);
     void loadSlots(todayStr, 'all', false);
   }, [doctorId]);
 
@@ -439,14 +449,7 @@ export default function PatientBookAppointmentPage() {
     });
   }
 
-  const rawImg = doctor
-    ? resolveImageUrl(
-        [doctor.profile_image_url, (doctor as { profileImageUrl?: string }).profileImageUrl].find(
-          Boolean,
-        ),
-      )
-    : null;
-  const displayAvatar = rawImg && !imgError ? rawImg : getDoctorDefaultAvatar(doctor);
+  const displayAvatar = rawImg && !imgFailed ? rawImg : getDoctorDefaultAvatar(doctor);
   const extra = (doctor ?? {}) as {
     degrees?: string;
     clinic?: string;
@@ -492,7 +495,7 @@ export default function PatientBookAppointmentPage() {
               <img
                 src={displayAvatar}
                 alt={doctor.name}
-                onError={() => setImgError(true)}
+                onError={onImageError}
                 className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-cover"
               />
               <div className="min-w-0">

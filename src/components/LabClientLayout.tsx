@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
+import { clearMediaTokens } from '../utils/mediaAuth';
 import { ClientMobileDrawer } from './client/ClientMobileDrawer';
 import {
   type ClientNavCategory,
@@ -76,6 +77,7 @@ export default function LabClientLayout() {
 
   const handleLogout = () => {
     localStorage.removeItem('labClientToken');
+    clearMediaTokens('lab');
     localStorage.removeItem('labClientUser');
     localStorage.removeItem('labClientLab');
     void navigate('/client/login');

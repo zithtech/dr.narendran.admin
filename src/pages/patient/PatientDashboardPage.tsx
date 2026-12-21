@@ -45,6 +45,7 @@ import {
   prescriptionsApi,
 } from '../../features/prescriptions/api/prescriptionsApi';
 import ViewPrescriptionModal from '../../features/prescriptions/components/ViewPrescriptionModal';
+import { useMediaToken } from '../../hooks/useMediaToken';
 import { timeAgo, titleCase } from '../../lib/format';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../../utils/doctorAvatar';
 import { getErrorMessage } from '../../utils/errors';
@@ -224,6 +225,8 @@ function CurrentAdmissionCard({
 }
 
 export default function PatientDashboardPage() {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const navigate = useNavigate();
   const { message } = App.useApp();
 
@@ -249,7 +252,8 @@ export default function PatientDashboardPage() {
   const [detailTarget, setDetailTarget] = useState<PatientAppointmentItem | null>(null);
   const [viewingPrescription, setViewingPrescription] = useState<Prescription | null>(null);
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState<string | null>(null);
-  const [doctorImgErrors, setDoctorImgErrors] = useState<Record<string, boolean>>({});
+  /** The photo URL that failed, by doctor: the same photo with a new media token is tried again. */
+  const [failedDoctorImgs, setFailedDoctorImgs] = useState<Record<string, string>>({});
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -1145,7 +1149,9 @@ export default function PatientDashboardPage() {
                   {doctors.slice(0, 4).map((doc) => {
                     const rawImg = resolveImageUrl(doc.profile_image_url);
                     const imgSrc =
-                      rawImg && !doctorImgErrors[doc.id] ? rawImg : getDoctorDefaultAvatar(doc);
+                      rawImg && failedDoctorImgs[doc.id] !== rawImg
+                        ? rawImg
+                        : getDoctorDefaultAvatar(doc);
 
                     return (
                       <div
@@ -1157,9 +1163,11 @@ export default function PatientDashboardPage() {
                             src={imgSrc}
                             alt={doc.name}
                             className="h-10 w-10 shrink-0 rounded-full border border-slate-200 bg-slate-50 object-cover"
-                            onError={() =>
-                              setDoctorImgErrors((prev) => ({ ...prev, [doc.id]: true }))
-                            }
+                            onError={() => {
+                              if (rawImg && imgSrc === rawImg) {
+                                setFailedDoctorImgs((prev) => ({ ...prev, [doc.id]: rawImg }));
+                              }
+                            }}
                           />
                           <div className="min-w-0">
                             <div className="truncate text-xs font-semibold text-slate-900">

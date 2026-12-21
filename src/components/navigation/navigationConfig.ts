@@ -586,13 +586,20 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
       description: 'View your prescriptions & download official A4 letterhead PDFs',
     },
   ]),
-  patientCategory('support', 'Ask the support team for help and follow their replies', [
+  patientCategory('support', 'Get help from the support team and message your doctors', [
     {
       name: 'Patient Support',
       path: '/patient/support',
       icon: LifeBuoy,
       slug: 'PATIENT_SUPPORT',
       description: 'Raise support tickets and follow replies from our team',
+    },
+    {
+      name: 'Patient Chat',
+      path: '/patient/chat',
+      icon: MessageSquare,
+      slug: 'CHAT',
+      description: 'Direct messaging with doctors and hospital staff',
     },
   ]),
 ];
