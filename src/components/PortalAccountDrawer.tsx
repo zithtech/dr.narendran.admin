@@ -331,7 +331,7 @@ function PortalAccountDrawerBody({
         </div>
       </div>
       <div style={{ display: 'flex', gap: '8px' }}>
-        <div className="ui-input-icon" style={{ flex: 1 }}>
+        <div className="ui-input-icon" style={{ flex: 1, minWidth: 0 }}>
           <KeyRound size={15} />
           <input
             type="text"
@@ -364,7 +364,7 @@ function PortalAccountDrawerBody({
           <Copy size={13} />
         </button>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
         <button
           type="button"
           className="ui-btn ui-btn-sm"
@@ -639,9 +639,11 @@ function PortalAccountDrawerBody({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '8px',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                       <ShieldCheck
                         size={18}
                         style={{ color: isActive ? 'var(--ui-primary)' : 'var(--ui-muted)' }}
@@ -690,6 +692,7 @@ function PortalAccountDrawerBody({
                             'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                           fontWeight: 600,
                           color: 'var(--ui-text)',
+                          overflowWrap: 'anywhere',
                         }}
                       >
                         {accountView.username}
@@ -706,7 +709,13 @@ function PortalAccountDrawerBody({
                       >
                         Registered Email
                       </span>
-                      <span style={{ color: 'var(--ui-text)', fontWeight: 500 }}>
+                      <span
+                        style={{
+                          color: 'var(--ui-text)',
+                          fontWeight: 500,
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
                         {accountView.email}
                       </span>
                     </div>
@@ -829,14 +838,15 @@ function PortalAccountDrawerBody({
                   label="Dedicated portal login URL"
                   hint="Share this link with laboratory staff to sign in."
                 >
-                  <div style={{ display: 'flex', gap: '8px' }}>
+                  <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                     <input
                       type="text"
                       readOnly
                       value={portalLoginUrl}
                       className="ui-input"
                       style={{
-                        flex: 1,
+                        flex: '1 1 100%',
+                        minWidth: 0,
                         fontFamily:
                           'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                         fontSize: '12.5px',
@@ -846,7 +856,7 @@ function PortalAccountDrawerBody({
                     />
                     <button
                       type="button"
-                      className="ui-btn"
+                      className="ui-btn w-full justify-center sm:w-auto"
                       onClick={() => copyToClipboard(portalLoginUrl, 'Portal Login URL')}
                       style={{
                         display: 'inline-flex',
@@ -926,8 +936,8 @@ function PortalAccountDrawerBody({
                     required
                     hint="User will be prompted to change this password on their first login."
                   >
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <div className="ui-input-icon" style={{ flex: 1 }}>
+                    <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                      <div className="ui-input-icon" style={{ flex: '1 1 100%', minWidth: 0 }}>
                         <KeyRound size={15} />
                         <input
                           type="text"
@@ -946,7 +956,7 @@ function PortalAccountDrawerBody({
                       <button
                         type="button"
                         onClick={() => setPassword(generateSecurePassword())}
-                        className="ui-btn"
+                        className="ui-btn flex-1 justify-center sm:flex-none"
                         title="Generate another password"
                         style={{
                           display: 'inline-flex',
@@ -961,7 +971,7 @@ function PortalAccountDrawerBody({
                       <button
                         type="button"
                         onClick={() => copyToClipboard(password, 'Password')}
-                        className="ui-btn"
+                        className="ui-btn flex-1 justify-center sm:flex-none"
                         title="Copy password"
                         style={{
                           display: 'inline-flex',
@@ -982,14 +992,15 @@ function PortalAccountDrawerBody({
                     label="Dedicated portal login URL"
                     hint="Share this URL with the laboratory staff."
                   >
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                    <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                       <input
                         type="text"
                         readOnly
                         value={portalLoginUrl}
                         className="ui-input"
                         style={{
-                          flex: 1,
+                          flex: '1 1 100%',
+                          minWidth: 0,
                           fontFamily:
                             'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                           fontSize: '12.5px',
@@ -1000,7 +1011,7 @@ function PortalAccountDrawerBody({
                       <button
                         type="button"
                         onClick={() => copyToClipboard(portalLoginUrl, 'Portal Login URL')}
-                        className="ui-btn"
+                        className="ui-btn w-full justify-center sm:w-auto"
                         title="Copy Link"
                         style={{
                           display: 'inline-flex',

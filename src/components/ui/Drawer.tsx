@@ -79,7 +79,10 @@ export function Drawer({
   if (!open) return null;
 
   const heroNode = hero ? <div className="ui-drawer-hero">{hero}</div> : null;
-  const resolvedWidth = typeof width === 'number' ? `${width}px` : width;
+  /* A fixed width (e.g. width={560}) is a desktop width: capped at the viewport
+     so the drawer never runs past a phone screen and clips its own fields. */
+  const requestedWidth = typeof width === 'number' ? `${width}px` : width;
+  const resolvedWidth = requestedWidth ? `min(${requestedWidth}, 100vw)` : undefined;
 
   return (
     <>
@@ -266,13 +269,15 @@ export function DrawerSection({
   title,
   action,
   children,
+  className,
 }: {
   title: ReactNode;
   action?: ReactNode;
   children: ReactNode;
+  className?: string | undefined;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs">
+    <div className={cx('rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs', className)}>
       <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
         <h3 className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-700 uppercase">
           <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />

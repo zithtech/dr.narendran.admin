@@ -13,6 +13,7 @@ import React, { useEffect, useState } from 'react';
 
 import type { ChatRecipient } from '../types/chat';
 import { resolveImageUrl } from '../../../utils/doctorAvatar';
+import { useMediaToken } from '../../../hooks/useMediaToken';
 
 export interface ChatContactDetailsModalProps {
   open: boolean;
@@ -36,6 +37,8 @@ export const ChatContactDetailsModal: React.FC<ChatContactDetailsModalProps> = (
   onClose,
   recipient,
 }) => {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   useEffect(() => {

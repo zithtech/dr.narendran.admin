@@ -11,6 +11,7 @@ import api from '../../utils/api';
 import { Avatar } from './primitives';
 import { resolveImageUrl } from '../../utils/doctorAvatar';
 import { getUploadSizeError } from '../../utils/uploadLimits';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 export interface ImageUploadFieldProps {
   id?: string | undefined;
@@ -52,6 +53,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   variant = 'row',
   caption,
 }) => {
+  // Re-render with each new media token, so the image URLs built here carry it.
+  useMediaToken();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);

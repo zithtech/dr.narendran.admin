@@ -21,6 +21,7 @@ import { FilterSheet } from './FilterSheet';
 import { headerButtonClass, PageHeader } from './PageHeader';
 import { cx } from './primitives';
 import { SearchableSelect } from './SearchableSelect';
+import { useMediaToken } from '../../hooks/useMediaToken';
 
 /* ─────────────────────────────────────────────────────────────
  * Common Page Header (Matching Image Header)
@@ -534,6 +535,8 @@ export function PrimaryAvatarCell({
   const [triedProxy, setTriedProxy] = useState(false);
   const [hasError, setHasError] = useState(false);
 
+  const mediaToken = useMediaToken();
+
   useEffect(() => {
     const resolved = resolveImageUrl(avatarSrc);
     setCurrentSrc(resolved);
@@ -544,7 +547,7 @@ export function PrimaryAvatarCell({
       )
     );
     setHasError(false);
-  }, [avatarSrc]);
+  }, [avatarSrc, mediaToken]);
 
   const handleError = () => {
     if (!triedProxy && currentSrc && !currentSrc.includes('/api/proxy/image')) {

@@ -972,6 +972,58 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             justify-content: flex-end;
             gap: 10px;
           }
+          .role-cat-tabs {
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+          }
+          .role-cat-tabs::-webkit-scrollbar {
+            display: none;
+          }
+          @media (max-width: 639.98px) {
+            .role-drawer-modal .ui-modal-head {
+              padding: 14px 16px;
+            }
+            .role-drawer-modal .ui-modal-body {
+              padding: 12px;
+              gap: 12px;
+            }
+            .role-section-card {
+              padding: 14px 12px;
+            }
+            /* 16px stops iOS zooming into the field on focus. */
+            .role-drawer-modal .ui-input,
+            .role-drawer-modal .ui-textarea {
+              font-size: 16px;
+            }
+            .role-drawer-modal .ui-input {
+              height: 40px;
+            }
+            .role-drawer-modal .role-search-input {
+              height: 40px !important;
+            }
+            .role-select-controls > * {
+              height: 40px;
+            }
+            .role-drawer-modal .role-modal-foot {
+              flex-wrap: wrap;
+              gap: 8px;
+              padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+            }
+            .role-drawer-modal .role-foot-count {
+              width: 100%;
+              justify-content: center;
+            }
+            .role-drawer-modal .role-foot-actions {
+              width: 100%;
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 8px;
+            }
+            .role-drawer-modal .role-foot-actions > button {
+              min-height: 42px;
+              justify-content: center;
+            }
+          }
         `}</style>
 
         <div className="ui-modal-body">
@@ -1037,11 +1089,11 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
           {/* Section 2: Module Permission Matrix */}
           <div className="role-section-card !gap-0 !p-0">
             {/* Top Category Tabs Bar */}
-            <div className="flex shrink-0 flex-wrap items-center gap-1 rounded-t-xl border-b border-slate-200 bg-white px-4 pt-2.5">
+            <div className="role-cat-tabs flex shrink-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-t-xl border-b border-slate-200 bg-white px-3 pt-2.5 sm:flex-wrap sm:overflow-visible sm:px-4">
               <button
                 type="button"
                 onClick={() => setSelectedCategory('ALL')}
-                className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                   selectedCategory === 'ALL'
                     ? 'rounded-t-md border-blue-600 bg-blue-50/40 text-blue-600'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -1068,7 +1120,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                       isActive
                         ? 'rounded-t-md border-blue-600 bg-blue-50/40 text-blue-600'
                         : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -1089,9 +1141,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             </div>
 
             {/* Unified Search + Tab Counters + Expand All + Select All + Clear All Toolbar */}
-            <div className="space-y-2.5 bg-white px-4 py-3">
+            <div className="space-y-2.5 bg-white px-3 py-3 sm:px-4">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-[200px] flex-1">
+                <div className="relative w-full min-w-0 sm:w-auto sm:min-w-[200px] sm:flex-1">
                   <Search
                     size={14}
                     className="absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
@@ -1101,19 +1153,21 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search permission by name, action, or description..."
-                    className="ui-input h-8 w-full !pr-8 !pl-9 text-xs"
+                    className="ui-input role-search-input h-8 w-full !pr-8 !pl-9 text-xs"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      className="absolute top-1/2 right-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-slate-400 hover:text-slate-600"
+                      aria-label="Clear search"
                     >
                       <X size={13} />
                     </button>
                   )}
                 </div>
 
+                <div className="flex w-full flex-wrap items-center gap-2 sm:contents">
                 <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-3 text-xs font-semibold whitespace-nowrap text-blue-700">
                   <KeyRound size={12} />
                   <span>
@@ -1127,8 +1181,11 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                     {activePermissionsCount} / {resolvedModules.length * 5} total
                   </span>
                 </span>
+                </div>
 
-                <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700">
+                <div className="role-select-controls grid w-full grid-cols-2 gap-2 sm:contents">
+
+                <label className="inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium whitespace-nowrap text-slate-700 sm:justify-start sm:px-3">
                   <Switch
                     size="small"
                     checked={allExpandedInView}
@@ -1144,7 +1201,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                       ? handleGrantFullAccess()
                       : handleCategoryAction(selectedCategory, 'full')
                   }
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50"
+                  className="inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50 sm:justify-start sm:px-3"
                 >
                   <Check size={13} className="text-slate-500" />
                   <span>Select all</span>
@@ -1157,7 +1214,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                       ? handleClearAll()
                       : handleCategoryAction(selectedCategory, 'clear')
                   }
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50"
+                  className="inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50 sm:justify-start sm:px-3"
                 >
                   <span className="inline-block h-3.5 w-3.5 rounded border border-slate-300" />
                   <span>Clear all</span>
@@ -1167,11 +1224,12 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                   type="button"
                   onClick={() => handleResetToDefault(selectedCategory)}
                   title="Remove these modules' settings from the role, so each follows its Default Package again"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50"
+                  className="inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50 sm:justify-start sm:px-3"
                 >
                   <RotateCcw size={13} className="text-slate-500" />
                   <span>Reset to default</span>
                 </button>
+                </div>
               </div>
 
               <div className="h-[2px] w-full overflow-hidden rounded-full bg-slate-100">
@@ -1186,7 +1244,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
 
             {rolePackage && (
               <div
-                className="mx-4 mt-2 rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-[11px] text-blue-800"
+                className="mx-3 mt-2 rounded-lg border border-blue-100 sm:mx-4 bg-blue-50/60 px-3 py-2 text-[11px] text-blue-800"
                 data-testid="role-package-note"
               >
                 {packageOnModules.size} module{packageOnModules.size === 1 ? '' : 's'} from the{' '}
@@ -1197,7 +1255,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             )}
 
             {/* Module-wise Accordion Cards List */}
-            <div className="space-y-2.5 bg-slate-50/40 px-4 pt-2 pb-4">
+            <div className="space-y-2 bg-slate-50/40 px-3 pt-2 pb-3 sm:space-y-2.5 sm:px-4 sm:pb-4">
               {modules.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-400">
                   Loading application modules...
@@ -1268,15 +1326,15 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                       }`}
                     >
                       <div
-                        className={`flex items-center justify-between px-4 py-3 ${
+                        className={`flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3 ${
                           isExpanded ? 'border-b border-slate-100 bg-slate-50/50' : ''
                         }`}
                       >
-                        <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                           <button
                             type="button"
                             onClick={() => handleToggleModuleAll(m.slug)}
-                            className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] font-bold transition-colors ${
+                            className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] sm:h-4 sm:w-4 font-bold transition-colors ${
                               hasAll
                                 ? 'border-blue-600 bg-blue-600 text-white'
                                 : hasAny
@@ -1300,7 +1358,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                           <button
                             type="button"
                             onClick={() => toggleCollapseModule(m.slug)}
-                            className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border border-slate-300 bg-white text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-700"
+                            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border border-slate-300 bg-white text-slate-500 sm:h-4 sm:w-4 transition-colors hover:border-slate-400 hover:text-slate-700"
                             title={isExpanded ? `Collapse ${m.name}` : `Expand ${m.name}`}
                             aria-label={isExpanded ? `Collapse ${m.name}` : `Expand ${m.name}`}
                           >
@@ -1308,7 +1366,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                           </button>
 
                           <div
-                            className="min-w-0 cursor-pointer"
+                            className="min-w-0 flex-1 cursor-pointer"
                             onClick={() => toggleCollapseModule(m.slug)}
                           >
                             <div className="flex items-center gap-1.5 truncate text-[13px] leading-tight font-semibold text-slate-900">
@@ -1329,7 +1387,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                                 </Tag>
                               )}
                             </div>
-                            <div className="mt-0.5 font-mono text-[11px] leading-tight text-slate-400">
+                            <div className="mt-0.5 truncate font-mono text-[11px] leading-tight text-slate-400">
                               {m.slug.toLowerCase()}
                             </div>
                           </div>
@@ -1347,12 +1405,12 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                       </div>
 
                       {isExpanded && (
-                        <div className="bg-white px-4 py-3">
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <div className="bg-white px-3 py-3 sm:px-4">
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                             {actionItems.map((item) => (
                               <label
                                 key={item.field}
-                                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-all select-none ${
+                                className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2.5 transition-all select-none sm:gap-2.5 sm:px-3 sm:py-2 ${
                                   item.checked
                                     ? 'border-blue-200 bg-blue-50/50 shadow-2xs'
                                     : 'border-slate-100 hover:border-slate-200 hover:bg-slate-50/80'
@@ -1428,7 +1486,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                         return (
                           <div
                             key={mod.slug}
-                            className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50"
+                            className="flex flex-col items-start gap-2 px-3 py-2 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -1532,17 +1590,17 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         </div>
 
         {/* Docked Drawer Footer */}
-        <div className="ui-modal-foot !justify-between">
-          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+        <div className="ui-modal-foot role-modal-foot !justify-between">
+          <div className="role-foot-count flex items-center gap-1.5 text-xs whitespace-nowrap text-slate-600">
             <KeyRound size={14} className="text-blue-600" />
             <span className="font-bold text-slate-900">{activePermissionsCount}</span>
             <span>permissions selected</span>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="role-foot-actions flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-lg whitespace-nowrap border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               disabled={loading}
             >
               Cancel
@@ -1550,7 +1608,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 whitespace-nowrap text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? (
                 <>

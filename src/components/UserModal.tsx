@@ -648,6 +648,41 @@ export default function UserModal({
             justify-content: flex-end;
             gap: 10px;
           }
+          @media (max-width: 639.98px) {
+            .user-drawer-modal .ui-modal-head {
+              padding: 14px 16px;
+            }
+            .user-drawer-modal .ui-modal-body {
+              padding: 12px;
+              gap: 12px;
+            }
+            .user-section-card {
+              padding: 16px 14px;
+            }
+            /* 16px stops iOS zooming into a field on focus; 44px is a comfortable tap target. */
+            .user-drawer-modal .ui-input {
+              height: 44px;
+              font-size: 16px;
+            }
+            .user-drawer-modal .user-reset-btn {
+              min-height: 42px;
+            }
+            .user-role-card,
+            .user-status-btn {
+              padding: 12px;
+              gap: 10px;
+            }
+            .user-drawer-modal .user-modal-foot {
+              display: grid;
+              grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+              gap: 8px;
+              padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+            }
+            .user-drawer-modal .user-modal-foot > button {
+              min-height: 44px;
+              justify-content: center;
+            }
+          }
         `}</style>
 
         <div className="ui-modal-body">
@@ -705,13 +740,13 @@ export default function UserModal({
                     Password{' '}
                     {!userAccount && <span className="font-bold text-rose-500">*</span>}
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {userAccount && (
                       <span className="text-[11px] text-slate-400">
                         Leave blank to preserve current password
                       </span>
                     )}
-                    {userAccount && <span className="text-slate-300">•</span>}
+                    {userAccount && <span className="hidden text-slate-300 sm:inline">•</span>}
                     <button
                       type="button"
                       onClick={() => setShowForgotPanel((prev) => !prev)}
@@ -754,7 +789,7 @@ export default function UserModal({
                   </div>
                 )}
 
-                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <div className="mt-1.5 flex flex-col items-start gap-1 text-[11px] sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                   <span className="text-slate-500">
                     Must be at least 6 characters with a combination of letters and digits
                   </span>
@@ -774,15 +809,15 @@ export default function UserModal({
                     data-testid="forgot-password-panel"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-white shadow-xs">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-600 text-white shadow-xs">
                           <KeyRound size={13} />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <h4 className="text-xs font-bold text-slate-900">
                             Forgot Password &amp; Reset Helper
                           </h4>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="break-words text-[11px] text-slate-500">
                             {username.trim()
                               ? `Manage credentials & recovery for @${username.trim()}`
                               : 'Manage credentials & recovery for this account'}
@@ -792,7 +827,7 @@ export default function UserModal({
                       <button
                         type="button"
                         onClick={() => setShowForgotPanel(false)}
-                        className="text-[11px] font-medium text-slate-400 hover:text-slate-600 cursor-pointer"
+                        className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-400 hover:text-slate-600 cursor-pointer"
                         aria-label="Close reset helper"
                       >
                         &times; Close
@@ -803,7 +838,7 @@ export default function UserModal({
                       <button
                         type="button"
                         onClick={handleGeneratePassword}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors shadow-2xs cursor-pointer"
+                        className="user-reset-btn flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors shadow-2xs cursor-pointer"
                       >
                         <Sparkles size={13} className="text-blue-600" />
                         <span>Generate Random</span>
@@ -812,7 +847,7 @@ export default function UserModal({
                       <button
                         type="button"
                         onClick={handleResetToDefault}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+                        className="user-reset-btn flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
                       >
                         <KeyRound size={13} className="text-slate-600" />
                         <span>Set Welcome@123</span>
@@ -822,7 +857,7 @@ export default function UserModal({
                         type="button"
                         onClick={handleSendResetOtp}
                         disabled={isSendingOtp}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                        className="user-reset-btn flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
                       >
                         {isSendingOtp ? (
                           <Loader2 size={13} className="animate-spin text-blue-600" />
@@ -834,8 +869,8 @@ export default function UserModal({
                     </div>
 
                     {resetFeedback && (
-                      <div className="mt-2.5 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
-                        <div className="flex items-center gap-1.5">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
+                        <div className="flex min-w-0 items-center gap-1.5">
                           <Check size={13} className="text-emerald-600 shrink-0" />
                           <span>{resetFeedback}</span>
                         </div>
@@ -843,7 +878,7 @@ export default function UserModal({
                           <button
                             type="button"
                             onClick={handleCopyPassword}
-                            className="ml-2 inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline cursor-pointer"
+                            className="inline-flex shrink-0 items-center gap-1 font-bold text-emerald-700 hover:underline cursor-pointer"
                           >
                             {copied ? <Check size={11} /> : <Copy size={11} />}
                             {copied ? 'Copied' : 'Copy'}
@@ -941,7 +976,7 @@ export default function UserModal({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:max-h-72 sm:overflow-y-auto sm:pr-0.5">
                 {roleDefinitions.map((def) => {
                   const Icon = def.icon;
                   const isSelected = selectedRoleName === def.role;
@@ -980,7 +1015,7 @@ export default function UserModal({
                         <div className="text-xs font-bold text-slate-900 flex items-center justify-between gap-2">
                           <span className="truncate">{def.title}</span>
                           <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                            className={`inline-block max-w-[45%] truncate px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                               isSelected
                                 ? 'bg-purple-100 text-purple-700'
                                 : 'bg-slate-100 text-slate-600'
@@ -989,7 +1024,7 @@ export default function UserModal({
                             {def.role}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-slate-500 mt-0.5 break-words">
                           {def.subtitle}
                         </div>
                       </div>
@@ -1025,8 +1060,8 @@ export default function UserModal({
                   <div className="user-radio-circle">
                     {status === 'ACTIVE' && <div className="user-radio-inner" />}
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                       Active Account
                       <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700">
                         Enabled
@@ -1046,8 +1081,8 @@ export default function UserModal({
                   <div className="user-radio-circle">
                     {status === 'INACTIVE' && <div className="user-radio-inner" />}
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                       Inactive / Suspended
                       <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
                         Revoked
@@ -1064,11 +1099,11 @@ export default function UserModal({
         </div>
 
         {/* Docked Drawer Footer */}
-        <div className="ui-modal-foot">
+        <div className="ui-modal-foot user-modal-foot">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+            className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
             disabled={loading}
           >
             Cancel
@@ -1076,7 +1111,7 @@ export default function UserModal({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-600 bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <>

@@ -156,7 +156,7 @@ function getInitials(name: string): string {
 }
 
 export function ChatPage() {
-  const { roleName, isSystemAdmin, canView, canCreate, hasPermission } = usePermission();
+  const { roleName, isSystemAdmin, canCreate, canWithFallback } = usePermission();
 
   // Normalize role
   const effectiveRole = useMemo(() => {
@@ -173,15 +173,20 @@ export function ChatPage() {
   // RBAC permissions for chat actions
   const canSendMessage = useMemo(() => {
     if (isSystemAdmin) return true;
-    return (
-      canCreate('CHAT', ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT']) ||
-      hasPermission('CHAT', 'write', ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'])
-    );
-  }, [isSystemAdmin, canCreate, hasPermission]);
+    // Same rule as the server: sending needs Create. Support can stand in for staff only.
+    return effectiveRole === 'PATIENT'
+      ? canCreate('CHAT')
+      : canWithFallback('CHAT', 'can_create', ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'], {
+          // Chat cleared in the role is not reopened by a support permission.
+          respectDenial: true,
+        });
+  }, [isSystemAdmin, effectiveRole, canCreate, canWithFallback]);
 
+  // Same rule as the server's patient list (mayListPatientDirectory): Patients opens it, and so
+  // does Chat itself (not a support stand-in) unless Patients is switched off for the role.
   const canViewPatientsTab = useMemo(() => {
-    return isSystemAdmin || canView('PATIENTS');
-  }, [isSystemAdmin, canView]);
+    return isSystemAdmin || canWithFallback('PATIENTS', 'can_read', ['CHAT'], { respectDenial: true });
+  }, [isSystemAdmin, canWithFallback]);
 
   const authUser = useMemo(() => getAuthenticatedUser(), []);
 
@@ -216,7 +221,9 @@ export function ChatPage() {
         ? [{ key: 'my_patients' as const, label: 'My Patients', icon: <HeartPulse size={15} /> }]
         : []),
       { key: 'doctors', label: 'Doctors', icon: <Stethoscope size={15} /> },
-      { key: 'others', label: 'Others / Admins', icon: <Shield size={15} /> },
+      effectiveRole === 'PATIENT'
+        ? { key: 'others', label: 'Others', icon: <Users size={15} /> }
+        : { key: 'others', label: 'Others / Admins', icon: <Shield size={15} /> },
     ];
   }, [effectiveRole, canViewPatientsTab]);
 
@@ -728,8 +735,10 @@ export function ChatPage() {
 
             {isCategorySectionOpen && (
               <div className="space-y-2.5 animate-in fade-in duration-150">
-                {/* Three Tabs: Doctors, Patients, Others */}
-                <div className="grid grid-cols-3 gap-1 bg-slate-100 border border-slate-200/80 p-1 rounded-xl text-xs font-semibold text-slate-600">
+                {/* Tabs: Doctors, Patients (not for patient logins), Others */}
+                <div
+                  className={`grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-1 bg-slate-100 border border-slate-200/80 p-1 rounded-xl text-xs font-semibold text-slate-600`}
+                >
                   {tabs.map((tab) => {
                     const isActive = activeTab === tab.key;
                     return (
@@ -951,7 +960,10 @@ export function ChatPage() {
                   <div className="py-6 px-3 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
                     <p className="font-medium text-slate-600 mb-0.5">No active chats yet</p>
                     <p className="text-[11px] text-slate-400">
-                      Select a doctor, patient, or staff member from the directory above to start chatting.
+                      {effectiveRole === 'PATIENT'
+                        ? 'Select a doctor or staff member from'
+                        : 'Select a doctor, patient, or staff member from'}{' '}
+                       the directory above to start chatting.
                     </p>
                   </div>
                 ) : (
