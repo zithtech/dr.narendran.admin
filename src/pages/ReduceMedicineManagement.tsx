@@ -1,4 +1,4 @@
-import { App, Drawer, Modal as AntModal, Spin } from 'antd';
+import { App, Drawer, Spin } from 'antd';
 import dayjs from 'dayjs';
 import {
   AlertCircle,
@@ -24,6 +24,7 @@ import {
   medicineName,
   SlipButton,
 } from '../components/DispenseListParts';
+import DispenseSlipModal from '../components/DispenseSlipModal';
 import { DataView } from '../components/ui/DataView';
 import { Modal } from '../components/ui/Modal';
 import { headerButtonClass } from '../components/ui/PageHeader';
@@ -622,11 +623,6 @@ export default function ReduceMedicineManagement() {
   const handleBackToPrescription = () => {
     setGeneratedBill(null);
     setIsPrescriptionModalOpen(true);
-  };
-
-  // Print voucher
-  const handlePrintReceipt = () => {
-    window.print();
   };
 
   return (
@@ -1899,101 +1895,8 @@ export default function ReduceMedicineManagement() {
         )}
       </Drawer>
 
-      {/* ── MODAL 3: PRINTABLE DISPENSE RECEIPT / SLIP ── */}
       {selectedReceipt && (
-        <AntModal
-          open={Boolean(selectedReceipt)}
-          onCancel={() => setSelectedReceipt(null)}
-          footer={null}
-          width="min(520px, calc(100vw - 24px))"
-          title={
-            <div className="flex items-center justify-between gap-2 pr-4 sm:pr-6 flex-wrap">
-              <span className="text-sm font-bold text-slate-900">Dispense Receipt Voucher</span>
-              <button
-                type="button"
-                onClick={handlePrintReceipt}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[30px]"
-              >
-                <Printer size={12} />
-                <span>Print Voucher</span>
-              </button>
-            </div>
-          }
-        >
-          <div
-            id="dispense-voucher-print-area"
-            className="p-4 border border-slate-200 rounded-lg bg-white mt-3 space-y-3"
-          >
-            {/* Header */}
-            <div className="text-center border-b border-dashed border-slate-300 pb-3">
-              <div className="text-base font-bold text-slate-900">Dr. Narendran Medical Center</div>
-              <div className="text-xs text-slate-500">Pharmacy & Medicine Dispensing Unit</div>
-              <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                Voucher Ref: #{selectedReceipt.reference_number || selectedReceipt.id.slice(0, 8)}
-              </div>
-            </div>
-
-            {/* Meta */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-b border-dashed border-slate-300 pb-3">
-              <div>
-                <span className="text-slate-500">Date & Time: </span>
-                <strong className="text-slate-900">
-                  {dayjs(selectedReceipt.created_at).format('DD/MM/YYYY, hh:mm A')}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Dispensed By: </span>
-                <strong className="text-slate-900">
-                  {selectedReceipt.performer_name || 'Pharmacist'}
-                </strong>
-              </div>
-              <div className="col-span-1 sm:col-span-2">
-                <span className="text-slate-500">Recipient / Reason: </span>
-                <strong className="text-slate-900">
-                  {selectedReceipt.reason || 'Dispensed to Patient'}
-                </strong>
-              </div>
-            </div>
-
-            {/* Medicine item */}
-            <div className="py-1">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                Medicine Issued
-              </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    {selectedReceipt.medicine_name || 'Prescribed Medicine'}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {selectedReceipt.strength} {selectedReceipt.strength_unit} (
-                    {selectedReceipt.dosage_form || 'Tablet'})
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-sm font-bold text-red-600">
-                    -{Math.abs(selectedReceipt.quantity_change)} Units
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    Stock Balance: {selectedReceipt.quantity_after}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {selectedReceipt.notes && (
-              <div className="text-xs text-slate-600 p-2 bg-slate-50 rounded">
-                <strong>Instructions: </strong> {selectedReceipt.notes}
-              </div>
-            )}
-
-            {/* Signature Area */}
-            <div className="flex justify-between pt-6 border-t border-slate-100 text-[11px] text-slate-400">
-              <div>Pharmacist Signature</div>
-              <div>Recipient Signature</div>
-            </div>
-          </div>
-        </AntModal>
+        <DispenseSlipModal item={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
       )}
     </>
   );

@@ -65,14 +65,14 @@ export function getPatientName(m: StockHistoryItem): string {
 
 export const medicineName = (m: StockHistoryItem) => filled(m.medicine_name) ?? 'Prescribed Medicine';
 
-const formulation = (m: StockHistoryItem) =>
+export const formulation = (m: StockHistoryItem) =>
   [[m.strength, m.strength_unit].filter(Boolean).join(' '), filled(m.dosage_form) ?? 'Tablet']
     .filter(Boolean)
     .join(' · ');
 
 const performerOf = (m: StockHistoryItem) => filled(m.performer_name) ?? 'Staff User';
 
-const reasonOf = (m: StockHistoryItem) => filled(m.reason) ?? 'Dispensed to Patient';
+export const reasonOf = (m: StockHistoryItem) => filled(m.reason) ?? 'Dispensed to Patient';
 
 /** Reference number and notes; the note that only repeats the patient is left out. */
 const referenceOf = (m: StockHistoryItem) =>

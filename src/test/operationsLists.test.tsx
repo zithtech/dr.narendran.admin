@@ -238,6 +238,20 @@ describe('Operations list pages', () => {
     }
   });
 
+  it('Reduce Medicine opens the slip of a dispense and prints it', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    renderWithProviders(<ReduceMedicineManagement />);
+    await screen.findByText('Demo Patient');
+    fireEvent.click(screen.getAllByRole('button', { name: /^View slip for/ })[0]!);
+    const slip = within(await screen.findByRole('dialog', { name: /Dispense Receipt Voucher/ }));
+    expect(slip.getByText('Demo Patient')).toBeInTheDocument();
+    fireEvent.click(slip.getByRole('button', { name: 'Print Voucher' }));
+    expect(print).toHaveBeenCalledOnce();
+    fireEvent.click(slip.getAllByRole('button', { name: 'Close' })[1]!);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    print.mockRestore();
+  });
+
   it('Lab Services keeps its own layout in the client portal', async () => {
     const { container } = renderWithProviders(<LabServices inClientPortal />);
     expect(await screen.findByText('Demo Test')).toBeInTheDocument();
