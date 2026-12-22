@@ -50,6 +50,11 @@ export interface ServerPaging<T> {
   refreshes: number;
   /** Each filter may have several values at once. */
   multiple?: boolean;
+  /**
+   * Reloads the current page, like `refresh`, and resolves to false when that failed (the
+   * list then shows the error). `refresh` cannot tell: it never rejects.
+   */
+  reload: () => Promise<boolean>;
   /** Load the page for this query (a query equal to the current one is ignored). */
   setQuery: (query: ServerListQuery) => void;
   /** Every row matching the query, read page by page (used by Export). */
@@ -81,8 +86,10 @@ export function useServerResource<T>(
 ): ServerResource<T> {
   const [query, setQueryState] = useState<ServerListQuery | null>(null);
   const [result, setResult] = useState<ServerPage<T>>(EMPTY_PAGE);
-  // Where `result` came from: another `fetchPage` reads another list (e.g. of another date).
+  // Where `result` came from: another `fetchPage` reads another list (e.g. of another date),
+  // another query another page or search of it.
   const loadedFrom = useRef(fetchPage);
+  const loadedQuery = useRef<string | null>(null);
   // The query whose request finished last, and whether a manual refresh runs:
   // loading is derived from them, so no state is set synchronously in an effect.
   const [settled, setSettled] = useState<{
@@ -98,33 +105,45 @@ export function useServerResource<T>(
   const latest = useRef(0);
 
   const load = useCallback(
-    (q: ServerListQuery): Promise<void> => {
+    /** Resolves to false only when this request failed and is still the latest. */
+    (q: ServerListQuery): Promise<boolean> => {
       const id = ++latest.current;
       // Every state update runs in a promise callback, after the request.
       return Promise.resolve()
         .then(() => fetchPage(q))
         .then(
           (page) => {
-            if (id !== latest.current) return;
+            if (id !== latest.current) return true;
             loadedFrom.current = fetchPage;
+            loadedQuery.current = JSON.stringify(q);
             setResult(page);
             setError('');
             setSyncedAt(Date.now());
+            return true;
           },
           (err: unknown) => {
-            if (id !== latest.current) return;
+            if (id !== latest.current) return true;
             setError(getErrorMessage(err, `Failed to load ${errorLabel}.`));
-            // The rows of another list must not stand under this one.
             if (loadedFrom.current !== fetchPage) {
+              // The rows and figures of another list must not stand under this one.
               setResult(EMPTY_PAGE);
               setSyncedAt(null);
+            } else if (loadedQuery.current !== JSON.stringify(q)) {
+              // Nor the rows of another page or search, under this one's controls, where
+              // they could be opened as its results. The figures over all rows still hold.
+              loadedQuery.current = null;
+              setResult((prev) => ({ ...prev, items: [], total: 0 }));
             }
+            // A failed reload of the same page keeps its rows, under the error.
+            return false;
           },
         )
-        .then(() => {
-          if (id !== latest.current) return;
-          setSettled({ query: q, fetchPage });
-          setRefreshing(false);
+        .then((ok) => {
+          if (id === latest.current) {
+            setSettled({ query: q, fetchPage });
+            setRefreshing(false);
+          }
+          return ok;
         });
     },
     [fetchPage, errorLabel],
@@ -138,11 +157,15 @@ export function useServerResource<T>(
     setQueryState((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }, []);
 
-  const refresh = useCallback(() => {
-    if (!query) return Promise.resolve();
+  const reload = useCallback(() => {
+    if (!query) return Promise.resolve(true);
     setRefreshing(true);
-    return load(query).then(() => setRefreshes((n) => n + 1));
+    return load(query).then((ok) => {
+      setRefreshes((n) => n + 1);
+      return ok;
+    });
   }, [query, load]);
+  const refresh = useCallback(() => reload().then(() => undefined), [reload]);
 
   const fetchAll = useCallback(
     async (q: ServerListQuery) => {
@@ -166,10 +189,11 @@ export function useServerResource<T>(
       texts: result.texts ?? null,
       refreshes,
       multiple,
+      reload,
       setQuery,
       fetchAll,
     }),
-    [result, refreshes, multiple, setQuery, fetchAll],
+    [result, refreshes, multiple, reload, setQuery, fetchAll],
   );
 
   const loading =

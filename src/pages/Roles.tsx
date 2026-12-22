@@ -91,7 +91,7 @@ export default function Roles() {
   const confirmSaved = async (name: string, verb: 'created' | 'updated') => {
     const same = (r: Role) => r.name.trim().toLowerCase() === name.trim().toLowerCase();
     try {
-      const [found] = await Promise.all([
+      const [found, listed] = await Promise.all([
         fetchPagedList<Role>('rbac/roles', {
           page: 1,
           perPage: 100,
@@ -101,12 +101,20 @@ export default function Roles() {
           to: null,
           sort: null,
         }),
-        rawResource.refresh(),
+        rawResource.server.reload(),
       ]);
-      if (found.items.some(same)) void message.success(`Role ${verb}`);
-      else void message.error(`Role "${name}" was saved but is not in the roles list.`);
+      if (!found.items.some(same)) {
+        void message.error(`Role "${name}" was saved but is not in the roles list.`);
+      } else if (!listed) {
+        // The table shows the error of its reload; the save itself succeeded.
+        void message.warning(
+          `Role ${verb}, but the roles list could not be refreshed. Use Refresh to reload it.`,
+        );
+      } else {
+        void message.success(`Role ${verb}`);
+      }
     } catch {
-      // The reload failed; the save itself succeeded on the server.
+      // The check failed; the save itself succeeded on the server.
       void message.warning(
         `Role ${verb}, but the roles list could not be refreshed. Use Refresh to reload it.`,
       );
