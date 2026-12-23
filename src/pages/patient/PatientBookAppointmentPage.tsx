@@ -11,6 +11,7 @@ import {
   Loader2,
   MapPin,
   RefreshCw,
+  Star,
   Stethoscope,
 } from 'lucide-react';
 import React, { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
@@ -33,6 +34,9 @@ import { Field } from '../../components/ui/Modal';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Alert, Badge, StatusDot } from '../../components/ui/primitives';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import DoctorPublicReviews from '../../features/reviews/components/DoctorPublicReviews';
+import { Stars } from '../../features/reviews/components/ReviewListParts';
+import { doctorRatingOf } from '../../features/reviews/lib/doctorRating';
 import { useImageFailure } from '../../hooks/useImageFailure';
 import { useMediaToken } from '../../hooks/useMediaToken';
 import type { Appointment } from '../../types/appointment';
@@ -458,6 +462,7 @@ export default function PatientBookAppointmentPage() {
   };
   const qualification = [doctor?.qualification, extra.degrees].find(Boolean);
   const stats = scheduleStats(summaries, selectedDate, locations, doctor);
+  const rating = doctor ? doctorRatingOf(doctor) : null;
 
   return frame({
     title: doctor ? doctor.name : 'Schedule Appointment',
@@ -503,6 +508,16 @@ export default function PatientBookAppointmentPage() {
                   <span className="text-sm font-bold text-slate-900">{doctor.name}</span>
                   <Badge tone="green">{specialty ?? 'General'}</Badge>
                   <StatusDot active={true} />
+                  {rating ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <Stars rating={rating.average} />
+                      <span>
+                        ({rating.count} {rating.count === 1 ? 'review' : 'reviews'})
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-400">No ratings yet</span>
+                  )}
                 </div>
                 {qualification && (
                   <div className="mt-0.5">
@@ -572,6 +587,17 @@ export default function PatientBookAppointmentPage() {
               }}
             />
           </Panel>
+          {doctor && (
+            <div className="mt-3">
+              <Panel
+                icon={<Star size={14} aria-hidden="true" />}
+                title="Patient Reviews"
+                hint="Ratings from patients after completed visits"
+              >
+                <DoctorPublicReviews doctorId={doctor.id} />
+              </Panel>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-5">
