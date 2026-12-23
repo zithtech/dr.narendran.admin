@@ -11,6 +11,7 @@ import StaffManagement from '../pages/StaffManagement';
 import Users from '../pages/Users';
 import type { StaffMember } from '../types/staff';
 import api from '../utils/api';
+import { openViewFromCard } from './cardView';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -202,6 +203,20 @@ describe('figures above the lists', () => {
 });
 
 describe('Administration lists', () => {
+  it('User Accounts: the View button of a card opens the view drawer', async () => {
+    serve({ 'user-accounts': [account('1', 'ADMIN')] });
+    renderWithProviders(<Users />);
+    const drawer = await openViewFromCard('user-card-', 'demo_1');
+    expect(drawer.getByText('demo_1', { selector: '.profile-name' })).toBeInTheDocument();
+  });
+
+  it('Roles: the View button of a card opens the view drawer', async () => {
+    serve({ 'rbac/roles': ROLES });
+    renderWithProviders(<Roles />);
+    const drawer = await openViewFromCard('role-card-', 'RECEPTION');
+    expect(drawer.getByText('RECEPTION', { selector: '.profile-name' })).toBeInTheDocument();
+  });
+
   it('Client Portals: shows logins, resends the invitation and includes Edit and Delete buttons', async () => {
     serve({ 'client-portals': [portal, unusedPortal, legacyPortal] });
     renderWithProviders(<ClientPortals />);
@@ -210,8 +225,12 @@ describe('Administration lists', () => {
     expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
     expect(within(screen.getByRole('table')).getByText('Never logged in')).toBeInTheDocument();
     expect(within(screen.getByRole('table')).getByText('Not recorded')).toBeInTheDocument();
-    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Edit Demo Lab' })).toBeInTheDocument();
-    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Delete Demo Lab' })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('table')).getByRole('button', { name: 'Edit Demo Lab' }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('table')).getByRole('button', { name: 'Delete Demo Lab' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Resend invitation email to Demo Lab' }));
     await waitFor(() =>

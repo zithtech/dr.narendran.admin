@@ -1,7 +1,8 @@
 import { App } from 'antd';
-import { Ban, CalendarClock, CalendarPlus, History } from 'lucide-react';
+import { Ban, CalendarClock, CalendarPlus, Eye, History } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
+import { RecordAction, RecordCard } from '../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { Field, Modal } from '../../components/ui/Modal';
 import { headerButtonClass } from '../../components/ui/PageHeader';
@@ -189,6 +190,44 @@ export default function HistoryTab({
     [],
   );
 
+  /** Set end date and cancel: in the row's actions and on its card. */
+  const manageActions = (a: AssignmentRecord) =>
+    (canEdit || canCancel) && a.status === 'ACTIVE' ? (
+      <div className="inline-flex items-center gap-1">
+        {canEdit &&
+          !a.specific_date &&
+          a.assignment_type !== 'DAILY' &&
+          a.assignment_type !== 'EXCEPTION' && (
+            <button
+              type="button"
+              className={`${iconBtn} hover:bg-blue-50 hover:text-blue-600`}
+              title="Set end date"
+              aria-label={`Set end date for ${a.user_name}`}
+              onClick={() => {
+                setEnding(a);
+                setEndDate(a.effective_to ?? '');
+              }}
+            >
+              <CalendarClock size={14} />
+            </button>
+          )}
+        {canCancel && (
+          <button
+            type="button"
+            className={`${iconBtn} hover:bg-rose-50 hover:text-rose-600`}
+            title="Cancel assignment"
+            aria-label={`Cancel assignment for ${a.user_name}`}
+            onClick={() => {
+              setCancelling(a);
+              setReason('');
+            }}
+          >
+            <Ban size={14} />
+          </button>
+        )}
+      </div>
+    ) : null;
+
   return (
     <>
       <DataView
@@ -237,6 +276,53 @@ export default function HistoryTab({
           },
         })}
         minTableWidth={900}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(a, h) => (
+          <RecordCard
+            key={a.id}
+            testId={`shift-assignment-card-${a.id}`}
+            icon={History}
+            name={a.user_name}
+            sub={[a.user_role, a.branch_name].filter(Boolean).join(' · ') || undefined}
+            badge={
+              a.status === 'ACTIVE' ? (
+                <Badge tone="green">Active</Badge>
+              ) : (
+                <Badge tone="red">Cancelled</Badge>
+              )
+            }
+            details={[
+              { label: 'Assignment', value: describeAssignment(a) },
+              {
+                label: 'Type',
+                value: SHORT_TYPE_LABEL[a.assignment_type] ?? a.assignment_type,
+              },
+              { label: 'Period', value: period(a) },
+              {
+                label: a.status === 'ACTIVE' ? 'Assigned by' : 'Cancelled by',
+                value:
+                  (a.status === 'ACTIVE' ? a.assigned_by_name : a.cancelled_by_name) ?? 'Unknown',
+                sub: a.status === 'ACTIVE' ? undefined : (a.cancel_reason ?? undefined),
+              },
+            ]}
+            footer={
+              a.cancelled_at
+                ? `Cancelled ${timeAgo(a.cancelled_at)}`
+                : `Assigned ${timeAgo(a.created_at)}`
+            }
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
+            onOpen={h.onView}
+            actions={
+              <>
+                {manageActions(a)}
+                {h.onView && (
+                  <RecordAction icon={Eye} label={`View ${a.user_name}`} onClick={h.onView} />
+                )}
+              </>
+            }
+          />
+        )}
         panelTop={tabs}
         extraActions={
           canAssign ? (
@@ -250,43 +336,7 @@ export default function HistoryTab({
             </button>
           ) : undefined
         }
-        rowActions={(a) =>
-          (canEdit || canCancel) && a.status === 'ACTIVE' ? (
-            <div className="inline-flex items-center gap-1">
-              {canEdit &&
-                !a.specific_date &&
-                a.assignment_type !== 'DAILY' &&
-                a.assignment_type !== 'EXCEPTION' && (
-                  <button
-                    type="button"
-                    className={`${iconBtn} hover:bg-blue-50 hover:text-blue-600`}
-                    title="Set end date"
-                    aria-label={`Set end date for ${a.user_name}`}
-                    onClick={() => {
-                      setEnding(a);
-                      setEndDate(a.effective_to ?? '');
-                    }}
-                  >
-                    <CalendarClock size={14} />
-                  </button>
-                )}
-              {canCancel && (
-                <button
-                  type="button"
-                  className={`${iconBtn} hover:bg-rose-50 hover:text-rose-600`}
-                  title="Cancel assignment"
-                  aria-label={`Cancel assignment for ${a.user_name}`}
-                  onClick={() => {
-                    setCancelling(a);
-                    setReason('');
-                  }}
-                >
-                  <Ban size={14} />
-                </button>
-              )}
-            </div>
-          ) : null
-        }
+        rowActions={manageActions}
       />
 
       <Modal

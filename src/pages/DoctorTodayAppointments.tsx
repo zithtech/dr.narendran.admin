@@ -9,6 +9,7 @@ import ScheduleAppointmentModal from '../components/ScheduleAppointmentModal';
 import { CARD_SCROLL } from '../components/ui/cardScrollLayout';
 import { exportToCSV } from '../components/ui/CommonTable';
 import { WorkspaceHeader } from '../components/ui/DataViewWorkspace';
+import { HeartbeatLoader } from '../components/ui/HeartbeatLoader';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { usePermission } from '../context/PermissionContext';
 import {
@@ -18,6 +19,7 @@ import {
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
 import { useDoctorSchedules } from '../hooks/useDoctorSchedules';
+import { usePageRefresh } from '../hooks/usePageRefresh';
 import { splitPatientName } from '../lib/appointmentPatient';
 import { timeAgo } from '../lib/format';
 import { VISIT_STAGE_LABELS, type VisitStage, visitStage } from '../lib/schedule';
@@ -208,10 +210,15 @@ export default function DoctorTodayAppointments() {
   const refresh = () => {
     void schedules.refresh();
   };
+  const { refreshing, refresh: refreshPage } = usePageRefresh(schedules.refresh);
 
   return (
     <>
-      <div className={`ui-page ui-page--workspace ui-theme-teal ${CARD_SCROLL.page}`}>
+      <div
+        className={`ui-page ui-page--workspace ui-theme-teal ${CARD_SCROLL.page} ui-busy-host${refreshing ? ' is-busy' : ''}`}
+        aria-busy={refreshing}
+      >
+        <HeartbeatLoader active={refreshing} label="Refreshing today's schedule…" />
         <WorkspaceHeader
           title="Today's Schedule"
           subtitle="The day's appointments, check-ins and consultations."
@@ -230,13 +237,17 @@ export default function DoctorTodayAppointments() {
               <button
                 type="button"
                 className={headerButtonClass.icon}
-                onClick={refresh}
+                onClick={() => {
+                  void refreshPage();
+                }}
+                disabled={refreshing}
+                aria-busy={refreshing}
                 aria-label="Refresh"
                 title="Refresh"
               >
                 <RefreshCw
                   size={13}
-                  className={schedules.loading ? 'animate-spin' : ''}
+                  className={schedules.loading || refreshing ? 'animate-spin' : ''}
                   aria-hidden="true"
                 />
               </button>

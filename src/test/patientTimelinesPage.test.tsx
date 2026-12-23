@@ -98,4 +98,17 @@ describe('PatientTimelinesPage', () => {
     });
     expect(getPatients.mock.calls.length - listCalls().length).toBe(8);
   });
+
+  it('shows a View icon on the patient card in Cards view and opens the view drawer', async () => {
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Demo Patient' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = await screen.findByTestId('patient-card-p1');
+    fireEvent.click(within(card).getByRole('button', { name: 'View Demo Patient' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('profile-drawer');
+    expect(within(drawer).getByText('Demo Patient')).toBeInTheDocument();
+  });
 });

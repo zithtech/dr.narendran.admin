@@ -26,10 +26,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 
+import { LAB_PROFILE_CHANGED } from '../../components/client/labPortalEvents';
 import {
+  toTimeInputValue,
   validateLabAddressLine,
   validateLabCity,
   validateLabEmail,
+  validateLabHours,
+  validateLabMapLink,
   validateLabName,
   validateLabPhone,
   validateLabPincode,
@@ -43,11 +47,13 @@ import {
   FormDrawerSection,
   FormDrawerTitle,
 } from '../../components/ui/FormDrawerParts';
+import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { Modal } from '../../components/ui/Modal';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { Badge, cx, StatusDot } from '../../components/ui/primitives';
 import { activeStatus, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
 import type { Resource } from '../../hooks/useResource';
 import {
   filled,
@@ -172,6 +178,114 @@ const servicePriceOf = (s: LabServiceItem) => {
 
 const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+/* ── Edit Laboratory Profile: one rule per field ─────────────
+ * What a field takes while typing (strip, max) matches what its validator
+ * accepts on Save, and the server holds the same rules (labProfileSchema).
+ */
+interface ProfileForm {
+  name: string;
+  phone: string;
+  email: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  state: string;
+  pincode: string;
+  startTime: string;
+  endTime: string;
+  mapLink: string;
+}
+
+type ProfileField = keyof ProfileForm;
+type ProfileErrors = Partial<Record<ProfileField, string | undefined>>;
+
+const EMPTY_PROFILE_FORM: ProfileForm = {
+  name: '',
+  phone: '',
+  email: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  state: '',
+  pincode: '',
+  startTime: '',
+  endTime: '',
+  mapLink: '',
+};
+
+/** Characters a field drops as they are typed or pasted, and its longest value. */
+const PROFILE_INPUT: Record<ProfileField, { max: number; strip?: RegExp }> = {
+  name: { max: 150, strip: /[^a-zA-Z0-9\s.,'&-]/g },
+  phone: { max: 16, strip: /[^0-9+\s-]/g },
+  email: { max: 150 },
+  addressLine1: { max: 255, strip: /[^a-zA-Z0-9\s,./#&-]/g },
+  addressLine2: { max: 255, strip: /[^a-zA-Z0-9\s,./#&-]/g },
+  city: { max: 100, strip: /[^a-zA-Z\s-]/g },
+  state: { max: 100, strip: /[^a-zA-Z\s-]/g },
+  pincode: { max: 10, strip: /[^0-9]/g },
+  startTime: { max: 5 },
+  endTime: { max: 5 },
+  mapLink: { max: 2048, strip: /\s/g },
+};
+
+const PROFILE_FIELD_ORDER: ProfileField[] = [
+  'name',
+  'phone',
+  'email',
+  'startTime',
+  'endTime',
+  'addressLine1',
+  'addressLine2',
+  'city',
+  'state',
+  'pincode',
+  'mapLink',
+];
+
+const PROFILE_INPUT_ID: Record<ProfileField, string> = {
+  name: 'labNameInput',
+  phone: 'labPhoneInput',
+  email: 'labEmailInput',
+  addressLine1: 'labAddress1Input',
+  addressLine2: 'labAddress2Input',
+  city: 'labCityInput',
+  state: 'labStateInput',
+  pincode: 'labPincodeInput',
+  startTime: 'labStartTimeInput',
+  endTime: 'labEndTimeInput',
+  mapLink: 'labMapLinkInput',
+};
+
+function cleanProfileInput(field: ProfileField, raw: string): string {
+  const { max, strip } = PROFILE_INPUT[field];
+  const text = field === 'email' ? stripEmailSpaces(raw) : raw;
+  return (strip ? text.replace(strip, '') : text).slice(0, max);
+}
+
+/** Every problem in the form, by field; empty when it can be saved. */
+function profileFormErrors(form: ProfileForm): ProfileErrors {
+  const hours = validateLabHours(form.startTime, form.endTime);
+  const all: ProfileErrors = {
+    name: validateLabName(form.name),
+    phone: validateLabPhone(form.phone),
+    email: validateLabEmail(form.email),
+    startTime: hours.startTime,
+    endTime: hours.endTime,
+    addressLine1: validateLabAddressLine(form.addressLine1, 'Address Line 1'),
+    addressLine2: validateLabAddressLine(form.addressLine2, 'Address Line 2'),
+    city: validateLabCity(form.city),
+    state: validateLabState(form.state),
+    pincode: validateLabPincode(form.pincode),
+    mapLink: validateLabMapLink(form.mapLink),
+  };
+  const errors: ProfileErrors = {};
+  for (const field of PROFILE_FIELD_ORDER) {
+    const message = all[field];
+    if (message) errors[field] = message;
+  }
+  return errors;
+}
+
 export default function LabProfilePage() {
   const { message } = App.useApp();
   const navigate = useNavigate();
@@ -203,23 +317,14 @@ export default function LabProfilePage() {
   const [saving, setSaving] = useState(false);
 
   // Form Fields for Edit Drawer
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [addressLine1, setAddressLine1] = useState('');
-  const [addressLine2, setAddressLine2] = useState('');
-  const [city, setCity] = useState('');
-  const [state, setState] = useState('');
-  const [pincode, setPincode] = useState('');
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
-  const [mapLink, setMapLink] = useState('');
+  const [form, setForm] = useState<ProfileForm>(EMPTY_PROFILE_FORM);
   const [contactVisibility, setContactVisibility] = useState(true);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<ProfileErrors>({});
+  const [touched, setTouched] = useState<Partial<Record<ProfileField, boolean>>>({});
 
+  // The first load starts with `loading` on; a Refresh keeps the page shown, as its skeleton.
   const fetchProfile = useCallback(async () => {
     try {
-      setLoading(true);
       const response = await api.get<LabProfile>('lab-portal/profile');
       setProfile(response.data);
 
@@ -272,6 +377,11 @@ export default function LabProfilePage() {
     }
   }, [activeTab, servicesLoaded, servicesLoading, fetchServices]);
 
+  // The profile, and the services list when its tab is open: the page is back once both are.
+  const { refreshing, refresh: refreshPage } = usePageRefresh(() =>
+    Promise.all([fetchProfile(), activeTab === 'services' ? fetchServices() : undefined]),
+  );
+
   // Handle Logo Upload via File Input
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -320,77 +430,99 @@ export default function LabProfilePage() {
 
   const openEditModal = () => {
     if (!profile) return;
-    setName(profile.name ?? '');
-    setPhone(profile.phone ?? '');
-    setEmail(profile.email ?? '');
-    setAddressLine1(profile.address_line_1 ?? '');
-    setAddressLine2(profile.address_line_2 ?? '');
-    setCity(profile.city ?? '');
-    setState(profile.state ?? '');
-    setPincode(profile.pincode ?? '');
-    setStartTime(profile.start_time ?? '');
-    setEndTime(profile.end_time ?? '');
-    setMapLink(profile.map_link ?? '');
+    setForm({
+      name: profile.name ?? '',
+      phone: profile.phone ?? '',
+      email: profile.email ?? '',
+      addressLine1: profile.address_line_1 ?? '',
+      addressLine2: profile.address_line_2 ?? '',
+      city: profile.city ?? '',
+      state: profile.state ?? '',
+      pincode: profile.pincode ?? '',
+      startTime: toTimeInputValue(profile.start_time),
+      endTime: toTimeInputValue(profile.end_time),
+      mapLink: profile.map_link ?? '',
+    });
     setContactVisibility(
       profile.contact_visibility !== undefined ? Boolean(profile.contact_visibility) : true,
     );
     setFieldErrors({});
+    setTouched({});
     setIsEditModalOpen(true);
   };
 
-  const validateAllFields = (): boolean => {
-    const errors: Record<string, string> = {};
+  // Opening and closing times are checked together, so a change to one updates both.
+  const linkedFields = (field: ProfileField): ProfileField[] =>
+    field === 'startTime' || field === 'endTime' ? ['startTime', 'endTime'] : [field];
 
-    const nameErr = validateLabName(name);
-    if (nameErr) errors.name = nameErr;
+  const showErrors = (next: ProfileForm, fields: ProfileField[]) => {
+    const errors = profileFormErrors(next);
+    setFieldErrors((prev) => {
+      const merged = { ...prev };
+      for (const f of fields) merged[f] = errors[f];
+      return merged;
+    });
+  };
 
-    const phoneErr = validateLabPhone(phone);
-    if (phoneErr) errors.phone = phoneErr;
+  /** A field's value as typed, cleaned; its message updates once the field was left or saved. */
+  const changeField = (field: ProfileField, raw: string) => {
+    const next = { ...form, [field]: cleanProfileInput(field, raw) };
+    setForm(next);
+    const fields = linkedFields(field);
+    if (fields.some((f) => touched[f] === true || Boolean(fieldErrors[f])))
+      showErrors(next, fields);
+  };
 
-    const emailErr = validateLabEmail(email);
-    if (emailErr) errors.email = emailErr;
+  const leaveField = (field: ProfileField) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    showErrors(form, linkedFields(field));
+  };
 
-    const addr1Err = validateLabAddressLine(addressLine1, 'Address Line 1');
-    if (addr1Err) errors.addressLine1 = addr1Err;
-
-    const addr2Err = validateLabAddressLine(addressLine2, 'Address Line 2');
-    if (addr2Err) errors.addressLine2 = addr2Err;
-
-    const cityErr = validateLabCity(city);
-    if (cityErr) errors.city = cityErr;
-
-    const stateErr = validateLabState(state);
-    if (stateErr) errors.state = stateErr;
-
-    const pinErr = validateLabPincode(pincode);
-    if (pinErr) errors.pincode = pinErr;
-
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+  /** The props every text input of the form shares. */
+  const inputProps = (field: ProfileField) => {
+    const id = PROFILE_INPUT_ID[field];
+    return {
+      id,
+      name: field,
+      value: form[field],
+      maxLength: PROFILE_INPUT[field].max,
+      onChange: (e: React.ChangeEvent<HTMLInputElement>) => changeField(field, e.target.value),
+      onBlur: () => leaveField(field),
+      'aria-invalid': Boolean(fieldErrors[field]),
+      'aria-describedby': fieldErrors[field] ? `${id}-note` : undefined,
+      className: 'ui-input',
+    };
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateAllFields()) {
-      const firstError = Object.values(fieldErrors)[0] ?? 'Please correct errors in the form.';
-      void message.error(firstError);
+    if (saving) return;
+    // Nothing is sent while any field is wrong: every message shows, the first
+    // wrong field takes the focus, and the toast names its problem.
+    const errors = profileFormErrors(form);
+    setFieldErrors(errors);
+    setTouched(Object.fromEntries(PROFILE_FIELD_ORDER.map((f) => [f, true])));
+    const firstField = PROFILE_FIELD_ORDER.find((f) => errors[f]);
+    if (firstField) {
+      document.getElementById(PROFILE_INPUT_ID[firstField])?.focus();
+      void message.error(errors[firstField] ?? 'Please correct the highlighted fields.');
       return;
     }
 
     setSaving(true);
     try {
       const payload = {
-        name: name.trim(),
-        phone: phone.trim() || null,
-        email: email.trim() || null,
-        address_line_1: addressLine1.trim() || null,
-        address_line_2: addressLine2.trim() || null,
-        city: city.trim() || null,
-        state: state.trim() || null,
-        pincode: pincode.trim() || null,
-        start_time: startTime.trim() || null,
-        end_time: endTime.trim() || null,
-        map_link: mapLink.trim() || null,
+        name: form.name.trim(),
+        phone: form.phone.trim() || null,
+        email: form.email.trim() || null,
+        address_line_1: form.addressLine1.trim() || null,
+        address_line_2: form.addressLine2.trim() || null,
+        city: form.city.trim() || null,
+        state: form.state.trim() || null,
+        pincode: form.pincode.trim() || null,
+        start_time: form.startTime.trim() || null,
+        end_time: form.endTime.trim() || null,
+        map_link: form.mapLink.trim() || null,
         contact_visibility: contactVisibility,
       };
 
@@ -410,6 +542,9 @@ export default function LabProfilePage() {
           // Ignore parsing errors for stored lab object
         }
       }
+
+      // The sidebar shows the lab name: let it load the new one.
+      window.dispatchEvent(new Event(LAB_PROFILE_CHANGED));
 
       void message.success('Laboratory profile updated successfully!');
       setIsEditModalOpen(false);
@@ -574,7 +709,14 @@ export default function LabProfilePage() {
   ];
 
   return (
-    <div className="ui-page ui-theme-teal w-full space-y-3 pb-12">
+    <div
+      className={cx(
+        'ui-page ui-theme-teal ui-busy-host w-full space-y-3 pb-12',
+        refreshing && 'is-busy',
+      )}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing laboratory profile…" />
       <PageHeader
         icon={Building2}
         title={profile?.name ?? 'Laboratory Profile'}
@@ -584,17 +726,15 @@ export default function LabProfilePage() {
             <button
               type="button"
               onClick={() => {
-                void fetchProfile();
-                if (activeTab === 'services') {
-                  void fetchServices();
-                }
+                void refreshPage();
               }}
-              disabled={loading}
+              disabled={loading || refreshing}
+              aria-busy={refreshing}
               aria-label="Refresh"
               title="Refresh profile details"
               className={headerButtonClass.icon}
             >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={loading || refreshing ? 'animate-spin' : ''} />
             </button>
             <button
               type="button"
@@ -1087,21 +1227,16 @@ export default function LabProfilePage() {
                   icon={<Building2 size={15} />}
                   required
                   full
+                  hint="2–150 characters: letters, numbers, spaces and . , ' & -"
                   error={fieldErrors.name}
                 >
                   <input
-                    id="labNameInput"
+                    {...inputProps('name')}
                     type="text"
                     required
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      if (fieldErrors.name) {
-                        setFieldErrors((prev) => ({ ...prev, name: '' }));
-                      }
-                    }}
+                    aria-required="true"
+                    autoComplete="organization"
                     placeholder="e.g. City Central Lab"
-                    className="ui-input"
                   />
                 </FormDrawerField>
 
@@ -1109,20 +1244,15 @@ export default function LabProfilePage() {
                   label="Contact Phone"
                   htmlFor="labPhoneInput"
                   icon={<Phone size={15} />}
+                  hint="7–15 digits; an optional leading +"
                   error={fieldErrors.phone}
                 >
                   <input
-                    id="labPhoneInput"
+                    {...inputProps('phone')}
                     type="tel"
-                    value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value);
-                      if (fieldErrors.phone) {
-                        setFieldErrors((prev) => ({ ...prev, phone: '' }));
-                      }
-                    }}
+                    inputMode="tel"
+                    autoComplete="tel"
                     placeholder="e.g. +91 98765 43210"
-                    className="ui-input"
                   />
                 </FormDrawerField>
 
@@ -1133,26 +1263,13 @@ export default function LabProfilePage() {
                   error={fieldErrors.email}
                 >
                   <input
-                    id="labEmailInput"
+                    {...inputProps('email')}
                     type="email"
-                    value={email}
+                    inputMode="email"
+                    autoComplete="email"
                     onKeyDown={preventEmailSpaceKeyDown}
-                    onPaste={(e) =>
-                      handleEmailPaste(e, (cleaned) => {
-                        setEmail(cleaned);
-                        if (fieldErrors.email) {
-                          setFieldErrors((prev) => ({ ...prev, email: '' }));
-                        }
-                      })
-                    }
-                    onChange={(e) => {
-                      setEmail(stripEmailSpaces(e.target.value));
-                      if (fieldErrors.email) {
-                        setFieldErrors((prev) => ({ ...prev, email: '' }));
-                      }
-                    }}
+                    onPaste={(e) => handleEmailPaste(e, (cleaned) => changeField('email', cleaned))}
                     placeholder="e.g. lab@example.com"
-                    className="ui-input"
                   />
                 </FormDrawerField>
               </div>
@@ -1173,31 +1290,19 @@ export default function LabProfilePage() {
                   htmlFor="labStartTimeInput"
                   icon={<Clock size={15} />}
                   hint="Earliest sample drop-off or walk-in hour"
+                  error={fieldErrors.startTime}
                 >
-                  <input
-                    id="labStartTimeInput"
-                    type="text"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    placeholder="e.g. 07:30 AM"
-                    className="ui-input"
-                  />
+                  <input {...inputProps('startTime')} type="time" />
                 </FormDrawerField>
 
                 <FormDrawerField
                   label="Closing Time"
                   htmlFor="labEndTimeInput"
                   icon={<Clock size={15} />}
-                  hint="Center closure and last sample acceptance"
+                  hint="Later than the opening time"
+                  error={fieldErrors.endTime}
                 >
-                  <input
-                    id="labEndTimeInput"
-                    type="text"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    placeholder="e.g. 09:30 PM"
-                    className="ui-input"
-                  />
+                  <input {...inputProps('endTime')} type="time" />
                 </FormDrawerField>
               </div>
 
@@ -1246,20 +1351,14 @@ export default function LabProfilePage() {
                   label="Address Line 1"
                   htmlFor="labAddress1Input"
                   full
+                  hint="Letters, numbers, spaces and , . / # & -"
                   error={fieldErrors.addressLine1}
                 >
                   <input
-                    id="labAddress1Input"
+                    {...inputProps('addressLine1')}
                     type="text"
-                    value={addressLine1}
-                    onChange={(e) => {
-                      setAddressLine1(e.target.value);
-                      if (fieldErrors.addressLine1) {
-                        setFieldErrors((prev) => ({ ...prev, addressLine1: '' }));
-                      }
-                    }}
+                    autoComplete="address-line1"
                     placeholder="Building / Street address"
-                    className="ui-input"
                   />
                 </FormDrawerField>
 
@@ -1270,69 +1369,53 @@ export default function LabProfilePage() {
                   error={fieldErrors.addressLine2}
                 >
                   <input
-                    id="labAddress2Input"
+                    {...inputProps('addressLine2')}
                     type="text"
-                    value={addressLine2}
-                    onChange={(e) => {
-                      setAddressLine2(e.target.value);
-                      if (fieldErrors.addressLine2) {
-                        setFieldErrors((prev) => ({ ...prev, addressLine2: '' }));
-                      }
-                    }}
+                    autoComplete="address-line2"
                     placeholder="Landmark / Area"
-                    className="ui-input"
                   />
                 </FormDrawerField>
 
-                <FormDrawerField label="City" htmlFor="labCityInput" error={fieldErrors.city}>
+                <FormDrawerField
+                  label="City"
+                  htmlFor="labCityInput"
+                  hint="Letters, spaces and hyphens"
+                  error={fieldErrors.city}
+                >
                   <input
-                    id="labCityInput"
+                    {...inputProps('city')}
                     type="text"
-                    value={city}
-                    onChange={(e) => {
-                      setCity(e.target.value);
-                      if (fieldErrors.city) {
-                        setFieldErrors((prev) => ({ ...prev, city: '' }));
-                      }
-                    }}
+                    autoComplete="address-level2"
                     placeholder="e.g. Chennai"
-                    className="ui-input"
                   />
                 </FormDrawerField>
 
-                <FormDrawerField label="State" htmlFor="labStateInput" error={fieldErrors.state}>
+                <FormDrawerField
+                  label="State"
+                  htmlFor="labStateInput"
+                  hint="Letters, spaces and hyphens"
+                  error={fieldErrors.state}
+                >
                   <input
-                    id="labStateInput"
+                    {...inputProps('state')}
                     type="text"
-                    value={state}
-                    onChange={(e) => {
-                      setState(e.target.value);
-                      if (fieldErrors.state) {
-                        setFieldErrors((prev) => ({ ...prev, state: '' }));
-                      }
-                    }}
+                    autoComplete="address-level1"
                     placeholder="e.g. Tamil Nadu"
-                    className="ui-input"
                   />
                 </FormDrawerField>
 
                 <FormDrawerField
                   label="Pincode"
                   htmlFor="labPincodeInput"
+                  hint="5–10 digits"
                   error={fieldErrors.pincode}
                 >
                   <input
-                    id="labPincodeInput"
+                    {...inputProps('pincode')}
                     type="text"
-                    value={pincode}
-                    onChange={(e) => {
-                      setPincode(e.target.value);
-                      if (fieldErrors.pincode) {
-                        setFieldErrors((prev) => ({ ...prev, pincode: '' }));
-                      }
-                    }}
+                    inputMode="numeric"
+                    autoComplete="postal-code"
                     placeholder="e.g. 600001"
-                    className="ui-input"
                   />
                 </FormDrawerField>
 
@@ -1340,16 +1423,15 @@ export default function LabProfilePage() {
                   label="Google Maps Link"
                   htmlFor="labMapLinkInput"
                   icon={<MapPin size={15} />}
-                  hint="Direct navigation URL embedded in patient digital referral slips"
+                  hint="A Google Maps link, e.g. https://maps.app.goo.gl/… — shown on patient referral slips"
                   full
+                  error={fieldErrors.mapLink}
                 >
                   <input
-                    id="labMapLinkInput"
+                    {...inputProps('mapLink')}
                     type="url"
-                    value={mapLink}
-                    onChange={(e) => setMapLink(e.target.value)}
+                    inputMode="url"
                     placeholder="https://maps.google.com/?q=..."
-                    className="ui-input"
                   />
                 </FormDrawerField>
               </div>

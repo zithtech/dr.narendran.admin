@@ -213,7 +213,7 @@ export default function PatientTimelinesPage() {
       minTableWidth={720}
       enableDesktopCardView
       desktopViewModePlacement="header"
-      renderMobileCard={(p) => (
+      renderMobileCard={(p, h) => (
         <PatientCard
           key={p.id}
           patient={{ ...p, status: p.status.toUpperCase() }}
@@ -231,7 +231,7 @@ export default function PatientTimelinesPage() {
             onClick: () => openTimeline(p),
           }}
           onOpen={() => openTimeline(p)}
-          showViewButton={false}
+          onView={h.onView}
         />
       )}
       {...(canReadTimelines

@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { FlaskConical, Pencil, TestTube2, Trash2 } from 'lucide-react';
+import { Eye, FlaskConical, Pencil, TestTube2, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import LabServiceModal, { type LabService } from '../components/LabServiceModal';
@@ -8,6 +8,7 @@ import { RecordAction, RecordCard } from '../components/RecordCard';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
@@ -76,7 +77,6 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
           {...(s.service_code
             ? { code: s.service_code, codeLabel: 'service code' }
             : { sub: 'No code' })}
-          onOpen={isUpdatable ? () => openEditor(s) : undefined}
         />
       ),
     },
@@ -184,8 +184,14 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         createLabel="Add Diagnostic Service"
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
+        rowOpensView
         onDelete={(s) => api.delete(`lab-services/${s.id}`)}
         nameOf={(s) => s.name}
+        viewProfile={(s) => ({
+          name: s.name,
+          sub: filled(s.service_code) ?? serviceCategory(s) ?? 'Lab service',
+          status: activeStatus(s.status === 'ACTIVE'),
+        })}
         minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -213,10 +219,13 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
                 {h.isDeleteAllowed && h.onDelete && (
                   <RecordAction icon={Trash2} label={`Delete ${s.name}`} onClick={h.onDelete} />
                 )}
+                {h.onView && (
+                  <RecordAction icon={Eye} label={`View ${s.name}`} onClick={h.onView} />
+                )}
               </>
             }
             selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
-            onOpen={isUpdatable ? () => openEditor(s) : undefined}
+            onOpen={h.onView}
           />
         )}
       />

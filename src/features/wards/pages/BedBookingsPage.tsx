@@ -26,6 +26,7 @@ import { useResource } from '../../../hooks/useResource';
 import { filled, formatExportDate, monthKey, monthLabel, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
+import { AdmissionLocationBar, inBranch, useAdmissionLocation } from '../admissionLocation';
 import BedBookingModal from '../components/BedBookingModal';
 import { type BookingAction, BookingActionDrawer } from '../components/BookingParts';
 import { BookingDrawer, stayLength } from '../components/WardDrawers';
@@ -144,8 +145,12 @@ function lastActivity(b: BedBooking) {
 }
 
 export default function BedBookingsPage() {
-  const resource = useResource<BedBooking>('bed-bookings', 'admissions');
-  const availableBeds = useResource<Bed>('beds?bookable=true', 'available beds');
+  const location = useAdmissionLocation();
+  const resource = useResource<BedBooking>(inBranch('bed-bookings', location), 'admissions');
+  const availableBeds = useResource<Bed>(
+    inBranch('beds?bookable=true', location),
+    'available beds',
+  );
   const { message, modal } = App.useApp();
   const { canCreate, canUpdate, canDelete } = usePermission();
   const [queue, setQueue] = useState('admitted');
@@ -463,9 +468,12 @@ export default function BedBookingsPage() {
         accent="teal"
         columnGroups={COLUMN_GROUPS}
         summary={
-          resource.error && !resource.syncedAt ? null : (
-            <StatStrip label="Admission summary" items={stats} loading={!resource.syncedAt} />
-          )
+          <>
+            <AdmissionLocationBar />
+            {resource.error && !resource.syncedAt ? null : (
+              <StatStrip label="Admission summary" items={stats} loading={!resource.syncedAt} />
+            )}
+          </>
         }
         title="Bed Booking"
         subtitle="Admit patients, allocate and transfer beds, and discharge them."
@@ -496,7 +504,8 @@ export default function BedBookingsPage() {
           b.branch_name,
           b.remarks,
         ]}
-        facets={FACETS}
+        // The branch is set for the whole Admission module, so no Hospital or Branch filter.
+        facets={location ? FACETS.filter((f) => f.id !== 'hospital' && f.id !== 'branch') : FACETS}
         dateOf={(b) => b.admission_date}
         dateLabel="Admitted"
         columns={columns}

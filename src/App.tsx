@@ -23,10 +23,12 @@ import BedBookingsPage from './features/wards/pages/BedBookingsPage';
 import BedsPage from './features/wards/pages/BedsPage';
 import RoomsPage from './features/wards/pages/RoomsPage';
 import WardsPage from './features/wards/pages/WardsPage';
+import AdmissionLayout from './features/wards/admissionLocation';
 import Branches from './pages/Branches';
 import ChatPage from './pages/ChatPage';
 import LabAccountPage from './pages/client/LabAccountPage';
 import LabChangePasswordPage from './pages/client/LabChangePasswordPage';
+import LabSettingsPage from './pages/client/LabSettingsPage';
 import LabDashboardPage from './pages/client/LabDashboardPage';
 import LabProfilePage from './pages/client/LabProfilePage';
 import LabReportsPage from './pages/client/LabReportsPage';
@@ -171,6 +173,9 @@ function App() {
         <Route path="/client/login" element={<ClientLogin />} />
         <Route path="/portal/login" element={<ClientLogin />} />
         <Route path="/client-login" element={<ClientLogin />} />
+        {/* Client Portal password reset: its own pages, endpoints and emailed links */}
+        <Route path="/client/forgot-password" element={<ForgotPasswordPage portal="client" />} />
+        <Route path="/client/reset-password" element={<ResetPasswordPage portal="client" />} />
 
         {/* Dedicated Lab Client Portal Routes */}
         <Route
@@ -190,6 +195,7 @@ function App() {
           <Route path="services" element={<LabServicesPage />} />
           <Route path="account" element={<LabAccountPage />} />
           <Route path="change-password" element={<LabChangePasswordPage />} />
+          <Route path="settings" element={<LabSettingsPage />} />
         </Route>
 
         {/* Dedicated Patient Portal Routes */}
@@ -329,6 +335,8 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* One hospital and branch for all four Admission pages, chosen once. */}
+          <Route element={<AdmissionLayout />}>
           <Route
             path="/wards"
             element={
@@ -361,6 +369,7 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          </Route>
           <Route
             path="/labs"
             element={

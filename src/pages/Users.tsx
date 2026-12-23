@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { ArrowLeft, Pencil, Trash2, UserCog } from 'lucide-react';
+import { ArrowLeft, Eye, Pencil, Trash2, UserCog } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
@@ -265,6 +265,9 @@ export default function Users() {
                 )}
                 {h.isDeleteAllowed && h.onDelete && (
                   <RecordAction icon={Trash2} label={`Delete ${u.username}`} onClick={h.onDelete} />
+                )}
+                {h.onView && (
+                  <RecordAction icon={Eye} label={`View ${u.username}`} onClick={h.onView} />
                 )}
               </>
             }

@@ -680,12 +680,13 @@ export default function ReduceMedicineManagement() {
         activeId={selectedReceipt?.id ?? null}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(m) => (
+        renderMobileCard={(m, h) => (
           <DispenseCard
             key={m.id}
             item={m}
             isActive={selectedReceipt?.id === m.id}
             onOpen={() => setSelectedReceipt(m)}
+            onView={h.onView}
           />
         )}
         extraActions={

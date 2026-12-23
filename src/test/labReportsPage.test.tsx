@@ -68,6 +68,23 @@ const response = {
   ],
 };
 
+const john = {
+  phone: '9000000001',
+  email: null,
+  dateOfBirth: null,
+  gender: 'Male',
+  bloodGroup: null,
+  lastPrescribedAt: '2026-12-01T10:00:00.000Z',
+};
+
+/** The lab's patients with prescribed tests, and each patient's tests and reports. */
+const serveLab = (patients: unknown[]) =>
+  vi
+    .mocked(api.get)
+    .mockImplementation((url: string) =>
+      Promise.resolve({ data: url === 'lab-portal/patients-with-tests' ? patients : response }),
+    );
+
 describe('Lab client reports page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -75,10 +92,57 @@ describe('Lab client reports page', () => {
     vi.mocked(api.get).mockResolvedValue({ data: response });
   });
 
-  it('asks for a patient before any test is listed', () => {
+  it('asks for a patient when no lab test is prescribed for the lab', async () => {
+    serveLab([]);
     renderWithProviders(<LabReportsPage />);
+    expect(
+      await screen.findByText(/No lab tests are prescribed for your lab yet/),
+    ).toBeInTheDocument();
     expect(screen.getByText('Search Patient by Name or Phone Number')).toBeInTheDocument();
-    expect(api.get).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalledWith(expect.stringMatching(/tests-and-reports$/));
+  });
+
+  it("opens on the lab's first patient with prescribed tests, without a search", async () => {
+    serveLab([
+      { ...john, id: 'pat-1', name: 'Asha', testCount: 2, pendingCount: 1 },
+      { ...john, id: 'pat-2', name: 'Ravi', testCount: 1, pendingCount: 0 },
+    ]);
+    renderWithProviders(<LabReportsPage />);
+
+    // The table fills with the first patient's tests.
+    expect(await screen.findByText('Complete Blood Count')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('lab-portal/patients-with-tests');
+    expect(api.get).toHaveBeenCalledWith('lab-portal/patients/pat-1/tests-and-reports');
+
+    // The pickers step aside while a patient is open, so the table keeps its room.
+    expect(
+      screen.queryByRole('region', { name: 'Patients with prescribed tests' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Recent patients' })).not.toBeInTheDocument();
+
+    // "Change Patient" brings them back.
+    fireEvent.click(screen.getByRole('button', { name: /Change Patient/ }));
+    const picks = within(
+      await screen.findByRole('region', { name: 'Patients with prescribed tests' }),
+    );
+    expect(picks.getByRole('button', { name: /Asha/ })).toHaveTextContent('1 pending');
+    expect(picks.getByRole('button', { name: /Ravi/ })).toHaveTextContent('Done');
+
+    // Another patient is one click away.
+    fireEvent.click(picks.getByRole('button', { name: /Ravi/ }));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('lab-portal/patients/pat-2/tests-and-reports'),
+    );
+  });
+
+  it('keeps the patient of the link instead of opening the first one', async () => {
+    serveLab([{ ...john, id: 'pat-9', name: 'Other', testCount: 1, pendingCount: 1 }]);
+    renderWithProviders(<LabReportsPage />, {
+      initialEntries: ['/client/reports?patientId=pat-1'],
+    });
+    await screen.findByText('Complete Blood Count');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('lab-portal/patients-with-tests'));
+    expect(api.get).not.toHaveBeenCalledWith('lab-portal/patients/pat-9/tests-and-reports');
   });
 
   it('counts the report files uploaded this month', async () => {

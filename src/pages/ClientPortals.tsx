@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { Copy, ExternalLink, Globe, Mail, Pencil, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, Eye, Globe, Mail, Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import ClientPortalModal, { type ClientPortalUser } from '../components/ClientPortalModal';
@@ -259,6 +259,13 @@ export default function ClientPortals() {
             footer={`Created ${formatDate(u.created_at)}`}
             actions={
               <>
+                {helpers.onView && (
+                  <RecordAction
+                    icon={Eye}
+                    label={`View ${nameOf(u)}`}
+                    onClick={helpers.onView}
+                  />
+                )}
                 {actionsFor(u)}
                 {helpers.isUpdateAllowed && helpers.onEdit && (
                   <RecordAction

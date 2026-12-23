@@ -14,6 +14,8 @@ interface ModalProps {
   variant?: 'dialog' | 'drawer';
   className?: string;
   zIndex?: number | undefined;
+  /** Buttons at the top right of the header, before Close, e.g. the main action of a list. */
+  headerActions?: ReactNode;
   children: ReactNode;
 }
 
@@ -31,6 +33,7 @@ export function Modal({
   variant = 'dialog',
   className,
   zIndex,
+  headerActions,
   children,
 }: ModalProps) {
   const titleId = useId();
@@ -67,9 +70,18 @@ export function Modal({
             <h2 id={titleId}>{title}</h2>
             {description && <p>{description}</p>}
           </div>
-          <button type="button" className="ui-icon-btn" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
+          {headerActions ? (
+            <div className="ui-modal-head-actions">
+              {headerActions}
+              <button type="button" className="ui-icon-btn" onClick={onClose} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="ui-icon-btn" onClick={onClose} aria-label="Close">
+              <X size={18} />
+            </button>
+          )}
         </div>
         {children}
       </div>

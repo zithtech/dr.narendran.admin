@@ -1,6 +1,7 @@
-import { CalendarPlus, Users } from 'lucide-react';
+import { CalendarPlus, Eye, UserRound, Users } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
+import { RecordAction, RecordCard } from '../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { StatusDot } from '../../components/ui/primitives';
@@ -217,6 +218,40 @@ export default function PeopleTab({
       nameOf={(p) => p.name}
       viewProfile={(p) => ({ name: p.name, sub: p.role, status: activeStatus(p.active) })}
       minTableWidth={720}
+      enableDesktopCardView
+      desktopViewModePlacement="header"
+      renderMobileCard={(p, h) => (
+        <RecordCard
+          key={p.id}
+          testId={`shift-person-card-${p.id}`}
+          icon={UserRound}
+          name={p.name}
+          sub={p.email ?? 'No email'}
+          badge={<StatusDot active={p.active} />}
+          details={[
+            { label: 'Role', value: p.role ?? '—' },
+            { label: 'Department', value: p.department ?? '—' },
+            { label: 'Branch', value: p.branch_name ?? '—' },
+            { label: 'Shift', value: <ResolutionChip r={p.today} /> },
+          ]}
+          footer={date ? `Shift on ${date}` : 'Shift today'}
+          selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
+          onOpen={h.onView}
+          actions={
+            <>
+              {canAssign && p.active && (
+                <RecordAction
+                  icon={CalendarPlus}
+                  text="Assign"
+                  label={`Assign shift to ${p.name}`}
+                  onClick={() => onAssign({ userIds: [p.user_id], date })}
+                />
+              )}
+              {h.onView && <RecordAction icon={Eye} label={`View ${p.name}`} onClick={h.onView} />}
+            </>
+          }
+        />
+      )}
       emptyTitle="No people yet"
       emptyHint="Doctors and staff appear here once they are added."
       extraActions={

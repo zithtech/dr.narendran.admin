@@ -6,8 +6,10 @@ import {
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import clientLoginIllustration from '../assets/client-portal-login-illustration.png';
+import clientLoginIllustration from '../assets/client-portal-login-illustration-teal.png';
+import { BrandLogo } from '../components/auth/BrandLogo';
 import { Alert } from '../components/ui/primitives';
+import { rememberClientPortalLab, useClientPortalLogo } from '../hooks/useClientPortalLogo';
 import api from '../utils/api';
 import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -42,6 +44,8 @@ export default function ClientLogin() {
 
   // Client Portal branding matching inside portal sidebar
   const [brandName] = useState<string>('Client Portal');
+  // The logo of the lab last signed in here, set in its portal's Settings (else the flask tile).
+  const clientLogo = useClientPortalLogo('signedOut');
   const [brandSub] = useState<string>(() => {
     try {
       const labJson = localStorage.getItem('labClientLab');
@@ -82,6 +86,7 @@ export default function ClientLogin() {
       localStorage.setItem('labClientToken', token);
       localStorage.setItem('labClientUser', JSON.stringify(user));
       localStorage.setItem('labClientLab', JSON.stringify(lab));
+      rememberClientPortalLab((lab as { id?: unknown } | null | undefined)?.id);
 
       // Redirect based on first login password change requirement
       if (user?.must_change_password) {
@@ -132,16 +137,23 @@ export default function ClientLogin() {
           {/* Top Brand Area: Matches Client Portal sidebar brand */}
           <div className="w-full max-w-md mx-auto">
             <div className="flex items-center gap-3.5">
-              <div
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-md"
-                style={{
-                  background: 'linear-gradient(135deg, #0284c7 0%, #0d9488 100%)',
-                  color: '#ffffff',
-                  boxShadow: '0 4px 12px rgba(13, 148, 136, 0.28)',
-                }}
-              >
-                <FlaskConical size={26} strokeWidth={2.3} />
-              </div>
+              <BrandLogo
+                branding={clientLogo}
+                alt={`${brandName} Logo`}
+                className="w-12 h-12 sm:w-14 sm:h-14"
+                fallback={
+                  <div
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-md"
+                    style={{
+                      background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)',
+                      color: '#ffffff',
+                      boxShadow: '0 4px 12px rgba(13, 148, 136, 0.28)',
+                    }}
+                  >
+                    <FlaskConical size={26} strokeWidth={2.3} />
+                  </div>
+                }
+              />
               <div className="flex flex-col justify-center min-w-0">
                 <span className="block text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-tight truncate">
                   {brandName}
@@ -191,7 +203,7 @@ export default function ClientLogin() {
                   autoComplete="username"
                   required
                   autoFocus
-                  className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
+                  className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 transition-all shadow-2xs"
                 />
               </div>
 
@@ -212,7 +224,7 @@ export default function ClientLogin() {
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="current-password"
                     required
-                    className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
+                    className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 transition-all shadow-2xs"
                   />
                   <button
                     type="button"
@@ -230,8 +242,8 @@ export default function ClientLogin() {
               <div className="flex justify-end pt-0.5">
                 <button
                   type="button"
-                  onClick={() => void navigate('/forgot-password')}
-                  className="text-xs font-semibold text-[#5d45db] hover:text-[#4d38c7] hover:underline cursor-pointer transition-colors"
+                  onClick={() => void navigate('/client/forgot-password')}
+                  className="text-xs font-semibold text-[#0f766e] hover:text-[#115e59] hover:underline cursor-pointer transition-colors"
                 >
                   Forgot password?
                 </button>
@@ -241,7 +253,7 @@ export default function ClientLogin() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-12 mt-2 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                className="w-full h-12 mt-2 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 {loading ? 'Logging in…' : 'Log in'}
               </button>
@@ -253,7 +265,7 @@ export default function ClientLogin() {
                   <button
                     type="button"
                     onClick={() => void navigate('/login')}
-                    className="font-bold text-[#5d45db] hover:underline cursor-pointer"
+                    className="font-bold text-[#0f766e] hover:underline cursor-pointer"
                   >
                     Hospital Admin Portal &rarr;
                   </button>
@@ -269,22 +281,22 @@ export default function ClientLogin() {
         </div>
 
         {/* Right Column: Hero Welcome Section with Client Portal Illustration */}
-        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f7f5ff] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
+        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f0fdfa] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
           {/* Subtle Ambient Decorative Circles / Bubbles matching reference */}
-          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-violet-200/60 pointer-events-none" />
-          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-violet-100/70 blur-2xl pointer-events-none" />
-          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-indigo-100/60 blur-3xl pointer-events-none" />
+          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-teal-200/60 pointer-events-none" />
+          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-teal-100/70 blur-2xl pointer-events-none" />
+          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-teal-100/60 blur-3xl pointer-events-none" />
 
           {/* Top Heading */}
           <div className="relative z-10 text-center pt-4 sm:pt-6">
             <span className="block text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
               Healthcare Administration &amp; Clinical Operations
             </span>
-            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#5d45db] tracking-tight">
+            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#0f766e] tracking-tight">
               Manage. Monitor. Care.
             </h2>
           </div>
@@ -300,7 +312,7 @@ export default function ClientLogin() {
 
           {/* Bottom Hospital Tagline */}
           <div className="relative z-10 text-center pb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-violet-400/90">
+            <span className="text-xs font-semibold uppercase tracking-wider text-teal-400/90">
               Healthcare Management Information System
             </span>
           </div>

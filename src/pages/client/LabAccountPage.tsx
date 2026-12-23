@@ -33,9 +33,11 @@ import {
   FormDrawerSection,
   FormDrawerTitle,
 } from '../../components/ui/FormDrawerParts';
+import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { Modal } from '../../components/ui/Modal';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { Badge, cx, StatusDot } from '../../components/ui/primitives';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { timeAgo, titleCase } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
@@ -163,9 +165,9 @@ export default function LabAccountPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
+  // The first load starts with `loading` on; a Refresh keeps the page shown, as its skeleton.
   const fetchAccount = useCallback(async () => {
     try {
-      setLoading(true);
       const res = await api.get<AccountInfo>('lab-portal/account');
       setAccount(res.data);
 
@@ -188,6 +190,8 @@ export default function LabAccountPage() {
     }, 0);
     return () => clearTimeout(timer);
   }, [fetchAccount]);
+
+  const { refreshing, refresh: refreshPage } = usePageRefresh(fetchAccount);
 
   // Handle Photo / Avatar Upload
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -343,7 +347,14 @@ export default function LabAccountPage() {
   ];
 
   return (
-    <div className="ui-page ui-theme-teal w-full space-y-3 pb-12">
+    <div
+      className={cx(
+        'ui-page ui-theme-teal ui-busy-host w-full space-y-3 pb-12',
+        refreshing && 'is-busy',
+      )}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing account details…" />
       <PageHeader
         icon={User}
         title="My Client Portal Account"
@@ -353,14 +364,15 @@ export default function LabAccountPage() {
             <button
               type="button"
               onClick={() => {
-                void fetchAccount();
+                void refreshPage();
               }}
-              disabled={loading}
+              disabled={loading || refreshing}
+              aria-busy={refreshing}
               aria-label="Refresh"
               title="Refresh account details"
               className={headerButtonClass.icon}
             >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={loading || refreshing ? 'animate-spin' : ''} />
             </button>
             <button
               type="button"

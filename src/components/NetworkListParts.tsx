@@ -139,6 +139,7 @@ interface CardHelpers {
   toggleRow: () => void;
   onEdit?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
+  onView?: (() => void) | undefined;
   isUpdateAllowed: boolean;
   isDeleteAllowed: boolean;
   showCheckCol: boolean;
@@ -189,6 +190,7 @@ export function NetworkCard({
 }) {
   const address = addressLines(r).full;
   const changed = lastChangeOf(r) !== r.created_at;
+  const viewAction = onView ?? h.onView;
 
   return (
     // The buttons inside are the keyboard route; the card is a bigger click target.
@@ -317,11 +319,11 @@ export function NetworkCard({
           {changed ? 'Updated' : 'Added'} {timeAgo(lastChangeOf(r))}
         </span>
         <div className="flex items-center gap-1">
-          {onView && (
+          {viewAction && (
             <button
               type="button"
               className={`${ICON_BUTTON} hover:bg-slate-100 hover:text-slate-900`}
-              onClick={onView}
+              onClick={viewAction}
               title={`View ${noun} Details`}
               aria-label={`View details for ${r.name}`}
             >

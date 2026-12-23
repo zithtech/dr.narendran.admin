@@ -26,6 +26,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { Alert, Badge, cx } from '../../../components/ui/primitives';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
+import { ADMISSION_LOCATION_HINT, useAdmissionLocation } from '../admissionLocation';
 import {
   ADMISSION_TYPES,
   type AdmissionType,
@@ -474,9 +475,12 @@ function AdmissionWizard({
   const [tried, setTried] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // In the Admission pages the hospital and branch are the ones chosen there, and fixed.
+  const location = useAdmissionLocation();
+  const fixed = Boolean(location);
   const [chosen, setChosen] = useState({
-    hospital: booking?.hospital_id ?? '',
-    branch: booking?.branch_id ?? '',
+    hospital: booking?.hospital_id ?? location?.hospitalId ?? '',
+    branch: booking?.branch_id ?? location?.branchId ?? '',
     patient: booking?.patient_id ?? '',
   });
   const [admitNow, setAdmitNow] = useState<'now' | 'later'>(waitingNow ? 'later' : 'now');
@@ -760,7 +764,13 @@ function AdmissionWizard({
                 <FormDrawerField
                   label="Hospital"
                   required
-                  hint={editing ? 'An admission stays in its hospital.' : undefined}
+                  hint={
+                    editing
+                      ? 'An admission stays in its hospital.'
+                      : fixed
+                        ? ADMISSION_LOCATION_HINT
+                        : undefined
+                  }
                   {...kit.field('hospital')}
                 >
                   <WardSelect
@@ -776,7 +786,7 @@ function AdmissionWizard({
                     icon={optionIcon(Hospital)}
                     placeholder="Select hospital"
                     loading={hospitals.loading}
-                    disabled={editing}
+                    disabled={editing || fixed}
                     emptyText="No hospitals found."
                   />
                 </FormDrawerField>
@@ -786,7 +796,9 @@ function AdmissionWizard({
                   hint={
                     editing
                       ? 'An admission stays in its branch.'
-                      : patientBranch && !chosen.branch
+                      : fixed
+                        ? undefined
+                        : patientBranch && !chosen.branch
                         ? `${patient?.name} is registered at ${patientBranch.name}.`
                         : 'Narrows the patients to those of the branch.'
                   }
@@ -805,7 +817,7 @@ function AdmissionWizard({
                     icon={optionIcon(Network)}
                     placeholder={hospitalId ? 'Select branch' : 'Select a hospital first'}
                     loading={branches.loading}
-                    disabled={editing || !hospitalId}
+                    disabled={editing || fixed || !hospitalId}
                     emptyText="No active branches in this hospital."
                   />
                 </FormDrawerField>

@@ -216,7 +216,9 @@ export function DoctorLocationCardsView({
         minTableWidth={620}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(l) => <LocationCard key={l.id} location={l} {...actionsOf(l)} />}
+        renderMobileCard={(l, h) => (
+          <LocationCard key={l.id} location={l} onView={h.onView} {...actionsOf(l)} />
+        )}
         {...(isUpdatable || isDeletable
           ? {
               rowActions: (l: DoctorLocation) => (

@@ -1,4 +1,4 @@
-import { Building2, ExternalLink, Mail, MapPin, Pencil, Phone, Star, Trash2 } from 'lucide-react';
+import { Building2, ExternalLink, Eye, Mail, MapPin, Pencil, Phone, Star, Trash2 } from 'lucide-react';
 
 import { DoctorQualificationTable } from '../../../components/DoctorQualificationBadge';
 import { CopyableCode } from '../../../components/ui/CopyableCode';
@@ -31,10 +31,12 @@ export function DoctorLocationsCard({
   doctor: d,
   actionLabel,
   onOpen,
+  onView,
 }: {
   doctor: DoctorSummaryWithLocations;
   actionLabel: string;
   onOpen: () => void;
+  onView?: (() => void) | undefined;
 }) {
   const name = doctorTitle(d.name);
   return (
@@ -118,18 +120,34 @@ export function DoctorLocationsCard({
 
       <div className="flex min-w-0 items-center justify-between gap-2 border-t border-slate-100 pt-2">
         <LocationCountBadge doctor={d} />
-        <button
-          type="button"
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-teal-200/60 bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpen();
-          }}
-          aria-label={`${actionLabel} of ${name}`}
-        >
-          <MapPin size={12} aria-hidden="true" />
-          <span>{actionLabel}</span>
-        </button>
+        <div className="flex items-center gap-1">
+          {onView && (
+            <button
+              type="button"
+              className="ui-tap inline-flex cursor-pointer items-center justify-center rounded-md border border-slate-200 p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              onClick={(e) => {
+                e.stopPropagation();
+                onView();
+              }}
+              title="View doctor details"
+              aria-label={`View ${name}`}
+            >
+              <Eye size={13} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-teal-200/60 bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen();
+            }}
+            aria-label={`${actionLabel} of ${name}`}
+          >
+            <MapPin size={12} aria-hidden="true" />
+            <span>{actionLabel}</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -235,8 +253,12 @@ export function EditDeleteButtons({
 /** One practice location in the Cards view. */
 export function LocationCard({
   location: l,
+  onView,
   ...actions
-}: LocationActions & { location: DoctorLocation }) {
+}: LocationActions & {
+  location: DoctorLocation;
+  onView?: (() => void) | undefined;
+}) {
   return (
     <div data-testid={`location-card-${l.id}`} className={CARD}>
       <div className="min-w-0 space-y-3">
@@ -272,7 +294,20 @@ export function LocationCard({
         <div>
           <MakePrimaryButton location={l} {...actions} />
         </div>
-        <EditDeleteButtons location={l} {...actions} />
+        <div className="flex items-center gap-0.5">
+          {onView && (
+            <button
+              type="button"
+              className="ui-tap inline-flex cursor-pointer items-center justify-center rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              onClick={onView}
+              title="View practice location details"
+              aria-label={`View ${l.location_name}`}
+            >
+              <Eye size={14} aria-hidden="true" />
+            </button>
+          )}
+          <EditDeleteButtons location={l} {...actions} />
+        </div>
       </div>
     </div>
   );

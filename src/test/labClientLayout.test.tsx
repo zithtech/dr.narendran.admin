@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LAB_PROFILE_CHANGED } from '../components/client/labPortalEvents';
 import LabClientLayout from '../components/LabClientLayout';
 import {
   LAB_CLIENT_NAV_CATEGORIES,
@@ -20,7 +21,9 @@ function renderPortal(path = '/client/dashboard') {
       data:
         url === 'settings/public-branding'
           ? { firstName: 'City', lastName: 'Hospital', logoUrl: '' }
-          : {},
+          : url === 'lab-portal/account'
+            ? { email: 'raj.admin@example.com', lab_name: 'City Center Lab' }
+            : {},
     }),
   );
   const view = renderWithProviders(
@@ -63,15 +66,22 @@ describe('lab client portal uses the Web App shell', () => {
     }
   });
 
-  it('renders the Web App sidebar, top menu and dark navigation with the hospital brand', async () => {
+  it('renders the Web App sidebar, top menu and dark navigation with the lab’s name', async () => {
     const { container } = renderPortal();
-    expect(await screen.findByText('City')).toBeInTheDocument();
-    expect(screen.getByText('Hospital')).toBeInTheDocument();
+    const sidebar = await screen.findByRole('complementary', { name: 'Main sidebar navigation' });
+    // The lab of the signed-in account, from the server, not the hospital's name.
+    expect(await within(sidebar).findByText('City Center Lab')).toBeInTheDocument();
+    expect(within(sidebar).getByText('Client Portal')).toBeInTheDocument();
+    expect(within(sidebar).queryByText('City')).not.toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('lab-portal/account');
+    // Kept for the next visit, so the right name shows at once.
+    expect(JSON.parse(localStorage.getItem('labClientLab') ?? '{}')).toMatchObject({
+      name: 'City Center Lab',
+    });
     expect(container.querySelector('.ui-app-layout.ui-nav-dark')).not.toBeNull();
     expect(container.querySelector('aside.ui-sidebar')).not.toBeNull();
     expect(container.querySelector('header.ui-top-navbar')).not.toBeNull();
     expect(tabs()).toEqual(['Dashboard', 'Network', 'Operations', 'Administration']);
-    expect(api.get).toHaveBeenCalledWith('settings/public-branding');
   });
 
   it('opens lab pages from the top menu and the sidebar', async () => {
@@ -90,12 +100,25 @@ describe('lab client portal uses the Web App shell', () => {
 
   it('the brand leads to the lab dashboard, and sign out ends the lab session', async () => {
     renderPortal('/client/reports');
-    fireEvent.click(await screen.findByTitle('City - Hospital'));
+    fireEvent.click(await screen.findByTitle('City Center Lab - Client Portal'));
     expect(await screen.findByText('Dashboard page')).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!);
     expect(await screen.findByText('Client login')).toBeInTheDocument();
     expect(localStorage.getItem('labClientToken')).toBeNull();
     expect(localStorage.getItem('labClientUser')).toBeNull();
+  });
+
+  it('shows the stored lab name at once, and the new name after the profile is saved', async () => {
+    renderPortal();
+    const sidebar = await screen.findByRole('complementary', { name: 'Main sidebar navigation' });
+    expect(within(sidebar).getByText(/Raj Diagnostics|City Center Lab/)).toBeInTheDocument();
+    await within(sidebar).findByText('City Center Lab');
+
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({ data: url === 'lab-portal/account' ? { lab_name: 'Renamed Lab' } : {} }),
+    );
+    window.dispatchEvent(new Event(LAB_PROFILE_CHANGED));
+    expect(await within(sidebar).findByText('Renamed Lab')).toBeInTheDocument();
   });
 });

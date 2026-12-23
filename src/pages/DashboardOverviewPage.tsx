@@ -31,6 +31,8 @@ import api from '../utils/api';
 import { usePermission } from '../context/PermissionContext';
 import { formatPatientDisplayName } from '../lib/format';
 import { DashboardAttendanceSection } from '../components/attendance/DashboardAttendanceSection';
+import { HeartbeatLoader } from '../components/ui/HeartbeatLoader';
+import { lastingAtLeast } from '../hooks/usePageRefresh';
 
 interface StatsState {
   hospitalsCount: number;
@@ -201,20 +203,33 @@ export default function DashboardOverviewPage() {
   const [doctorFollowupPatients, setDoctorFollowupPatients] = useState<any[]>([]);
   const [doctorPrescriptions, setDoctorPrescriptions] = useState<any[]>([]);
   const [doctorQueueFilter, setDoctorQueueFilter] = useState<string>('all');
+
+  // Refresh: the whole page shows that it is loading until every request is back,
+  // the attendance card's included (it loads on its own).
+  const [refreshing, setRefreshing] = useState(false);
+  const [attendanceReload, setAttendanceReload] = useState(0);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [doctorQueueSearch, setDoctorQueueSearch] = useState<string>('');
 
   // -------------------------------------------------------------
   // DATA FETCHING
   // -------------------------------------------------------------
-  const fetchDashboardData = async () => {
-    if (isDoctorUser) {
-      await fetchDoctorData();
-    } else {
-      await fetchAdminData();
-    }
+  /** Loads the dashboard; false when none of its requests succeeded. */
+  const fetchDashboardData = async (): Promise<boolean> =>
+    isDoctorUser ? fetchDoctorData() : fetchAdminData();
+
+  /** Refresh button: the page stays in its loading state until all data is back. */
+  const refreshDashboard = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setAttendanceReload((n) => n + 1);
+    const ok = await lastingAtLeast(fetchDashboardData().catch(() => false));
+    setRefreshing(false);
+    if (ok) void message.success('Dashboard updated with the latest data');
+    else void message.error('Could not refresh the dashboard. Please try again.');
   };
 
-  const fetchAdminData = async () => {
+  const fetchAdminData = async (): Promise<boolean> => {
     setStats((prev) => ({ ...prev, loading: true }));
     try {
       const [
@@ -257,12 +272,23 @@ export default function DashboardOverviewPage() {
         staffCount: extractCount(staffRes),
         loading: false,
       });
+      return [
+        hospitalsRes,
+        branchesRes,
+        doctorsRes,
+        patientsRes,
+        appointmentsRes,
+        ordersRes,
+        medicinesRes,
+        staffRes,
+      ].some((r) => r.status === 'fulfilled');
     } catch {
       setStats((prev) => ({ ...prev, loading: false }));
+      return false;
     }
   };
 
-  const fetchDoctorData = async () => {
+  const fetchDoctorData = async (): Promise<boolean> => {
     setDoctorStats((prev) => ({ ...prev, loading: true }));
     try {
       const [
@@ -403,8 +429,18 @@ export default function DashboardOverviewPage() {
         reviewsCount,
         loading: false,
       });
+      return [
+        meRes,
+        calendarRes,
+        upcomingRes,
+        doctorPatientsRes,
+        followupRes,
+        prescriptionsRes,
+        allAppointmentsRes,
+      ].some((r) => r.status === 'fulfilled');
     } catch {
       setDoctorStats((prev) => ({ ...prev, loading: false }));
+      return false;
     }
   };
 
@@ -611,15 +647,26 @@ export default function DashboardOverviewPage() {
     });
   }, []);
 
+  const dataLoading = isDoctorUser ? doctorStats.loading : stats.loading;
+  const pageBusy = refreshing || dataLoading || attendanceLoading;
+  // For screen readers: first load, or a refresh of figures already on screen.
+  const busyTitle = refreshing ? 'Refreshing dashboard…' : 'Loading dashboard…';
+
   return (
-    <div className="ui-page ui-dashboard-page ui-overview-dash ui-theme-teal no-scrollbar space-y-3 pb-8">
+    <div
+      className={`ui-page ui-dashboard-page ui-overview-dash ui-theme-teal no-scrollbar space-y-3 pb-8 ui-busy-host${pageBusy ? ' is-busy' : ''}`}
+      aria-busy={pageBusy}
+    >
+      {/* While loading, a heartbeat line runs along the top and the cards below turn
+          into their own skeleton (ui.css); only screen readers are told in words. */}
+      <HeartbeatLoader active={pageBusy} label={busyTitle} />
       {/* ============================================================= */}
       {/* DOCTOR DASHBOARD VIEW */}
       {/* ============================================================= */}
       {isDoctorUser ? (
         <div className="space-y-3">
           {/* Doctor Welcome Banner Header */}
-          <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <header className="ui-busy-keep flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="relative">
                 <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -655,13 +702,13 @@ export default function DashboardOverviewPage() {
                 type="button"
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                 onClick={() => {
-                  void fetchDashboardData();
-                  void message.success('Doctor dashboard metrics refreshed');
+                  void refreshDashboard();
                 }}
-                disabled={doctorStats.loading}
+                disabled={pageBusy}
+                aria-busy={pageBusy}
               >
-                <RefreshCw size={13} className={doctorStats.loading ? 'animate-spin' : ''} />
-                <span>Refresh</span>
+                <RefreshCw size={13} className={pageBusy ? 'animate-spin' : ''} aria-hidden="true" />
+                <span>{pageBusy ? 'Refreshing…' : 'Refresh'}</span>
               </button>
               <button
                 type="button"
@@ -1120,6 +1167,8 @@ export default function DashboardOverviewPage() {
                 userName={doctorProfile.name || currentUsername}
                 userRole={doctorProfile.specialization || 'Doctor'}
                 isDoctor={true}
+                reloadKey={attendanceReload}
+                onLoadingChange={setAttendanceLoading}
               />
 
               {/* Follow-up Patients Card */}
@@ -1230,7 +1279,7 @@ export default function DashboardOverviewPage() {
         /* ============================================================= */
         <div className="space-y-3">
           {/* Executive Administrative Welcome Header */}
-          <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3 py-2.5 shadow-2xs">
+          <header className="ui-busy-keep flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3 py-2.5 shadow-2xs">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
                 <LayoutDashboard size={16} strokeWidth={2.2} />
@@ -1263,14 +1312,14 @@ export default function DashboardOverviewPage() {
                 type="button"
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                 onClick={() => {
-                  void fetchDashboardData();
-                  void message.success('Dashboard metrics refreshed');
+                  void refreshDashboard();
                 }}
-                disabled={stats.loading}
+                disabled={pageBusy}
+                aria-busy={pageBusy}
                 title="Refresh metrics"
               >
-                <RefreshCw size={12} className={stats.loading ? 'animate-spin' : ''} />
-                <span>Refresh</span>
+                <RefreshCw size={12} className={pageBusy ? 'animate-spin' : ''} aria-hidden="true" />
+                <span>{pageBusy ? 'Refreshing…' : 'Refresh'}</span>
               </button>
             </div>
           </header>
@@ -1713,6 +1762,8 @@ export default function DashboardOverviewPage() {
                 userName={currentUsername}
                 userRole={currentRole}
                 isDoctor={false}
+                reloadKey={attendanceReload}
+                onLoadingChange={setAttendanceLoading}
               />
 
               {/* Clinical Specializations */}

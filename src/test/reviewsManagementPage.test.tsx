@@ -173,6 +173,22 @@ describe('Ratings & Reviews', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View and moderate review by Ravi Kumar' }));
     await waitFor(() => expect(mocked.getAdminReviewDetails).toHaveBeenCalledWith('r1'));
   });
+
+  it('shows View icons on cards in both All Reviews and Doctor Summaries views', async () => {
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const reviewCard = await screen.findByTestId('review-card-r1');
+    expect(
+      within(reviewCard).getByRole('button', { name: 'View and moderate review by Ravi Kumar' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Doctor Summaries' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const summaryCard = await screen.findByTestId('doctor-rating-card-d2');
+    fireEvent.click(within(summaryCard).getByRole('button', { name: 'View Dr. Kiran Rao' }));
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('profile-drawer');
+  });
 });
 
 describe('review figures', () => {

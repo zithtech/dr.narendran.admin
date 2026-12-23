@@ -225,6 +225,21 @@ describe('Appointments Feature', () => {
     expect(screen.queryByText('Clear selection')).not.toBeInTheDocument();
   });
 
+  it('clicking a row opens the new view drawer, not the old one', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({ data: url.includes('appointments') ? mockAppointments : [] }),
+    );
+    renderWithProviders(<Appointments />);
+    const cell = (await screen.findAllByText('Robert Johnson'))[0]!;
+    fireEvent.click(cell.closest('td') ?? cell);
+
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('profile-drawer');
+    expect(drawer).not.toHaveClass('appointment-view-drawer');
+    expect(drawer.querySelector('.profile-name')).toHaveTextContent('Robert Johnson');
+    expect(drawer).toHaveTextContent('Appointment Details');
+  });
+
   it('opens appointment details drawer when appointment is viewed', async () => {
     const handleClose = vi.fn();
     const handleReschedule = vi.fn();

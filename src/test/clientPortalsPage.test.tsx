@@ -122,4 +122,19 @@ describe('Client Portals page RBAC', () => {
     fireEvent.click(editBtn);
     expect(await screen.findByText('Edit Client Portal')).toBeInTheDocument();
   });
+
+  it('shows a View icon on each card in Cards view and opens the view drawer', async () => {
+    mockRole({ create: true, update: true, delete: true });
+    renderPage();
+
+    expect((await screen.findAllByText('City Diagnostics')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+
+    const card = await screen.findByTestId('client-portal-card-portal-1');
+    fireEvent.click(within(card).getByRole('button', { name: 'View City Diagnostics' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('profile-drawer');
+    expect(within(drawer).getAllByText('City Diagnostics').length).toBeGreaterThan(0);
+  });
 });

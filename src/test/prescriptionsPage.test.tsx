@@ -103,6 +103,30 @@ describe('Prescriptions page', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('has a View button on each card that opens the prescription', async () => {
+    // The drawer loads the full prescription.
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: { data: url === '/prescriptions/1' ? list[0] : list },
+      }),
+    );
+    openPage();
+    await screen.findByText('Patient 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = within(await screen.findByTestId('prescription-card-1'));
+    fireEvent.click(card.getByRole('button', { name: 'View prescription for Patient 1' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Patient 1');
+  });
+
+  it('keeps one View per row in the table', async () => {
+    openPage();
+    await screen.findByText('Patient 1');
+    const row = screen.getAllByText('Patient 1')[0]!.closest('tr')!;
+    expect(
+      within(row).queryByRole('button', { name: 'View prescription for Patient 1' }),
+    ).toBeNull();
+  });
+
   it('opens the Template & Layout tab from the address', async () => {
     openPage('/prescriptions?tab=templates');
     expect(await screen.findByText('Template builder')).toBeInTheDocument();

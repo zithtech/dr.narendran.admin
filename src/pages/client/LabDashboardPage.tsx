@@ -15,17 +15,20 @@ import {
   MapPin,
   Phone,
   Plus,
+  RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 
 import { CopyableCode } from '../../components/ui/CopyableCode';
+import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { cx, StatusDot } from '../../components/ui/primitives';
 import { activeStatus, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { filled, formatDate, formatRupees, timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
@@ -150,30 +153,27 @@ export default function LabDashboardPage() {
     DashboardData['recentServices'][0] | null
   >(null);
 
-  useEffect(() => {
-    let active = true;
-    const fetchDashboard = async () => {
-      try {
-        const response = await api.get<DashboardData>('lab-portal/dashboard');
-        if (active) {
-          setData(response.data);
-        }
-      } catch (err: unknown) {
-        if (active) {
-          void message.error(getErrorMessage(err, 'Failed to load dashboard data.'));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void fetchDashboard();
-    return () => {
-      active = false;
-    };
+  // The first load starts with `loading` on; a Refresh keeps the page shown, as its
+  // skeleton under the heartbeat loader (as on the Web App dashboard).
+  const fetchDashboard = useCallback(async () => {
+    try {
+      const response = await api.get<DashboardData>('lab-portal/dashboard');
+      setData(response.data);
+    } catch (err: unknown) {
+      void message.error(getErrorMessage(err, 'Failed to load dashboard data.'));
+    } finally {
+      setLoading(false);
+    }
   }, [message]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchDashboard();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchDashboard]);
+
+  const { refreshing, refresh: refreshPage } = usePageRefresh(fetchDashboard);
 
   const lab = data?.lab;
   const profileCompletion = data?.profileCompletion ?? 0;
@@ -272,7 +272,14 @@ export default function LabDashboardPage() {
   ];
 
   return (
-    <div className="ui-page ui-dashboard-page ui-theme-teal no-scrollbar space-y-3 pb-8">
+    <div
+      className={cx(
+        'ui-page ui-dashboard-page ui-theme-teal no-scrollbar ui-busy-host space-y-3 pb-8',
+        refreshing && 'is-busy',
+      )}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing dashboard…" />
       <PageHeader
         overline="Diagnostic Partner · Verified Facility"
         title={`Welcome back, ${lab?.name ?? 'Diagnostic Laboratory'}`}
@@ -280,10 +287,25 @@ export default function LabDashboardPage() {
         icon={FlaskConical}
         meta={lab ? <StatusDot active={lab.status === 'ACTIVE'} /> : undefined}
         actions={
-          <button type="button" onClick={goToProfile} className={headerButtonClass.secondary}>
-            <Building2 size={13} />
-            <span>Edit Profile</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                void refreshPage();
+              }}
+              disabled={loading || refreshing}
+              aria-busy={refreshing}
+              aria-label="Refresh"
+              title="Refresh dashboard"
+              className={headerButtonClass.icon}
+            >
+              <RefreshCw size={13} className={loading || refreshing ? 'animate-spin' : ''} />
+            </button>
+            <button type="button" onClick={goToProfile} className={headerButtonClass.secondary}>
+              <Building2 size={13} />
+              <span>Edit Profile</span>
+            </button>
+          </>
         }
         primaryAction={
           <button type="button" onClick={goToReports} className={headerButtonClass.primary}>

@@ -21,6 +21,8 @@ import { reviewsApi } from '../services/reviewsApi';
 import { ReviewDetailsModal } from '../components/ReviewDetailsModal';
 import { ReviewModerationModal } from '../components/ReviewModerationModal';
 import { CommonPagination } from '../../../components/ui/CommonTable';
+import { HeartbeatLoader } from '../../../components/ui/HeartbeatLoader';
+import { usePageRefresh } from '../../../hooks/usePageRefresh';
 
 export default function DoctorReviewsPage() {
   const { canUpdate } = usePermission();
@@ -105,6 +107,10 @@ export default function DoctorReviewsPage() {
     }
   }, [activeTab, fetchReviews, fetchDoctorSummaries]);
 
+  const { refreshing, refresh: refreshPage } = usePageRefresh(() =>
+    activeTab === 'reviews' ? fetchReviews(page) : fetchDoctorSummaries()
+  );
+
   const handleOpenDetails = async (review: DoctorReview) => {
     try {
       const details = await reviewsApi.getReviewDetails(review.id);
@@ -140,9 +146,13 @@ export default function DoctorReviewsPage() {
   };
 
   return (
-    <div className="flex-1 min-h-0 h-full w-full overflow-y-auto space-y-6 p-6 pb-12">
+    <div
+      className={`flex-1 min-h-0 h-full w-full overflow-y-auto space-y-6 p-6 pb-12 ui-busy-host${refreshing ? ' is-busy' : ''}`}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing doctor reviews…" />
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="ui-busy-keep flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Doctor Ratings & Reviews
@@ -154,10 +164,17 @@ export default function DoctorReviewsPage() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => (activeTab === 'reviews' ? fetchReviews(page) : fetchDoctorSummaries())}
+            onClick={() => {
+              void refreshPage();
+            }}
+            disabled={refreshing}
+            aria-busy={refreshing}
             className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
-            <RefreshCw size={14} className={loading || summariesLoading ? 'animate-spin' : ''} />
+            <RefreshCw
+              size={14}
+              className={loading || summariesLoading || refreshing ? 'animate-spin' : ''}
+            />
             Refresh
           </button>
         </div>

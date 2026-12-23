@@ -11,17 +11,26 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import brandLogoImg from '../assets/brand-logo.png';
-import loginDoctorImg from '../assets/login-doctor-illustration.png';
+import {
+  RESET_PORTALS,
+  type ResetPortal,
+  ResetPortalBrand,
+} from '../components/auth/passwordResetPortal';
 import { Alert } from '../components/ui/primitives';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 
 interface ResetPasswordPageProps {
   initialToken?: string;
+  /** Which portal the reset link belongs to. Each portal only accepts its own links. */
+  portal?: ResetPortal;
 }
 
-export default function ResetPasswordPage({ initialToken }: ResetPasswordPageProps = {}) {
+export default function ResetPasswordPage({
+  initialToken,
+  portal = 'admin',
+}: ResetPasswordPageProps = {}) {
+  const config = RESET_PORTALS[portal];
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const token = initialToken ?? (searchParams.get('token') || '');
@@ -38,12 +47,6 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-
-  // Hospital Brand details from storage matching Login page
-  const brandFirstName =
-    localStorage.getItem('adminFirstName') || 'Hospital Management System';
-  const brandLastName =
-    localStorage.getItem('adminLastName') || 'Clinical Suite';
 
   // Validate the reset token on mount or when token changes
   useEffect(() => {
@@ -63,7 +66,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
       setTokenError('');
 
       try {
-        const response = await api.get('tenant/auth/verify-reset-token', {
+        const response = await api.get(config.verifyEndpoint, {
           params: { token: token.trim() },
         });
 
@@ -100,7 +103,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
     return () => {
       isMounted = false;
     };
-  }, [token]);
+  }, [token, config.verifyEndpoint]);
 
   // Password Strength Criteria
   const rules = useMemo(() => {
@@ -146,7 +149,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
 
     setIsSubmitting(true);
     try {
-      await api.post('tenant/auth/reset-password', {
+      await api.post(config.resetEndpoint, {
         token: token.trim(),
         password: newPassword,
       });
@@ -171,21 +174,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
         <div className="lg:col-span-5 xl:col-span-5 bg-white flex flex-col justify-between px-6 py-8 sm:px-12 sm:py-12 md:px-16 lg:px-14 xl:px-20 z-10">
           {/* Top Brand Area: Kept at the top */}
           <div className="w-full max-w-md mx-auto">
-            <div className="flex items-center gap-4">
-              <img
-                src={brandLogoImg}
-                alt={`${brandFirstName} Logo`}
-                className="w-14 h-14 sm:w-16 sm:h-16 object-contain shrink-0"
-              />
-              <div className="flex flex-col justify-center min-w-0">
-                <span className="block text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-tight truncate">
-                  {brandFirstName}
-                </span>
-                <span className="block text-xs sm:text-sm font-medium text-slate-500 tracking-wide mt-0.5 truncate">
-                  {brandLastName}
-                </span>
-              </div>
-            </div>
+            <ResetPortalBrand portal={portal} />
           </div>
 
           {/* Center Content Area */}
@@ -196,14 +185,14 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
                 Reset Password.
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-2">
-                Create a secure, new password for your clinical portal account.
+                {config.resetSubtitle}
               </p>
             </div>
 
             {/* 1. Verifying Token State */}
             {isVerifyingToken && (
               <div className="text-center py-10 space-y-3">
-                <RefreshCw size={28} className="animate-spin text-[#5d45db] mx-auto" />
+                <RefreshCw size={28} className="animate-spin text-[#0f766e] mx-auto" />
                 <p className="text-xs text-slate-600 font-medium">
                   Validating security reset token…
                 </p>
@@ -229,14 +218,14 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
                 <div className="pt-2 flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={() => void navigate('/forgot-password')}
-                    className="w-full h-12 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    onClick={() => void navigate(config.forgotPath)}
+                    className="w-full h-12 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
                     Request New Reset Link
                   </button>
                   <button
                     type="button"
-                    onClick={() => void navigate('/login')}
+                    onClick={() => void navigate(config.loginPath)}
                     className="w-full h-11 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <ArrowLeft size={14} />
@@ -264,8 +253,8 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => void navigate('/login')}
-                    className="w-full h-12 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    onClick={() => void navigate(config.loginPath)}
+                    className="w-full h-12 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
                     <span>Back to Login</span>
                   </button>
@@ -299,7 +288,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
                       placeholder="Enter new secure password"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
+                      className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 transition-all shadow-2xs"
                     />
                     <button
                       type="button"
@@ -330,7 +319,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
                       placeholder="Re-enter your new password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
+                      className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 transition-all shadow-2xs"
                     />
                     <button
                       type="button"
@@ -409,7 +398,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
                 <button
                   type="submit"
                   disabled={isSubmitting || !isPasswordStrong}
-                  className="w-full h-12 mt-2 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="w-full h-12 mt-2 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {isSubmitting ? (
                     <>
@@ -424,7 +413,7 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => void navigate('/login')}
+                    onClick={() => void navigate(config.loginPath)}
                     className="w-full h-11 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <ArrowLeft size={14} />
@@ -437,27 +426,27 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
 
           {/* Bottom Security Note */}
           <div className="w-full max-w-md mx-auto pt-6 border-t border-slate-100 text-center text-xs text-slate-400">
-            Protected administrative area · Authorised healthcare staff only
+            {config.securityNote}
           </div>
         </div>
 
         {/* Right Column: Hero Welcome Section with Doctor Consultation Image matching Login */}
-        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f7f5ff] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
+        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f0fdfa] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
           {/* Subtle Ambient Decorative Circles / Bubbles matching login page */}
-          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-violet-200/60 pointer-events-none" />
-          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-violet-100/70 blur-2xl pointer-events-none" />
-          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-indigo-100/60 blur-3xl pointer-events-none" />
+          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-teal-200/60 pointer-events-none" />
+          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-teal-100/70 blur-2xl pointer-events-none" />
+          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-teal-100/60 blur-3xl pointer-events-none" />
 
           {/* Top Heading */}
           <div className="relative z-10 text-center pt-4 sm:pt-6">
             <span className="block text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-              Healthcare Administration &amp; Clinical Operations
+              {config.heroKicker}
             </span>
-            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#5d45db] tracking-tight">
+            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#0f766e] tracking-tight">
               Manage. Monitor. Care.
             </h2>
           </div>
@@ -465,15 +454,15 @@ export default function ResetPasswordPage({ initialToken }: ResetPasswordPagePro
           {/* Centered Doctor Consultation Illustration */}
           <div className="relative z-10 w-full flex-1 flex items-center justify-center p-4 max-w-xl">
             <img
-              src={loginDoctorImg}
-              alt="Doctor and Patient Consultation"
+              src={config.illustration}
+              alt={config.illustrationAlt}
               className="w-full max-h-[540px] object-contain drop-shadow-2xl transition-transform duration-500 hover:scale-[1.02]"
             />
           </div>
 
           {/* Bottom Hospital Tagline */}
           <div className="relative z-10 text-center pb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-violet-400/90">
+            <span className="text-xs font-semibold uppercase tracking-wider text-teal-400/90">
               Healthcare Management Information System
             </span>
           </div>

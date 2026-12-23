@@ -266,8 +266,13 @@ export function ReviewsManagementPage() {
           viewOpenLabel="Show reviews"
           onRowClick={showDoctorReviews}
           rowActions={(d) => <ShowReviewsButton doctor={d} onShow={showDoctorReviews} />}
-          renderMobileCard={(d) => (
-            <DoctorSummaryCard key={d.doctorId} doctor={d} onShow={showDoctorReviews} />
+          renderMobileCard={(d, h) => (
+            <DoctorSummaryCard
+              key={d.doctorId}
+              doctor={d}
+              onShow={showDoctorReviews}
+              onView={h.onView}
+            />
           )}
           emptyTitle="No doctor ratings yet"
           emptyHint="Doctors appear here once patients rate their consultations."

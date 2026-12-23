@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { Pill, Printer } from 'lucide-react';
+import { Eye, Pill, Printer } from 'lucide-react';
 
 import { filled, formatExportDate, timeAgo } from '../lib/format';
 import type { StockHistoryItem } from '../types/inventory';
@@ -208,10 +208,13 @@ export function DispenseCard({
   item: m,
   isActive,
   onOpen,
+  onView,
 }: {
   item: StockHistoryItem;
   isActive: boolean;
   onOpen: () => void;
+  /** Opens the record's view drawer, as the View button of its row does. */
+  onView?: (() => void) | undefined;
 }) {
   return (
     <RecordCard
@@ -227,7 +230,14 @@ export function DispenseCard({
         { label: 'Dispensed by', value: performerOf(m) },
       ]}
       footer={dayjs(m.created_at).format('DD MMM YYYY, hh:mm A')}
-      actions={<SlipButton item={m} onOpen={onOpen} />}
+      actions={
+        <>
+          <SlipButton item={m} onOpen={onOpen} />
+          {onView && (
+            <RecordAction icon={Eye} label={`View ${medicineName(m)}`} onClick={onView} />
+          )}
+        </>
+      }
       isActive={isActive}
       onOpen={onOpen}
     />

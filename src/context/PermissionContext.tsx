@@ -14,6 +14,7 @@ import api from '../utils/api';
 import {
   buildPatientNavCategories,
   NAVIGATION_CATEGORIES,
+  navPages,
 } from '../components/navigation/navigationConfig';
 
 export interface PermissionRecord {
@@ -631,7 +632,9 @@ export function useFirstAccessibleModule() {
     const categories = isPatientRole(roleName)
       ? buildPatientNavCategories({ showAvailabilityPage: explicitSlugs.includes('AVAILABILITY') })
       : NAVIGATION_CATEGORIES;
-    const allowed = categories.flatMap((c) => c.modules).filter((item) => canView(item.slug));
+    const allowed = categories
+      .flatMap((c) => navPages(c.modules))
+      .filter((item) => canView(item.slug));
     return allowed.find((item) => !item.hiddenFromMenu) ?? allowed[0];
   }, [canView, explicitSlugs, roleName]);
 }

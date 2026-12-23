@@ -60,7 +60,7 @@ describe('Lab dashboard page', () => {
   it('loads lab-portal/dashboard and shows six stat cards in the Web App StatStrip', async () => {
     renderWithProviders(<LabDashboardPage />);
 
-    expect(api.get).toHaveBeenCalledWith('lab-portal/dashboard');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('lab-portal/dashboard'));
     await waitFor(() => {
       expect(screen.getByText('Complete Blood Count')).toBeInTheDocument();
     });

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
+import { useClientPortalLogo } from '../hooks/useClientPortalLogo';
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import api from '../utils/api';
 import { clearMediaTokens } from '../utils/mediaAuth';
+import { LAB_PROFILE_CHANGED } from './client/labPortalEvents';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
   findActiveNavigation,
@@ -15,6 +17,7 @@ import { SubNavbar } from './navigation/SubNavbar';
 import { TopNavbar } from './navigation/TopNavbar';
 
 const SIDEBAR_ID = 'lab-client-sidebar';
+
 const HOME_PATH = '/client/dashboard';
 
 /** The text, or the fallback when it is missing or blank. */
@@ -44,7 +47,34 @@ export default function LabClientLayout() {
   const user = readStored<{ username?: string; role?: string }>('labClientUser');
   const lab = readStored<{ name?: string }>('labClientLab');
   const username = textOr(user?.username, 'Lab User');
-  const labName = textOr(lab?.name, 'Lab');
+  // The signed-in account's lab, as last seen (shown at once, then confirmed below).
+  const [labName, setLabName] = useState(() => textOr(lab?.name, 'Lab'));
+
+  // The lab of the account that signed in, read from the server by the session (the
+  // account behind the email used to sign in), so the sidebar always names the
+  // right lab, also after the lab is renamed.
+  useEffect(() => {
+    let ignore = false;
+    const load = () => {
+      void Promise.resolve(api.get<{ lab_name?: unknown }>('lab-portal/account'))
+        .then((res) => {
+          const name = typeof res?.data?.lab_name === 'string' ? res.data.lab_name.trim() : '';
+          if (ignore || !name) return;
+          setLabName(name);
+          const stored = readStored<Record<string, unknown>>('labClientLab');
+          if (stored && stored.name !== name) {
+            localStorage.setItem('labClientLab', JSON.stringify({ ...stored, name }));
+          }
+        })
+        .catch(() => undefined);
+    };
+    load();
+    window.addEventListener(LAB_PROFILE_CHANGED, load);
+    return () => {
+      ignore = true;
+      window.removeEventListener(LAB_PROFILE_CHANGED, load);
+    };
+  }, []);
 
   const [firstPart, secondPart] = username.split(/[\s@._-]+/).filter(Boolean);
   const userInitials = (
@@ -77,31 +107,12 @@ export default function LabClientLayout() {
     setSelectedCategoryKey(matchedCategory.key);
   }
 
-  // The hospital's branding, as the Web App shows it (public: no staff sign-in needed).
-  const [brandLogoUrl, setBrandLogoUrl] = useState<string>(
-    () => localStorage.getItem('adminLogoUrl') ?? '',
-  );
-  const [brandFirstName, setBrandFirstName] = useState<string>(() =>
-    textOr(localStorage.getItem('adminFirstName'), 'Annaamalai'),
-  );
-  const [brandLastName, setBrandLastName] = useState<string>(() =>
-    textOr(localStorage.getItem('adminLastName'), 'Cancer Center'),
-  );
-  useEffect(() => {
-    let ignore = false;
-    api
-      .get<{ logoUrl?: string; firstName?: string; lastName?: string }>('settings/public-branding')
-      ?.then((res) => {
-        if (ignore || !res.data) return;
-        if (res.data.logoUrl) setBrandLogoUrl(res.data.logoUrl);
-        if (res.data.firstName) setBrandFirstName(res.data.firstName);
-        if (res.data.lastName) setBrandLastName(res.data.lastName);
-      })
-      .catch(() => undefined);
-    return () => {
-      ignore = true;
-    };
-  }, []);
+  // The sidebar and drawer name the signed-in lab, with the lab's own Client Portal
+  // logo (Administration → Settings): never the Admin App logo. Without one, they
+  // show the default logo.
+  const brandFirstName = labName;
+  const brandLastName = 'Client Portal';
+  const brandLogoUrl = useClientPortalLogo('session')?.logoDisplayUrl ?? '';
 
   const handleSelectCategory = (category: NavCategory) => {
     setSelectedCategoryKey(category.key);

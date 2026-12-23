@@ -23,6 +23,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { usePermission } from '../../context/PermissionContext';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { usePinnedOffsets } from '../../hooks/usePinnedOffsets';
 import type { Resource } from '../../hooks/useResource';
 import type { ServerListQuery, ServerPaging } from '../../hooks/useServerResource';
@@ -53,6 +54,7 @@ import {
 } from './DataViewWorkspace';
 import { FilterSheet } from './FilterSheet';
 import { type FilterSection, FiltersPanel } from './FiltersPanel';
+import { HeartbeatLoader } from './HeartbeatLoader';
 import { ConfirmDialog } from './Modal';
 import { headerButtonClass, PageHeader } from './PageHeader';
 import { Alert, cx } from './primitives';
@@ -533,6 +535,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Refresh the user asked for: the page shows its skeleton and the heartbeat
+  // until the list is back (not for paging, searching or after a save).
+  const { refreshing: userRefreshing, refresh: refreshByUser } = usePageRefresh(refresh);
+
   // Keeps "Last synced 2 minutes ago" honest without a refetch.
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -925,9 +931,11 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
   /* ── Render ────────────────────────────────────────────── */
 
-  const syncedLabel = syncedAt
-    ? `Last synced ${timeAgo(new Date(syncedAt).toISOString(), now)}`
-    : 'Syncing…';
+  const syncedLabel = userRefreshing
+    ? `Refreshing ${nounPlural}…`
+    : syncedAt
+      ? `Last synced ${timeAgo(new Date(syncedAt).toISOString(), now)}`
+      : 'Syncing…';
   // Whether any row exists at all (vs. none matching the search and filters).
   const hasData = server ? server.overall > 0 || items.length > 0 : items.length > 0;
   const showCheckCol = (isDeleteAllowed && Boolean(onDelete)) || Boolean(bulkActions);
@@ -1255,12 +1263,18 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         type="button"
         className={headerButtonClass.icon}
         onClick={() => {
-          void refresh();
+          void refreshByUser();
         }}
-        aria-label="Refresh"
+        disabled={userRefreshing}
+        aria-busy={userRefreshing}
+        aria-label={userRefreshing ? `Refreshing ${nounPlural}` : 'Refresh'}
         title={isWorkspace ? `Refresh · ${syncedLabel}` : 'Refresh'}
       >
-        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+        <RefreshCw
+          size={13}
+          className={loading || userRefreshing ? 'animate-spin' : ''}
+          aria-hidden="true"
+        />
       </button>
 
       {enableDesktopCardView && renderMobileCard && desktopViewModePlacement === 'header' && (
@@ -1530,8 +1544,13 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         CARD_SCROLL.page,
         Boolean(stats) && 'ui-page--fill-tall',
         concealed && 'hidden!',
+        'ui-busy-host',
+        userRefreshing && 'is-busy',
       )}
+      aria-busy={userRefreshing}
     >
+      <HeartbeatLoader active={userRefreshing} label={`Refreshing ${nounPlural}…`} />
+
       {/* ── Page Header ── */}
       {!isWorkspace && (
         <PageHeader
@@ -1896,7 +1915,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
           <div
             className={cx(
-              'no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain lg:min-h-0 lg:flex-1 lg:overflow-y-auto',
+              'no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain md:min-h-0 md:flex-1 md:overflow-y-auto',
               renderMobileCard &&
                 !enableDesktopCardView &&
                 mobileViewMode === 'card' &&

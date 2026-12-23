@@ -214,12 +214,13 @@ export function DoctorLocationsTable() {
       minTableWidth={680}
       enableDesktopCardView
       desktopViewModePlacement="header"
-      renderMobileCard={(d) => (
+      renderMobileCard={(d, h) => (
         <DoctorLocationsCard
           key={d.id}
           doctor={d}
           actionLabel={actionLabel}
           onOpen={() => openLocations(d)}
+          onView={h.onView}
         />
       )}
       rowActions={(d) => (

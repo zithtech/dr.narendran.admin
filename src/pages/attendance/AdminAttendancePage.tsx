@@ -36,9 +36,11 @@ import { CARD_SCROLL } from '../../components/ui/cardScrollLayout';
 import { CommonPageHeader, StatusPill } from '../../components/ui/CommonTable';
 import { WorkspaceHeader } from '../../components/ui/DataViewWorkspace';
 import { CreateDrawer } from '../../components/ui/Drawer';
+import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { StatStrip } from '../../components/ui/StatStrip';
 import { useOwnAttendanceAccess, usePermission } from '../../context/PermissionContext';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { type ServerListQuery, useServerResource } from '../../hooks/useServerResource';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
@@ -494,6 +496,12 @@ export default function AdminAttendancePage({
       setAdminStatsReady(true);
     }
   };
+
+  // The admin dashboard tab's Refresh: the tab shows its skeleton until the summary is back.
+  const { refreshing, refresh: refreshDashboard } = usePageRefresh(() => {
+    setAdminStatsReady(false);
+    return fetchAdminDashboard();
+  });
 
   const fetchUsersList = async () => {
     if (userRole !== 'ADMIN') return;
@@ -1691,7 +1699,11 @@ export default function AdminAttendancePage({
 
     return (
       <>
-        <div className={`ui-page ui-page--workspace ui-theme-teal ${CARD_SCROLL.page}`}>
+        <div
+          className={`ui-page ui-page--workspace ui-theme-teal ${CARD_SCROLL.page} ui-busy-host${refreshing ? ' is-busy' : ''}`}
+          aria-busy={refreshing}
+        >
+          <HeartbeatLoader active={refreshing} label="Refreshing attendance dashboard…" />
           <div className={`flex min-w-0 flex-col overflow-hidden ${CARD_SCROLL.panel}`}>
             <WorkspaceHeader
               title={title}
@@ -1705,13 +1717,17 @@ export default function AdminAttendancePage({
                     type="button"
                     className={headerButtonClass.icon}
                     onClick={() => {
-                      setAdminStatsReady(false);
-                      void fetchAdminDashboard();
+                      void refreshDashboard();
                     }}
+                    disabled={refreshing}
+                    aria-busy={refreshing}
                     aria-label="Refresh"
                     title="Refresh"
                   >
-                    <RefreshCw size={14} className={adminStatsReady ? '' : 'animate-spin'} />
+                    <RefreshCw
+                      size={14}
+                      className={!adminStatsReady || refreshing ? 'animate-spin' : ''}
+                    />
                   </button>
                   {rangePicker}
                   <button

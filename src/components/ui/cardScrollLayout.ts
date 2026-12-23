@@ -2,8 +2,8 @@
  * Card View scrolling layout: the single source for the behaviour the Patients
  * page (DataView) uses, shared by every list page with a Card View.
  *
- * - Below lg (1024px) the page scrolls as a normal document.
- * - From lg up the page fills the viewport (`.ui-page--fill` in ui.css: flex 1,
+ * - Below md (768px, phones) the page scrolls as a normal document.
+ * - From md up (tablets and desktop) the page fills the viewport (`.ui-page--fill` in ui.css: flex 1,
  *   min-height 480px), the white list panel stretches to the remaining height,
  *   and only the card list scrolls inside it, so the header, filters and
  *   pagination stay in place.
@@ -16,9 +16,9 @@ export const CARD_SCROLL = {
   /** Add to the page root (alongside `ui-page`). */
   page: 'ui-page--fill',
   /** Add to the list panel (and any wrapper between it and the page root). */
-  panel: 'lg:flex lg:flex-col lg:flex-1 lg:min-h-0',
+  panel: 'md:flex md:flex-col md:flex-1 md:min-h-0',
   /** Add to the element that holds the cards: it becomes the scroll area. */
-  list: 'lg:flex-1 lg:min-h-0 lg:overflow-y-auto',
+  list: 'md:flex-1 md:min-h-0 md:overflow-y-auto',
 } as const;
 
 const NONE = { page: '', panel: '', list: '' } as const;

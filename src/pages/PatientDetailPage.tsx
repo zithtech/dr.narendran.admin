@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
 import { type Patient } from '../components/PatientModal';
+import { HeartbeatLoader } from '../components/ui/HeartbeatLoader';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { cx } from '../components/ui/primitives';
 import { usePermission } from '../context/PermissionContext';
@@ -45,6 +46,7 @@ import { PatientTabs } from './PatientTabs';
 
 import './PatientDetailPage.css';
 import { useMediaToken } from '../hooks/useMediaToken';
+import { usePageRefresh } from '../hooks/usePageRefresh';
 
 /** Same teal as `.ui-theme-teal`, for the antd buttons, fields and pop-ups of this page. */
 const TEAL_THEME = {
@@ -292,6 +294,20 @@ export default function PatientDetailPage() {
     void loadTimeline(false, 1);
   }, [loadPatient, loadPrescriptions, loadAppointments, loadMedicalRecords, loadTimeline]);
 
+  const { refreshing, refresh: refreshPage } = usePageRefresh(
+    useCallback(
+      () =>
+        Promise.all([
+          loadPatient(),
+          loadPrescriptions(),
+          loadAppointments(),
+          loadMedicalRecords(),
+          loadTimeline(false, 1),
+        ]),
+      [loadPatient, loadPrescriptions, loadAppointments, loadMedicalRecords, loadTimeline],
+    ),
+  );
+
   const contacts = useMemo(() => {
     return patient ? readContacts(patient.emergency_contacts) : [];
   }, [patient]);
@@ -436,9 +452,18 @@ export default function PatientDetailPage() {
 
   return (
     <ConfigProvider theme={TEAL_THEME}>
-    <div ref={recordRef} className="patient-page-container patient-record ui-theme-teal">
+    <div
+      ref={recordRef}
+      className={cx(
+        'patient-page-container patient-record ui-theme-teal',
+        'ui-busy-host',
+        refreshing && 'is-busy',
+      )}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing patient record…" />
       {/* ── Sticky header: stays put while the body below scrolls ── */}
-      <header className="patient-record-header">
+      <header className="patient-record-header ui-busy-keep">
         <button
           type="button"
           className="patient-back-btn"
@@ -471,14 +496,12 @@ export default function PatientDetailPage() {
             className={headerButtonClass.secondary}
             title="Refresh record"
             onClick={() => {
-              void loadPatient();
-              void loadPrescriptions();
-              void loadAppointments();
-              void loadMedicalRecords();
-              void loadTimeline(false, 1);
+              void refreshPage();
             }}
+            disabled={refreshing}
+            aria-busy={refreshing}
           >
-            <RefreshCw size={14} aria-hidden="true" />
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />
             <span>Refresh</span>
           </button>
 

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { cx } from '../ui/primitives';
-import type { NavModule } from './navigationConfig';
+import { activeChildOf, type NavModule } from './navigationConfig';
 
 export interface SidebarNavListProps {
   modules: NavModule[];
@@ -28,22 +28,35 @@ export function SidebarNavList({
 }: SidebarNavListProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  // Submenus start open, so every page stays one click away until the user folds one.
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const isModuleActive = (mod: NavModule) =>
+    activeModule?.path === mod.path ||
+    Boolean(mod.aliases?.some((a) => a === activeModule?.path)) ||
+    Boolean(activeChildOf(mod.children, location.pathname));
 
-  const isChildActive = (path: string) =>
-    location.pathname === path || location.pathname.startsWith(`${path}/`);
+  // Only the submenu holding the current page starts open (opening Clinical lands on
+  // Doctors, so only Doctors Hub is open). The user's own opening and folding is kept
+  // until they move to a page in another submenu, which then opens on its own.
+  const activeGroup = modules.find(
+    (mod) => Boolean(mod.children?.length) && isModuleActive(mod),
+  )?.name;
+  const [submenus, setSubmenus] = useState<{
+    group: string | undefined;
+    open: Record<string, boolean>;
+  }>({ group: activeGroup, open: {} });
+  if (submenus.group !== activeGroup) {
+    setSubmenus({ group: activeGroup, open: {} });
+  }
+  const toggleSubmenu = (name: string, open: boolean) =>
+    setSubmenus((prev) => ({ ...prev, open: { ...prev.open, [name]: open } }));
 
   return (
     <nav className="ui-sidebar-nav-list" aria-label={ariaLabel}>
       {modules.map((mod) => {
         const children = mod.children ?? [];
         const hasChildren = children.length > 0;
-        const isActive =
-          activeModule?.path === mod.path ||
-          Boolean(mod.aliases?.some((a) => a === activeModule?.path)) ||
-          children.some((c) => isChildActive(c.path));
-        const isOpen = hasChildren && !collapsed[mod.path];
+        const currentChild = activeChildOf(children, location.pathname);
+        const isActive = isModuleActive(mod);
+        const isOpen = hasChildren && (submenus.open[mod.name] ?? mod.name === activeGroup);
         const ModIcon = mod.icon;
 
         if (iconsOnly) {
@@ -69,7 +82,7 @@ export function SidebarNavList({
               placement="topRight"
               align={{ points: ['tl', 'tr'], offset: [8, 0] }}
               menu={{
-                selectedKeys: children.filter((c) => isChildActive(c.path)).map((c) => c.path),
+                selectedKeys: currentChild ? [currentChild.path] : [],
                 items: [
                   {
                     key: 'group',
@@ -117,7 +130,7 @@ export function SidebarNavList({
                 <button
                   type="button"
                   className="ui-sidebar-nav-toggle"
-                  onClick={() => setCollapsed((prev) => ({ ...prev, [mod.path]: isOpen }))}
+                  onClick={() => toggleSubmenu(mod.name, !isOpen)}
                   aria-expanded={isOpen}
                   aria-label={`${mod.name} submenu`}
                 >
@@ -129,7 +142,7 @@ export function SidebarNavList({
             {isOpen && (
               <div className="ui-sidebar-nav-child-list">
                 {children.map((child) => {
-                  const isCurrent = isChildActive(child.path);
+                  const isCurrent = child === currentChild;
                   return (
                     <button
                       key={child.path}
