@@ -613,7 +613,7 @@ export function SearchableSelect({
         )}
         {options.map((opt) => (
           <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-            {opt.label} {opt.sublabel ? `(${opt.sublabel})` : ''}
+            {opt.sublabel ? `${opt.label} (${opt.sublabel})` : opt.label}
           </option>
         ))}
       </select>

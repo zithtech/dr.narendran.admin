@@ -68,6 +68,10 @@ export function adminPathFor(
       return '/prescriptions';
     case 'FOLLOW_UP':
       return '/appointments';
+    case 'SUPPORT_TICKET': {
+      const page = str('userType').toUpperCase() === 'DOCTOR' ? '/doctor-support' : '/support';
+      return id ? `${page}?ticketId=${encodeURIComponent(id)}` : page;
+    }
     default:
       return null;
   }
