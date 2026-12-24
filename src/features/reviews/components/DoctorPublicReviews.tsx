@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Alert } from '../../../components/ui/primitives';
 import { formatDate } from '../../../lib/format';
@@ -32,12 +32,16 @@ export default function DoctorPublicReviews({ doctorId }: { doctorId: string }) 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Bumped whenever the doctor or the sort changes (and on unmount): a response that
+  // arrives for an older generation, e.g. a slow "Show more", is dropped.
+  const generation = useRef(0);
+
   // State changes only once a request settles; the callers reset what they change.
   const load = useCallback(
-    (nextPage: number, nextSort: PublicReviewSort, signal: { live: boolean }) =>
+    (nextPage: number, nextSort: PublicReviewSort, gen: number) =>
       myReviewsApi.doctorReviews(doctorId, { page: nextPage, limit: PAGE_SIZE, sort: nextSort }).then(
         (res) => {
-          if (!signal.live) return;
+          if (gen !== generation.current) return;
           setData(res);
           setPage(nextPage);
           setItems((prev) => (nextPage === 1 ? res.reviews : [...prev, ...res.reviews]));
@@ -45,7 +49,7 @@ export default function DoctorPublicReviews({ doctorId }: { doctorId: string }) 
           setLoading(false);
         },
         (err: unknown) => {
-          if (!signal.live) return;
+          if (gen !== generation.current) return;
           setError(getErrorMessage(err, 'Reviews could not be loaded.'));
           setLoading(false);
         },
@@ -54,10 +58,10 @@ export default function DoctorPublicReviews({ doctorId }: { doctorId: string }) 
   );
 
   useEffect(() => {
-    const signal = { live: true };
-    load(1, sort, signal).catch(() => undefined);
+    generation.current += 1;
+    load(1, sort, generation.current).catch(() => undefined);
     return () => {
-      signal.live = false;
+      generation.current += 1;
     };
   }, [load, sort]);
 
@@ -118,6 +122,7 @@ export default function DoctorPublicReviews({ doctorId }: { doctorId: string }) 
               if (s.id === sort) return;
               setData(null);
               setItems([]);
+              setLoading(false);
               setSort(s.id);
             }}
             className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
@@ -154,7 +159,7 @@ export default function DoctorPublicReviews({ doctorId }: { doctorId: string }) 
           disabled={loading}
           onClick={() => {
             setLoading(true);
-            void load(page + 1, sort, { live: true });
+            void load(page + 1, sort, generation.current);
           }}
         >
           {loading && <Loader2 size={14} className="is-spinning" aria-hidden="true" />}

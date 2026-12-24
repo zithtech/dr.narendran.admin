@@ -594,7 +594,7 @@ export default function PatientBookAppointmentPage() {
                 title="Patient Reviews"
                 hint="Ratings from patients after completed visits"
               >
-                <DoctorPublicReviews doctorId={doctor.id} />
+                <DoctorPublicReviews key={doctor.id} doctorId={doctor.id} />
               </Panel>
             </div>
           )}

@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DOCTOR_OWN_DATA_SLUGS, NAVIGATION_CATEGORIES, withDoctorOwnPages } from '../components/navigation/navigationConfig';
+import DoctorPublicReviews from '../features/reviews/components/DoctorPublicReviews';
 import RateDoctorDrawer from '../features/reviews/components/RateDoctorDrawer';
 import { DoctorMyReviewsPage } from '../features/reviews/pages/DoctorMyReviewsPage';
 import PatientAppointmentsPage from '../pages/patient/PatientAppointmentsPage';
@@ -227,5 +228,56 @@ describe('Doctor login', () => {
     expect(slugs(NAVIGATION_CATEGORIES)).not.toContain('MY_DOCTOR_REVIEWS');
     expect(slugs(withDoctorOwnPages(NAVIGATION_CATEGORIES))).toContain('MY_DOCTOR_REVIEWS');
     expect(DOCTOR_OWN_DATA_SLUGS.has('MY_DOCTOR_REVIEWS')).toBe(true);
+  });
+});
+
+describe('public doctor reviews', () => {
+  const review = (id: string, rating: number) => ({
+    id,
+    rating,
+    review_comment: `Review ${id}`,
+    patient_name: `Patient ${id}`,
+    status: 'ACTIVE',
+    created_at: '2026-12-01T10:00:00.000Z',
+    updated_at: '2026-12-01T10:00:00.000Z',
+  });
+  const answer = (reviews: object[], totalPages: number) => ({
+    data: {
+      data: {
+        averageRating: 4,
+        totalReviews: 10,
+        distribution: { star5: 5, star4: 5, star3: 0, star2: 0, star1: 0 },
+        reviews,
+        pagination: { page: 1, limit: 5, totalPages, totalCount: 10 },
+      },
+    },
+  });
+
+  it('drops a "Show more" page that arrives after the sort changed', async () => {
+    const pending: Record<string, (value: unknown) => void> = {};
+    vi.mocked(api.get).mockImplementation((_url, config) => {
+      const { page, sort } = (config as { params: { page: number; sort: string } }).params;
+      return new Promise((resolve) => {
+        pending[`${sort}:${page}`] = resolve;
+      });
+    });
+    renderWithProviders(<DoctorPublicReviews doctorId="doc-1" />);
+
+    await waitFor(() => expect(pending['newest:1']).toBeDefined());
+    pending['newest:1']!(answer([review('n1', 5)], 2));
+    fireEvent.click(await screen.findByRole('button', { name: /Show more reviews/ }));
+    await waitFor(() => expect(pending['newest:2']).toBeDefined());
+
+    // Change the sort while page 2 of "Newest" is still on its way.
+    fireEvent.click(screen.getByRole('button', { name: 'Highest' }));
+    await waitFor(() => expect(pending['highest:1']).toBeDefined());
+    pending['highest:1']!(answer([review('h1', 5)], 2));
+    await screen.findByText('Review h1');
+
+    pending['newest:2']!(answer([review('n2', 4)], 2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('Review n2')).toBeNull();
+    expect(screen.queryByText('Review n1')).toBeNull();
+    expect(screen.getByRole('button', { name: /Show more reviews/ })).toBeEnabled();
   });
 });
