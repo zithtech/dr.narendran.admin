@@ -143,3 +143,32 @@ describe('Dashboard: the whole page shows its skeleton while loading', () => {
     expect(screen.getByRole('button', { name: /^Refresh$/ })).not.toBeDisabled();
   });
 });
+
+describe('Dashboard: the welcome header stays at the top while the page scrolls', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.setItem('adminRole', 'SUPER_ADMIN');
+    serveCounts(3);
+  });
+  afterEach(() => localStorage.clear());
+
+  it('is sticky, and lifts with a deeper shadow only while scrolled', async () => {
+    renderWithProviders(
+      <main className="ui-main">
+        <DashboardOverviewPage />
+      </main>,
+    );
+    const header = (await screen.findByRole('heading', { level: 1 })).closest('header')!;
+    const area = header.closest('main')!;
+    expect(header).toHaveClass('ui-card-head-sticky');
+    expect(header).not.toHaveClass('is-scrolled');
+
+    area.scrollTop = 150;
+    fireEvent.scroll(area);
+    expect(header).toHaveClass('is-scrolled');
+
+    area.scrollTop = 0;
+    fireEvent.scroll(area);
+    expect(header).not.toHaveClass('is-scrolled');
+  });
+});

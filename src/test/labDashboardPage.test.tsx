@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LabDashboardPage from '../pages/client/LabDashboardPage';
@@ -77,5 +77,25 @@ describe('Lab dashboard page', () => {
     expect(
       screen.getByRole('heading', { name: 'Welcome back, Acme Diagnostics' }),
     ).toBeInTheDocument();
+  });
+
+  it('keeps the header plain at the top and gives it the card look only while scrolled', async () => {
+    renderWithProviders(
+      <main className="ui-main">
+        <LabDashboardPage />
+      </main>,
+    );
+    const header = (await screen.findByRole('heading', { level: 1 })).closest('header')!;
+    const area = header.closest('main')!;
+    expect(header).toHaveClass('ui-page-head-sticky');
+    expect(header).not.toHaveClass('is-scrolled');
+
+    area.scrollTop = 120;
+    fireEvent.scroll(area);
+    expect(header).toHaveClass('is-scrolled');
+
+    area.scrollTop = 0;
+    fireEvent.scroll(area);
+    expect(header).not.toHaveClass('is-scrolled');
   });
 });

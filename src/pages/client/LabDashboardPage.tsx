@@ -28,6 +28,7 @@ import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { cx, StatusDot } from '../../components/ui/primitives';
 import { activeStatus, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { useMainScrolled } from '../../hooks/useMainScrolled';
 import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { filled, formatDate, formatRupees, timeAgo } from '../../lib/format';
 import api from '../../utils/api';
@@ -149,6 +150,7 @@ export default function LabDashboardPage() {
   const { message } = App.useApp();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pageRef, scrolled] = useMainScrolled<HTMLDivElement>();
   const [viewingRecentService, setViewingRecentService] = useState<
     DashboardData['recentServices'][0] | null
   >(null);
@@ -273,6 +275,7 @@ export default function LabDashboardPage() {
 
   return (
     <div
+      ref={pageRef}
       className={cx(
         'ui-page ui-dashboard-page ui-theme-teal no-scrollbar ui-busy-host space-y-3 pb-8',
         refreshing && 'is-busy',
@@ -281,6 +284,7 @@ export default function LabDashboardPage() {
     >
       <HeartbeatLoader active={refreshing} label="Refreshing dashboard…" />
       <PageHeader
+        className={cx('ui-page-head-sticky', scrolled && 'is-scrolled')}
         overline="Diagnostic Partner · Verified Facility"
         title={`Welcome back, ${lab?.name ?? 'Diagnostic Laboratory'}`}
         subtitle="Hospital Diagnostic Partner Portal · Manage prescribed lab test reports, directory presence, and test investigations."

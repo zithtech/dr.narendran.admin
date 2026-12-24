@@ -32,6 +32,7 @@ import { usePermission } from '../context/PermissionContext';
 import { formatPatientDisplayName } from '../lib/format';
 import { DashboardAttendanceSection } from '../components/attendance/DashboardAttendanceSection';
 import { HeartbeatLoader } from '../components/ui/HeartbeatLoader';
+import { useMainScrolled } from '../hooks/useMainScrolled';
 import { lastingAtLeast } from '../hooks/usePageRefresh';
 
 interface StatsState {
@@ -142,6 +143,7 @@ const getDeptStyle = (name: string, idx: number): DeptStyle => {
 
 export default function DashboardOverviewPage() {
   const navigate = useNavigate();
+  const [pageRef, scrolled] = useMainScrolled<HTMLDivElement>();
   const { message } = App.useApp();
 
   const { roleName, hasRole } = usePermission();
@@ -654,6 +656,7 @@ export default function DashboardOverviewPage() {
 
   return (
     <div
+      ref={pageRef}
       className={`ui-page ui-dashboard-page ui-overview-dash ui-theme-teal no-scrollbar space-y-3 pb-8 ui-busy-host${pageBusy ? ' is-busy' : ''}`}
       aria-busy={pageBusy}
     >
@@ -666,7 +669,7 @@ export default function DashboardOverviewPage() {
       {isDoctorUser ? (
         <div className="space-y-3">
           {/* Doctor Welcome Banner Header */}
-          <header className="ui-busy-keep flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <header className={`ui-card-head-sticky${scrolled ? ' is-scrolled' : ''} ui-busy-keep flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs`}>
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="relative">
                 <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -1279,7 +1282,7 @@ export default function DashboardOverviewPage() {
         /* ============================================================= */
         <div className="space-y-3">
           {/* Executive Administrative Welcome Header */}
-          <header className="ui-busy-keep flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3 py-2.5 shadow-2xs">
+          <header className={`ui-card-head-sticky${scrolled ? ' is-scrolled' : ''} ui-busy-keep flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-200/80 rounded-xl px-3 py-2.5 shadow-2xs`}>
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
                 <LayoutDashboard size={16} strokeWidth={2.2} />

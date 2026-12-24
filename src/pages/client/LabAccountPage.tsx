@@ -37,6 +37,7 @@ import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { Modal } from '../../components/ui/Modal';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { Badge, cx, StatusDot } from '../../components/ui/primitives';
+import { useMainScrolled } from '../../hooks/useMainScrolled';
 import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { timeAgo, titleCase } from '../../lib/format';
 import api from '../../utils/api';
@@ -151,6 +152,7 @@ export default function LabAccountPage() {
 
   // Custom Avatar / Photo Upload State
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [pageRef, scrolled] = useMainScrolled<HTMLDivElement>();
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
@@ -348,6 +350,7 @@ export default function LabAccountPage() {
 
   return (
     <div
+      ref={pageRef}
       className={cx(
         'ui-page ui-theme-teal ui-busy-host w-full space-y-3 pb-12',
         refreshing && 'is-busy',
@@ -356,6 +359,7 @@ export default function LabAccountPage() {
     >
       <HeartbeatLoader active={refreshing} label="Refreshing account details…" />
       <PageHeader
+        className={cx('ui-page-head-sticky', scrolled && 'is-scrolled')}
         icon={User}
         title="My Client Portal Account"
         subtitle="Registered credentials, facility association, and session authentication for this laboratory user."

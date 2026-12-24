@@ -3685,6 +3685,88 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   padding: 0;
 }
 
+/*
+ * A page header that stays at the top while the page scrolls (e.g. the lab portal's
+ * My Account and Dashboard). .ui-main is the scroll area, and a sticky box stops inside its
+ * padding, which would leave a strip above the header where the content shows
+ * through. So the header reaches up over that padding (negative margin and top,
+ * the same amount of padding inside) and covers the whole strip with an opaque
+ * background. --ui-main-pad follows .ui-main's padding at each breakpoint.
+ * At the top of the page it looks exactly like a plain header (same place, same
+ * 4px padding, the page's own background, no border); .is-scrolled, set while
+ * the page is scrolled, gives it the card look.
+ */
+.ui-app-right-column .ui-main .ui-page-head-sticky {
+  --ui-main-pad: 20px;
+  position: sticky;
+  top: calc(-1 * var(--ui-main-pad));
+  z-index: 20;
+  margin-top: calc(-1 * var(--ui-main-pad));
+  padding-top: calc(var(--ui-main-pad) + 4px);
+  padding-bottom: 4px;
+  /* Room for the card's inner edge, cancelled by the margin: the content stays put. */
+  width: auto;
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: 0 0 12px 12px;
+  background-color: #f8fafc;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+/* After a page loader, .ui-busy-host zeroes the next block's top margin (!important): keep the reach. */
+.ui-app-right-column .ui-main .ui-busy-host > .ui-heartbeat + .ui-page-head-sticky {
+  margin-top: calc(-1 * var(--ui-main-pad)) !important;
+}
+
+/* The size never changes with the look, so the content does not jump on scroll. */
+.ui-app-right-column .ui-main .ui-page-head-sticky.is-scrolled {
+  background-color: #ffffff;
+  box-shadow:
+    0 0 0 1px #e2e8f0,
+    0 8px 18px -12px rgb(15 23 42 / 0.3);
+}
+
+/*
+ * The same for a header that is a card already (e.g. the Web App dashboard's welcome
+ * header): it keeps its own look, place and size. It sticks inside .ui-main's
+ * padding, so a second shadow in the page colour (moved up, spread wider) fills
+ * the strip between it and the top bar; the content cannot show through there.
+ * .is-scrolled only lifts the card with a deeper shadow.
+ */
+.ui-app-right-column .ui-main .ui-card-head-sticky {
+  --ui-main-pad: 20px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  box-shadow:
+    0 1px rgb(0 0 0 / 0.05),
+    0 calc(var(--ui-main-pad) / -2) 0 calc(var(--ui-main-pad) / 2) #f8fafc;
+  transition: box-shadow 0.15s ease;
+}
+
+.ui-app-right-column .ui-main .ui-card-head-sticky.is-scrolled {
+  box-shadow:
+    0 8px 18px -12px rgb(15 23 42 / 0.3),
+    0 1px rgb(0 0 0 / 0.05),
+    0 calc(var(--ui-main-pad) / -2) 0 calc(var(--ui-main-pad) / 2) #f8fafc;
+}
+
+@media (max-width: 1023.98px) {
+  .ui-app-right-column .ui-main .ui-page-head-sticky,
+  .ui-app-right-column .ui-main .ui-card-head-sticky {
+    --ui-main-pad: 16px;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .ui-app-right-column .ui-main .ui-page-head-sticky,
+  .ui-app-right-column .ui-main .ui-card-head-sticky {
+    --ui-main-pad: 12px;
+  }
+}
+
 /* Keep list pages readable on very wide screens: cap and centre the content. */
 .ui-app-right-column .ui-main > .ui-page {
   max-width: 1600px;
