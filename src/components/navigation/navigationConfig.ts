@@ -36,6 +36,12 @@ export interface NavChildModule {
    * "All Patients" inside the Patients group; the permission stays "Patients").
    */
   permissionName?: string;
+  /**
+   * Another menu's page, offered here too (Bed Booking under Patients as well as under
+   * Admission). It keeps that page's permission, and the role editor lists it only once,
+   * where it belongs.
+   */
+  shortcut?: boolean;
 }
 
 export interface NavModule {
@@ -171,6 +177,13 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
             slug: 'MEDICAL_RECORDS',
             description: 'Patient health records, medical history & health records',
           },
+          {
+            name: 'Bed Booking',
+            path: '/patients/bed-booking',
+            slug: 'BED_BOOKINGS',
+            description: 'Book a bed for a patient: the Bed Booking page of Admission',
+            shortcut: true,
+          },
         ],
       },
       {
@@ -203,6 +216,8 @@ export const NAVIGATION_CATEGORIES: NavCategory[] = [
         slug: 'DOCTOR_ATTENDANCE',
         description: 'Doctor personal shift, check-in/out and duty history',
         hiddenFromMenu: true,
+        // Not in Roles & Permissions: a user's own attendance follows Attendance & Shifts.
+        hiddenFromRoles: true,
       },
       {
         name: 'Admission',
@@ -878,12 +893,14 @@ export function visibleGroup(
 export function navPages(modules: NavModule[]): NavModule[] {
   return modules.flatMap((mod) =>
     mod.group
-      ? (mod.children ?? []).map(({ permissionName, ...child }) => ({
-          ...child,
-          name: permissionName ?? child.name,
-          icon: mod.icon,
-          ...(mod.hiddenFromMenu ? { hiddenFromMenu: true } : {}),
-        }))
+      ? (mod.children ?? [])
+          .filter((child) => !child.shortcut)
+          .map(({ permissionName, shortcut: _shortcut, ...child }) => ({
+            ...child,
+            name: permissionName ?? child.name,
+            icon: mod.icon,
+            ...(mod.hiddenFromMenu ? { hiddenFromMenu: true } : {}),
+          }))
       : [mod],
   );
 }

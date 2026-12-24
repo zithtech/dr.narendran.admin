@@ -240,6 +240,7 @@ export function DoctorLocationCardsView({
         editingLocation={editingLocation}
         doctorId={doctorId}
         doctorName={doctorName}
+        existingLocations={resource.items}
       />
 
       <ConfirmDialog

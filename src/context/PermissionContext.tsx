@@ -793,20 +793,15 @@ export function HomeRoute({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The signed-in user's own attendance. Same rule as the attendance API: the
- * Doctor Attendance or Attendance & Shifts module, Read to see it, Create to punch.
+ * The signed-in user's own attendance, for any role. Same rule as the attendance
+ * API (attendance.routes.ts): Attendance & Shifts in Roles & Permissions, Read to
+ * see it, Create to clock in, take breaks, clock out and send requests. Doctor
+ * Attendance is no longer in the role editor, so a row left on it changes nothing.
  */
 export function useOwnAttendanceAccess() {
-  const { canWithFallback } = usePermission();
+  const { canView, canCreate } = usePermission();
   return {
-    canViewAttendance: canWithFallback('DOCTOR_ATTENDANCE', 'can_read', OWN_ATTENDANCE_FALLBACK),
-    canPunch: canWithFallback('DOCTOR_ATTENDANCE', 'can_create', OWN_ATTENDANCE_FALLBACK),
+    canViewAttendance: canView('ATTENDANCE'),
+    canPunch: canCreate('ATTENDANCE'),
   };
 }
-
-/**
- * As in the backend's attendance.routes.ts: an all-off Doctor Attendance row does
- * not close it (no respectDenial), since older role saves wrote one for every
- * module nobody ticked.
- */
-const OWN_ATTENDANCE_FALLBACK = ['ATTENDANCE'];

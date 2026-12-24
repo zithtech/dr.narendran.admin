@@ -369,6 +369,15 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* The same page, opened from the Patients menu. */}
+          <Route
+            path="/patients/bed-booking"
+            element={
+              <ModuleRouteGuard module="BED_BOOKINGS" title="Bed Booking">
+                <BedBookingsPage />
+              </ModuleRouteGuard>
+            }
+          />
           </Route>
           <Route
             path="/labs"
@@ -657,7 +666,7 @@ function App() {
           <Route
             path="/doctor/attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="Doctor Attendance">
+              <ModuleRouteGuard module="ATTENDANCE" title="Doctor Attendance">
                 <DoctorAttendancePage />
               </ModuleRouteGuard>
             }
@@ -665,7 +674,7 @@ function App() {
           <Route
             path="/my-attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+              <ModuleRouteGuard module="ATTENDANCE" title="My Attendance">
                 <StaffAttendancePage />
               </ModuleRouteGuard>
             }
@@ -673,7 +682,7 @@ function App() {
           <Route
             path="/staff/attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+              <ModuleRouteGuard module="ATTENDANCE" title="My Attendance">
                 <StaffAttendancePage />
               </ModuleRouteGuard>
             }

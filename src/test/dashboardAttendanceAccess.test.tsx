@@ -52,7 +52,7 @@ function open(permissions: object[], path = '/') {
         <Route
           path="/staff/my-attendance"
           element={
-            <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+            <ModuleRouteGuard module="ATTENDANCE" title="My Attendance">
               <div>my attendance page</div>
             </ModuleRouteGuard>
           }
@@ -116,8 +116,8 @@ describe('Dashboard and Daily Attendance follow RBAC', () => {
     expect(screen.queryByRole('button', { name: 'Start Working Day' })).not.toBeInTheDocument();
   });
 
-  it.each(['DOCTOR_ATTENDANCE', 'ATTENDANCE'])('lets a role with Create on %s punch', async (slug) => {
-    open([grant('DASHBOARD'), grant(slug, { can_create: true })]);
+  it('lets a role with Create on Attendance & Shifts punch', async () => {
+    open([grant('DASHBOARD'), grant('ATTENDANCE', { can_create: true })]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
@@ -132,42 +132,42 @@ describe('Dashboard and Daily Attendance follow RBAC', () => {
 });
 
 /*
- * The rule shared with the API (rbacService.hasPermission and attendance.routes.ts):
- * a row on Doctor Attendance that grants anything decides alone; otherwise
- * Attendance & Shifts opens it. Chat additionally keeps an explicit denial closed.
+ * The rule shared with the API (attendance.routes.ts): a user's own attendance
+ * follows Attendance & Shifts alone, for any role. Doctor Attendance is no longer
+ * in the role editor, so a row left on it neither opens nor closes it.
  */
-describe('own attendance: the same fallback rule as the API', () => {
+describe('own attendance follows Attendance & Shifts, as the API does', () => {
   const punch = () => screen.queryByRole('button', { name: 'Start Working Day' });
 
-  it('opens the card and the page to an Attendance-only role', async () => {
+  it('opens the card and the page to an Attendance role with Create', async () => {
     open([grant('DASHBOARD'), grant('ATTENDANCE', { can_create: true })]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
-  it('opens the page through the route guard for an Attendance-only role', async () => {
+  it('opens the page through the route guard for an Attendance role', async () => {
     open([grant('ATTENDANCE')], '/staff/my-attendance');
     expect(await screen.findByText('my attendance page')).toBeInTheDocument();
   });
 
-  it('opens them to a Doctor-Attendance-only role', async () => {
+  it('is not opened by a Doctor Attendance row alone', async () => {
     open([grant('DASHBOARD'), grant('DOCTOR_ATTENDANCE', { can_create: true })]);
-    expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
-  });
-
-  it('keeps them closed to a role with Doctor Attendance cleared and no Attendance', async () => {
-    open([grant('DASHBOARD'), off('DOCTOR_ATTENDANCE')]);
     expect(await screen.findByText('dashboard page')).toBeInTheDocument();
     expect(screen.queryByText('Daily Attendance')).not.toBeInTheDocument();
     expect(requested()).not.toContain('attendance/today-status');
   });
 
-  it('lets Attendance open them over an all-off Doctor Attendance row, as the API does', async () => {
+  it('is not closed by an all-off Doctor Attendance row', async () => {
     open([grant('DASHBOARD'), off('DOCTOR_ATTENDANCE'), grant('ATTENDANCE', { can_create: true })]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
-  it('lets a Doctor Attendance grant decide alone: read-only there means no punching', async () => {
+  it('ignores a read-only Doctor Attendance row: Attendance with Create can punch', async () => {
     open([grant('DASHBOARD'), grant('DOCTOR_ATTENDANCE'), grant('ATTENDANCE', { can_create: true })]);
+    expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
+  });
+
+  it('shows the card without punching to an Attendance role with Read only', async () => {
+    open([grant('DASHBOARD'), grant('ATTENDANCE')]);
     expect(await screen.findByText('Daily Attendance')).toBeInTheDocument();
     await waitFor(() => expect(requested()).toContain('attendance/today-status'));
     expect(punch()).not.toBeInTheDocument();

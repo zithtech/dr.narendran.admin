@@ -1,4 +1,5 @@
-import { HeartPulse, History, Settings } from 'lucide-react';
+import { App } from 'antd';
+import { BedDouble, HeartPulse, History, Settings } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -21,6 +22,8 @@ import { usePermission } from '../context/PermissionContext';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
+import BedBookingModal from '../features/wards/components/BedBookingModal';
+import { RowAction } from '../features/wards/components/WardUi';
 import { useResource } from '../hooks/useResource';
 import { ageFrom, formatPatientDisplayName, timeAgo } from '../lib/format';
 import api from '../utils/api';
@@ -62,6 +65,10 @@ export default function Patients() {
   const { canCreate, canUpdate, canManage } = usePermission();
   const isPatientManageable = canManage('PATIENTS');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const { message } = App.useApp();
+  // Bed Booking from the Patients module: the Admission wizard, with this patient chosen.
+  const [bookingFor, setBookingFor] = useState<Patient | null>(null);
+  const mayBookBed = canCreate('BED_BOOKINGS');
   const resource = useResource<Patient>('patients', 'patients');
   const onboardingStatus = useOnboardingEmailStatus('patients', resource.syncedAt);
   const { statusOf } = onboardingStatus;
@@ -251,6 +258,22 @@ export default function Patients() {
         })}
         view="drawer"
         viewOpenLabel="Open full profile"
+        {...(mayBookBed
+          ? {
+              keepDefaultActions: true,
+              rowActions: (p: Patient) =>
+                // Only active patients can be admitted.
+                p.status === 'ACTIVE' ? (
+                  <RowAction
+                    label={`Book bed for ${p.name}`}
+                    title="Book Bed"
+                    icon={BedDouble}
+                    tone="green"
+                    onClick={() => setBookingFor(p)}
+                  />
+                ) : null,
+            }
+          : {})}
         onRowClick={openDetails}
         minTableWidth={720}
         enableDesktopCardView
@@ -278,6 +301,23 @@ export default function Patients() {
           />
         )}
       />
+
+      {bookingFor && (
+        <BedBookingModal
+          booking={null}
+          patient={{
+            id: bookingFor.id,
+            name: bookingFor.name,
+            hospitalId: bookingFor.hospital_id ?? '',
+            branchId: bookingFor.branch_id,
+          }}
+          onClose={() => setBookingFor(null)}
+          onSaved={(text) => {
+            void message.success(`${text}: ${bookingFor.name}`);
+            setBookingFor(null);
+          }}
+        />
+      )}
 
       <PatientSettingsDrawer
         className="ui-theme-teal"
