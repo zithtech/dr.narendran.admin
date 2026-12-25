@@ -52,7 +52,9 @@ export interface ServerPaging<T> {
   multiple?: boolean;
   /**
    * Reloads the current page, like `refresh`, and resolves to false when that failed (the
-   * list then shows the error). `refresh` cannot tell: it never rejects.
+   * list then shows the error). When a newer request took its place, e.g. for another page,
+   * it resolves with that one's outcome, which is what the list shows. `refresh` cannot
+   * tell: it never rejects.
    */
   reload: () => Promise<boolean>;
   /** Load the page for this query (a query equal to the current one is ignored). */
@@ -103,17 +105,22 @@ export function useServerResource<T>(
   // Only the latest request may update the list, so a slow earlier page never
   // replaces the one the user asked for last.
   const latest = useRef(0);
+  // The outcome of that latest request.
+  const latestLoad = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const load = useCallback(
-    /** Resolves to false only when this request failed and is still the latest. */
+    /**
+     * Resolves to whether the list now shows what was asked for last: false when that
+     * request failed. A request replaced by a newer one answers with the newer one's outcome.
+     */
     (q: ServerListQuery): Promise<boolean> => {
       const id = ++latest.current;
       // Every state update runs in a promise callback, after the request.
-      return Promise.resolve()
+      const outcome = Promise.resolve()
         .then(() => fetchPage(q))
         .then(
-          (page) => {
-            if (id !== latest.current) return true;
+          (page): boolean | Promise<boolean> => {
+            if (id !== latest.current) return latestLoad.current;
             loadedFrom.current = fetchPage;
             loadedQuery.current = JSON.stringify(q);
             setResult(page);
@@ -121,8 +128,8 @@ export function useServerResource<T>(
             setSyncedAt(Date.now());
             return true;
           },
-          (err: unknown) => {
-            if (id !== latest.current) return true;
+          (err: unknown): boolean | Promise<boolean> => {
+            if (id !== latest.current) return latestLoad.current;
             setError(getErrorMessage(err, `Failed to load ${errorLabel}.`));
             if (loadedFrom.current !== fetchPage) {
               // The rows and figures of another list must not stand under this one.
@@ -145,12 +152,18 @@ export function useServerResource<T>(
           }
           return ok;
         });
+      latestLoad.current = outcome;
+      return outcome;
     },
     [fetchPage, errorLabel],
   );
 
+  // Loads the query on screen. Kept in a ref so that a `reload` held since before the page or
+  // filter changed (e.g. across a save) reloads what is shown now, not the earlier query.
+  const loadCurrent = useRef<(() => Promise<boolean>) | null>(null);
   useEffect(() => {
-    if (query) void load(query);
+    loadCurrent.current = query ? () => load(query) : null;
+    void loadCurrent.current?.();
   }, [query, load]);
 
   const setQuery = useCallback((next: ServerListQuery) => {
@@ -158,13 +171,13 @@ export function useServerResource<T>(
   }, []);
 
   const reload = useCallback(() => {
-    if (!query) return Promise.resolve(true);
+    if (!loadCurrent.current) return Promise.resolve(true);
     setRefreshing(true);
-    return load(query).then((ok) => {
+    return loadCurrent.current().then((ok) => {
       setRefreshes((n) => n + 1);
       return ok;
     });
-  }, [query, load]);
+  }, []);
   const refresh = useCallback(() => reload().then(() => undefined), [reload]);
 
   const fetchAll = useCallback(
