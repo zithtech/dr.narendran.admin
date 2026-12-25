@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Pharmacy from '../pages/Pharmacy';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -87,7 +88,9 @@ const mockMedicines = [
 describe('Pharmacy Search and Filter UI Responsiveness & Alignment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.get).mockResolvedValue({ data: mockMedicines });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() => Promise.resolve({ data: mockMedicines })),
+    );
   });
 
   it('renders search field with stable responsive width classes across desktop, tablet, and mobile', async () => {
@@ -131,7 +134,7 @@ describe('Pharmacy Search and Filter UI Responsiveness & Alignment', () => {
     // Search for Amoxicillin
     fireEvent.change(searchInput, { target: { value: 'Amoxil' } });
     expect(screen.getAllByText('Amoxil 500').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Dolo 650')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Dolo 650')).not.toBeInTheDocument());
     expect(screen.queryByText('Zyrtec')).not.toBeInTheDocument();
 
     // Clear search button is present and functional
@@ -140,10 +143,10 @@ describe('Pharmacy Search and Filter UI Responsiveness & Alignment', () => {
     fireEvent.click(clearBtn);
 
     expect(searchInput).toHaveValue('');
-    expect(screen.getAllByText('Dolo 650').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Dolo 650')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Amoxil 500').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Zyrtec').length).toBeGreaterThan(0);
-    expect(screen.getByText('⌘K')).toBeInTheDocument();
+    expect(await screen.findByText('⌘K')).toBeInTheDocument();
   });
 
   it('renders filter controls container with flex-wrap and responsive alignment', async () => {

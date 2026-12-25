@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import MedicineDrawer from '../components/MedicineDrawer';
 import MedicineInventoryDrawer from '../components/MedicineInventoryDrawer';
 import MedicineModal from '../components/MedicineModal';
 import MedicineStrengthModal from '../components/MedicineStrengthModal';
@@ -10,6 +11,7 @@ import Pharmacy from '../pages/Pharmacy';
 import type { MedicineStrength } from '../types/inventory';
 import type { Medicine } from '../types/pharmacy';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -222,34 +224,36 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
   describe('Pharmacy Page Row Actions', () => {
     it('renders edit action icon in row actions and opens MedicineModal on click', async () => {
       localStorage.setItem('adminRole', 'ADMIN');
-      vi.mocked(api.get).mockImplementation(async (url: string) => {
-        if (url.includes('rbac/portal-modules/me')) {
+      vi.mocked(api.get).mockImplementation(
+        withPaging(async (url: string) => {
+          if (url.includes('rbac/portal-modules/me')) {
+            return {
+              data: {
+                name: 'ADMIN',
+                is_system_role: true,
+                permissions: [
+                  {
+                    module_slug: 'PHARMACY',
+                    can_read: true,
+                    can_create: true,
+                    can_update: true,
+                    can_delete: true,
+                    can_manage: true,
+                  },
+                ],
+              },
+            };
+          }
           return {
             data: {
-              name: 'ADMIN',
-              is_system_role: true,
-              permissions: [
-                {
-                  module_slug: 'PHARMACY',
-                  can_read: true,
-                  can_create: true,
-                  can_update: true,
-                  can_delete: true,
-                  can_manage: true,
-                },
-              ],
+              medicines: [mockMedicine],
+              total: 1,
+              page: 1,
+              limit: 10,
             },
           };
-        }
-        return {
-          data: {
-            medicines: [mockMedicine],
-            total: 1,
-            page: 1,
-            limit: 10,
-          },
-        };
-      });
+        }),
+      );
 
       renderWithProviders(
         <PermissionProvider>
@@ -272,26 +276,61 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
     });
   });
 
+  describe('MedicineDrawer (Pharmacy View Details Drawer)', () => {
+    it('lists the strengths and leads to the form and to a new variant', () => {
+      const onEdit = vi.fn();
+      const onAddVariant = vi.fn();
+      renderWithProviders(
+        <MedicineDrawer
+          medicine={{
+            ...mockMedicine,
+            variants: [
+              { ...mockVariant, available_quantity: 0 },
+              { ...mockVariant, id: 'var-002', strength: '375' },
+            ],
+          }}
+          onClose={vi.fn()}
+          onEdit={onEdit}
+          onAddVariant={onAddVariant}
+        />,
+      );
+
+      expect(screen.getByText('Medicine details', { selector: 'h3' })).toBeInTheDocument();
+      expect(screen.getByText('Strength variants (2)')).toBeInTheDocument();
+      expect(screen.getAllByText('Out of stock')).toHaveLength(1);
+      expect(screen.getByText(/5 strips of 10/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add variant' }));
+      expect(onAddVariant).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Medicine' }));
+      expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('MedicineInventoryDrawer (Medicine Inventory View Details Drawer)', () => {
     it('renders inventory formulation details, stock cards, packaging breakdown, and action buttons', async () => {
-      vi.mocked(api.get).mockResolvedValue({
-        data: {
-          items: [
-            {
-              id: 'txn-1',
-              medicine_strength_id: 'var-001',
-              transaction_type: 'STOCK_IN',
-              quantity_change: 50,
-              quantity_before: 0,
-              quantity_after: 50,
-              reason: 'Initial Batch PO-1234',
-              performer_name: 'Dr. Admin',
-              created_at: '2026-11-01T10:00:00.000Z',
+      vi.mocked(api.get).mockImplementation(
+        withPaging(() =>
+          Promise.resolve({
+            data: {
+              items: [
+                {
+                  id: 'txn-1',
+                  medicine_strength_id: 'var-001',
+                  transaction_type: 'STOCK_IN',
+                  quantity_change: 50,
+                  quantity_before: 0,
+                  quantity_after: 50,
+                  reason: 'Initial Batch PO-1234',
+                  performer_name: 'Dr. Admin',
+                  created_at: '2026-11-01T10:00:00.000Z',
+                },
+              ],
+              total: 1,
             },
-          ],
-          total: 1,
-        },
-      });
+          }),
+        ),
+      );
 
       const handleClose = vi.fn();
       const handleStockIn = vi.fn();
@@ -313,15 +352,15 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
       );
 
       expect(screen.getAllByText('Augmentin 625 Duo').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('Medicine Inventory Record')).toBeInTheDocument();
-      expect(screen.getByText('Physical Stock & Packaging Status')).toBeInTheDocument();
-      expect(screen.getByText('Commercial Pricing & Financials')).toBeInTheDocument();
-      expect(screen.getByText('System Identifiers & Barcode')).toBeInTheDocument();
+      expect(screen.getByText('Medicine inventory details')).toBeInTheDocument();
+      for (const title of ['Stock', 'Pricing', 'Recent stock movement', 'Codes & changes']) {
+        expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+      }
 
       // Check stock values
       expect(screen.getAllByText('50 units').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText('Pack of 10 units')).toBeInTheDocument();
-      expect(screen.getByText(/5 strips/)).toBeInTheDocument();
+      expect(screen.getByText(/5 full strips/)).toBeInTheDocument();
 
       // Check ledger preview item
       await waitFor(() => {
@@ -355,54 +394,56 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
   describe('MedicineInventory Page View Drawer Integration', () => {
     it('opens view drawer when clicking on the table row or view eye icon', async () => {
       localStorage.setItem('adminRole', 'ADMIN');
-      vi.mocked(api.get).mockImplementation(async (url: string) => {
-        if (url.includes('rbac/portal-modules/me')) {
-          return {
-            data: {
-              name: 'ADMIN',
-              is_system_role: true,
-              permissions: [
-                {
-                  module_slug: 'INVENTORY',
-                  can_read: true,
-                  can_create: true,
-                  can_update: true,
-                  can_delete: true,
-                  can_manage: true,
-                },
-              ],
-            },
-          };
-        }
-        if (url.includes('inventory/summary')) {
-          return {
-            data: {
+      vi.mocked(api.get).mockImplementation(
+        withPaging(async (url: string) => {
+          if (url.includes('rbac/portal-modules/me')) {
+            return {
               data: {
-                total_active_variants: 1,
-                in_stock_count: 1,
-                low_stock_count: 0,
-                out_of_stock_count: 0,
-                total_valuation: 9000,
+                name: 'ADMIN',
+                is_system_role: true,
+                permissions: [
+                  {
+                    module_slug: 'INVENTORY',
+                    can_read: true,
+                    can_create: true,
+                    can_update: true,
+                    can_delete: true,
+                    can_manage: true,
+                  },
+                ],
               },
+            };
+          }
+          if (url.includes('inventory/summary')) {
+            return {
+              data: {
+                data: {
+                  total_active_variants: 1,
+                  in_stock_count: 1,
+                  low_stock_count: 0,
+                  out_of_stock_count: 0,
+                  total_valuation: 9000,
+                },
+              },
+            };
+          }
+          if (url.includes('medicines')) {
+            return { data: [mockMedicine] };
+          }
+          if (url.includes('inventory/var-001/history')) {
+            return { data: { items: [], total: 0 } };
+          }
+          return {
+            data: {
+              items: [mockVariant],
+              total: 1,
+              page: 1,
+              limit: 15,
+              totalPages: 1,
             },
           };
-        }
-        if (url.includes('medicines')) {
-          return { data: [mockMedicine] };
-        }
-        if (url.includes('inventory/var-001/history')) {
-          return { data: { items: [], total: 0 } };
-        }
-        return {
-          data: {
-            items: [mockVariant],
-            total: 1,
-            page: 1,
-            limit: 15,
-            totalPages: 1,
-          },
-        };
-      });
+        }),
+      );
 
       renderWithProviders(
         <PermissionProvider>
@@ -422,8 +463,8 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
 
       // MedicineInventoryDrawer should be open
       await waitFor(() => {
-        expect(screen.getByText('Medicine Inventory Record')).toBeInTheDocument();
-        expect(screen.getByText('Physical Stock & Packaging Status')).toBeInTheDocument();
+        expect(screen.getByText('Medicine inventory details')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Stock' })).toBeInTheDocument();
       });
     });
   });

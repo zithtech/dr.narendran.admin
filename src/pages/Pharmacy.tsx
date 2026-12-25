@@ -14,7 +14,8 @@ import { headerButtonClass } from '../components/ui/PageHeader';
 import { Badge, StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { useOpenRecord } from '../hooks/useOpenRecord';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { filled, formatExportDate, formatRupees, timeAgo } from '../lib/format';
 import { formatDosageStrengthSummary, type Medicine } from '../types/pharmacy';
 import api from '../utils/api';
@@ -75,10 +76,10 @@ const PolicyBadge = ({ medicine: m }: { medicine: Medicine }) =>
   m.prescription_required ? <Badge tone="red">Rx</Badge> : <Badge tone="green">OTC</Badge>;
 
 export default function Pharmacy() {
-  const resource = useResource<Medicine>('medicines', 'medicines');
+  const resource = usePagedResource<Medicine>('medicines', 'medicines');
   const stats = useMemo(
-    () => pharmacyStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => pharmacyStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
@@ -94,14 +95,14 @@ export default function Pharmacy() {
   const [viewingId, setViewingId] = useState<string | null>(null);
 
   // Looked up from the live list so changes immediately reflect in the drawer
-  const viewingMedicine = viewingId
-    ? (resource.items.find((m) => m.id === viewingId) ?? null)
-    : null;
+  const viewingMedicine = useOpenRecord(resource.items, viewingId);
 
   const openDetails = (medicine: Medicine) => setViewingId(medicine.id);
 
   const openEditor = (medicine: Medicine | null) => {
     if (medicine ? !isPharmUpdatable : !isPharmCreatable) return;
+    // Closed first, or it would show again behind the form when that closes.
+    setViewingId(null);
     setEditingMedicine(medicine);
     setIsModalOpen(true);
   };
@@ -261,21 +262,6 @@ export default function Pharmacy() {
         nounPlural="medicines"
         resource={resource}
         searchPlaceholder="Search name, generic, code…"
-        searchFields={(m) => [
-          m.medicine_name,
-          m.generic_name,
-          m.medicine_code,
-          m.manufacturer,
-          m.therapeutic_category,
-          m.dosage_form,
-          ...(m.variants?.flatMap((v) => [
-            v.dosage_form,
-            v.strength,
-            v.strength_unit,
-            v.variant_code,
-            v.barcode,
-          ]) ?? []),
-        ]}
         facets={FACETS}
         dateOf={(m) => m.created_at}
         columns={columns}

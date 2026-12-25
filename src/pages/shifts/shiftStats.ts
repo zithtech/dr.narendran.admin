@@ -17,53 +17,42 @@ import {
 } from 'lucide-react';
 
 import type { StatItem } from '../../components/ui/StatStrip';
-import { monthKey } from '../../lib/format';
-import { distinct, percent, plural } from '../networkStats';
-import {
-  type AssignmentRecord,
-  type CalendarData,
-  hhmm,
-  minutesLabel,
-  type PersonWithShift,
-  type Shift,
-} from './shiftTypes';
+import type { ListFigures } from '../../hooks/useServerResource';
+import { percent, plural, readFigures } from '../networkStats';
+import { type CalendarData, minutesLabel } from './shiftTypes';
 
 /** The figures above each Shift Management tab. They cover every record, whatever is filtered. */
 
-export const isOvernight = (
-  s: Pick<Shift, 'crosses_midnight' | 'start_time' | 'end_time'>,
-): boolean => s.crosses_midnight ?? hhmm(s.end_time) <= hhmm(s.start_time);
-
-export function shiftStats(shifts: Shift[]): StatItem[] {
-  const active = shifts.filter((s) => s.is_active);
-  const uses = (s: Shift) => s.active_assignments ?? 0;
-  const timed = active.map((s) => s.working_minutes ?? 0).filter((m) => m > 0);
+export function shiftStats(list: ListFigures): StatItem[] {
+  const { total, count, stat } = readFigures(list);
+  const active = count('status', 'ACTIVE');
+  const categories = Object.keys(list.facetCounts?.category ?? {}).length;
   return [
     {
       id: 'total',
       label: 'Total shifts',
-      value: shifts.length,
-      note: plural(distinct(shifts.map((s) => s.shift_type)), 'category', 'categories'),
+      value: total,
+      note: plural(categories, 'category', 'categories'),
       icon: Clock,
     },
     {
       id: 'active',
       label: 'Active shifts',
-      value: active.length,
-      note: `${shifts.length - active.length} inactive`,
+      value: active,
+      note: `${total - active} inactive`,
       icon: CircleCheck,
     },
     {
       id: 'overnight',
       label: 'Overnight shifts',
-      value: active.filter(isOvernight).length,
+      value: stat('overnight'),
       note: 'Active, end the next day',
       icon: Moon,
     },
     {
       id: 'working',
       label: 'Average working time',
-      value: timed.length ? Math.round(timed.reduce((sum, m) => sum + m, 0) / timed.length) : null,
+      value: stat('averageMinutes') || null,
       note: 'Per active shift, without breaks',
       icon: Timer,
       format: minutesLabel,
@@ -71,14 +60,14 @@ export function shiftStats(shifts: Shift[]): StatItem[] {
     {
       id: 'assignments',
       label: 'Active assignments',
-      value: shifts.reduce((sum, s) => sum + uses(s), 0),
-      note: `${plural(shifts.filter((s) => uses(s) > 0).length, 'shift')} in use`,
+      value: stat('assignments'),
+      note: `${plural(stat('inUse'), 'shift')} in use`,
       icon: CalendarCheck,
     },
     {
       id: 'unused',
       label: 'Not in use',
-      value: active.filter((s) => uses(s) === 0).length,
+      value: stat('unused'),
       note: 'Active, without assignments',
       icon: CircleDashed,
       tone: 'attention',
@@ -90,19 +79,13 @@ export function shiftStats(shifts: Shift[]): StatItem[] {
 export type PeopleScope =
   'ACTIVE' | 'ASSIGNED' | 'UNASSIGNED' | 'WEEK_OFF' | 'CONFLICT' | 'INACTIVE';
 
-export function inScope(p: Pick<PersonWithShift, 'active' | 'today'>, scope: string): boolean {
-  if (scope === 'INACTIVE') return !p.active;
-  if (!p.active) return false;
-  if (scope === 'CONFLICT') return p.today.conflict;
-  return scope === 'ACTIVE' || p.today.status === scope;
-}
-
 export function peopleStats(
-  people: PersonWithShift[],
+  list: ListFigures,
   scope: PeopleScope,
   onScope: (scope: PeopleScope) => void,
 ): StatItem[] {
-  const count = (id: PeopleScope) => people.filter((p) => inScope(p, id)).length;
+  const { count: countOf } = readFigures(list);
+  const count = (id: PeopleScope) => countOf('tab', id);
   const total = count('ACTIVE');
   const card = (id: PeopleScope, item: Omit<StatItem, 'id' | 'value'>): StatItem => ({
     ...item,
@@ -164,50 +147,49 @@ export function calendarStats(summary: CalendarData['summary'] | undefined): Sta
   ];
 }
 
-export function historyStats(records: AssignmentRecord[], now: Date): StatItem[] {
-  const active = records.filter((a) => a.status === 'ACTIVE');
-  const repeating = active.filter((a) => !a.specific_date);
-  const thisMonth = monthKey(now.toISOString());
+export function historyStats(list: ListFigures): StatItem[] {
+  const { total, count, stat } = readFigures(list);
+  const active = count('status', 'ACTIVE');
   return [
     {
       id: 'total',
       label: 'Total assignments',
-      value: records.length,
-      note: plural(distinct(records.map((a) => a.user_id)), 'person', 'people'),
+      value: total,
+      note: plural(stat('people'), 'person', 'people'),
       icon: CalendarClock,
     },
     {
       id: 'active',
       label: 'Active',
-      value: active.length,
-      note: `${percent(active.length, records.length)}% of all assignments`,
+      value: active,
+      note: `${percent(active, total)}% of all assignments`,
       icon: CalendarCheck,
     },
     {
       id: 'ongoing',
       label: 'Ongoing',
-      value: repeating.filter((a) => !a.effective_to).length,
+      value: stat('ongoing'),
       note: 'Active, no end date',
       icon: Ongoing,
     },
     {
       id: 'week-off',
       label: 'Weekly offs',
-      value: active.filter((a) => a.is_week_off).length,
+      value: stat('weekOff'),
       note: 'Active rest days',
       icon: CalendarOff,
     },
     {
       id: 'new',
       label: 'Added this month',
-      value: records.filter((a) => monthKey(a.created_at) === thisMonth).length,
+      value: stat('thisMonth'),
       note: 'Including cancelled ones',
       icon: CalendarPlus,
     },
     {
       id: 'cancelled',
       label: 'Cancelled',
-      value: records.length - active.length,
+      value: total - active,
       note: 'Cancelled or replaced',
       icon: Ban,
       tone: 'attention',

@@ -11,6 +11,8 @@ export interface ServerListQuery {
   search: string;
   /** Selected facet values by facet id; facets left at "all" are absent. */
   filters: Record<string, string>;
+  /** Every selected value by facet id, for APIs that take several (`multiple`). */
+  filterValues?: Record<string, string[]>;
   /** Inclusive created/added range as ISO date-times, or null. */
   from: string | null;
   to: string | null;
@@ -29,19 +31,47 @@ export interface ServerPage<T> {
   overall: number;
   /** Per facet id, the number of rows (unfiltered) per option value; null when not known. */
   facetCounts?: FacetCounts;
+  /** Figures over all rows, for the summary cards. */
+  stats?: Record<string, number>;
+  /** The same for texts, e.g. the name behind a highest value. */
+  texts?: Record<string, string | null>;
 }
 
 export interface ServerPaging<T> {
   total: number;
   overall: number;
   facetCounts: FacetCounts | null;
+  stats?: Record<string, number> | null;
+  texts?: Record<string, string | null> | null;
+  /**
+   * Number of finished refreshes. Data loaded next to the list reloads when this changes,
+   * and not with every page or search.
+   */
+  refreshes: number;
+  /** Each filter may have several values at once. */
+  multiple?: boolean;
+  /**
+   * Reloads the current page, like `refresh`, and resolves to false when that failed (the
+   * list then shows the error). When a newer request took its place, e.g. for another page,
+   * it resolves with that one's outcome, which is what the list shows. `refresh` cannot
+   * tell: it never rejects.
+   */
+  reload: () => Promise<boolean>;
   /** Load the page for this query (a query equal to the current one is ignored). */
   setQuery: (query: ServerListQuery) => void;
   /** Every row matching the query, read page by page (used by Export). */
   fetchAll: (query: ServerListQuery) => Promise<T[]>;
 }
 
+/** What the summary cards count from: figures over every row, whatever is filtered. */
+export type ListFigures = Pick<
+  ServerPaging<unknown>,
+  'overall' | 'facetCounts' | 'stats' | 'texts'
+>;
+
 export type ServerResource<T> = Resource<T> & { server: ServerPaging<T> };
+
+const EMPTY_PAGE = { items: [], total: 0, overall: 0 };
 
 /** Largest page the list APIs serve; Export reads in pages of this size. */
 const EXPORT_PAGE_SIZE = 100;
@@ -54,59 +84,101 @@ const EXPORT_PAGE_SIZE = 100;
 export function useServerResource<T>(
   fetchPage: (query: ServerListQuery) => Promise<ServerPage<T>>,
   errorLabel: string,
+  { multiple = false }: { multiple?: boolean } = {},
 ): ServerResource<T> {
   const [query, setQueryState] = useState<ServerListQuery | null>(null);
-  const [result, setResult] = useState<ServerPage<T>>({ items: [], total: 0, overall: 0 });
+  const [result, setResult] = useState<ServerPage<T>>(EMPTY_PAGE);
+  // Where `result` came from: another `fetchPage` reads another list (e.g. of another date),
+  // another query another page or search of it.
+  const loadedFrom = useRef(fetchPage);
+  const loadedQuery = useRef<string | null>(null);
   // The query whose request finished last, and whether a manual refresh runs:
   // loading is derived from them, so no state is set synchronously in an effect.
-  const [settledQuery, setSettledQuery] = useState<ServerListQuery | null>(null);
+  const [settled, setSettled] = useState<{
+    query: ServerListQuery;
+    fetchPage: typeof fetchPage;
+  } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshes, setRefreshes] = useState(0);
   const [error, setError] = useState('');
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   // Only the latest request may update the list, so a slow earlier page never
   // replaces the one the user asked for last.
   const latest = useRef(0);
+  // The outcome of that latest request.
+  const latestLoad = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const load = useCallback(
-    (q: ServerListQuery): Promise<void> => {
+    /**
+     * Resolves to whether the list now shows what was asked for last: false when that
+     * request failed. A request replaced by a newer one answers with the newer one's outcome.
+     */
+    (q: ServerListQuery): Promise<boolean> => {
       const id = ++latest.current;
       // Every state update runs in a promise callback, after the request.
-      return Promise.resolve()
+      const outcome = Promise.resolve()
         .then(() => fetchPage(q))
         .then(
-          (page) => {
-            if (id !== latest.current) return;
+          (page): boolean | Promise<boolean> => {
+            if (id !== latest.current) return latestLoad.current;
+            loadedFrom.current = fetchPage;
+            loadedQuery.current = JSON.stringify(q);
             setResult(page);
             setError('');
             setSyncedAt(Date.now());
+            return true;
           },
-          (err: unknown) => {
-            if (id !== latest.current) return;
+          (err: unknown): boolean | Promise<boolean> => {
+            if (id !== latest.current) return latestLoad.current;
             setError(getErrorMessage(err, `Failed to load ${errorLabel}.`));
+            if (loadedFrom.current !== fetchPage) {
+              // The rows and figures of another list must not stand under this one.
+              setResult(EMPTY_PAGE);
+              setSyncedAt(null);
+            } else if (loadedQuery.current !== JSON.stringify(q)) {
+              // Nor the rows of another page or search, under this one's controls, where
+              // they could be opened as its results. The figures over all rows still hold.
+              loadedQuery.current = null;
+              setResult((prev) => ({ ...prev, items: [], total: 0 }));
+            }
+            // A failed reload of the same page keeps its rows, under the error.
+            return false;
           },
         )
-        .then(() => {
-          if (id !== latest.current) return;
-          setSettledQuery(q);
-          setRefreshing(false);
+        .then((ok) => {
+          if (id === latest.current) {
+            setSettled({ query: q, fetchPage });
+            setRefreshing(false);
+          }
+          return ok;
         });
+      latestLoad.current = outcome;
+      return outcome;
     },
     [fetchPage, errorLabel],
   );
 
+  // Loads the query on screen. Kept in a ref so that a `reload` held since before the page or
+  // filter changed (e.g. across a save) reloads what is shown now, not the earlier query.
+  const loadCurrent = useRef<(() => Promise<boolean>) | null>(null);
   useEffect(() => {
-    if (query) void load(query);
+    loadCurrent.current = query ? () => load(query) : null;
+    void loadCurrent.current?.();
   }, [query, load]);
 
   const setQuery = useCallback((next: ServerListQuery) => {
     setQueryState((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }, []);
 
-  const refresh = useCallback(() => {
-    if (!query) return Promise.resolve();
+  const reload = useCallback(() => {
+    if (!loadCurrent.current) return Promise.resolve(true);
     setRefreshing(true);
-    return load(query);
-  }, [query, load]);
+    return loadCurrent.current().then((ok) => {
+      setRefreshes((n) => n + 1);
+      return ok;
+    });
+  }, []);
+  const refresh = useCallback(() => reload().then(() => undefined), [reload]);
 
   const fetchAll = useCallback(
     async (q: ServerListQuery) => {
@@ -126,12 +198,18 @@ export function useServerResource<T>(
       total: result.total,
       overall: result.overall,
       facetCounts: result.facetCounts ?? null,
+      stats: result.stats ?? null,
+      texts: result.texts ?? null,
+      refreshes,
+      multiple,
+      reload,
       setQuery,
       fetchAll,
     }),
-    [result, setQuery, fetchAll],
+    [result, refreshes, multiple, reload, setQuery, fetchAll],
   );
 
-  const loading = query === null || settledQuery !== query || refreshing;
+  const loading =
+    query === null || settled?.query !== query || settled.fetchPage !== fetchPage || refreshing;
   return { items: result.items, loading, error, syncedAt, refresh, server };
 }

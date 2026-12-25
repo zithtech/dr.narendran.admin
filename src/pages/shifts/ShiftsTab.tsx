@@ -9,7 +9,7 @@ import { Badge, StatusDot } from '../../components/ui/primitives';
 import { activeStatus } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
 import { usePermission } from '../../context/PermissionContext';
-import type { Resource } from '../../hooks/useResource';
+import { usePagedResource, withRows } from '../../hooks/usePagedResource';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { plural } from '../networkStats';
@@ -43,18 +43,38 @@ const COLUMN_GROUPS = [
 ];
 
 export default function ShiftsTab({
-  resource,
   meta,
   tabs,
   canAssign,
   onAssign,
+  reloadKey,
+  onChanged,
 }: {
-  resource: Resource<Shift>;
   meta: ShiftMeta | null;
   tabs: ReactNode;
   canAssign: boolean;
   onAssign: (preset: AssignPreset | null) => void;
+  /** Changes when assignments were saved, which the figures count. */
+  reloadKey: number;
+  /** A shift was added, changed or deleted here. */
+  onChanged: () => void;
 }) {
+  const list = usePagedResource<Omit<Shift, 'status'>>('shifts', 'shifts', {
+    _: String(reloadKey),
+  });
+  const resource = useMemo(() => {
+    const rows = withRows(list, (s): Shift => ({
+      ...s,
+      status: s.is_active ? 'ACTIVE' : 'INACTIVE',
+    }));
+    return {
+      ...rows,
+      refresh: async () => {
+        await list.refresh();
+        onChanged();
+      },
+    };
+  }, [list, onChanged]);
   const { message } = App.useApp();
   const { canCreate, canUpdate, canDelete } = usePermission();
   const isCreatable = canCreate('SHIFT_MANAGEMENT');
@@ -91,7 +111,7 @@ export default function ShiftsTab({
         header: 'Shift',
         sort: (s) => s.name.toLowerCase(),
         exportValue: (s) => s.name,
-        cell: (s) => (
+        cell: (s, openView) => (
           <div className="flex min-w-0 items-center gap-2">
             <span
               className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
@@ -100,7 +120,7 @@ export default function ShiftsTab({
             <PrimaryCell
               name={s.name}
               sub={s.description ?? titleCase(s.shift_type)}
-              {...(isUpdatable ? { onOpen: () => openEditor(s) } : {})}
+              {...(openView && { onOpen: openView })}
             />
           </div>
         ),
@@ -221,7 +241,7 @@ export default function ShiftsTab({
           resource.error && !resource.syncedAt ? null : (
             <StatStrip
               label="Shift summary"
-              items={shiftStats(resource.items)}
+              items={shiftStats(resource.server)}
               loading={!resource.syncedAt}
             />
           )
@@ -246,14 +266,6 @@ export default function ShiftsTab({
         nounPlural="shifts"
         resource={resource}
         searchPlaceholder="Search shift, code, role…"
-        searchFields={(s) => [
-          s.name,
-          s.code,
-          s.description,
-          s.department,
-          s.branch_name,
-          ...(s.applicable_roles ?? []),
-        ]}
         facets={FACETS}
         dateOf={(s) => s.created_at}
         columns={columns}
@@ -263,6 +275,7 @@ export default function ShiftsTab({
         onDelete={(s) => api.delete(`shifts/${s.id}`)}
         deleteWarning="A shift that has assignments or attendance records cannot be deleted; deactivate it instead."
         nameOf={(s) => s.name}
+        rowOpensView
         viewProfile={(s) => ({
           name: s.name,
           sub: s.code,

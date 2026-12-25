@@ -33,7 +33,7 @@ import { isDoctorRole, usePermission } from '../context/PermissionContext';
 import { type Prescription, prescriptionsApi } from '../features/prescriptions/api/prescriptionsApi';
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
-import { useResource } from '../hooks/useResource';
+import { fetchPagedRow, usePagedResource } from '../hooks/usePagedResource';
 import { splitPatientName } from '../lib/appointmentPatient';
 import { ageFrom, titleCase } from '../lib/format';
 import type { Appointment } from '../types/appointment';
@@ -84,11 +84,8 @@ export default function Appointments() {
   const [searchParams, setSearchParams] = useSearchParams();
   const currentTab = searchParams.get('tab') === 'today' ? 'today' : 'all';
 
-  const resource = useResource<Appointment>('appointments', 'appointments');
-  const stats = useMemo(
-    () => appointmentStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
-  );
+  const resource = usePagedResource<Appointment>('appointments', 'appointments');
+  const stats = useMemo(() => appointmentStats(resource.server), [resource.server]);
   const { canCreate, canView, canUpdate, canDelete, roleName } = usePermission();
   const isDoctorUser = isDoctorRole(roleName);
 
@@ -245,29 +242,29 @@ export default function Appointments() {
     setViewingAppointment(appt);
   };
 
-  // Deep link from a notification: /appointments?appointmentId=<id> opens that appointment once the list is loaded.
+  // Deep link from a notification: /appointments?appointmentId=<id> opens that appointment.
   const linkedAppointmentId = searchParams.get('appointmentId');
-  const [handledLink, setHandledLink] = useState<{ id: string; found: boolean } | null>(null);
-  if (linkedAppointmentId && !resource.loading && handledLink?.id !== linkedAppointmentId) {
-    const match = resource.items.find((a) => a.id === linkedAppointmentId);
-    setHandledLink({ id: linkedAppointmentId, found: Boolean(match) });
-    if (match) setViewingAppointment(match);
-  } else if (!linkedAppointmentId && handledLink) {
-    // Link consumed: forget it so the same link opens again next time.
-    setHandledLink(null);
-  }
   useEffect(() => {
-    if (!handledLink) return;
-    if (!handledLink.found) void message.info('That appointment is not in your current list.');
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete('appointmentId');
-        return next;
-      },
-      { replace: true },
-    );
-  }, [handledLink, message, setSearchParams]);
+    if (!linkedAppointmentId) return undefined;
+    let stale = false;
+    const open = (appointment: Appointment | null) => {
+      if (stale) return;
+      if (appointment) setViewingAppointment(appointment);
+      else void message.info('That appointment is not in your current list.');
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('appointmentId');
+          return next;
+        },
+        { replace: true },
+      );
+    };
+    fetchPagedRow<Appointment>('appointments', linkedAppointmentId).then(open, () => open(null));
+    return () => {
+      stale = true;
+    };
+  }, [linkedAppointmentId, message, setSearchParams]);
 
   const openEdit = (appt: Appointment) => {
     if (!isApptUpdatable) return;
@@ -430,7 +427,6 @@ export default function Appointments() {
         nounPlural="appointments"
         resource={resource}
         searchPlaceholder="Search patient, doctor, token…"
-        searchFields={(a) => [a.patientName, a.patientPhone, a.doctorName, a.tokenNumber, a.purpose]}
         facets={isDoctorUser ? DOCTOR_FACETS : FACETS}
         dateOf={(a) => a.scheduledStart}
         dateLabel="Appointment"

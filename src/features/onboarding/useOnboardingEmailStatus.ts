@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   fetchOnboardingStatuses,
+  type OnboardingDisplayStatus,
   type OnboardingScope,
   type OnboardingStatusItem,
   sendOnboardingEmail,
@@ -13,6 +14,8 @@ const PENDING_POLL_MS = 15_000;
 export interface OnboardingStatusState {
   /** Status for a table row, or undefined until loaded (or if it failed to load). */
   statusOf: (entityId: string) => OnboardingStatusItem | undefined;
+  /** Rows per status over the whole table; empty when the statuses could not be loaded. */
+  counts: Partial<Record<OnboardingDisplayStatus, number>>;
   loaded: boolean;
   /** Send (or resend) one row's email and update that row with the result. */
   send: (entityId: string) => Promise<OnboardingStatusItem>;
@@ -22,8 +25,8 @@ export interface OnboardingStatusState {
 
 /**
  * Onboarding email status for every row of a table. Reloads whenever
- * `refreshKey` changes (pass the table's `syncedAt`, so the Refresh button and
- * saves reload it too), and keeps polling while an email is still pending.
+ * `refreshKey` changes (pass the table's `server.refreshes`, so the Refresh button
+ * and saves reload it too), and keeps polling while an email is still pending.
  */
 export function useOnboardingEmailStatus(scope: OnboardingScope, refreshKey: unknown): OnboardingStatusState {
   const [byId, setById] = useState<Map<string, OnboardingStatusItem>>(() => new Map());
@@ -59,6 +62,12 @@ export function useOnboardingEmailStatus(scope: OnboardingScope, refreshKey: unk
     return () => clearTimeout(timer);
   }, [hasPending, byId]);
 
+  const counts = useMemo(() => {
+    const byStatus: Partial<Record<OnboardingDisplayStatus, number>> = {};
+    for (const { status } of byId.values()) byStatus[status] = (byStatus[status] ?? 0) + 1;
+    return byStatus;
+  }, [byId]);
+
   const byIdRef = useRef(byId);
   useEffect(() => {
     byIdRef.current = byId;
@@ -89,5 +98,5 @@ export function useOnboardingEmailStatus(scope: OnboardingScope, refreshKey: unk
 
   const refresh = useCallback(() => setPollTick((n) => n + 1), []);
 
-  return { statusOf, loaded, send, refresh };
+  return { statusOf, counts, loaded, send, refresh };
 }

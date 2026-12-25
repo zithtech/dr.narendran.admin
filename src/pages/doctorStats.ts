@@ -1,24 +1,20 @@
 import { UserX } from 'lucide-react';
 
-import type { Doctor } from '../components/DoctorModal';
 import type { StatItem } from '../components/ui/StatStrip';
-import { type EmailStatusOf, listStats } from './listStats';
-
-type StatDoctor = Pick<Doctor, 'id' | 'status' | 'created_at' | 'hospital_id' | 'user_account_id'>;
+import type { ListFigures } from '../hooks/useServerResource';
+import { type EmailCounts, listStats } from './listStats';
+import { readFigures } from './networkStats';
 
 /** The six figures above the Doctors list. They cover every doctor, whatever is filtered. */
-export function doctorStats(
-  doctors: StatDoctor[],
-  emailStatusOf: EmailStatusOf,
-  now: Date,
-): StatItem[] {
-  const linked = doctors.filter((d) => d.user_account_id).length;
+export function doctorStats(list: ListFigures, emails: EmailCounts, now: Date): StatItem[] {
+  const { total, stat } = readFigures(list);
+  const linked = stat('withAccount');
   return [
-    ...listStats(doctors, 'doctors', emailStatusOf, now),
+    ...listStats(list, 'doctors', emails, now),
     {
       id: 'no-login',
       label: 'No app login',
-      value: doctors.length - linked,
+      value: total - linked,
       note: `${linked} with an account`,
       icon: UserX,
       tone: 'attention',

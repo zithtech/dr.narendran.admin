@@ -30,20 +30,24 @@ export function LocationCountBadge({ doctor }: { doctor: DoctorSummaryWithLocati
 export function DoctorLocationsCard({
   doctor: d,
   actionLabel,
+  onView,
   onOpen,
 }: {
   doctor: DoctorSummaryWithLocations;
   actionLabel: string;
+  /** The details, from a click on the card. */
+  onView: () => void;
+  /** The page with the doctor's locations, from the button. */
   onOpen: () => void;
 }) {
   const name = doctorTitle(d.name);
   return (
-    // The button inside is the keyboard route; the card is a bigger click target.
+    // The name is the keyboard route; the card is a bigger click target.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       data-testid={`doctor-locations-card-${d.id}`}
       className={`${CARD} cursor-pointer`}
-      onClick={onOpen}
+      onClick={onView}
     >
       <div className="min-w-0 space-y-3">
         <div className="flex min-w-0 items-start justify-between gap-2.5">
@@ -57,8 +61,17 @@ export function DoctorLocationsCard({
               />
             </div>
             <div className="min-w-0">
-              <h4 className="truncate text-xs font-bold text-slate-900 sm:text-sm" title={name}>
-                {name}
+              <h4 className="m-0 min-w-0" title={name}>
+                <button
+                  type="button"
+                  className="block max-w-full cursor-pointer truncate text-left text-xs font-bold text-slate-900 hover:text-teal-700 sm:text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onView();
+                  }}
+                >
+                  {name}
+                </button>
               </h4>
               {d.doctor_code && (
                 <div className="mt-0.5">

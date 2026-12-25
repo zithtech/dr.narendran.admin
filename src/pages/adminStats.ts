@@ -15,41 +15,37 @@ import {
   UserX,
 } from 'lucide-react';
 
-import type { ClientPortalUser } from '../components/ClientPortalModal';
 import type { Permission, Role } from '../components/RoleModal';
 import type { StatItem } from '../components/ui/StatStrip';
-import type { UserAccount } from '../components/UserModal';
-import { monthKey } from '../lib/format';
-import type { StaffMember } from '../types/staff';
-import { type EmailStatusOf, listStats } from './listStats';
-import { distinct, entryStats, percent, plural } from './networkStats';
-import type { Resolution } from './shifts/shiftTypes';
+import type { ListFigures } from '../hooks/useServerResource';
+import { type EmailCounts, listStats } from './listStats';
+import { addedLately, entryStats, percent, plural, readFigures } from './networkStats';
 
 /** The six figures above each Administration list. They cover every record, whatever is filtered. */
 
-export function portalStats(portals: ClientPortalUser[], now: Date): StatItem[] {
-  const labs = distinct(portals.map((p) => p.lab_id));
-  const loggedIn = portals.filter((p) => p.last_login_at).length;
+export function portalStats(list: ListFigures, now: Date): StatItem[] {
+  const { total, count, stat } = readFigures(list);
+  const loggedIn = count('login', 'used');
   return [
-    ...entryStats(portals, 'portals', Globe, now),
+    ...entryStats(list, 'portals', Globe, now),
     {
       id: 'labs',
       label: 'Labs connected',
-      value: labs,
-      note: `${plural(portals.filter((p) => !p.lab_id).length, 'portal')} without a lab`,
+      value: stat('labs'),
+      note: `${plural(stat('withoutLab'), 'portal')} without a lab`,
       icon: Building2,
     },
     {
       id: 'logged-in',
       label: 'Have logged in',
       value: loggedIn,
-      note: `${percent(loggedIn, portals.length)}% of portals`,
+      note: `${percent(loggedIn, total)}% of portals`,
       icon: LogIn,
     },
     {
       id: 'never',
       label: 'Never logged in',
-      value: portals.filter((p) => !p.last_login_at && !p.legacy).length,
+      value: count('login', 'never'),
       note: 'Invitation not used yet',
       icon: UserX,
       tone: 'attention',
@@ -57,27 +53,20 @@ export function portalStats(portals: ClientPortalUser[], now: Date): StatItem[] 
   ];
 }
 
-const isAppUser = (role: string, of: 'DOCTOR' | 'PATIENT') => role.trim().toUpperCase() === of;
-
-export function userStats(
-  users: UserAccount[],
-  emailStatusOf: EmailStatusOf,
-  now: Date,
-): StatItem[] {
-  const doctors = users.filter((u) => isAppUser(u.role, 'DOCTOR')).length;
-  const patients = users.filter((u) => isAppUser(u.role, 'PATIENT')).length;
-  const roles = plural(distinct(users.map((u) => u.role)), 'role');
+export function userStats(list: ListFigures, emails: EmailCounts, now: Date): StatItem[] {
+  const { total, stat } = readFigures(list);
+  const doctors = stat('doctors');
+  const patients = stat('patients');
   return [
-    ...listStats(
-      users.map((u) => ({ ...u, hospital_id: '' })),
-      'accounts',
-      emailStatusOf,
-      now,
-    ).map((item) => (item.id === 'total' ? { ...item, note: `${roles} in use` } : item)),
+    ...listStats(list, 'accounts', emails, now).map((item) =>
+      item.id === 'total'
+        ? { ...item, note: `${plural(stat('roles'), 'role')} in use` }
+        : item,
+    ),
     {
       id: 'admin',
       label: 'Admin & staff logins',
-      value: users.length - doctors - patients,
+      value: total - doctors - patients,
       note: `${plural(doctors, 'doctor')}, ${plural(patients, 'patient')}`,
       icon: UserCog,
     },
@@ -85,48 +74,43 @@ export function userStats(
 }
 
 /**
- * `todayShifts` (staff id → today's shift) is left out when the user may not see shift
- * assignments; the shift figure is then replaced by the inactive count.
+ * `withShifts` is false when the user may not see shift assignments; the shift figure is then
+ * replaced by the inactive count.
  */
-export function staffStats(
-  staff: StaffMember[],
-  now: Date,
-  todayShifts?: ReadonlyMap<string, Resolution>,
-): StatItem[] {
-  const statusOf = (s: StaffMember) => todayShifts?.get(s.id)?.status;
-  const count = (status: Resolution['status']) => staff.filter((s) => statusOf(s) === status).length;
-  const inactive = staff.filter((s) => s.status !== 'ACTIVE').length;
-  const withoutDocuments = staff.filter((s) => !s.documents?.length).length;
+export function staffStats(list: ListFigures, now: Date, withShifts: boolean): StatItem[] {
+  const { total, count, stat } = readFigures(list);
+  const active = count('status', 'ACTIVE');
+  const withoutDocuments = stat('withoutDocuments');
   return [
-    ...entryStats(staff, 'staff', UserRound, now),
+    ...entryStats(list, 'staff', UserRound, now),
     {
       id: 'hospitals',
       label: 'Hospitals staffed',
-      value: distinct(staff.map((s) => s.hospitalName)),
-      note: plural(distinct(staff.map((s) => s.branchId ?? s.branchName)), 'branch', 'branches'),
+      value: stat('hospitals'),
+      note: plural(stat('branches'), 'branch', 'branches'),
       icon: Building2,
     },
-    todayShifts
+    withShifts
       ? {
           id: 'no-shift',
           label: 'No shift today',
-          value: staff.length - count('ASSIGNED') - count('WEEK_OFF'),
-          note: `${count('ASSIGNED')} on shift, ${count('WEEK_OFF')} weekly off`,
+          value: total - stat('onShift') - stat('weekOff'),
+          note: `${stat('onShift')} on shift, ${stat('weekOff')} weekly off`,
           icon: CalendarX,
           tone: 'attention' as const,
         }
       : {
           id: 'inactive',
           label: 'Inactive',
-          value: inactive,
-          note: `${staff.length - inactive} active`,
+          value: total - active,
+          note: `${active} active`,
           icon: UserX,
         },
     {
       id: 'no-documents',
       label: 'No documents',
       value: withoutDocuments,
-      note: `${staff.length - withoutDocuments} with documents`,
+      note: `${total - withoutDocuments} with documents`,
       icon: FileX,
       tone: 'attention',
     },
@@ -148,20 +132,16 @@ export function accessOf(role: Pick<Role, 'is_system_role' | 'permissions'>) {
   };
 }
 
-export function roleStats(roles: Role[], now: Date): StatItem[] {
-  const system = roles.filter((r) => r.is_system_role).length;
-  const access = roles.map(accessOf);
-  const inMonth = (monthsAgo: number) => {
-    const key = monthKey(new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1).toISOString());
-    return roles.filter((r) => monthKey(r.created_at) === key).length;
-  };
-  const viewOnly = access.filter((a) => a.modules > 0 && a.editable === 0).length;
+export function roleStats(list: ListFigures, now: Date): StatItem[] {
+  const { total, months, count, stat } = readFigures(list);
+  const system = count('type', 'System');
+  const { thisMonth, lastMonth } = addedLately(months, now);
   return [
     {
       id: 'total',
       label: 'Total roles',
-      value: roles.length,
-      note: `${roles.length - system} custom`,
+      value: total,
+      note: `${total - system} custom`,
       icon: Shield,
     },
     {
@@ -174,32 +154,28 @@ export function roleStats(roles: Role[], now: Date): StatItem[] {
     {
       id: 'new',
       label: 'New this month',
-      value: inMonth(0),
-      note: `${inMonth(1)} last month`,
+      value: thisMonth,
+      note: `${lastMonth} last month`,
       icon: CalendarPlus,
     },
     {
       id: 'editors',
       label: 'Can change data',
-      value: access.filter((a) => a.isFull || a.editable > 0).length,
-      note: `${viewOnly} view only`,
+      value: count('access', 'edit'),
+      note: `${count('access', 'view')} view only`,
       icon: ShieldCheck,
     },
     {
       id: 'modules',
       label: 'Modules covered',
-      value: new Set(
-        roles.flatMap((r) =>
-          (r.permissions ?? []).filter((p) => p.can_read || canChange(p)).map((p) => p.module_slug),
-        ),
-      ).size,
+      value: stat('modules'),
       note: 'Open to at least one role',
       icon: Layers,
     },
     {
       id: 'no-access',
       label: 'No access',
-      value: access.filter((a) => !a.isFull && a.modules === 0).length,
+      value: count('access', 'none'),
       note: 'No module selected',
       icon: ShieldOff,
       tone: 'attention',

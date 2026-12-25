@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LabServices from '../pages/LabServices';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -59,7 +60,9 @@ const mockLabServices = [
 describe('Lab Services Management Table', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.get).mockResolvedValue({ data: mockLabServices });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() => Promise.resolve({ data: mockLabServices })),
+    );
   });
 
   it('renders the service code and the columns Service Category, Sample Type, Service Price', async () => {

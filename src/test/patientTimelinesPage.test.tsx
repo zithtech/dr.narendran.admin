@@ -83,6 +83,15 @@ describe('PatientTimelinesPage', () => {
     expect(await screen.findByText('Timeline detail')).toBeInTheDocument();
   });
 
+  it('has one View button per row, which opens the timeline and not a drawer', async () => {
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'View timeline for Demo Patient' });
+    expect(screen.queryByTitle('View')).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByText('Timeline detail')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('searches on the server without counting again', async () => {
     renderPage();
     await screen.findByRole('button', { name: 'Demo Patient' });

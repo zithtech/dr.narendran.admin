@@ -8,9 +8,10 @@ import { RecordAction, RecordCard } from '../components/RecordCard';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { filled, formatExportDate, formatRupees, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { labServiceStats, serviceCategory, servicePrice } from './operationsStats';
@@ -40,10 +41,10 @@ const COLUMN_GROUPS = [
 
 /** `inClientPortal`: the portal keeps its own layout and colours. */
 export default function LabServices({ inClientPortal = false }: { inClientPortal?: boolean }) {
-  const resource = useResource<LabService>('lab-services', 'lab-services');
+  const resource = usePagedResource<LabService>('lab-services', 'lab-services');
   const stats = useMemo(
-    () => labServiceStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => labServiceStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
@@ -70,13 +71,13 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         { header: 'Service Name', value: (s) => s.name },
         { header: 'Service Code', value: (s) => s.service_code },
       ],
-      cell: (s) => (
+      cell: (s, openView) => (
         <NetworkNameCell
           name={s.name}
           {...(s.service_code
             ? { code: s.service_code, codeLabel: 'service code' }
             : { sub: 'No code' })}
-          onOpen={isUpdatable ? () => openEditor(s) : undefined}
+          onOpen={openView}
         />
       ),
     },
@@ -163,6 +164,11 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         {...(!inClientPortal && {
           layout: 'workspace',
           accent: 'teal',
+          viewProfile: (s: LabService) => ({
+            name: s.name,
+            sub: s.service_code,
+            status: activeStatus(s.status === 'ACTIVE'),
+          }),
           // Nothing to count when the list itself failed to load; the table shows the error.
           summary:
             resource.error && !resource.syncedAt ? null : (
@@ -177,7 +183,6 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         nounPlural="services"
         resource={resource}
         searchPlaceholder="Search name, code, category…"
-        searchFields={(s) => [s.name, s.service_code, serviceCategory(s), s.sample_type]}
         facets={FACETS}
         dateOf={(s) => s.created_at}
         columns={columns}
@@ -186,6 +191,7 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         onEdit={openEditor}
         onDelete={(s) => api.delete(`lab-services/${s.id}`)}
         nameOf={(s) => s.name}
+        rowOpensView
         minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -216,7 +222,7 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
               </>
             }
             selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
-            onOpen={isUpdatable ? () => openEditor(s) : undefined}
+            onOpen={h.onView}
           />
         )}
       />

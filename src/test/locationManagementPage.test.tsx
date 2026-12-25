@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LocationManagementPage } from '../features/locations/pages/LocationManagementPage';
 import api from '../utils/api';
+import { withPaging } from './paged';
 
 vi.mock('../utils/api', () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
@@ -45,8 +46,16 @@ describe('LocationManagementPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    vi.mocked(api.get).mockImplementation((url: string) =>
-      Promise.resolve({ data: url === 'doctors' ? doctors : locations }),
+    vi.mocked(api.get).mockImplementation(
+      withPaging(
+        (url: string) => Promise.resolve({ data: url === 'doctors' ? doctors : locations }),
+        {
+          doctors: {
+            stats: { active: 2, locations: 3, withLocation: 1, several: 1, most: 3 },
+            texts: { most: 'Demo One' },
+          },
+        },
+      ),
     );
     vi.mocked(api.put).mockResolvedValue({ data: {} });
     vi.mocked(api.delete).mockResolvedValue({ data: {} });
@@ -67,6 +76,31 @@ describe('LocationManagementPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to All Doctors' }));
     expect(await screen.findByRole('heading', { name: 'Location Management' })).toBeInTheDocument();
+  });
+
+  it('opens a drawer with the locations from the name, the row and the View icon', async () => {
+    renderPage('/locations');
+    const name = await screen.findByRole('button', { name: 'Dr. Demo One' });
+    const row = name.closest('tr')!;
+    for (const target of [
+      name,
+      within(row).getByText('3 Locations'),
+      within(row).getByRole('button', { name: 'View Dr. Demo One' }),
+    ]) {
+      fireEvent.click(target);
+      const drawer = await screen.findByRole('dialog');
+      expect(drawer).toHaveClass('profile-drawer');
+      expect(await within(drawer).findByText('Main Clinic')).toBeInTheDocument();
+      expect(within(drawer).getByText('Second Clinic')).toBeInTheDocument();
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Close details' }));
+    }
+    expect(api.get).toHaveBeenCalledWith('doctors/d1/locations/all');
+
+    fireEvent.click(name);
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Manage Locations' }),
+    );
+    expect(await screen.findByRole('button', { name: 'Back to All Doctors' })).toBeInTheDocument();
   });
 
   it('protects the primary location and deletes another one only after confirming', async () => {

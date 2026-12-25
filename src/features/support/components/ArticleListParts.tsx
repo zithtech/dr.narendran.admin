@@ -46,7 +46,7 @@ function Keywords({ article: a }: { article: Article }) {
 
 function Feedback({ article: a }: { article: Article }) {
   const helpful = a.helpful_count || 0;
-  const notHelpful = a.not_helpful_count || 0;
+  const notHelpful = a.unhelpful_count || 0;
   return (
     <span className="inline-flex items-center gap-2.5 font-medium tabular-nums">
       <span className="inline-flex items-center gap-1 text-emerald-700" title="Helpful">
@@ -62,7 +62,6 @@ function Feedback({ article: a }: { article: Article }) {
 }
 
 export interface ArticleActionHandlers {
-  onOpen: (a: Article) => void;
   /** Left out when the user may not edit (or delete) articles. */
   onEdit?: ((a: Article) => void) | undefined;
   onDelete?: ((a: Article) => void) | undefined;
@@ -90,6 +89,12 @@ export function ArticleActions({
   );
 }
 
+export const articleProfile = (a: Article) => ({
+  name: a.title,
+  sub: slugOf(a),
+  status: { label: statusOf(a), active: a.status === 'PUBLISHED' },
+});
+
 export const ARTICLE_COLUMN_GROUPS = [
   { id: 'article', label: 'Article', description: 'What it is about and how it is found.' },
   { id: 'record', label: 'Status & feedback', description: 'Status, ratings and changes.' },
@@ -97,7 +102,6 @@ export const ARTICLE_COLUMN_GROUPS = [
 
 export const articleColumns = (
   categoryLabel: (category: string) => string,
-  onOpen: (a: Article) => void,
 ): Column<Article>[] => [
   {
     id: 'title',
@@ -109,9 +113,11 @@ export const articleColumns = (
       { header: 'Title', value: (a) => a.title },
       { header: 'Slug', value: (a) => a.slug },
     ],
-    cell: (a) => (
+    // The header of the view drawer has both.
+    viewAs: () => [],
+    cell: (a, openView) => (
       <div className="max-w-72 2xl:max-w-96">
-        <NetworkNameCell name={a.title} sub={slugOf(a)} onOpen={() => onOpen(a)} />
+        <NetworkNameCell name={a.title} sub={slugOf(a)} {...(openView && { onOpen: openView })} />
       </div>
     ),
   },
@@ -140,6 +146,9 @@ export const articleColumns = (
     group: 'article',
     hideBelow: 'xl',
     exportValue: (a) => (a.keywords ?? []).join('; '),
+    viewAs: (a) => [
+      { label: 'Keywords', value: (a.keywords ?? []).join(', '), empty: 'No keywords' },
+    ],
     cell: (a) => <Keywords article={a} />,
   },
   {
@@ -158,8 +167,9 @@ export const articleColumns = (
     sort: (a) => a.helpful_count || 0,
     exportAs: [
       { header: 'Helpful', value: (a) => a.helpful_count || 0 },
-      { header: 'Not Helpful', value: (a) => a.not_helpful_count || 0 },
+      { header: 'Not Helpful', value: (a) => a.unhelpful_count || 0 },
     ],
+    viewAs: (a) => [{ label: 'Feedback', value: <Feedback article={a} /> }],
     cell: (a) => <Feedback article={a} />,
   },
   {
@@ -177,11 +187,13 @@ export function ArticleCard({
   article: a,
   category,
   actions,
+  onOpen,
   isActive,
 }: {
   article: Article;
   category: string;
   actions: ArticleActionHandlers;
+  onOpen: () => void;
   isActive: boolean;
 }) {
   return (
@@ -202,7 +214,7 @@ export function ArticleCard({
       ]}
       footer={`${lastChangeOf(a) === a.created_at ? 'Added' : 'Updated'} ${timeAgo(lastChangeOf(a))}`}
       isActive={isActive}
-      onOpen={() => actions.onOpen(a)}
+      onOpen={onOpen}
       actions={<ArticleActions article={a} actions={actions} />}
     >
       <div className="text-[11px]">

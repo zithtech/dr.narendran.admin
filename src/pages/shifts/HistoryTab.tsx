@@ -7,13 +7,18 @@ import { Field, Modal } from '../../components/ui/Modal';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { ActivityCell, Badge } from '../../components/ui/primitives';
 import { StatStrip } from '../../components/ui/StatStrip';
-import { useResource } from '../../hooks/useResource';
+import { usePagedResource } from '../../hooks/usePagedResource';
 import { timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import type { AssignPreset } from './AssignShiftDrawer';
 import { historyStats } from './shiftStats';
-import { type AssignmentRecord, describeAssignment, SHORT_TYPE_LABEL } from './shiftTypes';
+import {
+  type AssignmentRecord,
+  type AssignmentType,
+  describeAssignment,
+  SHORT_TYPE_LABEL,
+} from './shiftTypes';
 
 const FACETS: Facet<AssignmentRecord>[] = [
   {
@@ -21,7 +26,8 @@ const FACETS: Facet<AssignmentRecord>[] = [
     id: 'type',
     label: 'Type',
     allLabel: 'All types',
-    value: (a) => SHORT_TYPE_LABEL[a.assignment_type] ?? a.assignment_type,
+    value: (a) => a.assignment_type,
+    optionLabel: (v) => SHORT_TYPE_LABEL[v as AssignmentType] ?? v,
   },
   { id: 'role', label: 'Role', allLabel: 'All roles', value: (a) => a.user_role ?? 'No role' },
   {
@@ -71,10 +77,9 @@ export default function HistoryTab({
   reloadKey: number;
 }) {
   const { message } = App.useApp();
-  const resource = useResource<AssignmentRecord>(
-    `shifts/assignments?limit=2000&_=${reloadKey}`,
-    'shift assignments',
-  );
+  const resource = usePagedResource<AssignmentRecord>('shifts/assignments', 'shift assignments', {
+    _: String(reloadKey),
+  });
   const [cancelling, setCancelling] = useState<AssignmentRecord | null>(null);
   const [reason, setReason] = useState('');
   const [ending, setEnding] = useState<AssignmentRecord | null>(null);
@@ -205,7 +210,7 @@ export default function HistoryTab({
           resource.error && !resource.syncedAt ? null : (
             <StatStrip
               label="Assignment history summary"
-              items={historyStats(resource.items, new Date(resource.syncedAt ?? 0))}
+              items={historyStats(resource.server)}
               loading={!resource.syncedAt}
             />
           )
@@ -217,17 +222,10 @@ export default function HistoryTab({
         nounPlural="assignments"
         resource={resource}
         searchPlaceholder="Search person, shift, notes…"
-        searchFields={(a) => [
-          a.user_name,
-          a.user_role,
-          a.shift_name,
-          a.shift_code,
-          a.notes,
-          a.assigned_by_name,
-        ]}
         facets={FACETS}
         dateOf={(a) => a.created_at}
         columns={columns}
+        rowOpensView
         viewProfile={(a) => ({
           name: a.user_name,
           sub: a.user_role,

@@ -11,7 +11,7 @@ import { ActivityCell, StatusDot } from '../components/ui/primitives';
 import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { readEmailDelivery, resendNotice } from '../lib/emailDelivery';
 import { filled, formatDate, formatExportDate, timeAgo } from '../lib/format';
 import api from '../utils/api';
@@ -68,10 +68,11 @@ const COLUMNS: Column<ClientPortalUser>[] = [
       { header: 'Linked Lab', value: (u) => u.lab_name },
       { header: 'Email', value: (u) => u.email },
     ],
-    cell: (u) => (
+    cell: (u, openView) => (
       <NetworkNameCell
         name={nameOf(u)}
         sub={u.lab_name ? u.email : 'No linked lab'}
+        onOpen={openView}
       />
     ),
   },
@@ -123,10 +124,10 @@ const COLUMNS: Column<ClientPortalUser>[] = [
 ];
 
 export default function ClientPortals() {
-  const resource = useResource<ClientPortalUser>('client-portals', 'client portals');
+  const resource = usePagedResource<ClientPortalUser>('client-portals', 'client portals');
   const stats = useMemo(
-    () => portalStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => portalStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
@@ -217,7 +218,6 @@ export default function ClientPortals() {
         deleteWarning="The lab will no longer be able to sign in to its Client Portal. The Linked Lab itself is kept, and a new portal can be created for it later."
         resource={resource}
         searchPlaceholder="Search lab, username, email…"
-        searchFields={(u) => [u.lab_name, u.email, u.username, u.role]}
         facets={FACETS}
         dateOf={(u) => u.created_at}
         dateLabel="Created"
@@ -232,7 +232,7 @@ export default function ClientPortals() {
         enableDesktopCardView
         desktopViewModePlacement="header"
         keepDefaultActions
-        disableRowClick
+        rowOpensView
         rowActions={actionsFor}
         renderMobileCard={(u, helpers) => (
           <RecordCard
@@ -257,6 +257,7 @@ export default function ClientPortals() {
               },
             ]}
             footer={`Created ${formatDate(u.created_at)}`}
+            onOpen={helpers.onView}
             actions={
               <>
                 {actionsFor(u)}

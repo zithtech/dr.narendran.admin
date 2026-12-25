@@ -163,6 +163,16 @@ describe('Ratings & Reviews', () => {
     expect(screen.getByText('Meena S')).toBeInTheDocument();
   });
 
+  it('shows the doctor’s reviews, not a drawer, from the View icon', async () => {
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Doctor Summaries' }));
+    const row = (await screen.findByText('Dr. Kiran Rao')).closest('tr');
+    if (!row) throw new Error('row not found');
+    fireEvent.click(within(row).getByTitle('View'));
+    await waitFor(() => expect(lastQuery()?.doctor_id).toBe('d2'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('opens a review in the moderation drawer', async () => {
     mocked.getAdminReviewDetails.mockResolvedValue({
       review: reviews[0]!,

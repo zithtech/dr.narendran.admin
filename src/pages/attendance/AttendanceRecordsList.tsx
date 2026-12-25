@@ -426,25 +426,20 @@ export function AttendanceRecordsList({
         emptyTitle={isOneDay(range) ? 'No attendance on this day' : 'No attendance on these days'}
         emptyHint="Records appear as members clock in, or add one with Add Record."
       />
-      <SessionsDrawer
-        open={open !== null}
-        onClose={() => setOpenId(null)}
-        title={open ? memberOf(open) : ''}
-        subtitle={open ? `${dateLabel(open)} · ${roleLineOf(open)} · ${sessionsLabel(open)}` : ''}
-        tags={open ? <AttendanceStatusPill record={open} /> : null}
-        stats={
-          open
-            ? [
-                { label: 'Clock in', value: clock(open.check_in_time) ?? 'Not checked in' },
-                { label: 'Clock out', value: checkOutOf(open) },
-                { label: 'Break', value: breakLabel(breakSecondsOf(open)) },
-                { label: 'Work hours', value: formatMinutes(open.total_working_minutes) },
-              ]
-            : []
-        }
-        sessions={open ? sessionsOf(open) : []}
-        openToday={open ? isOpenToday(open) : false}
-      />
+      {open && (
+        <SessionsDrawer
+          record={open}
+          onClose={() => setOpenId(null)}
+          name={memberOf(open)}
+          sub={roleLineOf(open)}
+          details={[{ label: 'Date', value: dateLabel(open), sub: sessionsLabel(open) }]}
+          clockOut={checkOutOf(open)}
+          breakSeconds={breakSecondsOf(open)}
+          workMinutes={open.total_working_minutes}
+          sessions={sessionsOf(open)}
+          openToday={isOpenToday(open)}
+        />
+      )}
     </>
   );
 }

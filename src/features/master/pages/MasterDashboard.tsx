@@ -38,10 +38,11 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import axios from 'axios';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { ROUTES } from '@/app/routes';
+import { ConfirmDialog } from '@/components/ui/Modal';
 import { apiClient } from '@/shared/api/client';
 import { getUsableToken } from '../../../utils/authToken';
 
@@ -80,7 +81,14 @@ interface AdminUser {
 
 export function MasterDashboard() {
   const navigate = useNavigate();
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
+  /** The delete the user is asked to confirm. */
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    message: ReactNode;
+    warning: string;
+    run: () => Promise<void>;
+  } | null>(null);
 
   useEffect(() => {
     // A usable (well-formed, unexpired) token is required, not just the auth flag.
@@ -184,12 +192,15 @@ export function MasterDashboard() {
   };
 
   const handleDeleteAdminUser = (u: AdminUser) => {
-    modal.confirm({
-      title: 'Delete Master User',
-      content: `Are you sure you want to remove ${u.name} (${u.email})? This cannot be undone.`,
-      okText: 'Delete',
-      okButtonProps: { danger: true },
-      onOk: async () => {
+    setPendingDelete({
+      title: 'Delete master user?',
+      message: (
+        <>
+          <strong>{u.name}</strong> ({u.email}) will be permanently removed.
+        </>
+      ),
+      warning: 'This cannot be undone.',
+      run: async () => {
         try {
           await apiClient.delete(`/master/admin-users/${u.id}`);
           fetchAdminUsers();
@@ -285,12 +296,15 @@ export function MasterDashboard() {
   };
 
   const handleDeleteTenant = (t: Tenant) => {
-    modal.confirm({
-      title: 'Delete Hospital',
-      content: `Delete "${t.tenant_name}"? This will permanently drop the "${t.database_name}" database.`,
-      okText: 'Delete',
-      okButtonProps: { danger: true },
-      onOk: async () => {
+    setPendingDelete({
+      title: 'Delete hospital?',
+      message: (
+        <>
+          <strong>{t.tenant_name}</strong> will be permanently removed.
+        </>
+      ),
+      warning: `This also permanently deletes the "${t.database_name}" database. This cannot be undone.`,
+      run: async () => {
         try {
           await apiClient.delete(`/master/tenants/${t.id}`);
           fetchTenants();
@@ -359,12 +373,16 @@ export function MasterDashboard() {
   };
 
   const handleDeleteAdmin = (a: TenantAdmin) => {
-    modal.confirm({
-      title: 'Delete Admin Login',
-      content: `Are you sure you want to delete the admin "${a.username}" for hospital "${a.tenant_name}"?`,
-      okText: 'Delete',
-      okButtonProps: { danger: true },
-      onOk: async () => {
+    setPendingDelete({
+      title: 'Delete admin login?',
+      message: (
+        <>
+          The admin <strong>{a.username}</strong> of <strong>{a.tenant_name}</strong> will be
+          permanently removed.
+        </>
+      ),
+      warning: 'This cannot be undone.',
+      run: async () => {
         try {
           await apiClient.delete(`/master/tenant-admins/${a.admin_id}`);
           fetchTenantAdmins();
@@ -1362,6 +1380,18 @@ export function MasterDashboard() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete?.title ?? ''}
+        message={pendingDelete?.message}
+        warning={pendingDelete?.warning}
+        onConfirm={async () => {
+          await pendingDelete?.run();
+          setPendingDelete(null);
+        }}
+        onClose={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

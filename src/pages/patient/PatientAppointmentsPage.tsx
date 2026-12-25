@@ -472,6 +472,7 @@ export default function PatientAppointmentsPage() {
       <ConfirmDialog
         open={cancelTarget !== null}
         title="Cancel Appointment"
+        icon={<CalendarX size={18} />}
         message={
           cancelTarget
             ? `Are you sure you want to cancel your appointment with ${doctorOf(cancelTarget)}?`

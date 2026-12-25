@@ -6,6 +6,7 @@ import StaffModal from '../components/StaffModal';
 import StaffManagement from '../pages/StaffManagement';
 import type { StaffMember } from '../types/staff';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -87,12 +88,12 @@ describe('Staff Management Feature', () => {
   });
 
   it('renders staff list with staff members, roles, branch, and documents', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('staff')) {
         return Promise.resolve({ data: mockStaffMembers });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(<StaffManagement />);
 
@@ -117,7 +118,7 @@ describe('Staff Management Feature', () => {
 
   it("shows today's shift from Shift Management instead of a shift stored on the profile", async () => {
     const shift = { id: 'sh-1', name: 'ICU Day', code: 'ICU', start_time: '07:00:00', end_time: '15:00:00', color_code: '#2563eb' };
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.startsWith('shifts/users')) {
         return Promise.resolve({
           data: {
@@ -133,7 +134,7 @@ describe('Staff Management Feature', () => {
       // An older API may still send the removed profile field; it must not be shown.
       if (url.includes('staff')) return Promise.resolve({ data: mockStaffMembers.map((s) => ({ ...s, shiftTiming: 'Evening' })) });
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(<StaffManagement />);
 
@@ -165,7 +166,7 @@ describe('Staff Management Feature', () => {
       />
     );
 
-    expect(screen.getByText('Staff Member Profile')).toBeInTheDocument();
+    expect(screen.getByText('Staff member details')).toBeInTheDocument();
     expect(screen.getByText('Sister Mary Joseph')).toBeInTheDocument();
     expect(screen.getByText('STF-001')).toBeInTheDocument();
     expect(screen.getByText('Head of Pediatric ICU')).toBeInTheDocument();
@@ -246,11 +247,11 @@ describe('Staff Management Feature', () => {
   });
 
   it('creates a new staff member through StaffModal with role and branch, without a shift choice', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('hospitals')) return Promise.resolve({ data: mockHospitals });
       if (url.includes('branches')) return Promise.resolve({ data: mockBranches });
       return Promise.resolve({ data: [] });
-    });
+    }));
     vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'new-staff-1' } } });
 
     const handleClose = vi.fn();
@@ -299,11 +300,11 @@ describe('Staff Management Feature', () => {
   });
 
   it('allows staging multiple documents with Add Document button and uploads them on staff creation', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('hospitals')) return Promise.resolve({ data: mockHospitals });
       if (url.includes('branches')) return Promise.resolve({ data: mockBranches });
       return Promise.resolve({ data: [] });
-    });
+    }));
     vi.mocked(api.post).mockImplementation((url: string) => {
       if (url === 'staff') {
         return Promise.resolve({ data: { data: { id: 'new-staff-2' } } });
@@ -331,7 +332,7 @@ describe('Staff Management Feature', () => {
       target: { value: '+91 9876500000' },
     });
 
-    const docTitleInput = screen.getByPlaceholderText(/e\.g\. Nursing Registration Certificate/i);
+    const docTitleInput = screen.getByPlaceholderText(/e\.g\. Nursing Registration Certificate/i) as HTMLInputElement;
     const fileInput = document.getElementById('staff-document-file-input') as HTMLInputElement;
 
     // 1. Stage First Document
@@ -379,11 +380,11 @@ describe('Staff Management Feature', () => {
   });
 
   it('validates fields by type and prevents typing numbers and special characters in name', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('hospitals')) return Promise.resolve({ data: mockHospitals });
       if (url.includes('branches')) return Promise.resolve({ data: mockBranches });
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     const handleClose = vi.fn();
     const handleSave = vi.fn();
@@ -434,11 +435,11 @@ describe('Staff Management Feature', () => {
   });
 
   it('validates Document Title', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('hospitals')) return Promise.resolve({ data: mockHospitals });
       if (url.includes('branches')) return Promise.resolve({ data: mockBranches });
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     const handleClose = vi.fn();
     const handleSave = vi.fn();
@@ -465,11 +466,11 @@ describe('Staff Management Feature', () => {
   });
 
   it('allows selecting work days and presets in StaffModal and submits workDays in payload', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('hospitals')) return Promise.resolve({ data: mockHospitals });
       if (url.includes('branches')) return Promise.resolve({ data: mockBranches });
       return Promise.resolve({ data: [] });
-    });
+    }));
     vi.mocked(api.post).mockResolvedValue({ data: { data: { id: 'new-staff-3' } } });
 
     const handleClose = vi.fn();
@@ -533,18 +534,18 @@ describe('Staff Management Feature', () => {
       />
     );
 
-    expect(screen.getByText('Work Days')).toBeInTheDocument();
+    expect(screen.getByText('Work days')).toBeInTheDocument();
     expect(screen.getByText('Mon - Fri (Weekdays)')).toBeInTheDocument();
   });
 
   it('opens delete confirmation modal instead of alert when deleting staff and deletes on confirm', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('staff')) {
         return Promise.resolve({ data: mockStaffMembers });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
     vi.mocked(api.delete).mockResolvedValue({ data: { success: true } });
 
     renderWithProviders(<StaffManagement />);
@@ -623,7 +624,7 @@ describe('Staff Management Feature', () => {
   });
 
   it('renders all 5 structured address fields in StaffModal', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    vi.mocked(api.get).mockImplementation(withPaging(() => Promise.resolve({ data: [] })));
 
     renderWithProviders(
       <StaffModal
@@ -643,7 +644,7 @@ describe('Staff Management Feature', () => {
   });
 
   it('submits multiple address fields when creating staff', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    vi.mocked(api.get).mockImplementation(withPaging(() => Promise.resolve({ data: [] })));
     vi.mocked(api.post).mockResolvedValue({ data: { status: 'success', data: { id: 'staff-999' } } });
 
     const handleSave = vi.fn();

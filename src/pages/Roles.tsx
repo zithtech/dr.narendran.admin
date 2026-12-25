@@ -1,15 +1,15 @@
 import { App } from 'antd';
 import { Pencil, Shield, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
 import RoleModal, { type Role } from '../components/RoleModal';
-import { type Column, DataView, DeleteCancelledError, type Facet } from '../components/ui/DataView';
+import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { fetchPagedList, usePagedResource, withRows } from '../hooks/usePagedResource';
 import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
 import { accessOf, roleStats } from './adminStats';
@@ -69,49 +69,57 @@ function TypeBadge({ role }: { role: Role }) {
 }
 
 export default function Roles() {
-  const rawResource = useResource<Role>('rbac/roles', 'rbac/roles');
-  // Roles are identified by their name.
-  const items = useMemo(
-    () => rawResource.items.map((r) => ({ ...r, id: r.name })),
-    [rawResource.items],
+  const rawResource = usePagedResource<Role>('rbac/roles', 'roles');
+  const resource = useMemo(
+    // Roles are identified by their name.
+    () => withRows(rawResource, (r): RoleRow => ({ ...r, id: r.name })),
+    [rawResource],
   );
-  const resource = { ...rawResource, items };
   const stats = useMemo(
-    () => roleStats(items, new Date(rawResource.syncedAt ?? 0)),
-    [items, rawResource.syncedAt],
+    () => roleStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
 
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
   const isCreatable = canCreate('ROLES');
   const isUpdatable = canUpdate('ROLES');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
-  // A save waiting for the list to reload: the toast confirms the role is listed.
-  const pendingSaveRef = useRef<{
-    name: string;
-    verb: 'created' | 'updated';
-    syncedBefore: number | null;
-  } | null>(null);
-
-  useEffect(() => {
-    const pendingSave = pendingSaveRef.current;
-    if (!pendingSave || rawResource.loading) return;
-    if (rawResource.syncedAt === pendingSave.syncedBefore) {
-      // The reload failed; the save itself succeeded on the server.
+  /** Says a role was saved only once the server lists it. The table holds just one page. */
+  const confirmSaved = async (name: string, verb: 'created' | 'updated') => {
+    const same = (r: Role) => r.name.trim().toLowerCase() === name.trim().toLowerCase();
+    try {
+      const [found, listed] = await Promise.all([
+        fetchPagedList<Role>('rbac/roles', {
+          page: 1,
+          perPage: 100,
+          search: name.trim(),
+          filters: {},
+          from: null,
+          to: null,
+          sort: null,
+        }),
+        rawResource.server.reload(),
+      ]);
+      if (!found.items.some(same)) {
+        void message.error(`Role "${name}" was saved but is not in the roles list.`);
+      } else if (!listed) {
+        // The table shows the error of its reload; the save itself succeeded.
+        void message.warning(
+          `Role ${verb}, but the roles list could not be refreshed. Use Refresh to reload it.`,
+        );
+      } else {
+        void message.success(`Role ${verb}`);
+      }
+    } catch {
+      // The check failed; the save itself succeeded on the server.
       void message.warning(
-        `Role ${pendingSave.verb}, but the roles list could not be refreshed. Use Refresh to reload it.`,
+        `Role ${verb}, but the roles list could not be refreshed. Use Refresh to reload it.`,
       );
-    } else if (
-      rawResource.items.some((r) => r.name.trim().toLowerCase() === pendingSave.name.trim().toLowerCase())
-    ) {
-      void message.success(`Role ${pendingSave.verb}`);
-    } else {
-      void message.error(`Role "${pendingSave.name}" was saved but is not in the roles list.`);
     }
-    pendingSaveRef.current = null;
-  }, [rawResource.loading, rawResource.syncedAt, rawResource.items, message]);
+  };
 
   const openEditor = (r: Role | null) => {
     if (r ? !isUpdatable : !isCreatable) return;
@@ -119,26 +127,11 @@ export default function Roles() {
     setIsModalOpen(true);
   };
 
-  // DataView reports the result, so a cancelled or failed delete must reject.
-  const deleteRole = (r: Role) =>
-    new Promise<void>((resolve, reject) => {
-      modal.confirm({
-        title: `Delete Role: ${r.name}`,
-        content: 'Are you sure you want to delete this role?',
-        okText: 'Delete',
-        okType: 'danger',
-        onOk: async () => {
-          try {
-            await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
-            window.dispatchEvent(new Event('rbac-roles-changed'));
-            resolve();
-          } catch (err: unknown) {
-            reject(err instanceof Error ? err : new Error('Failed to delete role'));
-          }
-        },
-        onCancel: () => reject(new DeleteCancelledError()),
-      });
-    });
+  // DataView asks first and reports the result.
+  const deleteRole = async (r: Role) => {
+    await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
+    window.dispatchEvent(new Event('rbac-roles-changed'));
+  };
 
   const columns: Column<RoleRow>[] = [
     {
@@ -151,12 +144,12 @@ export default function Roles() {
         { header: 'Role Name', value: (r) => r.name },
         { header: 'Description', value: (r) => r.description },
       ],
-      cell: (r) => (
+      cell: (r, openView) => (
         <div className="max-w-64 xl:max-w-md" title={r.description || undefined}>
           <NetworkNameCell
             name={r.name}
             sub={r.description || 'No description'}
-            onOpen={isUpdatable ? () => openEditor(r) : undefined}
+            onOpen={openView}
           />
         </div>
       ),
@@ -208,7 +201,6 @@ export default function Roles() {
         nounPlural="roles"
         resource={resource}
         searchPlaceholder="Search role, description…"
-        searchFields={(r) => [r.name, r.description]}
         facets={FACETS}
         dateOf={(r) => r.created_at}
         dateLabel="Created"
@@ -217,6 +209,7 @@ export default function Roles() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={deleteRole}
+        rowOpensView
         nameOf={(r) => r.name}
         viewProfile={(r) => ({ name: r.name, sub: `${typeOf(r)} role` })}
         minTableWidth={680}
@@ -238,7 +231,7 @@ export default function Roles() {
               ]}
               footer={r.is_system_role ? 'Built into the app' : 'Added by an administrator'}
               selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
-              onOpen={isUpdatable ? () => openEditor(r) : undefined}
+              onOpen={h.onView}
               actions={
                 <>
                   {h.isUpdateAllowed && h.onEdit && (
@@ -260,12 +253,7 @@ export default function Roles() {
         role={editingRole}
         onSave={(savedName) => {
           setIsModalOpen(false);
-          pendingSaveRef.current = {
-            name: savedName,
-            verb: editingRole ? 'updated' : 'created',
-            syncedBefore: rawResource.syncedAt,
-          };
-          void rawResource.refresh();
+          void confirmSaved(savedName, editingRole ? 'updated' : 'created');
         }}
       />
     </>

@@ -1,4 +1,4 @@
-import { App, Drawer, Modal as AntModal, Spin } from 'antd';
+import { App, Drawer, Spin } from 'antd';
 import dayjs from 'dayjs';
 import {
   AlertCircle,
@@ -24,13 +24,14 @@ import {
   medicineName,
   SlipButton,
 } from '../components/DispenseListParts';
+import DispenseSlipDrawer from '../components/DispenseSlipDrawer';
 import { DataView } from '../components/ui/DataView';
 import { Modal } from '../components/ui/Modal';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { SearchableSelect, type SearchableSelectOption } from '../components/ui/SearchableSelect';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { useSummary } from '../hooks/useSummary';
 import type {
   DispensePayload,
@@ -164,11 +165,10 @@ const DISPENSE_REASON_OPTIONS: SearchableSelectOption[] = [
 ];
 
 export default function ReduceMedicineManagement() {
-  const resource = useResource<StockHistoryItem>(
-    'inventory/dispenses?transaction_type=ALL_REDUCTIONS&limit=500',
+  const resource = usePagedResource<StockHistoryItem>('inventory/dispenses',
     'dispense ledger'
   );
-  const summary = useSummary<ReduceSummaryStats>('inventory/reduce-summary', resource.syncedAt);
+  const summary = useSummary<ReduceSummaryStats>('inventory/reduce-summary', resource.server.refreshes);
   const { message } = App.useApp();
   const navigate = useNavigate();
   const { canUpdate } = usePermission();
@@ -625,11 +625,6 @@ export default function ReduceMedicineManagement() {
     setIsPrescriptionModalOpen(true);
   };
 
-  // Print voucher
-  const handlePrintReceipt = () => {
-    window.print();
-  };
-
   return (
     <>
       <DataView<StockHistoryItem>
@@ -655,37 +650,27 @@ export default function ReduceMedicineManagement() {
         nounPlural="dispense records"
         resource={resource}
         searchPlaceholder="Search medicine, patient, reference…"
-        searchFields={(m) => [
-          m.medicine_name,
-          m.generic_name,
-          m.reference_number,
-          m.reason,
-          m.notes,
-          m.performer_name,
-          m.strength,
-          m.dosage_form,
-        ]}
         facets={DISPENSE_FACETS}
         dateOf={(m) => m.created_at}
         dateLabel="Dispensed"
-        columns={dispenseColumns(setSelectedReceipt)}
+        columns={dispenseColumns}
         createLabel="Give Tablet"
         onCreate={() => handleOpenGiveTabletDrawer()}
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
         canDelete={false}
         viewProfile={(m) => ({ name: medicineName(m), sub: m.reference_number })}
-        view="drawer"
-        onRowClick={(item) => setSelectedReceipt(item)}
+        rowOpensView
         activeId={selectedReceipt?.id ?? null}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(m) => (
+        renderMobileCard={(m, helpers) => (
           <DispenseCard
             key={m.id}
             item={m}
             isActive={selectedReceipt?.id === m.id}
-            onOpen={() => setSelectedReceipt(m)}
+            onOpen={helpers.onView}
+            onSlip={() => setSelectedReceipt(m)}
           />
         )}
         extraActions={
@@ -1910,101 +1895,8 @@ export default function ReduceMedicineManagement() {
         )}
       </Drawer>
 
-      {/* ── MODAL 3: PRINTABLE DISPENSE RECEIPT / SLIP ── */}
       {selectedReceipt && (
-        <AntModal
-          open={Boolean(selectedReceipt)}
-          onCancel={() => setSelectedReceipt(null)}
-          footer={null}
-          width="min(520px, calc(100vw - 24px))"
-          title={
-            <div className="flex items-center justify-between gap-2 pr-4 sm:pr-6 flex-wrap">
-              <span className="text-sm font-bold text-slate-900">Dispense Receipt Voucher</span>
-              <button
-                type="button"
-                onClick={handlePrintReceipt}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[30px]"
-              >
-                <Printer size={12} />
-                <span>Print Voucher</span>
-              </button>
-            </div>
-          }
-        >
-          <div
-            id="dispense-voucher-print-area"
-            className="p-4 border border-slate-200 rounded-lg bg-white mt-3 space-y-3"
-          >
-            {/* Header */}
-            <div className="text-center border-b border-dashed border-slate-300 pb-3">
-              <div className="text-base font-bold text-slate-900">Dr. Narendran Medical Center</div>
-              <div className="text-xs text-slate-500">Pharmacy & Medicine Dispensing Unit</div>
-              <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                Voucher Ref: #{selectedReceipt.reference_number || selectedReceipt.id.slice(0, 8)}
-              </div>
-            </div>
-
-            {/* Meta */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-b border-dashed border-slate-300 pb-3">
-              <div>
-                <span className="text-slate-500">Date & Time: </span>
-                <strong className="text-slate-900">
-                  {dayjs(selectedReceipt.created_at).format('DD/MM/YYYY, hh:mm A')}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Dispensed By: </span>
-                <strong className="text-slate-900">
-                  {selectedReceipt.performer_name || 'Pharmacist'}
-                </strong>
-              </div>
-              <div className="col-span-1 sm:col-span-2">
-                <span className="text-slate-500">Recipient / Reason: </span>
-                <strong className="text-slate-900">
-                  {selectedReceipt.reason || 'Dispensed to Patient'}
-                </strong>
-              </div>
-            </div>
-
-            {/* Medicine item */}
-            <div className="py-1">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                Medicine Issued
-              </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    {selectedReceipt.medicine_name || 'Prescribed Medicine'}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {selectedReceipt.strength} {selectedReceipt.strength_unit} (
-                    {selectedReceipt.dosage_form || 'Tablet'})
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-sm font-bold text-red-600">
-                    -{Math.abs(selectedReceipt.quantity_change)} Units
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    Stock Balance: {selectedReceipt.quantity_after}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {selectedReceipt.notes && (
-              <div className="text-xs text-slate-600 p-2 bg-slate-50 rounded">
-                <strong>Instructions: </strong> {selectedReceipt.notes}
-              </div>
-            )}
-
-            {/* Signature Area */}
-            <div className="flex justify-between pt-6 border-t border-slate-100 text-[11px] text-slate-400">
-              <div>Pharmacist Signature</div>
-              <div>Recipient Signature</div>
-            </div>
-          </div>
-        </AntModal>
+        <DispenseSlipDrawer item={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
       )}
     </>
   );

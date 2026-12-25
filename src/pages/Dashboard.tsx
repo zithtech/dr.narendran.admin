@@ -146,12 +146,12 @@ export default function Dashboard() {
         { header: 'Hospital Name', value: (h) => h.name },
         { header: 'Hospital Code', value: (h) => h.hospital_code },
       ],
-      cell: (h) => (
+      cell: (h, openView) => (
         <NetworkNameCell
           name={h.name}
           code={h.hospital_code}
           codeLabel="hospital code"
-          onOpen={isUpdatable ? () => openEditor(h) : undefined}
+          onOpen={openView}
         />
       ),
     },
@@ -246,6 +246,7 @@ export default function Dashboard() {
           sub: h.hospital_code,
           status: activeStatus(h.status === 'ACTIVE'),
         })}
+        rowOpensView
         deleteWarning="Branches, doctors and patients linked to it may be affected."
         minTableWidth={720}
         enableDesktopCardView
@@ -267,7 +268,7 @@ export default function Dashboard() {
             email={h.email}
             mapLink={h.map_link}
             helpers={helpers}
-            onOpen={isUpdatable ? () => openEditor(h) : undefined}
+            onOpen={helpers.onView}
           />
         )}
       />

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Roles from '../pages/Roles';
 import api from '../utils/api';
+import { pagedAnswer } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -45,28 +46,66 @@ describe('Roles page after creating a role', () => {
     vi.mocked(api.get).mockReset();
   });
 
-  it('reloads the list, shows the new role, and only then says it was created', async () => {
-    vi.mocked(api.get)
-      .mockResolvedValueOnce({ data: { data: [admin] } })
-      .mockResolvedValueOnce({ data: { data: [admin, patient] } });
+  /** Answers with the roles that exist now, as pages of `limit` rows. */
+  const serve = (roles: () => object[], limit?: number) =>
+    vi.mocked(api.get).mockImplementation((_url, config) => {
+      const params = (config?.params ?? {}) as Record<string, unknown>;
+      return Promise.resolve({
+        data: pagedAnswer(roles(), limit && !params.search ? { ...params, limit } : params),
+      });
+    });
+
+  it('reloads the list, shows the new role, and says it was created', async () => {
+    let roles: object[] = [admin];
+    serve(() => roles);
     renderWithProviders(<Roles />);
 
+    await screen.findAllByText('ADMIN');
+    roles = [admin, patient];
     await openCreateAndSave();
 
     expect(await screen.findByText('Role created')).toBeInTheDocument();
-    expect(screen.getAllByText('Patient').length).toBeGreaterThan(0);
-    expect(api.get).toHaveBeenCalledTimes(2);
+    expect((await screen.findAllByText('Patient')).length).toBeGreaterThan(0);
+  });
+
+  it('finds the new role when it is on another page of the list', async () => {
+    let roles: object[] = [admin];
+    serve(() => roles, 1);
+    renderWithProviders(<Roles />);
+
+    await screen.findAllByText('ADMIN');
+    roles = [admin, patient];
+    await openCreateAndSave();
+
+    expect(await screen.findByText('Role created')).toBeInTheDocument();
+    expect(screen.queryByText(/is not in the roles list/)).toBeNull();
   });
 
   it('does not claim success when the reloaded list does not contain the role', async () => {
-    vi.mocked(api.get)
-      .mockResolvedValueOnce({ data: { data: [admin] } })
-      .mockResolvedValueOnce({ data: { data: [admin] } });
+    serve(() => [admin]);
     renderWithProviders(<Roles />);
 
     await openCreateAndSave();
 
     expect(await screen.findByText(/was saved but is not in the roles list/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Role created')).toBeNull());
+  });
+
+  it('warns instead of claiming success when the table could not reload', async () => {
+    let tableFails = false;
+    vi.mocked(api.get).mockImplementation((_url, config) => {
+      const params = (config?.params ?? {}) as Record<string, unknown>;
+      // The check for the role searches by name; the table's own reload does not.
+      if (tableFails && !params.search) return Promise.reject(new Error('network down'));
+      return Promise.resolve({ data: pagedAnswer([admin, patient], params) });
+    });
+    renderWithProviders(<Roles />);
+
+    await screen.findAllByText('ADMIN');
+    tableFails = true;
+    await openCreateAndSave();
+
+    expect(await screen.findByText(/roles list could not be refreshed/)).toBeInTheDocument();
+    expect(screen.queryByText('Role created')).toBeNull();
   });
 });
