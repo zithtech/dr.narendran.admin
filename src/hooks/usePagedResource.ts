@@ -20,6 +20,17 @@ interface PagedListResponse<T> {
   };
 }
 
+/**
+ * The answer of a paged list. A server from before `paged=true` ignores it and sends every
+ * row without `meta`; that must read as an outdated server, not as an empty or broken list.
+ */
+function pagedAnswer<T>(data: PagedListResponse<T> | undefined): PagedListResponse<T> {
+  if (!Array.isArray(data?.data) || typeof data.meta?.total !== 'number') {
+    throw new Error('This list needs a newer version of the server. Please update the server.');
+  }
+  return data;
+}
+
 /** The longest search text the API takes; nothing in a list is longer. */
 const MAX_SEARCH = 200;
 
@@ -30,7 +41,7 @@ export async function fetchPagedList<T>(
   params: Record<string, string | undefined> = {},
 ): Promise<ServerPage<T>> {
   const filters = q.filterValues ?? {};
-  const { data } = await api.get<PagedListResponse<T>>(endpoint, {
+  const response = await api.get<PagedListResponse<T>>(endpoint, {
     params: {
       ...params,
       paged: 'true',
@@ -45,6 +56,7 @@ export async function fetchPagedList<T>(
       ...(q.sort ? { sortBy: q.sort.id, sortOrder: q.sort.dir } : {}),
     },
   });
+  const data = pagedAnswer(response.data);
   return {
     items: data.data,
     total: data.meta.total,
@@ -75,7 +87,7 @@ export async function fetchPagedRow<T>(endpoint: string, id: string): Promise<T 
   const { data } = await api.get<PagedListResponse<T>>(endpoint, {
     params: { paged: 'true', limit: 1, id },
   });
-  return data.data[0] ?? null;
+  return pagedAnswer(data).data[0] ?? null;
 }
 
 /**
