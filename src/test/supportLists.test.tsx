@@ -169,6 +169,17 @@ describe('support tickets', () => {
     expect(mocked.getTicketDetails).not.toHaveBeenCalled();
   });
 
+  it('picks an agent from the themed menu without opening the ticket', async () => {
+    await openList();
+    const select = await screen.findByRole('combobox', { name: 'Agent for ticket DOC-1001' });
+    const trigger = select.parentElement!.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    fireEvent.click(trigger);
+    const menu = await screen.findByRole('listbox');
+    fireEvent.click(within(menu).getByRole('option', { name: /Demo Agent/ }));
+    await waitFor(() => expect(mocked.assignTicket).toHaveBeenCalledWith('t1', 'agent-1'));
+    expect(mocked.getTicketDetails).not.toHaveBeenCalled();
+  });
+
   it('shows the agent as plain text without update permission', async () => {
     allowed.update = false;
     await openList();
@@ -179,6 +190,13 @@ describe('support tickets', () => {
   it('opens the ticket drawer from the row button', async () => {
     await openList();
     fireEvent.click(screen.getByRole('button', { name: 'Open ticket DOC-1001' }));
+    await waitFor(() => expect(mocked.getTicketDetails).toHaveBeenCalledWith('t1'));
+  });
+
+  it('opens the ticket a notification links to', async () => {
+    renderWithProviders(<SupportCenterPage defaultUserType="DOCTOR" />, {
+      initialEntries: ['/doctor-support?ticketId=t1'],
+    });
     await waitFor(() => expect(mocked.getTicketDetails).toHaveBeenCalledWith('t1'));
   });
 

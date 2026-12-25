@@ -240,11 +240,14 @@ describe('Operations list pages', () => {
 
   it('Reduce Medicine opens the slip of a dispense and prints it', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    localStorage.setItem('adminFullName', 'Sunrise Care Hospital');
     renderWithProviders(<ReduceMedicineManagement />);
     await screen.findByText('Demo Patient');
     fireEvent.click(screen.getAllByRole('button', { name: /^View slip for/ })[0]!);
     const slip = within(await screen.findByRole('dialog', { name: /Dispense Receipt Voucher/ }));
     expect(slip.getByText('Demo Patient')).toBeInTheDocument();
+    expect(slip.getByText('Sunrise Care Hospital')).toBeInTheDocument();
+    expect(slip.queryByText('Dr. Narendran Medical Center')).toBeNull();
     fireEvent.click(slip.getByRole('button', { name: 'Print Voucher' }));
     expect(print).toHaveBeenCalledOnce();
     fireEvent.click(slip.getAllByRole('button', { name: 'Close' })[1]!);

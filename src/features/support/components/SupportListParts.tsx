@@ -5,7 +5,9 @@ import { RecordAction, RecordCard, TwoLineCell } from '../../../components/Recor
 import { StatusPill, type StatusTone } from '../../../components/ui/CommonTable';
 import type { Column } from '../../../components/ui/DataView';
 import { ActivityCell, Badge, type BadgeTone } from '../../../components/ui/primitives';
+import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import { filled, formatExportDate, timeAgo } from '../../../lib/format';
+import { agentLabel } from '../lib/agentLabel';
 import {
   labelOf,
   PRIORITY_LABELS,
@@ -59,12 +61,11 @@ const changedAt = (t: SupportTicket) => t.updated_at || t.created_at;
 const changeLabel = (t: SupportTicket) =>
   changedAt(t) === t.created_at ? 'Ticket created' : 'Ticket updated';
 
-const agentOf = (t: SupportTicket, agents: AdminAgent[]) =>
-  t.assigned_to
-    ? (filled(t.assigned_agent_name) ??
-      agents.find((a) => a.id === t.assigned_to)?.name ??
-      'Assigned')
-    : undefined;
+const agentOf = (t: SupportTicket, agents: AdminAgent[]) => {
+  if (!t.assigned_to) return undefined;
+  const agent = agents.find((a) => a.id === t.assigned_to);
+  return agent ? agentLabel(agent, agents) : (filled(t.assigned_agent_name) ?? 'Assigned');
+};
 
 export const PriorityBadge = ({ ticket: t }: { ticket: SupportTicket }) => (
   <Badge tone={PRIORITY_TONES[t.priority] ?? 'neutral'}>{priorityOf(t)}</Badge>
@@ -94,25 +95,30 @@ function AgentCell({
   if (!canAssign(t)) {
     return <span className={name ? 'text-slate-700' : 'ui-muted'}>{name ?? 'Unassigned'}</span>;
   }
+  const options = [
+    { value: '', label: 'Unassigned' },
+    // An agent who is no longer active keeps their tickets but is not in the list.
+    ...(t.assigned_to && !agents.some((a) => a.id === t.assigned_to)
+      ? [{ value: t.assigned_to, label: name ?? 'Assigned' }]
+      : []),
+    ...agents.map((a) => ({ value: a.id, label: agentLabel(a, agents) })),
+  ];
   return (
-    <select
-      value={t.assigned_to ?? ''}
-      aria-label={`Agent for ticket ${ticketNumberOf(t)}`}
-      onClick={(e) => e.stopPropagation()}
-      onChange={(e) => onAssign(t, e.target.value || null)}
-      className="h-7 w-32 cursor-pointer truncate rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-700 transition-colors hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-    >
-      <option value="">Unassigned</option>
-      {/* An agent who is no longer active keeps their tickets but is not in the list. */}
-      {t.assigned_to && !agents.some((a) => a.id === t.assigned_to) && (
-        <option value={t.assigned_to}>{name}</option>
-      )}
-      {agents.map((a) => (
-        <option key={a.id} value={a.id}>
-          {a.name}
-        </option>
-      ))}
-    </select>
+    // The menu is portalled, but React still bubbles its events here: keep them off the row.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <SearchableSelect
+        size="sm"
+        width={168}
+        menuWidth="auto"
+        menuAlign="left"
+        options={options}
+        value={t.assigned_to ?? ''}
+        onChange={(v) => onAssign(t, v || null)}
+        searchPlaceholder="Search agents..."
+        aria-label={`Agent for ticket ${ticketNumberOf(t)}`}
+      />
+    </div>
   );
 }
 

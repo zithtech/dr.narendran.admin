@@ -12,6 +12,7 @@ import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsP
 import NotificationsPage from './features/notifications/pages/NotificationsPage';
 import OrdersPage from './features/orders/pages/OrdersPage';
 import PrescriptionsPage from './features/prescriptions/pages/PrescriptionsPage';
+import { DoctorMyReviewsPage } from './features/reviews/pages/DoctorMyReviewsPage';
 import { ReviewsManagementPage } from './features/reviews/pages/ReviewsManagementPage';
 import SupportCenterPage from './features/support/pages/SupportCenterPage';
 import AllianceDoctorsPage from './pages/AllianceDoctorsPage';
@@ -54,6 +55,7 @@ import PatientAppointmentsPage from './pages/patient/PatientAppointmentsPage';
 import PatientBookAppointmentPage from './pages/patient/PatientBookAppointmentPage';
 import PatientDashboardPage from './pages/patient/PatientDashboardPage';
 import PatientProfilePage from './pages/patient/PatientProfilePage';
+import PatientReviewsPage from './pages/patient/PatientReviewsPage';
 import PatientDoctorsPage from './pages/patient/PatientDoctorsPage';
 import PatientMedicalRecordsPage from './pages/patient/PatientMedicalRecordsPage';
 import PatientPrescriptionsPage from './pages/patient/PatientPrescriptionsPage';
@@ -109,6 +111,14 @@ function DoctorSelfProfileRoute({ children }: { children: React.ReactNode }) {
       {children}
     </ModuleRouteGuard>
   );
+}
+
+/** A doctor's own data (My Ratings & Reviews): only doctors, without a module permission. */
+function DoctorOnlyRoute({ children }: { children: React.ReactNode }) {
+  if (!isDoctorRole(localStorage.getItem('adminRole'))) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
 }
 
 /** Guard for Patient Portal routes (requires valid session with Patient role) */
@@ -212,6 +222,7 @@ function App() {
           />
           {/* Personal account data, like a doctor's own profile, so it needs no module. */}
           <Route path="profile" element={<PatientProfilePage />} />
+          <Route path="reviews" element={<PatientReviewsPage />} />
           <Route
             path="doctors"
             element={
@@ -397,6 +408,14 @@ function App() {
           <Route path="/alliance-doctors" element={<Navigate to="/alliances/doctors" replace />} />
 
           {/* Clinical Modules */}
+          <Route
+            path="/doctor/reviews"
+            element={
+              <DoctorOnlyRoute>
+                <DoctorMyReviewsPage />
+              </DoctorOnlyRoute>
+            }
+          />
           <Route
             path="/doctor/profile"
             element={

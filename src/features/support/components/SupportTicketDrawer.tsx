@@ -23,6 +23,7 @@ import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import { usePermission } from '../../../context/PermissionContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { adminSupportApi, type TicketDetailsResponse } from '../api/adminSupportApi';
+import { agentLabel } from '../lib/agentLabel';
 import { labelOf, STATUS_LABELS } from '../lib/supportLabels';
 import type { AdminAgent, SupportTicketMessage, TicketStatus } from '../types/support';
 import {
@@ -303,7 +304,7 @@ function TicketDrawer({
     ...(ticket?.assigned_to && !agents.some((a) => a.id === ticket.assigned_to)
       ? [{ value: ticket.assigned_to, label: ticket.assigned_agent_name ?? 'Assigned' }]
       : []),
-    ...agents.map((a) => ({ value: a.id, label: a.name })),
+    ...agents.map((a) => ({ value: a.id, label: agentLabel(a, agents) })),
   ];
   const nextStatuses: TicketStatus[] = [
     isDoctor ? 'WAITING_FOR_DOCTOR' : 'WAITING_FOR_PATIENT',

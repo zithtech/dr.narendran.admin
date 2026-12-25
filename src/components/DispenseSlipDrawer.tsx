@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import { Pill, Printer } from 'lucide-react';
 
 import { filled } from '../lib/format';
+import { hospitalName } from '../lib/hospitalIdentity';
 import type { StockHistoryItem } from '../types/inventory';
 import { formulation, getPatientName, medicineName, reasonOf } from './DispenseListParts';
 import { FormDrawerTitle } from './ui/FormDrawerParts';
@@ -41,7 +42,7 @@ export default function DispenseSlipDrawer({
       <div className="ui-modal-body">
         <div className="dispense-voucher">
           <div className="dispense-voucher-head">
-            <strong>Dr. Narendran Medical Center</strong>
+            <strong>{hospitalName()}</strong>
             <span>Pharmacy &amp; Medicine Dispensing Unit</span>
             <span className="dispense-voucher-ref">
               #{item.reference_number ?? item.id.slice(0, 8)}
