@@ -39,19 +39,17 @@ const tokenOf = (a: Appointment) => {
 
 /** The prescriptions of the appointment, else those of the patient. */
 function usePrescriptions(appointment: Appointment | null) {
-  const [items, setItems] = useState<Prescription[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState<{ key: string; items: Prescription[] } | null>(null);
   const id = appointment?.id;
   const patientId = appointment?.patientId;
+  const key = id ? `${id}|${patientId ?? ''}` : null;
 
   useEffect(() => {
-    if (!id) return undefined;
+    if (!id || !key) return undefined;
     let current = true;
     const keep = (list: Prescription[]) => {
-      if (current) setItems(list);
+      if (current) setLoaded({ key, items: list });
     };
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the loading flag belongs to this request.
-    setLoading(true);
     prescriptionsApi
       .getByAppointment(id)
       .then((own) =>
@@ -59,16 +57,15 @@ function usePrescriptions(appointment: Appointment | null) {
           ? keep(own)
           : prescriptionsApi.getByPatient(patientId).then(keep),
       )
-      .catch(() => keep([]))
-      .finally(() => {
-        if (current) setLoading(false);
-      });
+      .catch(() => keep([]));
     return () => {
       current = false;
     };
-  }, [id, patientId]);
+  }, [id, patientId, key]);
 
-  return { items, loading };
+  // A list loaded for another appointment is never shown: it may be another patient's.
+  const ready = key !== null && loaded?.key === key ? loaded : null;
+  return { items: ready?.items ?? [], loading: key !== null && !ready };
 }
 
 /** The appointment's view drawer: the Web App's profile drawer, as on every other module. */
@@ -86,11 +83,12 @@ export default function AppointmentDrawer({
   const isApptDeletable = canDelete('APPOINTMENTS', ['TODAYS_SCHEDULE']);
   const canPrescribe = Boolean(onCreatePrescription) && canCreate('PRESCRIPTIONS');
   const prescriptions = usePrescriptions(appointment);
-  const [viewingRx, setViewingRx] = useState<Prescription | null>(null);
+  const [viewing, setViewing] = useState<{ appointmentId: string; rx: Prescription } | null>(null);
 
   if (!appointment) return null;
   const a = appointment;
   const open = isOpen(a);
+  const viewingRx = viewing?.appointmentId === a.id ? viewing.rx : null;
 
   const prescriptionRows: ProfileRowData[] = prescriptions.items.map((rx) => ({
     label: filled(rx.diagnosis) ?? filled(rx.additional_notes) ?? 'General Consultation',
@@ -114,7 +112,7 @@ export default function AppointmentDrawer({
     action: {
       label: 'View',
       name: `View prescription ${rx.diagnosis ?? rx.prescription_date}`,
-      onClick: () => setViewingRx(rx),
+      onClick: () => setViewing({ appointmentId: a.id, rx }),
     },
   }));
 
@@ -277,7 +275,7 @@ export default function AppointmentDrawer({
       <ViewPrescriptionModal
         prescription={viewingRx}
         open={Boolean(viewingRx)}
-        onClose={() => setViewingRx(null)}
+        onClose={() => setViewing(null)}
       />
     </ProfileDrawer>
   );

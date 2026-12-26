@@ -46,6 +46,8 @@ export interface AdmissionLocation {
   branchCode: string | null;
   /** The login works in this one branch only, so it cannot be changed. */
   locked: boolean;
+  /** The branch was made inactive: only its present patients can be handled. */
+  inactive: boolean;
 }
 
 interface LocationState {
@@ -82,6 +84,11 @@ function readStored(): string {
   }
 }
 
+/** These lists also offer inactive branches that still have admitted patients. */
+const WITH_PATIENTS = 'with_open_admissions=true';
+
+const isInactive = (b: WardBranch) => Boolean(b.status) && b.status !== 'ACTIVE';
+
 const toLocation = (b: WardBranch, locked: boolean): AdmissionLocation => ({
   hospitalId: b.hospital_id,
   hospitalName: b.hospital_name ?? 'Unknown hospital',
@@ -89,18 +96,20 @@ const toLocation = (b: WardBranch, locked: boolean): AdmissionLocation => ({
   branchName: b.name,
   branchCode: b.branch_code,
   locked,
+  inactive: isInactive(b),
 });
 
 /**
  * Hospital → branch, as in the Ward and Room forms: every active hospital, then the
- * active branches of the one chosen, loaded again whenever the hospital changes.
+ * active branches of the one chosen, loaded again whenever the hospital changes. Unlike
+ * those forms, it also lists inactive ones that still have admitted patients.
  */
 function useChoice(initial: AdmissionLocation | null) {
   const [chosen, setChosen] = useState({
     hospital: initial?.hospitalId ?? '',
     branch: initial?.branchId ?? '',
   });
-  const hospitals = useOptions<WardHospital>('rooms/hospitals');
+  const hospitals = useOptions<WardHospital>(`rooms/hospitals?${WITH_PATIENTS}`);
   const hospitalOptions = hospitals.items.map((h) => ({
     value: h.id,
     label: h.name,
@@ -109,12 +118,14 @@ function useChoice(initial: AdmissionLocation | null) {
   const hospitalId =
     chosen.hospital || (hospitalOptions.length === 1 ? hospitalOptions[0]!.value : '');
   const branches = useOptions<WardBranch>(
-    hospitalId ? `rooms/branches?hospital_id=${hospitalId}` : null,
+    hospitalId ? `rooms/branches?hospital_id=${hospitalId}&${WITH_PATIENTS}` : null,
   );
   const branchOptions = branches.items.map((b) => ({
     value: b.id,
     label: b.name,
-    sublabel: b.branch_code ?? undefined,
+    sublabel: isInactive(b)
+      ? 'Inactive, still has admitted patients'
+      : (b.branch_code ?? undefined),
   }));
   const branchId = chosen.branch || (branchOptions.length === 1 ? branchOptions[0]!.value : '');
   return {
@@ -446,7 +457,7 @@ function LocationStatus({
 export function AdmissionLocationProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
   // Every branch this login may work in, each with its hospital.
-  const branches = useOptions<WardBranch>('rooms/branches', version);
+  const branches = useOptions<WardBranch>(`rooms/branches?${WITH_PATIENTS}`, version);
   const [stored, setStored] = useState(readStored);
 
   // A change made in another tab applies here too.
@@ -599,6 +610,11 @@ export function AdmissionLocationBar() {
             </span>
           )}
         </div>
+        {location.inactive && (
+          <p className="mt-0.5 text-xs font-medium text-amber-700">
+            This branch is inactive. You can move or discharge its patients, but not admit new ones.
+          </p>
+        )}
       </div>
       {location.locked ? (
         <span className="text-xs text-slate-500">Your account works in this branch only.</span>

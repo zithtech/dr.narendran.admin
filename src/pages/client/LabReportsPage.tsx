@@ -352,16 +352,40 @@ export default function LabReportsPage() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
+  // The patient on screen, and the latest request: an answer that comes after another
+  // patient was chosen is dropped, so tests are never shown under the wrong name.
+  const shownPatientId = useRef<string | null>(null);
+  const latestRequest = useRef(0);
+
+  /** Shows a patient. Anything open for the one before (an upload above all) is closed. */
+  const showPatient = useCallback((patient: PatientSummary | null) => {
+    const id = patient?.id ?? null;
+    if (shownPatientId.current !== id) {
+      shownPatientId.current = id;
+      setRequiredTests([]);
+      setSyncedAt(null);
+      setIsUploadModalOpen(false);
+      setActiveTest(null);
+      setSelectedFile(null);
+      setViewingTest(null);
+      setDeletingReport(null);
+    }
+    setSelectedPatient(patient);
+  }, []);
+
   // Load patient data when selected
   const loadPatientTestsAndReports = useCallback(
     async (patientId: string) => {
+      latestRequest.current += 1;
+      const request = latestRequest.current;
       try {
         setLoadingData(true);
         const res = await api.get<TestsAndReportsResponse>(
           `lab-portal/patients/${patientId}/tests-and-reports`,
         );
+        if (request !== latestRequest.current) return;
         if (res.data) {
-          setSelectedPatient(res.data.patient ?? null);
+          showPatient(res.data.patient ?? null);
           if (res.data.patient) {
             recordRecentPatient(res.data.patient);
           }
@@ -369,12 +393,13 @@ export default function LabReportsPage() {
           setSyncedAt(Date.now());
         }
       } catch (err: unknown) {
+        if (request !== latestRequest.current) return;
         void message.error(getErrorMessage(err, 'Failed to fetch patient records.'));
       } finally {
-        setLoadingData(false);
+        if (request === latestRequest.current) setLoadingData(false);
       }
     },
-    [message, recordRecentPatient],
+    [message, recordRecentPatient, showPatient],
   );
 
   // Deep-link loading via ?patientId=...
@@ -425,7 +450,7 @@ export default function LabReportsPage() {
   // Handle select patient
   const handleSelectPatient = (patient: PatientSummary) => {
     recordRecentPatient(patient);
-    setSelectedPatient(patient);
+    showPatient(patient);
     setShowDropdown(false);
     setSearchQuery(patient.name || (patient.phone ?? patient.id));
     setSearchParams({ patientId: patient.id });
@@ -434,9 +459,9 @@ export default function LabReportsPage() {
 
   // Clear selected patient
   const handleClearPatient = () => {
-    setSelectedPatient(null);
-    setRequiredTests([]);
-    setSyncedAt(null);
+    latestRequest.current += 1; // An answer still on its way must not open the patient again.
+    setLoadingData(false);
+    showPatient(null);
     setSearchQuery('');
     setSearchParams({});
   };
@@ -493,9 +518,12 @@ export default function LabReportsPage() {
       });
 
       void message.success(`Report for "${activeTest.testName}" uploaded successfully!`);
-      setIsUploadModalOpen(false);
-      setActiveTest(null);
-      void loadPatientTestsAndReports(selectedPatient.id);
+      // Unless another patient was opened meanwhile.
+      if (shownPatientId.current === selectedPatient.id) {
+        setIsUploadModalOpen(false);
+        setActiveTest(null);
+        void loadPatientTestsAndReports(selectedPatient.id);
+      }
       void loadLabPatients();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to upload report.'));
@@ -511,8 +539,10 @@ export default function LabReportsPage() {
     try {
       await api.delete(`lab-portal/reports/${deletingReport.id}`);
       void message.success('Lab report deleted successfully.');
-      setDeletingReport(null);
-      void loadPatientTestsAndReports(selectedPatient.id);
+      if (shownPatientId.current === selectedPatient.id) {
+        setDeletingReport(null);
+        void loadPatientTestsAndReports(selectedPatient.id);
+      }
       void loadLabPatients();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to delete report.'));

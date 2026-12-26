@@ -65,6 +65,7 @@ describe('Clinical menu groups', () => {
       '/existing-patients',
       '/patient-timelines',
       '/medical-records',
+      '/patients/bed-booking',
     ]);
     expect(group('Appointments').children?.map((c) => c.path)).toEqual([
       '/appointments',

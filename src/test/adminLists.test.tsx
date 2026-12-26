@@ -263,21 +263,24 @@ describe('Administration lists', () => {
     expect(screen.queryByRole('button', { name: /Resend/ })).not.toBeInTheDocument();
   });
 
-  it('Client Portals: clicking the View button opens its view drawer without row click', async () => {
+  it('Client Portals: the row and its View button open the view drawer, a row button does not', async () => {
     serve({ 'client-portals': [portal, unusedPortal] });
     renderWithProviders(<ClientPortals />);
     const table = within(screen.getByRole('table'));
-    // A row button or row cell click keeps Edit/View closed until explicit View button click.
     fireEvent.click(await screen.findByRole('button', { name: /Copy login link for Demo Lab/ }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    fireEvent.click(table.getByText('Second Lab'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    fireEvent.click(table.getByRole('button', { name: 'View Second Lab' }));
-    const drawer = await screen.findByRole('dialog');
-    expect(within(drawer).getAllByText('Second Lab').length).toBeGreaterThan(0);
-    expect(within(drawer).getAllByText('second@example.com').length).toBeGreaterThan(0);
+    for (const target of [
+      table.getByText('Second Lab'),
+      table.getByRole('button', { name: 'View Second Lab' }),
+    ]) {
+      fireEvent.click(target);
+      const drawer = await screen.findByRole('dialog');
+      expect(within(drawer).getAllByText('Second Lab').length).toBeGreaterThan(0);
+      expect(within(drawer).getAllByText('second@example.com').length).toBeGreaterThan(0);
+      fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
   });
 
   it('User Accounts: shows six figures and opens the edit form from the edit button', async () => {

@@ -20,7 +20,8 @@ describe('client LabChangePasswordPage', () => {
       JSON.stringify({ username: 'Asha Lab', email: 'desk@example.test' }),
     );
     localStorage.setItem('labClientLab', JSON.stringify({ name: 'City Diagnostics' }));
-    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    localStorage.setItem('labClientToken', 'old-session');
+    vi.mocked(api.post).mockResolvedValue({ data: { token: 'new-session' } });
   });
   afterEach(() => localStorage.clear());
 
@@ -54,5 +55,7 @@ describe('client LabChangePasswordPage', () => {
         newPassword: 'abc12345',
       }),
     );
+    // The old session ends with the old password: this one goes on with the new token.
+    await waitFor(() => expect(localStorage.getItem('labClientToken')).toBe('new-session'));
   });
 });

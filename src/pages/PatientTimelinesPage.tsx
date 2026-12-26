@@ -12,6 +12,7 @@ import {
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { genderFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { patientTimelinesApi } from '../features/timelines/services/patientTimelinesApi';
@@ -200,7 +201,14 @@ export default function PatientTimelinesPage() {
       dateLabel="Registered"
       columns={columns}
       nameOf={(p) => formatPatientDisplayName(p.name, codeOf(p))}
+      viewProfile={(p) => ({
+        name: p.name,
+        sub: codeOf(p),
+        avatarSrc: p.profile_image_url,
+        status: activeStatus(isActive(p)),
+      })}
       view="own"
+      viewOpenLabel="Open timeline"
       onRowClick={openTimeline}
       minTableWidth={720}
       enableDesktopCardView

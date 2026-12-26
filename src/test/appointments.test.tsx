@@ -227,8 +227,10 @@ describe('Appointments Feature', () => {
   });
 
   it('clicking a row opens the new view drawer, not the old one', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) =>
-      Promise.resolve({ data: url.includes('appointments') ? mockAppointments : [] }),
+    vi.mocked(api.get).mockImplementation(
+      withPaging((url: string) =>
+        Promise.resolve({ data: url.includes('appointments') ? mockAppointments : [] }),
+      ),
     );
     renderWithProviders(<Appointments />);
     const cell = (await screen.findAllByText('Robert Johnson'))[0]!;
@@ -239,6 +241,30 @@ describe('Appointments Feature', () => {
     expect(drawer).not.toHaveClass('appointment-view-drawer');
     expect(drawer.querySelector('.profile-name')).toHaveTextContent('Robert Johnson');
     expect(drawer).toHaveTextContent('Appointment Details');
+  });
+
+  it('never shows the prescriptions of the appointment opened before', async () => {
+    const rx = { id: 'rx-1', diagnosis: 'Asthma of the first patient', medicines: [] };
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      // The second appointment's prescriptions never arrive.
+      url.includes('appt-2') || url.includes('patient-2')
+        ? new Promise(() => undefined)
+        : Promise.resolve({ data: { data: [rx] } }),
+    );
+    const drawer = (id: string, patientId: string) => (
+      <AppointmentDrawer
+        appointment={{ ...mockAppointments[0]!, id, patientId }}
+        onClose={vi.fn()}
+        onReschedule={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    const { rerender } = renderWithProviders(drawer('appt-1', 'patient-1'));
+    expect(await screen.findByText('Asthma of the first patient')).toBeInTheDocument();
+
+    rerender(drawer('appt-2', 'patient-2'));
+    expect(screen.queryByText('Asthma of the first patient')).not.toBeInTheDocument();
+    expect(screen.getByText('Checking prescription records…')).toBeInTheDocument();
   });
 
   it('opens appointment details drawer when appointment is viewed', async () => {

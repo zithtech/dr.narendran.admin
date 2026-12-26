@@ -796,12 +796,16 @@ export function HomeRoute({ children }: { children: React.ReactNode }) {
  * The signed-in user's own attendance, for any role. Same rule as the attendance
  * API (attendance.routes.ts): Attendance & Shifts in Roles & Permissions, Read to
  * see it, Create to clock in, take breaks, clock out and send requests. Doctor
- * Attendance is no longer in the role editor, so a row left on it changes nothing.
+ * Attendance is no longer in the role editor, but roles saved before that still hold
+ * it: it opens a user's own attendance while the role has nothing on ATTENDANCE.
  */
 export function useOwnAttendanceAccess() {
-  const { canView, canCreate } = usePermission();
+  const { canWithFallback } = usePermission();
   return {
-    canViewAttendance: canView('ATTENDANCE'),
-    canPunch: canCreate('ATTENDANCE'),
+    canViewAttendance: canWithFallback('ATTENDANCE', 'can_read', OWN_ATTENDANCE_FALLBACK),
+    canPunch: canWithFallback('ATTENDANCE', 'can_create', OWN_ATTENDANCE_FALLBACK),
   };
 }
+
+/** For a user's own attendance only, never for the Attendance & Shifts admin page. */
+export const OWN_ATTENDANCE_FALLBACK = ['DOCTOR_ATTENDANCE'];

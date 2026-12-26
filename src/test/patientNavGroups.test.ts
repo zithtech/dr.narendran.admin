@@ -41,6 +41,7 @@ describe('patient menu groups', () => {
     expect(menu(own, 'clinical')).toEqual([
       ['Doctors & Appointments', ['Doctors & Booking', 'My Appointments']],
       ['My Health', ['Medical Records', 'My Admission']],
+      'My Reviews',
     ]);
     expect(menu(own, 'operations')).toEqual(['My Prescriptions']);
     // Staff Chat stays its own item when the role has Chat, as before.
@@ -75,6 +76,7 @@ describe('patient menu groups', () => {
         ['Doctors & Booking', 'My Appointments', 'Availability & Slots', 'Ratings & Reviews'],
       ],
       ['My Health', ['Medical Records', 'My Admission', 'Patient Timelines', 'Bed Booking']],
+      'My Reviews',
     ]);
     expect(menu(more, 'support')).toEqual([
       ['Help & Messages', ['Patient Support', 'Patient Chat', 'Doctor Support']],
@@ -113,6 +115,7 @@ describe('patient menu groups', () => {
     expect(menu(patientMenu(['DOCTORS']), 'clinical')).toEqual([
       ['Doctors & Appointments', ['Doctors & Booking']],
       ['My Health', ['My Admission']],
+      'My Reviews',
     ]);
   });
 

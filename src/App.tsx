@@ -6,7 +6,13 @@ import LabClientLayout from './components/LabClientLayout';
 import { MediaTokenGate } from './components/MediaTokenGate';
 import PatientPortalLayout from './components/PatientPortalLayout';
 import SidebarLayout from './components/SidebarLayout';
-import { HomeRoute, isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
+import {
+  HomeRoute,
+  isDoctorRole,
+  isPatientRole,
+  ModuleRouteGuard,
+  OWN_ATTENDANCE_FALLBACK,
+} from './context/PermissionContext';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
 import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsPage';
 import NotificationsPage from './features/notifications/pages/NotificationsPage';
@@ -685,7 +691,11 @@ function App() {
           <Route
             path="/doctor/attendance"
             element={
-              <ModuleRouteGuard module="ATTENDANCE" title="Doctor Attendance">
+              <ModuleRouteGuard
+                module="ATTENDANCE"
+                title="Doctor Attendance"
+                fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+              >
                 <DoctorAttendancePage />
               </ModuleRouteGuard>
             }
@@ -693,7 +703,11 @@ function App() {
           <Route
             path="/my-attendance"
             element={
-              <ModuleRouteGuard module="ATTENDANCE" title="My Attendance">
+              <ModuleRouteGuard
+                module="ATTENDANCE"
+                title="My Attendance"
+                fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+              >
                 <StaffAttendancePage />
               </ModuleRouteGuard>
             }
@@ -701,7 +715,11 @@ function App() {
           <Route
             path="/staff/attendance"
             element={
-              <ModuleRouteGuard module="ATTENDANCE" title="My Attendance">
+              <ModuleRouteGuard
+                module="ATTENDANCE"
+                title="My Attendance"
+                fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+              >
                 <StaffAttendancePage />
               </ModuleRouteGuard>
             }

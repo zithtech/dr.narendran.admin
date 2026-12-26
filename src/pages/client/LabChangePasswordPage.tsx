@@ -146,10 +146,13 @@ export default function LabChangePasswordPage() {
 
     setLoading(true);
     try {
-      await api.post('lab-portal/auth/change-password', {
+      const res = await api.post<{ token?: string }>('lab-portal/auth/change-password', {
         currentPassword: currentPassword || undefined,
         newPassword,
       });
+
+      // The change ends every session of the account; this one goes on with the new token.
+      if (res.data?.token) localStorage.setItem('labClientToken', res.data.token);
 
       // Update cached user object so must_change_password is now false
       if (user) {

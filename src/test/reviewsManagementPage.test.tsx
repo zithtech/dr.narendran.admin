@@ -184,7 +184,7 @@ describe('Ratings & Reviews', () => {
     await waitFor(() => expect(mocked.getAdminReviewDetails).toHaveBeenCalledWith('r1'));
   });
 
-  it('shows View icons on cards in both All Reviews and Doctor Summaries views', async () => {
+  it('shows View icons on the cards; on Doctor Summaries it shows the reviews, as in the table', async () => {
     await openPage();
     fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
     const reviewCard = await screen.findByTestId('review-card-r1');
@@ -196,8 +196,8 @@ describe('Ratings & Reviews', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
     const summaryCard = await screen.findByTestId('doctor-rating-card-d2');
     fireEvent.click(within(summaryCard).getByRole('button', { name: 'View Dr. Kiran Rao' }));
-    const drawer = await screen.findByRole('dialog');
-    expect(drawer).toHaveClass('profile-drawer');
+    await waitFor(() => expect(lastQuery()?.doctor_id).toBe('d2'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

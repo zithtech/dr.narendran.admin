@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { Patient } from '../../../components/PatientModal';
 import { formatDate, formatPatientAge, timeAgo } from '../../../lib/format';
+import { temperatureText } from '../../prescriptions/utils/vitalUnits';
 import { medicalHistoryApi } from '../services/medicalHistoryApi';
 import {
   MEDICAL_DOCUMENT_TYPES,
@@ -149,7 +150,9 @@ export function PatientMedicalHistoryTab({
       <div className="patient-kpi-card">
         <div className="patient-kpi-label">Blood Pressure</div>
         <div className="patient-kpi-val" style={{ color: '#b91c1c' }}>
-          {currentRecord?.current_medical_info?.blood_pressure || patient.blood_pressure || '—'}
+          {/* The unit is written below; a saved reading may carry it too. */}
+          {(currentRecord?.current_medical_info?.blood_pressure || patient.blood_pressure || '—')
+            .replace(/\s*mm\s*hg\s*$/i, '')}
         </div>
         <div className="patient-kpi-sub">mmHg</div>
       </div>
@@ -165,7 +168,7 @@ export function PatientMedicalHistoryTab({
       <div className="patient-kpi-card">
         <div className="patient-kpi-label">Body Temp</div>
         <div className="patient-kpi-val" style={{ color: '#c2410c' }}>
-          {currentRecord?.current_medical_info?.temperature || patient.body_temperature ? `${currentRecord?.current_medical_info?.temperature || patient.body_temperature} °F` : '—'}
+          {temperatureText(currentRecord?.current_medical_info?.temperature || patient.body_temperature) || '—'}
         </div>
         <div className="patient-kpi-sub">Oral / Axillary</div>
       </div>

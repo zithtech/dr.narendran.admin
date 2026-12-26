@@ -6,6 +6,7 @@ import { DashboardAttendanceSection } from '../components/attendance/DashboardAt
 import {
   HomeRoute,
   ModuleRouteGuard,
+  OWN_ATTENDANCE_FALLBACK,
   PermissionProvider,
   usePermission,
 } from '../context/PermissionContext';
@@ -52,8 +53,20 @@ function open(permissions: object[], path = '/') {
         <Route
           path="/staff/my-attendance"
           element={
-            <ModuleRouteGuard module="ATTENDANCE" title="My Attendance">
+            <ModuleRouteGuard
+              module="ATTENDANCE"
+              title="My Attendance"
+              fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+            >
               <div>my attendance page</div>
+            </ModuleRouteGuard>
+          }
+        />
+        <Route
+          path="/attendance"
+          element={
+            <ModuleRouteGuard module="ATTENDANCE" title="Attendance & Shifts">
+              <div>admin attendance page</div>
             </ModuleRouteGuard>
           }
         />
@@ -68,9 +81,14 @@ function open(permissions: object[], path = '/') {
 function ChatProbe() {
   const { canWithFallback, isLoading } = usePermission();
   if (isLoading) return null;
-  const canSend = canWithFallback('CHAT', 'can_create', ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'], {
-    respectDenial: true,
-  });
+  const canSend = canWithFallback(
+    'CHAT',
+    'can_create',
+    ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'],
+    {
+      respectDenial: true,
+    },
+  );
   return <div>{canSend ? 'chat: can send' : 'chat: cannot send'}</div>;
 }
 
@@ -133,8 +151,8 @@ describe('Dashboard and Daily Attendance follow RBAC', () => {
 
 /*
  * The rule shared with the API (attendance.routes.ts): a user's own attendance
- * follows Attendance & Shifts alone, for any role. Doctor Attendance is no longer
- * in the role editor, so a row left on it neither opens nor closes it.
+ * follows Attendance & Shifts, for any role. Doctor Attendance is no longer in the
+ * role editor, but roles saved with it keep their own attendance.
  */
 describe('own attendance follows Attendance & Shifts, as the API does', () => {
   const punch = () => screen.queryByRole('button', { name: 'Start Working Day' });
@@ -149,11 +167,19 @@ describe('own attendance follows Attendance & Shifts, as the API does', () => {
     expect(await screen.findByText('my attendance page')).toBeInTheDocument();
   });
 
-  it('is not opened by a Doctor Attendance row alone', async () => {
+  it('stays open to a role saved with Doctor Attendance', async () => {
     open([grant('DASHBOARD'), grant('DOCTOR_ATTENDANCE', { can_create: true })]);
-    expect(await screen.findByText('dashboard page')).toBeInTheDocument();
-    expect(screen.queryByText('Daily Attendance')).not.toBeInTheDocument();
-    expect(requested()).not.toContain('attendance/today-status');
+    expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
+  });
+
+  it('Doctor Attendance opens the own attendance page, not the admin one', async () => {
+    open([grant('DOCTOR_ATTENDANCE')], '/staff/my-attendance');
+    expect(await screen.findByText('my attendance page')).toBeInTheDocument();
+  });
+
+  it('Doctor Attendance does not open Attendance & Shifts', async () => {
+    open([grant('DOCTOR_ATTENDANCE')], '/attendance');
+    expect(await screen.findByText('Access Restricted')).toBeInTheDocument();
   });
 
   it('is not closed by an all-off Doctor Attendance row', async () => {
@@ -162,7 +188,11 @@ describe('own attendance follows Attendance & Shifts, as the API does', () => {
   });
 
   it('ignores a read-only Doctor Attendance row: Attendance with Create can punch', async () => {
-    open([grant('DASHBOARD'), grant('DOCTOR_ATTENDANCE'), grant('ATTENDANCE', { can_create: true })]);
+    open([
+      grant('DASHBOARD'),
+      grant('DOCTOR_ATTENDANCE'),
+      grant('ATTENDANCE', { can_create: true }),
+    ]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
@@ -182,8 +212,16 @@ describe('own attendance follows Attendance & Shifts, as the API does', () => {
 describe('chat: an explicit denial is not reopened by a support permission', () => {
   it.each([
     ['support only', [grant('SUPPORT', { can_create: true })], 'chat: can send'],
-    ['chat cleared, with support', [off('CHAT'), grant('SUPPORT', { can_create: true })], 'chat: cannot send'],
-    ['chat read only, with support', [grant('CHAT'), grant('SUPPORT', { can_create: true })], 'chat: cannot send'],
+    [
+      'chat cleared, with support',
+      [off('CHAT'), grant('SUPPORT', { can_create: true })],
+      'chat: cannot send',
+    ],
+    [
+      'chat read only, with support',
+      [grant('CHAT'), grant('SUPPORT', { can_create: true })],
+      'chat: cannot send',
+    ],
     ['no grant', [], 'chat: cannot send'],
   ])('%s', async (_name, permissions, expected) => {
     open(permissions, '/chat-probe');

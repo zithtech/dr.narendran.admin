@@ -137,6 +137,15 @@ describe('Admission: one hospital and branch for every page', () => {
     await waitFor(() => loaded('wards?branch_id=b1'));
   });
 
+  it('stays in a branch made inactive while it still has patients, and says so', async () => {
+    localStorage.setItem(KEY, 'b1');
+    serve({ 'rooms/branches': [{ ...BRANCHES[0], status: 'INACTIVE' }, BRANCHES[1]] });
+    renderAdmission();
+    expect(await shownLocation()).toBe('City Hospital › North');
+    loaded('rooms/branches?with_open_admissions=true');
+    expect(screen.getByText(/This branch is inactive/)).toBeInTheDocument();
+  });
+
   it('asks again when the saved branch is no longer available', async () => {
     localStorage.setItem(KEY, 'gone');
     serve({ 'rooms/branches': BRANCHES });
@@ -182,7 +191,7 @@ describe('Admission: one hospital and branch for every page', () => {
     }
 
     await pick('Hospital', /River Hospital/, dialog);
-    await waitFor(() => loaded('rooms/branches?hospital_id=h3'));
+    await waitFor(() => loaded('rooms/branches?hospital_id=h3&with_open_admissions=true'));
     expect(
       await pane('Branch', dialog).findByText('This hospital has no active branch yet.'),
     ).toBeInTheDocument();
@@ -190,7 +199,7 @@ describe('Admission: one hospital and branch for every page', () => {
 
     // Lake Hospital has one branch: it is chosen for the user.
     await pick('Hospital', /Lake Hospital/, dialog);
-    await waitFor(() => loaded('rooms/branches?hospital_id=h2'));
+    await waitFor(() => loaded('rooms/branches?hospital_id=h2&with_open_admissions=true'));
     expect(
       await pane('Branch', dialog).findByRole('button', { name: /Main/, pressed: true }),
     ).toBeInTheDocument();

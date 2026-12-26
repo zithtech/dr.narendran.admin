@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { existingPatientsApi } from '../api/existingPatientsApi';
 import {
   filterNavigationByPermissions,
   findActiveNavigation,
@@ -13,6 +12,7 @@ import BedBookingModal from '../features/wards/components/BedBookingModal';
 import ExistingPatientsPage from '../pages/ExistingPatientsPage';
 import Patients from '../pages/Patients';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 const { mayCreate } = vi.hoisted(() => ({ mayCreate: vi.fn() }));
@@ -82,8 +82,8 @@ const wizardRoutes: Record<string, unknown> = {
 
 /** Answers GETs by their exact URL; anything else is an empty list. */
 function serve(routes: Record<string, unknown>) {
-  vi.mocked(api.get).mockImplementation((url: string) =>
-    Promise.resolve({ data: url in routes ? routes[url] : [] }),
+  vi.mocked(api.get).mockImplementation(
+    withPaging((url: string) => Promise.resolve({ data: url in routes ? routes[url] : [] })),
   );
 }
 
@@ -183,7 +183,6 @@ describe('Bed Booking from the Patients module', { timeout: 30_000 }, () => {
   });
 
   it('books a bed for an existing patient too, with their hospital and branch', async () => {
-    serve(wizardRoutes);
     vi.mocked(api.post).mockResolvedValue({ data: {} });
     const existing = {
       ...ravi,
@@ -197,15 +196,12 @@ describe('Bed Booking from the Patients module', { timeout: 30_000 }, () => {
       total_previous_visits: 2,
       last_visit_date: '2026-11-20',
     };
-    vi.spyOn(existingPatientsApi, 'list').mockResolvedValue({
-      items: [
+    serve({
+      ...wizardRoutes,
+      'patients/existing': [
         existing,
         { ...existing, id: 'p2', name: 'Sita', patient_id: 'PT-2', status: 'INACTIVE' },
       ],
-      total: 2,
-      page: 1,
-      limit: 100,
-      totalPages: 1,
     });
     renderWithProviders(<ExistingPatientsPage />);
 

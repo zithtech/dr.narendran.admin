@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LabReportsPage from '../pages/client/LabReportsPage';
@@ -133,6 +133,71 @@ describe('Lab client reports page', () => {
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith('lab-portal/patients/pat-2/tests-and-reports'),
     );
+  });
+
+  it('drops the tests of one patient as soon as another is chosen, even if theirs fail to load', async () => {
+    let failRavi: (reason: Error) => void = () => undefined;
+    const ravi = new Promise<never>((_resolve, reject) => {
+      failRavi = reject;
+    });
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === 'lab-portal/patients-with-tests') {
+        return Promise.resolve({
+          data: [
+            { ...john, id: 'pat-1', name: 'Asha', testCount: 2, pendingCount: 1 },
+            { ...john, id: 'pat-2', name: 'Ravi', testCount: 1, pendingCount: 1 },
+          ],
+        });
+      }
+      if (url === 'lab-portal/patients/search') {
+        return Promise.resolve({ data: [{ ...john, id: 'pat-2', name: 'Ravi' }] });
+      }
+      return url.includes('pat-2') ? ravi : Promise.resolve({ data: response });
+    });
+    renderWithProviders(<LabReportsPage />);
+    await screen.findByText('Complete Blood Count');
+
+    // The search box stays on screen, so a patient can be changed without closing the first.
+    fireEvent.change(screen.getByLabelText('Search patient'), { target: { value: 'Ravi' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+    const gone = () => {
+      expect(screen.queryByText('Complete Blood Count')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /pload report for/ })).not.toBeInTheDocument();
+    };
+    gone();
+    failRavi(new Error('offline'));
+    expect(await screen.findByText(/Failed to fetch patient records|offline/)).toBeInTheDocument();
+    gone();
+  });
+
+  it('ignores the answer for a patient left before it came', async () => {
+    let answerAsha: (value: { data: unknown }) => void = () => undefined;
+    const asha = new Promise<{ data: unknown }>((resolve) => {
+      answerAsha = resolve;
+    });
+    const raviTests = {
+      patient: { id: 'pat-2', name: 'Ravi', phone: '9000000001' },
+      requiredTests: [{ ...response.requiredTests[0], id: 'plt-9', testName: 'Thyroid Panel' }],
+    };
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === 'lab-portal/patients-with-tests') {
+        return Promise.resolve({
+          data: [{ ...john, id: 'pat-2', name: 'Ravi', testCount: 1, pendingCount: 1 }],
+        });
+      }
+      return url.includes('pat-2') ? Promise.resolve({ data: raviTests }) : asha;
+    });
+    renderWithProviders(<LabReportsPage />, {
+      initialEntries: ['/client/reports?patientId=pat-1'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+    expect(await screen.findByText('Thyroid Panel')).toBeInTheDocument();
+    await act(async () => {
+      answerAsha({ data: response });
+      await asha;
+    });
+    expect(screen.getByText('Thyroid Panel')).toBeInTheDocument();
+    expect(screen.queryByText('Complete Blood Count')).not.toBeInTheDocument();
   });
 
   it('keeps the patient of the link instead of opening the first one', async () => {

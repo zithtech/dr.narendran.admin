@@ -22,47 +22,50 @@ vi.mock('../context/PermissionContext', () => ({
 
 import { DoctorLocationCardsView } from '../features/locations/components/DoctorLocationCardsView';
 import { DoctorLocationsTable } from '../features/locations/components/DoctorLocationsTable';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 describe('Location Management card View icon', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGet.mockImplementation((url: string) => {
-      if (url === 'doctors') {
-        return Promise.resolve({
-          data: [
-            {
-              id: 'doc-1',
-              name: 'Asha Menon',
-              doctor_code: 'DOC-1',
-              specialization: 'Cardiology',
-              hospital_name: 'City Hospital',
-              branch_name: 'Main',
-              status: 'ACTIVE',
-              location_count: 1,
-              primary_location: 'Heart Care Clinic',
-              created_at: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-        });
-      }
-      if (url === 'doctors/doc-1/locations/all') {
-        return Promise.resolve({
-          data: [
-            {
-              id: 'loc-1',
-              doctor_id: 'doc-1',
-              location_name: 'Heart Care Clinic',
-              address: '42 Anna Salai, Chennai',
-              status: 'ACTIVE',
-              is_primary: true,
-              created_at: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-        });
-      }
-      return Promise.resolve({ data: [] });
-    });
+    mockGet.mockImplementation(
+      withPaging((url: string) => {
+        if (url === 'doctors') {
+          return Promise.resolve({
+            data: [
+              {
+                id: 'doc-1',
+                name: 'Asha Menon',
+                doctor_code: 'DOC-1',
+                specialization: 'Cardiology',
+                hospital_name: 'City Hospital',
+                branch_name: 'Main',
+                status: 'ACTIVE',
+                location_count: 1,
+                primary_location: 'Heart Care Clinic',
+                created_at: '2026-01-01T00:00:00.000Z',
+              },
+            ],
+          });
+        }
+        if (url === 'doctors/doc-1/locations/all') {
+          return Promise.resolve({
+            data: [
+              {
+                id: 'loc-1',
+                doctor_id: 'doc-1',
+                location_name: 'Heart Care Clinic',
+                address: '42 Anna Salai, Chennai',
+                status: 'ACTIVE',
+                is_primary: true,
+                created_at: '2026-01-01T00:00:00.000Z',
+              },
+            ],
+          });
+        }
+        return Promise.resolve({ data: [] });
+      }),
+    );
   });
 
   it('shows a View icon on doctor location cards in Cards view and opens the view drawer', async () => {

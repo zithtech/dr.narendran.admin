@@ -117,10 +117,12 @@ describe('Prescriptions page', () => {
 
   it('has a View button on each card that opens the prescription', async () => {
     // The drawer loads the full prescription.
-    vi.mocked(api.get).mockImplementation((url: string) =>
-      Promise.resolve({
-        data: { data: url === '/prescriptions/1' ? list[0] : list },
-      }),
+    vi.mocked(api.get).mockImplementation(
+      withPaging(
+        (url: string) =>
+          Promise.resolve({ data: { data: url === '/prescriptions/1' ? list[0] : list } }),
+        PAGED,
+      ),
     );
     openPage();
     await screen.findByText('Patient 1');
