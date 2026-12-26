@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { FlaskConical, Pencil, TestTube2, Trash2 } from 'lucide-react';
+import { Eye, FlaskConical, Pencil, TestTube2, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import LabServiceModal, { type LabService } from '../components/LabServiceModal';
@@ -189,9 +189,9 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         createLabel="Add Diagnostic Service"
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
+        rowOpensView
         onDelete={(s) => api.delete(`lab-services/${s.id}`)}
         nameOf={(s) => s.name}
-        rowOpensView
         minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -218,6 +218,9 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
                 )}
                 {h.isDeleteAllowed && h.onDelete && (
                   <RecordAction icon={Trash2} label={`Delete ${s.name}`} onClick={h.onDelete} />
+                )}
+                {h.onView && (
+                  <RecordAction icon={Eye} label={`View ${s.name}`} onClick={h.onView} />
                 )}
               </>
             }

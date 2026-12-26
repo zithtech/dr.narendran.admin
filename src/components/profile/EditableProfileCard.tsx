@@ -12,6 +12,8 @@ export interface ProfileField {
   max?: string;
   maxLength?: number;
   options?: SearchableSelectOption[];
+  /** A small icon shown beside the field while not editing. */
+  icon?: LucideIcon;
 }
 
 interface EditableProfileCardProps {
@@ -133,6 +135,11 @@ export function EditableProfileCard({
         <div className="doctor-grid-2col">
           {fields.map((field) => (
             <div key={field.key} className="doctor-info-field">
+              {field.icon && (
+                <span className="doctor-info-icon" aria-hidden="true">
+                  <field.icon size={14} />
+                </span>
+              )}
               <div className="doctor-info-label">{field.label}</div>
               <div className="doctor-info-value">
                 {(field.display ?? values[field.key]) || (

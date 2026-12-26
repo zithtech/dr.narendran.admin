@@ -1,77 +1,133 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 
+import { useClientPortalLogo } from '../hooks/useClientPortalLogo';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
+import api from '../utils/api';
 import { clearMediaTokens } from '../utils/mediaAuth';
-import { ClientMobileDrawer } from './client/ClientMobileDrawer';
+import { LAB_PROFILE_CHANGED } from './client/labPortalEvents';
+import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
-  type ClientNavCategory,
-  type ClientNavModule,
-  findActiveClientNavigation,
-  LAB_CLIENT_CATEGORIES,
-} from './client/clientNavConfig';
-import { ClientSidebar } from './client/ClientSidebar';
-import { ClientTopNavbar } from './client/ClientTopNavbar';
+  findActiveNavigation,
+  LAB_CLIENT_NAV_CATEGORIES,
+  type NavCategory,
+  type NavModule,
+} from './navigation/navigationConfig';
+import { SubNavbar } from './navigation/SubNavbar';
+import { TopNavbar } from './navigation/TopNavbar';
 
+const SIDEBAR_ID = 'lab-client-sidebar';
+
+const HOME_PATH = '/client/dashboard';
+
+/** The text, or the fallback when it is missing or blank. */
+function textOr(value: string | null | undefined, fallback: string): string {
+  const text = value?.trim();
+  return text?.length ? text : fallback;
+}
+
+function readStored<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The lab client portal, in the Web App's own shell: the same sidebar, top
+ * navigation, mobile drawer, dark navigation theme and hospital branding, with the
+ * lab's pages placed under the Web App's categories.
+ */
 export default function LabClientLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const userJson = localStorage.getItem('labClientUser');
+  const user = readStored<{ username?: string; role?: string }>('labClientUser');
+  const lab = readStored<{ name?: string }>('labClientLab');
+  const username = textOr(user?.username, 'Lab User');
+  // The signed-in account's lab, as last seen (shown at once, then confirmed below).
+  const [labName, setLabName] = useState(() => textOr(lab?.name, 'Lab'));
 
-  const user = userJson ? (JSON.parse(userJson) as { username?: string; role?: string }) : null;
-  const labJson = localStorage.getItem('labClientLab');
-  const lab = labJson ? (JSON.parse(labJson) as { name?: string }) : null;
-  const labName = lab?.name?.trim() || 'raj lab';
+  // The lab of the account that signed in, read from the server by the session (the
+  // account behind the email used to sign in), so the sidebar always names the
+  // right lab, also after the lab is renamed.
+  useEffect(() => {
+    let ignore = false;
+    const load = () => {
+      void Promise.resolve(api.get<{ lab_name?: unknown }>('lab-portal/account'))
+        .then((res) => {
+          const name = typeof res?.data?.lab_name === 'string' ? res.data.lab_name.trim() : '';
+          if (ignore || !name) return;
+          setLabName(name);
+          const stored = readStored<Record<string, unknown>>('labClientLab');
+          if (stored && stored.name !== name) {
+            localStorage.setItem('labClientLab', JSON.stringify({ ...stored, name }));
+          }
+        })
+        .catch(() => undefined);
+    };
+    load();
+    window.addEventListener(LAB_PROFILE_CHANGED, load);
+    return () => {
+      ignore = true;
+      window.removeEventListener(LAB_PROFILE_CHANGED, load);
+    };
+  }, []);
 
-  const username = user?.username ?? 'Lab User';
-  const roleName = user?.role ?? 'Lab Admin';
+  const [firstPart, secondPart] = username.split(/[\s@._-]+/).filter(Boolean);
+  const userInitials = (
+    firstPart?.[0] && secondPart?.[0]
+      ? firstPart[0] + secondPart[0]
+      : (firstPart?.slice(0, 2) ?? 'LU')
+  ).toUpperCase();
 
-  const userInitials = useMemo(() => {
-    return (
-      (username || 'LU')
-        .replace(/[._-]+/g, ' ')
-        .trim()
-        .split(/\s+/)
-        .map((w: string) => w[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase() || 'LU'
-    );
-  }, [username]);
-
+  const [isSidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
 
-  // Determine active category and active module based on current URL path
   const { activeCategory: matchedCategory, activeModule } = useMemo(
-    () => findActiveClientNavigation(location.pathname, LAB_CLIENT_CATEGORIES),
+    () => findActiveNavigation(location.pathname, LAB_CLIENT_NAV_CATEGORIES),
     [location.pathname],
   );
 
-  // If user clicked category, use it; otherwise use matching category
   const currentCategory = useMemo(() => {
     if (selectedCategoryKey) {
-      const found = LAB_CLIENT_CATEGORIES.find((c) => c.key === selectedCategoryKey);
+      const found = LAB_CLIENT_NAV_CATEGORIES.find((c) => c.key === selectedCategoryKey);
       if (found) return found;
     }
-    return matchedCategory;
+    return matchedCategory ?? LAB_CLIENT_NAV_CATEGORIES[0] ?? null;
   }, [selectedCategoryKey, matchedCategory]);
 
-  const handleSelectCategory = (category: ClientNavCategory) => {
+  // Follow the page when the route changes other than from the menu.
+  const [followedKey, setFollowedKey] = useState<string | null>(null);
+  if (matchedCategory && matchedCategory.key !== followedKey) {
+    setFollowedKey(matchedCategory.key);
+    setSelectedCategoryKey(matchedCategory.key);
+  }
+
+  // The sidebar and drawer name the signed-in lab, with the lab's own Client Portal
+  // logo (Administration → Settings): never the Admin App logo. Without one, they
+  // show the default logo.
+  const brandFirstName = labName;
+  const brandLastName = 'Client Portal';
+  const brandLogoUrl = useClientPortalLogo('session')?.logoDisplayUrl ?? '';
+
+  const handleSelectCategory = (category: NavCategory) => {
     setSelectedCategoryKey(category.key);
-    const hasCurrentModule = category.modules.some((m) => m.path === location.pathname);
-    if (!hasCurrentModule && category.modules.length > 0 && category.modules[0]) {
-      void navigate(category.modules[0].path);
-    }
+    const onThisCategory = category.modules.some(
+      (m) => m.path === location.pathname || m.aliases?.includes(location.pathname),
+    );
+    const first = category.modules[0];
+    if (!onThisCategory && first) void navigate(first.path);
   };
 
-  const handleSelectModule = (mod: ClientNavModule) => {
-    const parentCategory = LAB_CLIENT_CATEGORIES.find((cat) =>
+  const handleSelectModule = (mod: NavModule) => {
+    const parent = LAB_CLIENT_NAV_CATEGORIES.find((cat) =>
       cat.modules.some((m) => m.path === mod.path),
     );
-    if (parentCategory) {
-      setSelectedCategoryKey(parentCategory.key);
-    }
+    if (parent) setSelectedCategoryKey(parent.key);
     void navigate(mod.path);
   };
 
@@ -84,32 +140,41 @@ export default function LabClientLayout() {
   };
 
   return (
-    <div className="ui-app-layout">
-      {/* 1. Left Full-Height Sidebar matching Admin Web App */}
-      <ClientSidebar
-        categories={LAB_CLIENT_CATEGORIES}
+    <div className="ui-app-layout ui-nav-dark">
+      <SubNavbar
+        id={SIDEBAR_ID}
+        collapsed={isSidebarCollapsed}
+        homePath={HOME_PATH}
         activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
-        brandName="Client Portal"
-        brandSub={labName}
-        brandHomePath="/client/dashboard"
+        currentUsername={username}
+        currentRole={labName}
+        userInitials={userInitials}
         onLogout={handleLogout}
+        brandFirstName={brandFirstName}
+        brandLastName={brandLastName}
+        brandLogoUrl={brandLogoUrl}
       />
 
-      {/* 2. Right Main Column: TopNavbar on Top + Content Below */}
       <div className="ui-app-right-column">
-        <ClientTopNavbar
-          categories={LAB_CLIENT_CATEGORIES}
+        <TopNavbar
+          categories={LAB_CLIENT_NAV_CATEGORIES}
           activeCategory={currentCategory}
           activeModule={activeModule}
           onSelectCategory={handleSelectCategory}
+          onSelectModule={handleSelectModule}
           currentUsername={username}
-          currentRole={roleName}
+          currentRole={labName}
           userInitials={userInitials}
           onLogout={handleLogout}
           isMobileMenuOpen={isMobileMenuOpen}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+          sidebarToggle={{
+            collapsed: isSidebarCollapsed,
+            onToggle: toggleSidebar,
+            controls: SIDEBAR_ID,
+          }}
         />
 
         <main className="ui-main">
@@ -117,19 +182,20 @@ export default function LabClientLayout() {
         </main>
       </div>
 
-      {/* 3. Mobile Responsive Drawer */}
-      <ClientMobileDrawer
+      <MobileNavDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
-        categories={LAB_CLIENT_CATEGORIES}
+        categories={LAB_CLIENT_NAV_CATEGORIES}
+        activeCategory={currentCategory}
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
         currentUsername={username}
-        currentRole={roleName}
+        currentRole={labName}
         userInitials={userInitials}
-        brandName="Client Portal"
-        brandSub={labName}
         onLogout={handleLogout}
+        brandFirstName={brandFirstName}
+        brandLastName={brandLastName}
+        brandLogoUrl={brandLogoUrl}
       />
     </div>
   );

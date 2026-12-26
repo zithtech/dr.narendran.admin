@@ -8,6 +8,7 @@ import api from '../utils/api';
 import { clearMediaTokens } from '../utils/mediaAuth';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
+  activeChildOf,
   buildPatientNavCategories,
   filterNavigationByPermissions,
   findActiveNavigation,
@@ -142,7 +143,10 @@ export default function PatientPortalLayout() {
     const hasCurrentModule =
       location.pathname !== PROFILE_PATH &&
       category.modules.some(
-        (m) => m.path === location.pathname || m.aliases?.some((a) => a === location.pathname),
+        (m) =>
+          m.path === location.pathname ||
+          Boolean(m.aliases?.includes(location.pathname)) ||
+          Boolean(activeChildOf(m.children, location.pathname)),
       );
     if (!hasCurrentModule && category.modules.length > 0 && category.modules[0]) {
       void navigate(category.modules[0].path);

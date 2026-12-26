@@ -12,6 +12,7 @@ import ReduceMedicineManagement from '../pages/ReduceMedicineManagement';
 import type { StockHistoryItem } from '../types/inventory';
 import type { Medicine, MedicinePackage } from '../types/pharmacy';
 import api from '../utils/api';
+import { openViewFromCard } from './cardView';
 import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
@@ -217,6 +218,23 @@ describe('Operations list pages', () => {
       expect(summary).toHaveTextContent(figure);
     });
     expect(container.querySelector('.ui-page--workspace')).not.toBeNull();
+  });
+
+  it('Lab Services: the View button of a card opens the view drawer', async () => {
+    renderWithProviders(<LabServices />);
+    const drawer = await openViewFromCard('lab-service-card-', 'Demo Test');
+    expect(drawer.getByText('Demo Test', { selector: '.profile-name' })).toBeInTheDocument();
+  });
+
+  it('Reduce Medicine: the View button of a card opens the view drawer', async () => {
+    renderWithProviders(<ReduceMedicineManagement />);
+    await screen.findAllByText('Demo Patient');
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = within(await screen.findByTestId(/^reduce-medicine-card-/));
+    // The slip stays on the card next to View.
+    expect(card.getByRole('button', { name: /View slip for/ })).toBeInTheDocument();
+    fireEvent.click(card.getByRole('button', { name: /^View (?!slip)/ }));
+    expect(await screen.findByRole('dialog')).toHaveClass('profile-drawer');
   });
 
   it.each([

@@ -5,6 +5,7 @@ import ShiftManagementPage from '../pages/shifts/ShiftManagementPage';
 import { historyStats, shiftStats } from '../pages/shifts/shiftStats';
 import type { Shift } from '../pages/shifts/shiftTypes';
 import api from '../utils/api';
+import { openViewFromCard } from './cardView';
 import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
@@ -58,6 +59,34 @@ const PEOPLE = [
   person('3', 'Chitra', 'UNASSIGNED', { active: false }),
 ];
 
+const ASSIGNMENT = {
+  id: 'as-1',
+  user_id: '9',
+  user_name: 'Dina',
+  user_role: 'Nurse',
+  branch_name: null,
+  shift_id: 'A',
+  shift_name: 'Shift A',
+  shift_code: 'A',
+  color_code: '#0f766e',
+  assignment_type: 'DAILY',
+  day_of_week: null,
+  specific_date: '2026-12-15',
+  effective_from: '2026-12-15',
+  effective_to: null,
+  is_week_off: false,
+  rotation_steps: [],
+  status: 'ACTIVE',
+  approval_status: 'APPROVED',
+  notes: null,
+  batch_id: null,
+  assigned_by_name: 'Admin',
+  cancelled_by_name: null,
+  cancelled_at: null,
+  cancel_reason: null,
+  created_at: '2026-12-14T10:00:00.000Z',
+};
+
 const PAGED = {
   shifts: { stats: { averageMinutes: 480 } },
   'shifts/users': {
@@ -81,6 +110,9 @@ describe('Shift Management', () => {
           return Promise.resolve({ data: { data: meta } });
         }
         if (url === 'shifts/users') return Promise.resolve({ data: { data: { users: PEOPLE } } });
+        if (url.startsWith('shifts/assignments')) {
+          return Promise.resolve({ data: { data: [ASSIGNMENT] } });
+        }
         return Promise.resolve({ data: { data: url === 'shifts' ? [shift('A')] : [] } });
       }, PAGED),
     );
@@ -93,6 +125,22 @@ describe('Shift Management', () => {
     expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
     expect(summary).toHaveTextContent('Average working time8h');
   });
+
+  it.each([
+    ['Shifts', null, 'shift-card-', 'Shift A'],
+    ['Assignments', 'Assignments', 'shift-person-card-', 'Asha'],
+    ['History', 'History', 'shift-assignment-card-', 'Dina'],
+  ])(
+    '%s: has Cards and Table views, and the View button of a card',
+    async (_tab, tabName, prefix, name) => {
+      renderWithProviders(<ShiftManagementPage />);
+      await screen.findByRole('button', { name: 'Shift A' });
+      if (tabName) fireEvent.click(screen.getByRole('tab', { name: tabName }));
+      expect(await screen.findByRole('button', { name: 'Table' })).toBeInTheDocument();
+      const drawer = await openViewFromCard(prefix, name);
+      expect(drawer.getByText(name, { selector: '.profile-name' })).toBeInTheDocument();
+    },
+  );
 
   it('opens the details, not the editor, from a shift or a person', async () => {
     renderWithProviders(<ShiftManagementPage />);

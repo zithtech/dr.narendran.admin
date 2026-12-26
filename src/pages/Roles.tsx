@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { Pencil, Shield, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Shield, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { NetworkNameCell } from '../components/NetworkListParts';
@@ -239,6 +239,9 @@ export default function Roles() {
                   )}
                   {h.isDeleteAllowed && h.onDelete && (
                     <RecordAction icon={Trash2} label={`Delete ${r.name}`} onClick={h.onDelete} />
+                  )}
+                  {h.onView && (
+                    <RecordAction icon={Eye} label={`View ${r.name}`} onClick={h.onView} />
                   )}
                 </>
               }

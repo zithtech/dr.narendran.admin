@@ -339,9 +339,11 @@ export function ShowReviewsButton({
 export function DoctorSummaryCard({
   doctor: d,
   onShow,
+  onView,
 }: {
   doctor: DoctorRatingSummary;
   onShow: (d: DoctorRatingSummary) => void;
+  onView?: (() => void) | undefined;
 }) {
   return (
     <RecordCard
@@ -359,7 +361,18 @@ export function DoctorSummaryCard({
         { label: 'Moderation', value: moderationOf(d) },
       ]}
       footer={`${starsOf(d, 5)} five-star · ${starsOf(d, 1) + starsOf(d, 2)} low rated`}
-      actions={<ShowReviewsButton doctor={d} onShow={onShow} />}
+      actions={
+        <>
+          {onView && (
+            <RecordAction
+              icon={Eye}
+              label={`View ${d.doctorName}`}
+              onClick={onView}
+            />
+          )}
+          <ShowReviewsButton doctor={d} onShow={onShow} />
+        </>
+      }
       onOpen={() => onShow(d)}
     >
       <RatingBars doctor={d} />

@@ -140,6 +140,24 @@ describe('Network list pages', () => {
     renderWithProviders(<Labs />, { initialEntries: ['/labs?portalLabId=r1'] });
     expect(await screen.findByRole('dialog')).toHaveTextContent('Demo Record');
   });
+
+  it.each([
+    ['Hospitals', <Dashboard key="p" />, 'hospital-card-r1'],
+    ['Branches', <Branches key="p" />, 'branch-card-r1'],
+    ['Linked Labs', <Labs key="p" />, 'lab-card-r1'],
+    ['Linked Medicals', <LinkedMedicals key="p" />, 'medical-card-r1'],
+  ])('%s shows a View icon in Cards view and opens the view drawer', async (_name, page, cardTestId) => {
+    renderWithProviders(page);
+    expect((await screen.findAllByText('Demo Record')).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = await screen.findByTestId(cardTestId);
+    fireEvent.click(within(card).getByRole('button', { name: 'View details for Demo Record' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('ui-drawer');
+    expect(within(drawer).getAllByText('Demo Record').length).toBeGreaterThan(0);
+  });
 });
 
 describe('networkStats', () => {

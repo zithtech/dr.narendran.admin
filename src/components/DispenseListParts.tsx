@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { Pill, Printer } from 'lucide-react';
+import { Eye, Pill, Printer } from 'lucide-react';
 
 import { filled, formatExportDate, timeAgo } from '../lib/format';
 import type { StockHistoryItem } from '../types/inventory';
@@ -63,7 +63,8 @@ export function getPatientName(m: StockHistoryItem): string {
   return 'Clinical / OP Recipient';
 }
 
-export const medicineName = (m: StockHistoryItem) => filled(m.medicine_name) ?? 'Prescribed Medicine';
+export const medicineName = (m: StockHistoryItem) =>
+  filled(m.medicine_name) ?? 'Prescribed Medicine';
 
 export const formulation = (m: StockHistoryItem) =>
   [[m.strength, m.strength_unit].filter(Boolean).join(' '), filled(m.dosage_form) ?? 'Tablet']
@@ -206,11 +207,14 @@ export function DispenseCard({
   item: m,
   isActive,
   onOpen,
+  onView,
   onSlip,
 }: {
   item: StockHistoryItem;
   isActive: boolean;
   onOpen: () => void;
+  /** Opens the record's view drawer, as the View button of its row does. */
+  onView?: (() => void) | undefined;
   onSlip: () => void;
 }) {
   return (
@@ -227,7 +231,12 @@ export function DispenseCard({
         { label: 'Dispensed by', value: performerOf(m) },
       ]}
       footer={dayjs(m.created_at).format('DD MMM YYYY, hh:mm A')}
-      actions={<SlipButton item={m} onOpen={onSlip} />}
+      actions={
+        <>
+          <SlipButton item={m} onOpen={onSlip} />
+          {onView && <RecordAction icon={Eye} label={`View ${medicineName(m)}`} onClick={onView} />}
+        </>
+      }
       isActive={isActive}
       onOpen={onOpen}
     />

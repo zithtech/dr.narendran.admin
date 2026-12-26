@@ -1,7 +1,8 @@
 import { App } from 'antd';
-import { CalendarPlus, Clock } from 'lucide-react';
+import { CalendarPlus, Clock, Eye, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
+import { RecordAction, RecordCard } from '../../components/RecordCard';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../components/ui/DataView';
 import { statusFacet } from '../../components/ui/facets';
 import { headerButtonClass } from '../../components/ui/PageHeader';
@@ -282,6 +283,53 @@ export default function ShiftsTab({
           status: activeStatus(s.is_active),
         })}
         minTableWidth={820}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(s, h) => (
+          <RecordCard
+            key={s.id}
+            testId={`shift-card-${s.id}`}
+            icon={Clock}
+            name={s.name}
+            code={s.code}
+            codeLabel="shift code"
+            sub={s.description ?? titleCase(s.shift_type)}
+            badge={<StatusDot active={s.is_active} />}
+            details={[
+              {
+                label: 'Timing',
+                value: shiftWindow(s),
+                sub: `${minutesLabel(s.working_minutes)} working`,
+              },
+              { label: 'Category', value: titleCase(s.shift_type) },
+              {
+                label: 'Roles',
+                value: s.applicable_roles?.length ? s.applicable_roles.join(', ') : 'All roles',
+              },
+              {
+                label: 'Branch / dept.',
+                value: s.branch_name ?? 'All branches',
+                sub: s.department ?? undefined,
+              },
+            ]}
+            footer={`In use: ${plural(s.active_assignments ?? 0, 'assignment')}`}
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
+            onOpen={h.onView}
+            actions={
+              <>
+                {h.isUpdateAllowed && h.onEdit && (
+                  <RecordAction icon={Pencil} label={`Edit ${s.name}`} onClick={h.onEdit} />
+                )}
+                {h.isDeleteAllowed && h.onDelete && (
+                  <RecordAction icon={Trash2} label={`Delete ${s.name}`} onClick={h.onDelete} />
+                )}
+                {h.onView && (
+                  <RecordAction icon={Eye} label={`View ${s.name}`} onClick={h.onView} />
+                )}
+              </>
+            }
+          />
+        )}
       />
       <ShiftFormDrawer
         open={open}

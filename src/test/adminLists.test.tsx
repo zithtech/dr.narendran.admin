@@ -11,6 +11,7 @@ import StaffManagement from '../pages/StaffManagement';
 import Users from '../pages/Users';
 import type { StaffMember } from '../types/staff';
 import api from '../utils/api';
+import { openViewFromCard } from './cardView';
 import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
@@ -184,7 +185,11 @@ describe('figures above the lists', () => {
     ]);
     const list = figures(
       4,
-      { type: { System: 1, Custom: 3 }, access: { edit: 2, view: 1, none: 1 }, added: { '2026-12': 4 } },
+      {
+        type: { System: 1, Custom: 3 },
+        access: { edit: 2, view: 1, none: 1 },
+        added: { '2026-12': 4 },
+      },
       { modules: 2 },
     );
     expect(values(roleStats(list, now))).toEqual({
@@ -199,6 +204,20 @@ describe('figures above the lists', () => {
 });
 
 describe('Administration lists', () => {
+  it('User Accounts: the View button of a card opens the view drawer', async () => {
+    serve({ 'user-accounts': [account('1', 'ADMIN')] });
+    renderWithProviders(<Users />);
+    const drawer = await openViewFromCard('user-card-', 'demo_1');
+    expect(drawer.getByText('demo_1', { selector: '.profile-name' })).toBeInTheDocument();
+  });
+
+  it('Roles: the View button of a card opens the view drawer', async () => {
+    serve({ 'rbac/roles': ROLES });
+    renderWithProviders(<Roles />);
+    const drawer = await openViewFromCard('role-card-', 'RECEPTION');
+    expect(drawer.getByText('RECEPTION', { selector: '.profile-name' })).toBeInTheDocument();
+  });
+
   it('Client Portals: shows logins, resends the invitation and includes Edit and Delete buttons', async () => {
     serve({ 'client-portals': [portal, unusedPortal, legacyPortal] });
     renderWithProviders(<ClientPortals />);
@@ -207,8 +226,12 @@ describe('Administration lists', () => {
     expect(within(summary).getAllByRole('listitem')).toHaveLength(6);
     expect(within(screen.getByRole('table')).getByText('Never logged in')).toBeInTheDocument();
     expect(within(screen.getByRole('table')).getByText('Not recorded')).toBeInTheDocument();
-    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Edit Demo Lab' })).toBeInTheDocument();
-    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Delete Demo Lab' })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('table')).getByRole('button', { name: 'Edit Demo Lab' }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('table')).getByRole('button', { name: 'Delete Demo Lab' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Resend invitation email to Demo Lab' }));
     await waitFor(() =>
@@ -240,6 +263,26 @@ describe('Administration lists', () => {
     expect(screen.queryByRole('button', { name: /Resend/ })).not.toBeInTheDocument();
   });
 
+  it('Client Portals: the row and its View button open the view drawer, a row button does not', async () => {
+    serve({ 'client-portals': [portal, unusedPortal] });
+    renderWithProviders(<ClientPortals />);
+    const table = within(screen.getByRole('table'));
+    fireEvent.click(await screen.findByRole('button', { name: /Copy login link for Demo Lab/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    for (const target of [
+      table.getByText('Second Lab'),
+      table.getByRole('button', { name: 'View Second Lab' }),
+    ]) {
+      fireEvent.click(target);
+      const drawer = await screen.findByRole('dialog');
+      expect(within(drawer).getAllByText('Second Lab').length).toBeGreaterThan(0);
+      expect(within(drawer).getAllByText('second@example.com').length).toBeGreaterThan(0);
+      fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+  });
+
   it('User Accounts: shows six figures and opens the edit form from the edit button', async () => {
     serve({ 'user-accounts': [account('1', 'ADMIN')] });
     renderWithProviders(<Users />);
@@ -254,21 +297,24 @@ describe('Administration lists', () => {
   it.each([
     ['User Accounts', <Users key="p" />, 'demo_1'],
     ['Roles', <Roles key="p" />, 'RECEPTION'],
-  ])('%s: opens the details, not the form, from the row and the name', async (_page, page, text) => {
-    serve({ 'user-accounts': [account('1', 'ADMIN')], 'rbac/roles': ROLES });
-    renderWithProviders(page);
-    const name = await screen.findByRole('button', { name: text });
-    const cell = name.closest('tr')?.querySelectorAll('td')[2];
-    if (!cell) throw new Error('row not found');
-    for (const target of [cell, name]) {
-      fireEvent.click(target);
-      const drawer = await screen.findByRole('dialog');
-      expect(drawer).toHaveClass('profile-drawer');
-      expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument();
-      fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    }
-  });
+  ])(
+    '%s: opens the details, not the form, from the row and the name',
+    async (_page, page, text) => {
+      serve({ 'user-accounts': [account('1', 'ADMIN')], 'rbac/roles': ROLES });
+      renderWithProviders(page);
+      const name = await screen.findByRole('button', { name: text });
+      const cell = name.closest('tr')?.querySelectorAll('td')[2];
+      if (!cell) throw new Error('row not found');
+      for (const target of [cell, name]) {
+        fireEvent.click(target);
+        const drawer = await screen.findByRole('dialog');
+        expect(drawer).toHaveClass('profile-drawer');
+        expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument();
+        fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      }
+    },
+  );
 
   it('Staff Management: says when no hospital is set and limits the menu to the rights', async () => {
     allowed.update = false;

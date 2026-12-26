@@ -12,6 +12,7 @@ import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
 import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
+import { AdmissionLocationBar, inBranch, useAdmissionLocation } from '../admissionLocation';
 import { WardDrawer } from '../components/WardDrawers';
 import WardModal from '../components/WardModal';
 import { CardActions, OccupancyCell, RowAction } from '../components/WardUi';
@@ -56,7 +57,8 @@ const lastActivity = (w: Ward) =>
     : { label: 'Ward added', when: timeAgo(w.created_at) };
 
 export default function WardsPage() {
-  const resource = useResource<Ward>('wards', 'wards');
+  const location = useAdmissionLocation();
+  const resource = useResource<Ward>(inBranch('wards', location), 'wards');
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ ward: Ward | null } | null>(null);
@@ -155,11 +157,14 @@ export default function WardsPage() {
         prefsKey="WARDS"
         layout="workspace"
         accent="teal"
-        columnGroups={COLUMN_GROUPS}
+        columnGroups={location ? COLUMN_GROUPS.filter((g) => g.id !== 'location') : COLUMN_GROUPS}
         summary={
-          resource.error && !resource.syncedAt ? null : (
-            <StatStrip label="Ward summary" items={stats} loading={!resource.syncedAt} />
-          )
+          <>
+            <AdmissionLocationBar />
+            {resource.error && !resource.syncedAt ? null : (
+              <StatStrip label="Ward summary" items={stats} loading={!resource.syncedAt} />
+            )}
+          </>
         }
         title="Ward Management"
         subtitle="Wards of each branch, with their rooms and beds."
@@ -169,10 +174,11 @@ export default function WardsPage() {
         resource={resource}
         searchPlaceholder="Search ward name, code…"
         searchFields={(w) => [w.ward_name, w.ward_code, w.hospital_name, w.branch_name]}
-        facets={FACETS}
+        // The branch is set for the whole Admission module, so no Hospital or Branch filter.
+        facets={location ? FACETS.filter((f) => f.id !== 'hospital' && f.id !== 'branch') : FACETS}
         dateOf={(w) => w.created_at}
         dateLabel="Added"
-        columns={columns}
+        columns={location ? columns.filter((c) => c.id !== 'location') : columns}
         createLabel="Add Ward"
         onCreate={() => setEditing({ ward: null })}
         onEdit={(ward) => setEditing({ ward })}

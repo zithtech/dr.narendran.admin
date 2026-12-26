@@ -19,7 +19,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
-import { NAVIGATION_CATEGORIES } from './navigation/navigationConfig';
+import { NAVIGATION_CATEGORIES, navPages } from './navigation/navigationConfig';
 import { Modal } from './ui/Modal';
 
 export interface Permission {
@@ -194,7 +194,8 @@ const TOP_NAV_DATA = (() => {
   const seen = new Set<string>();
 
   for (const cat of NAVIGATION_CATEGORIES) {
-    for (const mod of cat.modules) {
+    // A menu group (Admission) is no permission: its pages are listed instead.
+    for (const mod of navPages(cat.modules)) {
       const slug = mod.slug.toUpperCase();
       if (!catMap[slug]) {
         catMap[slug] = cat.name;
@@ -223,7 +224,7 @@ export const INITIAL_MODULES: ModuleDef[] = TOP_NAV_DATA.list;
 
 /** Modules left out of this drawer for now; a role keeps the permission it has on them. */
 const HIDDEN_SLUGS = new Set(
-  NAVIGATION_CATEGORIES.flatMap((c) => c.modules)
+  NAVIGATION_CATEGORIES.flatMap((c) => navPages(c.modules))
     .filter((m) => m.hiddenFromRoles)
     .map((m) => m.slug.toUpperCase()),
 );

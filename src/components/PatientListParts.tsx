@@ -96,6 +96,7 @@ export function PatientCard({
   detail,
   link,
   onOpen,
+  onView,
   onEdit,
   onDelete,
   showViewButton = true,
@@ -119,6 +120,8 @@ export function PatientCard({
   /** The labelled button in the footer. */
   link: { label: string; title: string; icon: LucideIcon; onClick: () => void };
   onOpen: () => void;
+  /** Optional override for the eye button; defaults to `onOpen`. */
+  onView?: (() => void) | undefined;
   /** Left out when the user may not edit (or delete). */
   onEdit?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
@@ -261,7 +264,7 @@ export function PatientCard({
             <button
               type="button"
               className={`${CARD_ICON_BUTTON} hover:bg-slate-100 hover:text-slate-900`}
-              onClick={onOpen}
+              onClick={onView ?? onOpen}
               title="View details"
               aria-label={`View ${p.name}`}
             >

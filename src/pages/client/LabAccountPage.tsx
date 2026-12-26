@@ -1,4 +1,5 @@
 import { App } from 'antd';
+import type { LucideIcon } from 'lucide-react';
 import {
   AlertCircle,
   Building2,
@@ -10,6 +11,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Hash,
   KeyRound,
   Loader2,
   Lock,
@@ -25,11 +27,107 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { CopyableCode } from '../../components/ui/CopyableCode';
+import {
+  FormDrawerField,
+  FormDrawerSection,
+  FormDrawerTitle,
+} from '../../components/ui/FormDrawerParts';
+import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { Modal } from '../../components/ui/Modal';
-import { Badge, cx } from '../../components/ui/primitives';
+import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
+import { Badge, cx, StatusDot } from '../../components/ui/primitives';
+import { useMainScrolled } from '../../hooks/useMainScrolled';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
+import { timeAgo, titleCase } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { getUploadSizeError } from '../../utils/uploadLimits';
+
+/** A titled card (same look as the Web App's Settings sections). */
+function InfoCard({
+  icon: Icon,
+  title,
+  description,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col rounded-xl border border-slate-200/80 bg-white shadow-2xs transition-colors hover:border-slate-300/80">
+      <div className="flex flex-col justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700">
+            <Icon size={15} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm leading-5 font-bold text-slate-900">{title}</h2>
+            {description && <p className="text-[11.5px] leading-4 text-slate-500">{description}</p>}
+          </div>
+        </div>
+        {action}
+      </div>
+      <div className="flex-1 px-4 py-3">{children}</div>
+    </section>
+  );
+}
+
+/** One label / value line inside an InfoCard. */
+function InfoRow({
+  label,
+  icon: Icon,
+  children,
+}: {
+  label: string;
+  icon?: LucideIcon;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-slate-100 py-2.5 text-xs last:border-b-0">
+      <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-slate-500">
+        {Icon && <Icon size={13} className="text-slate-400" aria-hidden="true" />}
+        {label}
+      </span>
+      <span className="min-w-0 text-right">{children}</span>
+    </div>
+  );
+}
+
+/** A date with how long ago it was underneath, e.g. "Dec 18, 2026, 12:16 PM" / "2 hours ago". */
+function WhenValue({
+  iso,
+  format,
+}: {
+  iso: string | null | undefined;
+  format: (iso?: string | null) => string;
+}) {
+  if (!iso) return <span className="text-slate-400 italic">Not recorded</span>;
+  return (
+    <span className="flex flex-col items-end leading-tight">
+      <span className="font-semibold text-slate-900">{format(iso)}</span>
+      <span className="mt-0.5 text-[11px] text-slate-400">{timeAgo(iso)}</span>
+    </span>
+  );
+}
+
+/** Show / hide button placed inside a FormDrawerField password control. */
+function eyeToggle(shown: boolean, onToggle: () => void, label: string) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="absolute top-0 right-3 flex h-[38px] cursor-pointer items-center text-slate-400 hover:text-slate-600"
+      aria-label={label}
+    >
+      {shown ? <EyeOff size={14} /> : <Eye size={14} />}
+    </button>
+  );
+}
 
 export interface AccountInfo {
   id: string;
@@ -54,6 +152,7 @@ export default function LabAccountPage() {
 
   // Custom Avatar / Photo Upload State
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [pageRef, scrolled] = useMainScrolled<HTMLDivElement>();
   const [customAvatar, setCustomAvatar] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
@@ -68,9 +167,9 @@ export default function LabAccountPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
+  // The first load starts with `loading` on; a Refresh keeps the page shown, as its skeleton.
   const fetchAccount = useCallback(async () => {
     try {
-      setLoading(true);
       const res = await api.get<AccountInfo>('lab-portal/account');
       setAccount(res.data);
 
@@ -93,6 +192,8 @@ export default function LabAccountPage() {
     }, 0);
     return () => clearTimeout(timer);
   }, [fetchAccount]);
+
+  const { refreshing, refresh: refreshPage } = usePageRefresh(fetchAccount);
 
   // Handle Photo / Avatar Upload
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -213,84 +314,95 @@ export default function LabAccountPage() {
 
   if (loading) {
     return (
-      <div className="py-24 flex flex-col items-center justify-center gap-2.5 text-slate-400">
-        <div className="animate-spin rounded-full h-7 w-7 border-2 border-blue-600 border-t-transparent" />
-        <span className="text-xs text-slate-500 font-medium">Loading account details…</span>
+      <div className="flex flex-col items-center justify-center gap-2.5 py-24 text-slate-400">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+        <span className="text-xs font-medium text-slate-500">Loading account details…</span>
       </div>
     );
   }
 
-  const initials = account?.username ? account.username.slice(0, 2).toUpperCase() : 'LA';
+  // Same letters as the avatar in the top bar: first letters of the first two name parts.
+  const [firstPart, secondPart] = (account?.username ?? '').split(/[\s@._-]+/).filter(Boolean);
+  const initials = (
+    firstPart?.[0] && secondPart?.[0]
+      ? firstPart[0] + secondPart[0]
+      : (firstPart?.slice(0, 2) ?? 'LU')
+  ).toUpperCase();
+  const statusLabel = titleCase(account?.status ?? 'ACTIVE');
+  const memberSince = account?.created_at
+    ? new Date(account.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    : null;
   const isActive = (account?.status ?? 'ACTIVE').toUpperCase() === 'ACTIVE';
 
+  const openPasswordDrawer = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError(null);
+    setIsPasswordModalOpen(true);
+  };
+
+  const tabs: { value: 'overview' | 'security' | 'facility'; label: string; icon: LucideIcon }[] = [
+    { value: 'overview', label: 'Account Overview', icon: User },
+    { value: 'security', label: 'Security & Encryption', icon: ShieldCheck },
+    { value: 'facility', label: 'Linked Facility', icon: Building2 },
+  ];
+
   return (
-    <div className="ui-page space-y-3">
-      {/* ── Executive Page Header Matching HMS Admin Pattern ── */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 py-1">
-        <div className="flex flex-col min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
-              My Client Portal Account
-            </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Active Session
-            </span>
-            <Badge tone="violet">CLIENT_PORTAL</Badge>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5 font-normal leading-normal">
-            Registered credentials, facility association, and session authentication for this laboratory user.
-          </p>
-        </div>
-
-        {/* Right Header Actions */}
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              void fetchAccount();
-            }}
-            disabled={loading}
-            aria-label="Refresh"
-            title="Refresh account details"
-            className="w-7.5 h-7.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              void navigate('/client/profile');
-            }}
-            className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-          >
-            <Building2 size={13} className="text-blue-600" />
-            <span>Facility Profile</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCurrentPassword('');
-              setNewPassword('');
-              setConfirmPassword('');
-              setPasswordError(null);
-              setIsPasswordModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-          >
+    <div
+      ref={pageRef}
+      className={cx(
+        'ui-page ui-theme-teal ui-busy-host w-full space-y-3 pb-12',
+        refreshing && 'is-busy',
+      )}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing account details…" />
+      <PageHeader
+        className={cx('ui-page-head-sticky', scrolled && 'is-scrolled')}
+        icon={User}
+        title="My Client Portal Account"
+        subtitle="Registered credentials, facility association, and session authentication for this laboratory user."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                void refreshPage();
+              }}
+              disabled={loading || refreshing}
+              aria-busy={refreshing}
+              aria-label="Refresh"
+              title="Refresh account details"
+              className={headerButtonClass.icon}
+            >
+              <RefreshCw size={13} className={loading || refreshing ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void navigate('/client/profile');
+              }}
+              className={headerButtonClass.secondary}
+            >
+              <Building2 size={13} className="text-blue-600" />
+              <span>Facility Profile</span>
+            </button>
+          </>
+        }
+        primaryAction={
+          <button type="button" onClick={openPasswordDrawer} className={headerButtonClass.primary}>
             <KeyRound size={13} />
             <span>Change Password</span>
           </button>
-        </div>
-      </header>
+        }
+      />
 
-      {/* ── Executive Account Profile Summary Card with Avatar Upload Interface ── */}
-      <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-        <div className="flex items-center gap-3.5 min-w-0">
+      {/* ── Account summary card with avatar upload ── */}
+      <section className="flex flex-col justify-between gap-3.5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs md:flex-row md:items-center">
+        <div className="flex min-w-0 items-center gap-3.5">
           {/* Avatar / Photo with Hover Overlay Controls */}
-          <div className="relative group shrink-0">
+          <div className="group relative shrink-0">
             <input
               type="file"
               ref={avatarInputRef}
@@ -304,23 +416,23 @@ export default function LabAccountPage() {
               <img
                 src={customAvatar}
                 alt={account?.username ?? 'User Avatar'}
-                className="w-13 h-13 rounded-xl object-cover border border-slate-200 shadow-2xs bg-white"
+                className="h-13 w-13 rounded-xl border border-slate-200 bg-white object-cover shadow-2xs"
               />
             ) : (
-              <div className="w-13 h-13 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center text-lg font-bold select-none shadow-2xs">
+              <div className="flex h-13 w-13 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-lg font-bold text-blue-700 shadow-2xs select-none">
                 {initials}
               </div>
             )}
 
             {/* Avatar Hover / Action Button */}
-            <div className="absolute inset-0 bg-slate-900/60 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+            <div className="absolute inset-0 flex items-center justify-center gap-1 rounded-xl bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
               <button
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}
                 disabled={isUploadingAvatar}
                 title={customAvatar ? 'Change Photo' : 'Upload Photo'}
                 aria-label="Upload or Change Photo"
-                className="p-1 rounded-md bg-white text-slate-800 hover:bg-slate-100 transition-colors shadow-xs cursor-pointer"
+                className="cursor-pointer rounded-md bg-white p-1 text-slate-800 shadow-xs transition-colors hover:bg-slate-100"
               >
                 {isUploadingAvatar ? (
                   <Loader2 size={12} className="animate-spin" />
@@ -335,7 +447,7 @@ export default function LabAccountPage() {
                   disabled={isUploadingAvatar}
                   title="Remove Photo"
                   aria-label="Remove Custom Photo"
-                  className="p-1 rounded-md bg-white text-rose-600 hover:bg-rose-50 transition-colors shadow-xs cursor-pointer"
+                  className="cursor-pointer rounded-md bg-white p-1 text-rose-600 shadow-xs transition-colors hover:bg-rose-50"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -344,384 +456,304 @@ export default function LabAccountPage() {
           </div>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base leading-tight font-bold tracking-tight text-slate-900">
                 {account?.username ?? 'Laboratory User'}
               </h2>
-              <Badge tone={isActive ? 'green' : 'neutral'}>
-                <CheckCircle2 size={11} className="mr-1 inline" />
-                <span>{account?.status ?? 'ACTIVE'}</span>
-              </Badge>
+              <StatusDot active={isActive} label={statusLabel} />
               <Badge tone="blue">
                 <ShieldCheck size={11} className="mr-1 inline" />
                 <span>Verified Lab Client</span>
               </Badge>
+              <Badge mono>Client Portal</Badge>
             </div>
-            <div className="text-xs text-slate-500 mt-0.5 truncate flex items-center gap-1.5">
-              <Mail size={11} className="text-slate-400" />
-              <span>{account?.email ?? 'No email associated'}</span>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <Mail size={12} className="shrink-0 text-slate-400" />
+                <span className="truncate">{account?.email ?? 'No email associated'}</span>
+              </span>
+              {memberSince && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar size={12} className="text-slate-400" />
+                  <span>Member since {memberSince}</span>
+                </span>
+              )}
             </div>
           </div>
         </div>
 
         {/* Right Status Summary Pills */}
-        <div className="flex items-center gap-2 self-start md:self-auto shrink-0 flex-wrap">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 self-start md:self-auto">
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700">
             <Building2 size={13} className="text-blue-600" />
             <span>Facility:</span>
-            <strong className="text-slate-900 font-bold ml-0.5 truncate max-w-[140px]">
+            <strong className="ml-0.5 max-w-[140px] truncate font-bold text-slate-900">
               {account?.lab_name ?? '—'}
             </strong>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
-            <Clock size={13} className="text-violet-600" />
+          <div
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700"
+            title={formatDate(account?.last_login_at)}
+          >
+            <Clock size={13} className="text-blue-600" />
             <span>Last Login:</span>
-            <span className="text-slate-800 font-medium ml-0.5">{formatDate(account?.last_login_at)}</span>
+            <span className="ml-0.5 font-medium text-slate-800">
+              {account?.last_login_at ? timeAgo(account.last_login_at) : 'Not recorded'}
+            </span>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ── Section Navigation Tabs Matching Admin Design ── */}
-      <div className="border-b border-slate-200 flex items-center gap-1 overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={() => setActiveTab('overview')}
-          className={cx(
-            'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer shrink-0',
-            activeTab === 'overview'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-          )}
-        >
-          <User size={13} />
-          <span>Account Overview</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('security')}
-          className={cx(
-            'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer shrink-0',
-            activeTab === 'security'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-          )}
-        >
-          <ShieldCheck size={13} />
-          <span>Security & Encryption</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('facility')}
-          className={cx(
-            'inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer shrink-0',
-            activeTab === 'facility'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-          )}
-        >
-          <Building2 size={13} />
-          <span>Linked Facility</span>
-        </button>
+      {/* ── Section tabs (Web App tab style) ── */}
+      <div
+        className="ui-scroll-x flex shrink-0 gap-1 border-b border-slate-200"
+        role="tablist"
+        aria-label="Account sections"
+      >
+        {tabs.map(({ value, label, icon: Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === value}
+            onClick={() => setActiveTab(value)}
+            className={cx(
+              'ui-tap inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-xs font-semibold whitespace-nowrap transition-colors',
+              activeTab === value
+                ? 'border-blue-600 text-blue-700'
+                : 'border-transparent text-slate-500 hover:text-slate-800',
+            )}
+          >
+            <Icon size={13} />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
 
       {/* ── TAB 1: Account Overview (3 Structured Cards) ── */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {/* Card 1: User Identity & Credentials */}
-          <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
-                <div className="p-1 rounded-md bg-blue-50 text-blue-600">
-                  <User size={14} />
-                </div>
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Identity & Credentials
-                </h3>
-              </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <InfoCard
+            icon={User}
+            title="Identity & Credentials"
+            description="How you sign in to this portal."
+          >
+            <InfoRow label="Portal Username" icon={User}>
+              <span className="truncate font-semibold text-slate-900">
+                {account?.username ?? '—'}
+              </span>
+            </InfoRow>
+            <InfoRow label="Official Email" icon={Mail}>
+              {account?.email ? (
+                <a
+                  href={`mailto:${account.email}`}
+                  className="inline-flex items-center gap-1 truncate font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                >
+                  <Mail size={11} className="text-slate-400" />
+                  <span>{account.email}</span>
+                </a>
+              ) : (
+                <span className="text-slate-400 italic">Not configured</span>
+              )}
+            </InfoRow>
+            <InfoRow label="Account Status" icon={CheckCircle2}>
+              <StatusDot active={isActive} label={statusLabel} />
+            </InfoRow>
+            <InfoRow label="Password" icon={KeyRound}>
+              {account?.must_change_password ? (
+                <button
+                  type="button"
+                  onClick={openPasswordDrawer}
+                  className="inline-flex cursor-pointer items-center gap-1 font-semibold text-amber-700 hover:underline"
+                >
+                  <ShieldAlert size={12} className="text-amber-600" />
+                  <span>Temporary · change now</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                  <CheckCircle2 size={12} className="text-emerald-600" />
+                  <span>Personal password set</span>
+                </span>
+              )}
+            </InfoRow>
+          </InfoCard>
 
-              <div className="divide-y divide-slate-100 text-xs pt-1">
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Portal Username</span>
-                  <span className="text-slate-900 font-semibold text-right truncate">
-                    {account?.username ?? '—'}
-                  </span>
-                </div>
+          <InfoCard
+            icon={Building2}
+            title="Linked Facility"
+            description="The laboratory this account works for."
+          >
+            <InfoRow label="Facility Name" icon={Building2}>
+              <span className="truncate font-semibold text-slate-900">
+                {account?.lab_name ?? '—'}
+              </span>
+            </InfoRow>
+            <InfoRow label="Contact Phone" icon={Phone}>
+              {account?.lab_phone ? (
+                <a
+                  href={`tel:${account.lab_phone}`}
+                  className="inline-flex items-center gap-1 truncate font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                >
+                  <Phone size={11} className="text-slate-400" />
+                  <span>{account.lab_phone}</span>
+                </a>
+              ) : (
+                <span className="text-slate-400 italic">Not set</span>
+              )}
+            </InfoRow>
+            <InfoRow label="Facility ID" icon={Hash}>
+              {account?.lab_id ? (
+                <CopyableCode
+                  code={account.lab_id}
+                  label="facility ID"
+                  codeClassName="max-w-[150px] truncate"
+                />
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
+            </InfoRow>
+            <InfoRow label="Facility Profile" icon={ExternalLink}>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigate('/client/profile');
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+              >
+                <span>View Profile</span>
+                <ExternalLink size={10} />
+              </button>
+            </InfoRow>
+          </InfoCard>
 
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Official Email</span>
-                  <span className="font-semibold text-right truncate">
-                    {account?.email ? (
-                      <a
-                        href={`mailto:${account.email}`}
-                        className="text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
-                      >
-                        <Mail size={11} className="text-slate-400" />
-                        <span>{account.email}</span>
-                      </a>
-                    ) : (
-                      <span className="text-slate-400 italic font-normal">Not configured</span>
-                    )}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Account Status</span>
-                  <span className="text-right">
-                    <Badge tone={isActive ? 'green' : 'neutral'}>
-                      {account?.status ?? 'ACTIVE'}
-                    </Badge>
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Password Status</span>
-                  <span className="text-right">
-                    {account?.must_change_password ? (
-                      <span className="inline-flex items-center gap-1 text-amber-700 font-semibold">
-                        <ShieldAlert size={11} className="text-amber-600" />
-                        <span>Update Required</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
-                        <CheckCircle2 size={11} className="text-emerald-600" />
-                        <span>Custom Active</span>
-                      </span>
-                    )}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Linked Laboratory Facility */}
-          <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
-                <div className="p-1 rounded-md bg-emerald-50 text-emerald-600">
-                  <Building2 size={14} />
-                </div>
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Linked Facility
-                </h3>
-              </div>
-
-              <div className="divide-y divide-slate-100 text-xs pt-1">
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Facility Name</span>
-                  <span className="text-slate-900 font-semibold text-right truncate">
-                    {account?.lab_name ?? '—'}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Contact Phone</span>
-                  <span className="font-semibold text-right truncate">
-                    {account?.lab_phone ? (
-                      <a
-                        href={`tel:${account.lab_phone}`}
-                        className="text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
-                      >
-                        <Phone size={11} className="text-slate-400" />
-                        <span>{account.lab_phone}</span>
-                      </a>
-                    ) : (
-                      <span className="text-slate-400 italic font-normal">Not set</span>
-                    )}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Facility Identifier</span>
-                  <span className="text-slate-600 font-mono text-[11px] text-right truncate max-w-[160px]">
-                    {account?.lab_id ?? '—'}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Profile Management</span>
-                  <span className="text-right">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigate('/client/profile');
-                      }}
-                      className="text-blue-600 hover:text-blue-700 hover:underline font-semibold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>View Profile</span>
-                      <ExternalLink size={10} />
-                    </button>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Session & Security Details */}
-          <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
-                <div className="p-1 rounded-md bg-violet-50 text-violet-600">
-                  <Calendar size={14} />
-                </div>
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Session & Audit Log
-                </h3>
-              </div>
-
-              <div className="divide-y divide-slate-100 text-xs pt-1">
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Account Created</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {formatDate(account?.created_at)}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Last Active Login</span>
-                  <span className="text-slate-900 font-semibold text-right">
-                    {formatDate(account?.last_login_at)}
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Encryption Type</span>
-                  <span className="text-slate-800 font-semibold text-right">
-                    Argon2id + JWT Bearer
-                  </span>
-                </div>
-
-                <div className="py-2.5 flex items-start justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Protection Status</span>
-                  <span className="text-emerald-700 font-semibold text-right inline-flex items-center gap-1">
-                    <Shield size={11} className="text-emerald-600" />
-                    <span>Active Protection</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <InfoCard
+            icon={Calendar}
+            title="Session & Audit Log"
+            description="Sign-in activity and how it is protected."
+          >
+            <InfoRow label="Account Created" icon={Calendar}>
+              <WhenValue iso={account?.created_at} format={formatDate} />
+            </InfoRow>
+            <InfoRow label="Last Login" icon={Clock}>
+              <WhenValue iso={account?.last_login_at} format={formatDate} />
+            </InfoRow>
+            <InfoRow label="Sign-in Security" icon={Lock}>
+              <span className="font-semibold text-slate-800">Argon2id + JWT Bearer</span>
+            </InfoRow>
+            <InfoRow label="Protection" icon={Shield}>
+              <StatusDot active label="Protected" />
+            </InfoRow>
+          </InfoCard>
         </div>
       )}
 
       {/* ── TAB 2: Security & Encryption Management ── */}
       {activeTab === 'security' && (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <ShieldCheck size={16} className="text-blue-600" />
-                <span>Security & Authentication Management</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Protect sensitive patient referral and clinical report data by using strong passphrases and rotating passwords.
-              </p>
-            </div>
-
+        <InfoCard
+          icon={ShieldCheck}
+          title="Security & Authentication Management"
+          description="Protect sensitive patient referral and clinical report data by using strong passphrases and rotating passwords."
+          action={
             <button
               type="button"
-              onClick={() => {
-                setCurrentPassword('');
-                setNewPassword('');
-                setConfirmPassword('');
-                setPasswordError(null);
-                setIsPasswordModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+              onClick={openPasswordDrawer}
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:self-auto"
             >
               <KeyRound size={13} />
               <span>Update Password</span>
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
-              <div className="flex items-center gap-2 text-slate-800 font-bold">
-                <Lock size={14} className="text-blue-600" />
-                <span>Session Credentials Standard</span>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
+              <div className="space-y-2 rounded-lg border border-slate-200/80 bg-slate-50 p-3.5">
+                <div className="flex items-center gap-2 font-bold text-slate-800">
+                  <Lock size={14} className="text-blue-600" />
+                  <span>Session Credentials Standard</span>
+                </div>
+                <p className="leading-normal text-slate-600">
+                  This portal utilizes Argon2id password hashing alongside cryptographic JSON Web
+                  Tokens (JWT) for secure session exchange between your browser and Dr. Narendran
+                  clinical database.
+                </p>
               </div>
-              <p className="text-slate-600 leading-normal">
-                This portal utilizes Argon2id password hashing alongside cryptographic JSON Web Tokens (JWT) for secure session exchange between your browser and Dr. Narendran clinical database.
-              </p>
+
+              <div className="space-y-2 rounded-lg border border-slate-200/80 bg-slate-50 p-3.5">
+                <div className="flex items-center gap-2 font-bold text-slate-800">
+                  <Shield size={14} className="text-blue-600" />
+                  <span>Zero-Cleartext Guarantee</span>
+                </div>
+                <p className="leading-normal text-slate-600">
+                  Credentials are never stored or transmitted in plain text. Temporary passwords
+                  assigned by hospital administrators must be rotated upon first sign-in.
+                </p>
+              </div>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-emerald-50/60 border border-emerald-100 space-y-2">
-              <div className="flex items-center gap-2 text-emerald-900 font-bold">
-                <Shield size={14} className="text-emerald-600" />
-                <span>Zero-Cleartext Guarantee</span>
-              </div>
-              <p className="text-slate-600 leading-normal">
-                Credentials are never stored or transmitted in plain text. Temporary passwords assigned by hospital administrators must be rotated upon first sign-in.
-              </p>
+            <div className="flex flex-col justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 sm:flex-row sm:items-center">
+              <span>
+                Portal Session Encryption:{' '}
+                <strong className="font-bold text-slate-800">Argon2id + JWT Bearer</strong>
+              </span>
+              <Badge tone="green">
+                <Shield size={11} className="mr-1 inline" />
+                <span>Active Protection</span>
+              </Badge>
             </div>
           </div>
-
-          <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-            <span>Portal Session Encryption: <strong className="text-slate-800 font-bold">Argon2id + JWT Bearer</strong></span>
-            <span className="text-emerald-700 font-bold flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200/60 self-start sm:self-auto">
-              <Shield size={12} className="text-emerald-600" />
-              <span>Active Protection</span>
-            </span>
-          </div>
-        </div>
+        </InfoCard>
       )}
 
       {/* ── TAB 3: Linked Clinical Facility ── */}
       {activeTab === 'facility' && (
-        <div className="bg-white border border-slate-200/90 rounded-lg shadow-2xs p-4 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <Building2 size={16} className="text-blue-600" />
-                <span>Linked Clinical Diagnostic Facility</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Organization records, address coordinates, and diagnostic catalog assigned to this client account.
-              </p>
-            </div>
-
+        <InfoCard
+          icon={Building2}
+          title="Linked Clinical Diagnostic Facility"
+          description="Organization records, address coordinates, and diagnostic catalog assigned to this client account."
+          action={
             <button
               type="button"
               onClick={() => {
                 void navigate('/client/profile');
               }}
-              className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700 sm:self-auto"
             >
               <span>Manage Facility Profile</span>
               <ExternalLink size={12} />
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
-              <div className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">
+          }
+        >
+          <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
+            <div className="space-y-2 rounded-lg border border-slate-200/80 bg-slate-50 p-3.5">
+              <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
                 Facility Display Name
               </div>
-              <div className="text-sm font-bold text-slate-900">
-                {account?.lab_name ?? '—'}
-              </div>
+              <div className="text-sm font-bold text-slate-900">{account?.lab_name ?? '—'}</div>
               <div className="text-slate-500">
-                Internal Reference ID: <span className="font-mono text-slate-700 font-semibold">{account?.lab_id ?? '—'}</span>
+                Internal Reference ID:{' '}
+                <span className="font-mono font-semibold text-slate-700">
+                  {account?.lab_id ?? '—'}
+                </span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
-              <div className="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">
+            <div className="space-y-2 rounded-lg border border-slate-200/80 bg-slate-50 p-3.5">
+              <div className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
                 Registered Contact Channel
               </div>
               <div className="text-sm font-bold text-slate-900">
                 {account?.lab_phone ?? 'Phone number not recorded'}
               </div>
               <div className="text-slate-500">
-                To update operating hours or physical street address, open the Laboratory Profile editor.
+                To update operating hours or physical street address, open the Laboratory Profile
+                editor.
               </div>
             </div>
           </div>
-        </div>
+        </InfoCard>
       )}
 
-      {/* ── Change Password Slide-in Right Drawer Matching Admin UserModal Pattern ── */}
+      {/* ── Change Password drawer (Web App form-drawer pattern) ── */}
       <Modal
         open={isPasswordModalOpen}
         onClose={() => {
@@ -729,42 +761,13 @@ export default function LabAccountPage() {
         }}
         variant="drawer"
         size="md"
-        className="password-drawer-modal"
+        className="ui-form-drawer"
         title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
-                color: 'var(--color-blue-600)',
-                border: '1px solid var(--color-blue-200)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                boxShadow: '0 2px 6px color-mix(in srgb, var(--color-blue-600) 16%, transparent)',
-              }}
-            >
-              <KeyRound size={19} style={{ display: 'block', margin: 'auto' }} />
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 16.5,
-                  fontWeight: 700,
-                  color: 'var(--ui-text, #0f172a)',
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                Change Account Password
-              </div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
-                Update your client portal login credentials to keep facility records protected.
-              </div>
-            </div>
-          </div>
+          <FormDrawerTitle
+            icon={<KeyRound size={19} />}
+            title="Change Account Password"
+            subtitle="Update your client portal login credentials to keep facility records protected."
+          />
         }
       >
         <form
@@ -773,121 +776,47 @@ export default function LabAccountPage() {
             void handlePasswordSubmit(e);
           }}
           className="ui-modal-form"
-          style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
         >
-          <style>{`
-            .password-drawer-modal {
-              width: min(640px, 100vw) !important;
-              max-width: 640px !important;
-              background: #ffffff;
-              box-shadow: -12px 0 36px rgba(15, 23, 42, 0.14) !important;
-            }
-            .password-drawer-modal .ui-modal-head {
-              padding: 18px 24px;
-              background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-              border-bottom: 1px solid #f1f5f9;
-            }
-            .password-drawer-modal .ui-modal-body {
-              padding: 20px 24px;
-              background: #f8fafc;
-              display: flex;
-              flex-direction: column;
-              gap: 14px;
-              overflow-y: auto;
-            }
-            .password-section-card {
-              background: #ffffff;
-              border: 1px solid #e2e8f0;
-              border-radius: 12px;
-              padding: 18px 20px;
-              box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-              display: flex;
-              flex-direction: column;
-              gap: 14px;
-              transition: border-color 0.15s ease;
-            }
-            .password-section-card:hover {
-              border-color: #cbd5e1;
-            }
-            .password-section-header {
-              display: flex;
-              align-items: center;
-              gap: 8px;
-              padding-bottom: 8px;
-              border-bottom: 1px solid #f1f5f9;
-            }
-            .password-section-badge {
-              width: 26px;
-              height: 26px;
-              border-radius: 7px;
-              background: var(--color-blue-50);
-              color: var(--color-blue-600);
-              border: 1px solid var(--color-blue-100);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              flex-shrink: 0;
-            }
-            .password-section-tag {
-              font-size: 11px;
-              font-weight: 700;
-              text-transform: uppercase;
-              letter-spacing: 0.06em;
-              color: #334155;
-            }
-            .password-section-subtitle {
-              font-size: 11px;
-              color: #94a3b8;
-              margin-left: auto;
-            }
-          `}</style>
-
           <div className="ui-modal-body">
             {passwordError && (
-              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-start gap-2.5 text-xs">
-                <AlertCircle size={15} className="mt-0.5 shrink-0 text-rose-600" />
+              <div className="ui-alert" role="alert">
+                <AlertCircle size={15} />
                 <div className="flex-1 font-medium">{passwordError}</div>
               </div>
             )}
 
             {account?.must_change_password && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-start gap-2.5 text-xs">
-                <ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-600" />
+              <div className="ui-form-warning">
+                <ShieldAlert size={16} />
                 <div>
-                  <span className="font-bold block text-amber-900">First-Time Login Requirement</span>
-                  <span className="text-[11px] text-amber-700 leading-relaxed">
-                    You are currently authenticated using an auto-generated temporary password. Please configure a new permanent password to secure your account.
+                  <strong className="block text-amber-900">First-Time Login Requirement</strong>
+                  <span className="text-[11px] leading-relaxed">
+                    You are currently authenticated using an auto-generated temporary password.
+                    Please configure a new permanent password to secure your account.
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Section 1: Password Credentials */}
-            <div className="password-section-card">
-              <div className="password-section-header">
-                <div className="password-section-badge">
-                  <KeyRound size={14} />
-                </div>
-                <span className="password-section-tag">Password Credentials</span>
-                <span className="password-section-subtitle hidden sm:inline">
+            <FormDrawerSection
+              icon={<KeyRound size={13} />}
+              title="Password Credentials"
+              extra={
+                <span className="hidden text-[11px] text-slate-400 sm:inline">
                   Secure portal authentication
                 </span>
-              </div>
-
-              {/* Current Password (if not first-time login) */}
-              {!account?.must_change_password && (
-                <div>
-                  <label
+              }
+            >
+              <div className="ui-form-grid">
+                {/* Current Password (if not first-time login) */}
+                {!account?.must_change_password && (
+                  <FormDrawerField
+                    label="Current Password"
                     htmlFor="currentPasswordInput"
-                    className="block text-xs font-semibold text-slate-800 mb-1.5"
+                    icon={<Lock size={15} />}
+                    required
+                    full
                   >
-                    Current Password <span className="font-bold text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Lock
-                      size={14}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
                     <input
                       id="currentPasswordInput"
                       type={showCurrentPassword ? 'text' : 'password'}
@@ -895,33 +824,23 @@ export default function LabAccountPage() {
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="Enter your current account password"
-                      className="w-full h-9 pl-9 pr-9 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors shadow-2xs"
+                      className="ui-input"
+                      style={{ paddingRight: 36 }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
-                      aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
-                    >
-                      {showCurrentPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                    </button>
-                  </div>
-                </div>
-              )}
+                    {eyeToggle(
+                      showCurrentPassword,
+                      () => setShowCurrentPassword(!showCurrentPassword),
+                      showCurrentPassword ? 'Hide current password' : 'Show current password',
+                    )}
+                  </FormDrawerField>
+                )}
 
-              {/* New Password */}
-              <div>
-                <label
+                <FormDrawerField
+                  label="New Password"
                   htmlFor="newPasswordInput"
-                  className="block text-xs font-semibold text-slate-800 mb-1.5"
+                  icon={<KeyRound size={15} />}
+                  required
                 >
-                  New Password <span className="font-bold text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <KeyRound
-                    size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                  />
                   <input
                     id="newPasswordInput"
                     type={showNewPassword ? 'text' : 'password'}
@@ -930,32 +849,22 @@ export default function LabAccountPage() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Enter minimum 6 characters"
-                    className="w-full h-9 pl-9 pr-9 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors shadow-2xs"
+                    className="ui-input"
+                    style={{ paddingRight: 36 }}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
-                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
-                  >
-                    {showNewPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                </div>
-              </div>
+                  {eyeToggle(
+                    showNewPassword,
+                    () => setShowNewPassword(!showNewPassword),
+                    showNewPassword ? 'Hide new password' : 'Show new password',
+                  )}
+                </FormDrawerField>
 
-              {/* Confirm New Password */}
-              <div>
-                <label
+                <FormDrawerField
+                  label="Confirm New Password"
                   htmlFor="confirmPasswordInput"
-                  className="block text-xs font-semibold text-slate-800 mb-1.5"
+                  icon={<Lock size={15} />}
+                  required
                 >
-                  Confirm New Password <span className="font-bold text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Lock
-                    size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                  />
                   <input
                     id="confirmPasswordInput"
                     type={showConfirmPassword ? 'text' : 'password'}
@@ -964,76 +873,75 @@ export default function LabAccountPage() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter your new password"
-                    className="w-full h-9 pl-9 pr-9 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors shadow-2xs"
+                    className="ui-input"
+                    style={{ paddingRight: 36 }}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
-                    aria-label={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'}
-                  >
-                    {showConfirmPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                </div>
+                  {eyeToggle(
+                    showConfirmPassword,
+                    () => setShowConfirmPassword(!showConfirmPassword),
+                    showConfirmPassword
+                      ? 'Hide confirmation password'
+                      : 'Show confirmation password',
+                  )}
+                </FormDrawerField>
               </div>
-            </div>
+            </FormDrawerSection>
 
-            {/* Section 2: Password Security Requirements */}
-            <div className="password-section-card">
-              <div className="password-section-header">
-                <div className="password-section-badge">
-                  <ShieldCheck size={14} />
-                </div>
-                <span className="password-section-tag">Security Requirements</span>
-                <span className="password-section-subtitle hidden sm:inline">
+            <FormDrawerSection
+              icon={<ShieldCheck size={13} />}
+              title="Security Requirements"
+              extra={
+                <span className="hidden text-[11px] text-slate-400 sm:inline">
                   Password hygiene & compliance
                 </span>
-              </div>
-
+              }
+            >
               <div className="space-y-2 text-xs text-slate-600">
                 <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-1.5 shrink-0" />
-                  <span>Must be at least <strong>6 characters</strong> in length</span>
+                  <div className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                  <span>
+                    Must be at least <strong>6 characters</strong> in length
+                  </span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-1.5 shrink-0" />
+                  <div className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
                   <span>Use a combination of letters, numbers, and symbols for high security</span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-1.5 shrink-0" />
-                  <span>Do not share portal credentials or temporary passcodes with unauthorized staff</span>
+                  <div className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                  <span>
+                    Do not share portal credentials or temporary passcodes with unauthorized staff
+                  </span>
                 </div>
               </div>
-            </div>
+            </FormDrawerSection>
           </div>
 
-          {/* Docked Drawer Footer */}
           <div className="ui-modal-foot">
-            <button
-              type="button"
-              onClick={() => setIsPasswordModalOpen(false)}
-              disabled={savingPassword}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={savingPassword}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:from-blue-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {savingPassword ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>Updating Password…</span>
-                </>
-              ) : (
-                <>
-                  <Check size={14} />
-                  <span>Save New Password</span>
-                </>
-              )}
-            </button>
+            <span className="ui-form-foot-note">Fields marked * are required.</span>
+            <div className="ui-form-foot-actions">
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={() => setIsPasswordModalOpen(false)}
+                disabled={savingPassword}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="ui-btn ui-btn-primary" disabled={savingPassword}>
+                {savingPassword ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    <span>Updating Password…</span>
+                  </>
+                ) : (
+                  <>
+                    <Check size={14} aria-hidden="true" />
+                    <span>Save New Password</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>

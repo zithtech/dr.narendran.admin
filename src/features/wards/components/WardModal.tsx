@@ -11,6 +11,8 @@ import { useState } from 'react';
 
 import { FormDrawerField, FormDrawerSection } from '../../../components/ui/FormDrawerParts';
 import api from '../../../utils/api';
+import { ADMISSION_LOCATION_HINT, useAdmissionLocation } from '../admissionLocation';
+import { useAutoCode } from '../autoCode';
 import type { Ward, WardBranch, WardHospital } from '../types';
 import { useOptions } from '../useOptions';
 import { ChoiceCards, type FieldErrors, WardFormDrawer, WardSelect } from './WardUi';
@@ -25,9 +27,12 @@ export default function WardModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  // In the Admission pages the hospital and branch are the ones chosen there, and fixed.
+  const location = useAdmissionLocation();
+  const fixed = Boolean(location);
   const [chosen, setChosen] = useState({
-    hospital: ward?.hospital_id ?? '',
-    branch: ward?.branch_id ?? '',
+    hospital: ward?.hospital_id ?? location?.hospitalId ?? '',
+    branch: ward?.branch_id ?? location?.branchId ?? '',
   });
   const hospitals = useOptions<WardHospital>('rooms/hospitals');
   const hospitalOptions = hospitals.items.map((h) => ({
@@ -59,10 +64,18 @@ export default function WardModal({
 
   const [form, setForm] = useState({
     ward_name: ward?.ward_name ?? '',
-    ward_code: ward?.ward_code ?? '',
     status: ward?.status ?? 'Active',
   });
   const set = (change: Partial<typeof form>) => setForm((prev) => ({ ...prev, ...change }));
+
+  // A new ward's code follows its name, skipping the codes the branch already uses.
+  const branchWards = useOptions<Ward>(branchId ? `wards?branch_id=${branchId}` : null);
+  const auto = useAutoCode(
+    ward?.ward_code ?? null,
+    form.ward_name,
+    branchWards.items.filter((w) => w.id !== ward?.id).map((w) => w.ward_code),
+  );
+  const wardCode = auto.code;
   const hasRooms = (ward?.room_count ?? 0) > 0;
   const occupied = (ward?.occupied_beds ?? 0) > 0;
 
@@ -71,10 +84,10 @@ export default function WardModal({
     if (!hospitalId) errors.hospital = 'Please select a hospital.';
     if (!branchId) errors.branch = 'Please select a branch.';
     if (!form.ward_name.trim()) errors.ward_name = 'Ward name is required.';
-    if (!form.ward_code.trim()) errors.ward_code = 'Ward code is required.';
-    else if (!/^[A-Za-z0-9][A-Za-z0-9 _/-]*$/.test(form.ward_code.trim())) {
+    if (!wardCode.trim()) errors.ward_code = 'Ward code is required.';
+    else if (!/^[A-Za-z0-9][A-Za-z0-9 _/-]*$/.test(wardCode.trim())) {
       errors.ward_code = 'Use letters, numbers, spaces, - _ and /.';
-    }
+    } else if (auto.taken) errors.ward_code = 'Another ward in this branch has this code.';
     return errors;
   };
 
@@ -99,7 +112,7 @@ export default function WardModal({
         const body = {
           ...form,
           ward_name: form.ward_name.trim(),
-          ward_code: form.ward_code.trim(),
+          ward_code: wardCode.trim(),
           // No longer asked for; a ward keeps any description it already has.
           description: ward?.description ?? null,
           hospital_id: hospitalId,
@@ -115,7 +128,12 @@ export default function WardModal({
         <>
           <FormDrawerSection icon={<MapPin size={13} />} title="Location">
             <div className="ui-form-grid">
-              <FormDrawerField label="Hospital" required {...field('hospital')}>
+              <FormDrawerField
+                label="Hospital"
+                required
+                hint={fixed ? ADMISSION_LOCATION_HINT : undefined}
+                {...field('hospital')}
+              >
                 <WardSelect
                   id={id('hospital')}
                   label="Hospital"
@@ -125,7 +143,7 @@ export default function WardModal({
                   icon={<Building2 size={15} className="text-slate-400" />}
                   placeholder="Select hospital"
                   loading={hospitals.loading}
-                  disabled={hasRooms}
+                  disabled={hasRooms || fixed}
                   emptyText="No active hospitals."
                 />
               </FormDrawerField>
@@ -139,7 +157,7 @@ export default function WardModal({
                   icon={<Network size={15} className="text-slate-400" />}
                   placeholder={hospitalId ? 'Select branch' : 'Select a hospital first'}
                   loading={branches.loading}
-                  disabled={hasRooms || !hospitalId}
+                  disabled={hasRooms || fixed || !hospitalId}
                   emptyText="No active branches in this hospital."
                 />
               </FormDrawerField>
@@ -169,7 +187,11 @@ export default function WardModal({
                 label="Ward code"
                 required
                 icon={<Hash size={15} />}
-                hint="Unique in the branch."
+                hint={
+                  auto.own
+                    ? 'Unique in the branch.'
+                    : 'Filled in from the ward name. Type to use your own.'
+                }
                 {...field('ward_code')}
               >
                 <input
@@ -177,10 +199,10 @@ export default function WardModal({
                   className="ui-input"
                   aria-required="true"
                   aria-invalid={Boolean(field('ward_code').error)}
-                  value={form.ward_code}
+                  value={wardCode}
                   maxLength={30}
                   placeholder="e.g. GW-1"
-                  onChange={(e) => set({ ward_code: e.target.value })}
+                  onChange={(e) => auto.type(e.target.value)}
                 />
               </FormDrawerField>
             </div>

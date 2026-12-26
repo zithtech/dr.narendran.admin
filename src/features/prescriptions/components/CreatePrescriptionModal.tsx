@@ -5,7 +5,6 @@ import {
   Calendar,
   ChevronDown,
   Clock,
-  Droplet,
   Eye,
   FlaskConical,
   HeartPulse,
@@ -17,7 +16,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Stethoscope,
-  Thermometer,
   Trash2,
   User,
 } from 'lucide-react';
@@ -37,7 +35,17 @@ import {
 } from '../api/prescriptionsApi';
 import { prescriptionTemplatesApi } from '../services/prescriptionTemplatesApi';
 import type { LetterPadDataContext, PrescriptionTemplate } from '../types/template';
+import {
+  checkVitals,
+  confirmationKey,
+  EMPTY_VITALS,
+  readVitals,
+  type SavedVitals,
+  type VitalsForm,
+  writeVitals,
+} from '../utils/vitals';
 import { PrescriptionPreviewModal } from './PrescriptionPreviewModal';
+import { VitalsFields } from './VitalsFields';
 import { formatPatientDisplayName } from '../../../lib/format';
 
 interface PatientOption {
@@ -248,23 +256,18 @@ export default function CreatePrescriptionModal({
   const [markCompleted, setMarkCompleted] = useState(true);
 
   // Physical Vitals & Metrics state
-  const [patientVitals, setPatientVitals] = useState<{
-    bloodPressure: string;
-    bloodSugar: string;
-    bodyTemperature: string;
-    heightCm: string;
-    weightKg: string;
-    bloodGroup: string;
-    customVitals: Array<{ id: string; label: string; value: string }>;
-  }>({
-    bloodPressure: '',
-    bloodSugar: '',
-    bodyTemperature: '',
-    heightCm: '',
-    weightKg: '',
-    bloodGroup: '',
-    customVitals: [],
-  });
+  // The six standard vitals in form shape (see utils/vitals), plus the custom ones.
+  const [patientVitals, setPatientVitals] = useState<
+    VitalsForm & { customVitals: { id: string; label: string; value: string }[] }
+  >({ ...EMPTY_VITALS, customVitals: [] });
+  const vitalsCheck = checkVitals(patientVitals);
+  const hasUnusualVitals = Object.keys(vitalsCheck.warnings).length > 0;
+  // The vitals the user confirmed as correct; changing any of them asks again.
+  const [confirmedVitals, setConfirmedVitals] = useState<string | null>(null);
+  const vitalsConfirmed = confirmedVitals === confirmationKey(patientVitals);
+  // No BMI from a height or weight that is not a valid reading.
+  const heightInvalid = Boolean(vitalsCheck.errors.heightCm);
+  const weightInvalid = Boolean(vitalsCheck.errors.weightKg);
   const [vitalsLoading, setVitalsLoading] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   // Which action last checked the required fields: null until Save or Preview is clicked.
@@ -486,15 +489,7 @@ export default function CreatePrescriptionModal({
   // Automatically fetch and populate Physical Vitals & Metrics when a patient is selected
   useEffect(() => {
     if (!selectedPatientId) {
-      setPatientVitals({
-        bloodPressure: '',
-        bloodSugar: '',
-        bodyTemperature: '',
-        heightCm: '',
-        weightKg: '',
-        bloodGroup: '',
-        customVitals: [],
-      });
+      setPatientVitals({ ...EMPTY_VITALS, customVitals: [] });
       return;
     }
 
@@ -516,15 +511,7 @@ export default function CreatePrescriptionModal({
           value: item.value || '',
         }));
       }
-      setPatientVitals({
-        bloodPressure: initialMatch.blood_pressure || '',
-        bloodSugar: initialMatch.blood_sugar || '',
-        bodyTemperature: initialMatch.body_temperature || '',
-        heightCm: initialMatch.height_cm ? String(initialMatch.height_cm) : '',
-        weightKg: initialMatch.weight_kg ? String(initialMatch.weight_kg) : '',
-        bloodGroup: initialMatch.blood_group || '',
-        customVitals: initCustom,
-      });
+      setPatientVitals({ ...readVitals(initialMatch), customVitals: initCustom });
     }
 
     // Always fetch fresh full patient profile to get up-to-date vitals & custom metrics
@@ -554,15 +541,7 @@ export default function CreatePrescriptionModal({
             }));
           }
 
-          setPatientVitals({
-            bloodPressure: p.blood_pressure || '',
-            bloodSugar: p.blood_sugar || '',
-            bodyTemperature: p.body_temperature || '',
-            heightCm: p.height_cm ? String(p.height_cm) : '',
-            weightKg: p.weight_kg ? String(p.weight_kg) : '',
-            bloodGroup: p.blood_group || '',
-            customVitals: loadedCustom,
-          });
+          setPatientVitals({ ...readVitals(p as SavedVitals), customVitals: loadedCustom });
         }
       })
       .catch((err) => {
@@ -585,6 +564,12 @@ export default function CreatePrescriptionModal({
   // The one set of required-field rules, used both to block Save / Preview
   // and to show the inline messages. Preview needs only patient and doctor.
   const requiredFieldErrors = (scope: 'save' | 'preview') => ({
+    // Each vital's own rules (all optional); an unusual reading needs confirming to save.
+    vitals: vitalsCheck.errors,
+    vitalsConfirm:
+      scope === 'save' && hasUnusualVitals && !vitalsConfirmed
+        ? 'Confirm the readings above, or correct them, before saving.'
+        : undefined,
     patient: !selectedPatientId ? 'Please select a patient.' : undefined,
     doctor: requiresDoctor && !selectedDoctorId ? 'Please select the prescribing doctor.' : undefined,
     items: scope === 'save' && !hasPrescribedItems ? 'Add at least one medicine or lab test.' : undefined,
@@ -599,7 +584,9 @@ export default function CreatePrescriptionModal({
         : {},
   });
   const hasRequiredFieldErrors = (errors: ReturnType<typeof requiredFieldErrors>) =>
-    [errors.patient, errors.doctor, errors.items].some(Boolean) || Object.keys(errors.frequency).length > 0;
+    [errors.patient, errors.doctor, errors.items, errors.vitalsConfirm].some(Boolean) ||
+    Object.keys(errors.frequency).length > 0 ||
+    Object.keys(errors.vitals).length > 0;
   const fieldErrors: Partial<ReturnType<typeof requiredFieldErrors>> = validationScope
     ? requiredFieldErrors(validationScope)
     : {};
@@ -661,8 +648,9 @@ export default function CreatePrescriptionModal({
 
   const previewDataContext = useMemo<LetterPadDataContext>(() => {
     const doc = doctors.find((d) => d.id === selectedDoctorId);
-    const h = parseFloat(patientVitals.heightCm);
-    const w = parseFloat(patientVitals.weightKg);
+    const saved = writeVitals(patientVitals);
+    const h = heightInvalid ? NaN : parseFloat(patientVitals.heightCm);
+    const w = weightInvalid ? NaN : parseFloat(patientVitals.weightKg);
     const bmi = h > 0 && w > 0 ? (w / ((h / 100) * (h / 100))).toFixed(1) : undefined;
 
     return {
@@ -681,12 +669,12 @@ export default function CreatePrescriptionModal({
           : profileDob?.patientId === selectedPatientId
             ? profileDob.dob
             : undefined,
-        blood_pressure: patientVitals.bloodPressure || null,
-        blood_sugar: patientVitals.bloodSugar || null,
-        body_temperature: patientVitals.bodyTemperature || null,
-        height_cm: patientVitals.heightCm ? parseFloat(patientVitals.heightCm) : null,
-        weight_kg: patientVitals.weightKg ? parseFloat(patientVitals.weightKg) : null,
-        blood_group: patientVitals.bloodGroup || null,
+        blood_pressure: saved.blood_pressure ?? null,
+        blood_sugar: saved.blood_sugar ?? null,
+        body_temperature: saved.body_temperature ?? null,
+        height_cm: saved.height_cm ?? null,
+        weight_kg: saved.weight_kg ?? null,
+        blood_group: saved.blood_group ?? null,
         bmi: bmi || null,
         custom_vitals: patientVitals.customVitals.filter((v) => v.label.trim() && v.value.trim()),
       },
@@ -724,6 +712,8 @@ export default function CreatePrescriptionModal({
     selectedPatientId,
     profileDob,
     patientVitals,
+    heightInvalid,
+    weightInvalid,
     appointmentId,
     editingPrescription?.appointment_id,
     diagnosis,
@@ -1320,12 +1310,7 @@ export default function CreatePrescriptionModal({
     setLoading(true);
     try {
       const vitalsPayload = {
-        blood_pressure: patientVitals.bloodPressure.trim() || undefined,
-        blood_sugar: patientVitals.bloodSugar.trim() || undefined,
-        body_temperature: patientVitals.bodyTemperature.trim() || undefined,
-        height_cm: patientVitals.heightCm ? parseFloat(patientVitals.heightCm) : undefined,
-        weight_kg: patientVitals.weightKg ? parseFloat(patientVitals.weightKg) : undefined,
-        blood_group: patientVitals.bloodGroup.trim() || undefined,
+        ...writeVitals(patientVitals),
         custom_vitals: patientVitals.customVitals.filter(
           (v) => v.label.trim() && v.value.trim()
         ),
@@ -1931,7 +1916,7 @@ export default function CreatePrescriptionModal({
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {patientVitals.heightCm && patientVitals.weightKg && (
+                {patientVitals.heightCm && patientVitals.weightKg && !heightInvalid && !weightInvalid && (
                   (() => {
                     const h = parseFloat(patientVitals.heightCm);
                     const w = parseFloat(patientVitals.weightKg);
@@ -1981,104 +1966,16 @@ export default function CreatePrescriptionModal({
               </div>
             </div>
 
-            {/* Standard Vitals Inputs */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                gap: 12,
-              }}
-            >
-              {/* BP */}
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                  <HeartPulse size={12} style={{ color: '#dc2626' }} /> Blood Pressure (BP)
-                </label>
-                <input
-                  type="text"
-                  className="ui-input"
-                  placeholder="e.g. 120/80 mmHg"
-                  value={patientVitals.bloodPressure}
-                  onChange={(e) => setPatientVitals((prev) => ({ ...prev, bloodPressure: e.target.value }))}
-                  style={{ height: 34, fontSize: 12.5 }}
-                />
-              </div>
-
-              {/* Blood Sugar */}
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                  <Droplet size={12} style={{ color: '#d97706' }} /> Blood Sugar
-                </label>
-                <input
-                  type="text"
-                  className="ui-input"
-                  placeholder="e.g. 110 mg/dL"
-                  value={patientVitals.bloodSugar}
-                  onChange={(e) => setPatientVitals((prev) => ({ ...prev, bloodSugar: e.target.value }))}
-                  style={{ height: 34, fontSize: 12.5 }}
-                />
-              </div>
-
-              {/* Body Temperature */}
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                  <Thermometer size={12} style={{ color: '#0284c7' }} /> Body Temp
-                </label>
-                <input
-                  type="text"
-                  className="ui-input"
-                  placeholder="e.g. 98.6 °F"
-                  value={patientVitals.bodyTemperature}
-                  onChange={(e) => setPatientVitals((prev) => ({ ...prev, bodyTemperature: e.target.value }))}
-                  style={{ height: 34, fontSize: 12.5 }}
-                />
-              </div>
-
-              {/* Blood Group */}
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                  Blood Group
-                </label>
-                <input
-                  type="text"
-                  className="ui-input"
-                  placeholder="e.g. O+, A+, B+"
-                  value={patientVitals.bloodGroup}
-                  onChange={(e) => setPatientVitals((prev) => ({ ...prev, bloodGroup: e.target.value }))}
-                  style={{ height: 34, fontSize: 12.5 }}
-                />
-              </div>
-
-              {/* Height */}
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                  Height (cm)
-                </label>
-                <input
-                  type="number"
-                  className="ui-input"
-                  placeholder="e.g. 172"
-                  value={patientVitals.heightCm}
-                  onChange={(e) => setPatientVitals((prev) => ({ ...prev, heightCm: e.target.value }))}
-                  style={{ height: 34, fontSize: 12.5 }}
-                />
-              </div>
-
-              {/* Weight */}
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                  Weight (kg)
-                </label>
-                <input
-                  type="number"
-                  className="ui-input"
-                  placeholder="e.g. 68"
-                  value={patientVitals.weightKg}
-                  onChange={(e) => setPatientVitals((prev) => ({ ...prev, weightKg: e.target.value }))}
-                  style={{ height: 34, fontSize: 12.5 }}
-                />
-              </div>
-            </div>
+            {/* Standard Vitals Inputs: each with its own rules, units and messages */}
+            <VitalsFields
+              value={patientVitals}
+              onChange={(next) => setPatientVitals((prev) => ({ ...next, customVitals: prev.customVitals }))}
+              check={vitalsCheck}
+              forced={validationScope !== null}
+              confirmed={vitalsConfirmed}
+              onConfirmedChange={(on) => setConfirmedVitals(on ? confirmationKey(patientVitals) : null)}
+              confirmError={fieldErrors.vitalsConfirm}
+            />
 
             {/* Custom Vitals items */}
             {patientVitals.customVitals.length > 0 && (

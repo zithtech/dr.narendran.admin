@@ -17,6 +17,8 @@ import { useState } from 'react';
 
 import { FormDrawerField, FormDrawerSection } from '../../../components/ui/FormDrawerParts';
 import api from '../../../utils/api';
+import { ADMISSION_LOCATION_HINT, useAdmissionLocation } from '../admissionLocation';
+import { useAutoCode } from '../autoCode';
 import { type Layout, layoutsFor, pickLayout, ROOM_TYPE_RULES } from '../roomLayout';
 import {
   type Bed,
@@ -46,9 +48,12 @@ export default function RoomModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  // In the Admission pages the hospital and branch are the ones chosen there, and fixed.
+  const location = useAdmissionLocation();
+  const locationFixed = Boolean(location);
   const [chosen, setChosen] = useState({
-    hospital: room?.hospital_id ?? '',
-    branch: room?.branch_id ?? '',
+    hospital: room?.hospital_id ?? location?.hospitalId ?? '',
+    branch: room?.branch_id ?? location?.branchId ?? '',
     ward: room?.ward_id ?? '',
   });
   const hospitals = useOptions<WardHospital>('rooms/hospitals');
@@ -73,7 +78,6 @@ export default function RoomModal({
   );
   const initialType: RoomType | '' = room?.room_type ?? '';
   const [form, setForm] = useState({
-    room_number: room?.room_number ?? '',
     room_name: room?.room_name ?? '',
     room_type: initialType,
     floor: room?.floor ?? '',
@@ -94,6 +98,15 @@ export default function RoomModal({
   }
   const branchId = chosen.branch || (branchOptions.length === 1 ? branchOptions[0]!.value : '');
   const bedCount = room?.bed_count ?? 0;
+
+  // A new room's number follows its name, skipping the numbers the branch already uses.
+  const branchRooms = useOptions<Room>(branchId ? `rooms?branch_id=${branchId}` : null);
+  const auto = useAutoCode(
+    room?.room_number ?? null,
+    form.room_name,
+    branchRooms.items.filter((r) => r.id !== room?.id).map((r) => r.room_number),
+  );
+  const roomNumber = auto.code;
   const occupied = (room?.occupied_beds ?? 0) > 0;
 
   const wards = useOptions<Ward>(branchId ? `wards?branch_id=${branchId}&status=Active` : null);
@@ -173,7 +186,8 @@ export default function RoomModal({
     const errors: FieldErrors = {};
     if (!hospitalId) errors.hospital = 'Please select a hospital.';
     if (!branchId) errors.branch = 'Please select a branch.';
-    if (!form.room_number.trim()) errors.room_number = 'Room number is required.';
+    if (!roomNumber.trim()) errors.room_number = 'Room number is required.';
+    else if (auto.taken) errors.room_number = 'Another room in this branch has this number.';
     if (!wardId) errors.ward = 'Please select a ward.';
     if (!form.floor.trim()) errors.floor = 'Floor is required.';
     if (!rule) {
@@ -225,7 +239,7 @@ export default function RoomModal({
       onSubmit={async () => {
         const body = {
           ...form,
-          room_number: form.room_number.trim(),
+          room_number: roomNumber.trim(),
           floor: form.floor.trim(),
           hospital_id: hospitalId,
           branch_id: branchId,
@@ -244,7 +258,12 @@ export default function RoomModal({
         <>
           <FormDrawerSection icon={<MapPin size={13} />} title="Location">
             <div className="ui-form-grid">
-              <FormDrawerField label="Hospital" required {...field('hospital')}>
+              <FormDrawerField
+                label="Hospital"
+                required
+                hint={locationFixed ? ADMISSION_LOCATION_HINT : undefined}
+                {...field('hospital')}
+              >
                 <WardSelect
                   id={id('hospital')}
                   label="Hospital"
@@ -254,7 +273,7 @@ export default function RoomModal({
                   icon={<Building2 size={15} className="text-slate-400" />}
                   placeholder="Select hospital"
                   loading={hospitals.loading}
-                  disabled={bedCount > 0}
+                  disabled={bedCount > 0 || locationFixed}
                   emptyText="No active hospitals."
                 />
               </FormDrawerField>
@@ -268,7 +287,7 @@ export default function RoomModal({
                   icon={<Network size={15} className="text-slate-400" />}
                   placeholder={hospitalId ? 'Select branch' : 'Select a hospital first'}
                   loading={branches.loading}
-                  disabled={bedCount > 0 || !hospitalId}
+                  disabled={bedCount > 0 || locationFixed || !hospitalId}
                   emptyText="No active branches in this hospital."
                 />
               </FormDrawerField>
@@ -311,6 +330,11 @@ export default function RoomModal({
                 label="Room number"
                 required
                 icon={<Hash size={15} />}
+                hint={
+                  auto.own
+                    ? 'Unique in the branch.'
+                    : 'Filled in from the room name. Type to use your own.'
+                }
                 {...field('room_number')}
               >
                 <input
@@ -318,10 +342,10 @@ export default function RoomModal({
                   className="ui-input"
                   aria-required="true"
                   aria-invalid={Boolean(field('room_number').error)}
-                  value={form.room_number}
+                  value={roomNumber}
                   maxLength={50}
                   placeholder="e.g. 101"
-                  onChange={(e) => set({ room_number: e.target.value })}
+                  onChange={(e) => auto.type(e.target.value)}
                 />
               </FormDrawerField>
               <FormDrawerField

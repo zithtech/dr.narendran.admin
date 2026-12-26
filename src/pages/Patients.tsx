@@ -1,4 +1,5 @@
-import { HeartPulse, History, Settings } from 'lucide-react';
+import { App } from 'antd';
+import { BedDouble, HeartPulse, History, Settings } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -20,6 +21,8 @@ import { usePermission } from '../context/PermissionContext';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
+import BedBookingModal from '../features/wards/components/BedBookingModal';
+import { RowAction } from '../features/wards/components/WardUi';
 import { usePagedResource } from '../hooks/usePagedResource';
 import { ageFrom, formatPatientDisplayName, timeAgo } from '../lib/format';
 import api from '../utils/api';
@@ -51,8 +54,16 @@ const FACETS: Facet<Patient>[] = [
 ];
 
 const COLUMN_GROUPS = [
-  { id: 'patient', label: 'Patient details', description: 'Who the patient is and how to reach them.' },
-  { id: 'care', label: 'Hospital & status', description: 'Where they are registered and recent changes.' },
+  {
+    id: 'patient',
+    label: 'Patient details',
+    description: 'Who the patient is and how to reach them.',
+  },
+  {
+    id: 'care',
+    label: 'Hospital & status',
+    description: 'Where they are registered and recent changes.',
+  },
   { id: 'email', label: 'Onboarding email', description: 'Whether the welcome email went out.' },
 ];
 
@@ -61,16 +72,15 @@ export default function Patients() {
   const { canCreate, canUpdate, canManage } = usePermission();
   const isPatientManageable = canManage('PATIENTS');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const { message } = App.useApp();
+  // Bed Booking from the Patients module: the Admission wizard, with this patient chosen.
+  const [bookingFor, setBookingFor] = useState<Patient | null>(null);
+  const mayBookBed = canCreate('BED_BOOKINGS');
   const resource = usePagedResource<Patient>('patients', 'patients');
   const onboardingStatus = useOnboardingEmailStatus('patients', resource.server.refreshes);
   const { counts: emailCounts } = onboardingStatus;
   const stats = useMemo(
-    () =>
-      patientStats(
-        resource.server,
-        emailCounts,
-        new Date(resource.syncedAt ?? 0),
-      ),
+    () => patientStats(resource.server, emailCounts, new Date(resource.syncedAt ?? 0)),
     [resource.server, resource.syncedAt, emailCounts],
   );
 
@@ -227,6 +237,22 @@ export default function Patients() {
         onEdit={(p) => openEditor(p)}
         onDelete={(p) => api.delete(`patients/${p.id}`)}
         nameOf={(p) => formatPatientDisplayName(p.name, p.patient_id)}
+        {...(mayBookBed
+          ? {
+              keepDefaultActions: true,
+              rowActions: (p: Patient) =>
+                // Only active patients can be admitted.
+                p.status === 'ACTIVE' ? (
+                  <RowAction
+                    label={`Book bed for ${p.name}`}
+                    title="Book Bed"
+                    icon={BedDouble}
+                    tone="green"
+                    onClick={() => setBookingFor(p)}
+                  />
+                ) : null,
+            }
+          : {})}
         onRowClick={openDetails}
         minTableWidth={720}
         enableDesktopCardView
@@ -254,6 +280,23 @@ export default function Patients() {
           />
         )}
       />
+
+      {bookingFor && (
+        <BedBookingModal
+          booking={null}
+          patient={{
+            id: bookingFor.id,
+            name: bookingFor.name,
+            hospitalId: bookingFor.hospital_id ?? '',
+            branchId: bookingFor.branch_id,
+          }}
+          onClose={() => setBookingFor(null)}
+          onSaved={(text) => {
+            void message.success(`${text}: ${bookingFor.name}`);
+            setBookingFor(null);
+          }}
+        />
+      )}
 
       <PatientSettingsDrawer
         className="ui-theme-teal"

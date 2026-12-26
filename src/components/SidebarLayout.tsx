@@ -9,6 +9,7 @@ import { isDoctorRole, isPatientRole, usePermission } from '../context/Permissio
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
+  activeChildOf,
   buildPatientNavCategories,
   DOCTOR_OWN_DATA_SLUGS,
   filterNavigationByPermissions,
@@ -392,7 +393,9 @@ export default function SidebarLayout() {
     // If currently on a path in this category, stay on it; otherwise navigate to first module
     const hasCurrentModule = category.modules.some(
       (m) =>
-        m.path === location.pathname || m.aliases?.some((a) => a === location.pathname),
+        m.path === location.pathname ||
+        Boolean(m.aliases?.includes(location.pathname)) ||
+        Boolean(activeChildOf(m.children, location.pathname)),
     );
 
     if (!hasCurrentModule && category.modules.length > 0 && category.modules[0]) {

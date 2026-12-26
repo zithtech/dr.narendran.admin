@@ -6,7 +6,13 @@ import LabClientLayout from './components/LabClientLayout';
 import { MediaTokenGate } from './components/MediaTokenGate';
 import PatientPortalLayout from './components/PatientPortalLayout';
 import SidebarLayout from './components/SidebarLayout';
-import { HomeRoute, isDoctorRole, isPatientRole, ModuleRouteGuard } from './context/PermissionContext';
+import {
+  HomeRoute,
+  isDoctorRole,
+  isPatientRole,
+  ModuleRouteGuard,
+  OWN_ATTENDANCE_FALLBACK,
+} from './context/PermissionContext';
 import { LocationManagementPage } from './features/locations/pages/LocationManagementPage';
 import MedicalRecordsPage from './features/medical_records/pages/MedicalRecordsPage';
 import NotificationsPage from './features/notifications/pages/NotificationsPage';
@@ -24,10 +30,12 @@ import BedBookingsPage from './features/wards/pages/BedBookingsPage';
 import BedsPage from './features/wards/pages/BedsPage';
 import RoomsPage from './features/wards/pages/RoomsPage';
 import WardsPage from './features/wards/pages/WardsPage';
+import AdmissionLayout from './features/wards/admissionLocation';
 import Branches from './pages/Branches';
 import ChatPage from './pages/ChatPage';
 import LabAccountPage from './pages/client/LabAccountPage';
 import LabChangePasswordPage from './pages/client/LabChangePasswordPage';
+import LabSettingsPage from './pages/client/LabSettingsPage';
 import LabDashboardPage from './pages/client/LabDashboardPage';
 import LabProfilePage from './pages/client/LabProfilePage';
 import LabReportsPage from './pages/client/LabReportsPage';
@@ -181,6 +189,9 @@ function App() {
         <Route path="/client/login" element={<ClientLogin />} />
         <Route path="/portal/login" element={<ClientLogin />} />
         <Route path="/client-login" element={<ClientLogin />} />
+        {/* Client Portal password reset: its own pages, endpoints and emailed links */}
+        <Route path="/client/forgot-password" element={<ForgotPasswordPage portal="client" />} />
+        <Route path="/client/reset-password" element={<ResetPasswordPage portal="client" />} />
 
         {/* Dedicated Lab Client Portal Routes */}
         <Route
@@ -200,6 +211,7 @@ function App() {
           <Route path="services" element={<LabServicesPage />} />
           <Route path="account" element={<LabAccountPage />} />
           <Route path="change-password" element={<LabChangePasswordPage />} />
+          <Route path="settings" element={<LabSettingsPage />} />
         </Route>
 
         {/* Dedicated Patient Portal Routes */}
@@ -340,6 +352,8 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* One hospital and branch for all four Admission pages, chosen once. */}
+          <Route element={<AdmissionLayout />}>
           <Route
             path="/wards"
             element={
@@ -372,6 +386,16 @@ function App() {
               </ModuleRouteGuard>
             }
           />
+          {/* The same page, opened from the Patients menu. */}
+          <Route
+            path="/patients/bed-booking"
+            element={
+              <ModuleRouteGuard module="BED_BOOKINGS" title="Bed Booking">
+                <BedBookingsPage />
+              </ModuleRouteGuard>
+            }
+          />
+          </Route>
           <Route
             path="/labs"
             element={
@@ -667,7 +691,11 @@ function App() {
           <Route
             path="/doctor/attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="Doctor Attendance">
+              <ModuleRouteGuard
+                module="ATTENDANCE"
+                title="Doctor Attendance"
+                fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+              >
                 <DoctorAttendancePage />
               </ModuleRouteGuard>
             }
@@ -675,7 +703,11 @@ function App() {
           <Route
             path="/my-attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+              <ModuleRouteGuard
+                module="ATTENDANCE"
+                title="My Attendance"
+                fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+              >
                 <StaffAttendancePage />
               </ModuleRouteGuard>
             }
@@ -683,7 +715,11 @@ function App() {
           <Route
             path="/staff/attendance"
             element={
-              <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+              <ModuleRouteGuard
+                module="ATTENDANCE"
+                title="My Attendance"
+                fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+              >
                 <StaffAttendancePage />
               </ModuleRouteGuard>
             }

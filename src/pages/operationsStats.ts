@@ -21,7 +21,7 @@ import {
 import type { LabService } from '../components/LabServiceModal';
 import type { StatItem } from '../components/ui/StatStrip';
 import type { ListFigures } from '../hooks/useServerResource';
-import { filled, formatRupees } from '../lib/format';
+import { filled, formatRupees, monthKey } from '../lib/format';
 import type { ReduceSummaryStats } from '../types/inventory';
 import type { Medicine, MedicinePackage } from '../types/pharmacy';
 import { entryStats, percent, plural, readFigures } from './networkStats';
@@ -303,6 +303,34 @@ export const serviceCategory = (s: LabService) =>
   filled(s.category) ?? filled(s.service_category) ?? null;
 
 export const servicePrice = (s: LabService) => Number(s.price ?? s.service_price ?? 0) || 0;
+
+/** The figures for a page that has every service loaded (the lab's own Client Portal lists). */
+export function labServiceFigures(
+  services: (Pick<LabService, 'status' | 'created_at' | 'sample_type'> & Partial<LabService>)[],
+): ListFigures {
+  const rows = services as LabService[];
+  const prices = rows.map(servicePrice).filter((p) => p > 0);
+  const distinct = (values: (string | null | undefined)[]) =>
+    new Set(values.map((v) => v?.trim().toLowerCase()).filter(Boolean)).size;
+  const added: Record<string, number> = {};
+  const status: Record<string, number> = {};
+  for (const s of rows) {
+    const key = monthKey(s.created_at);
+    if (key) added[key] = (added[key] ?? 0) + 1;
+    status[s.status] = (status[s.status] ?? 0) + 1;
+  }
+  return {
+    overall: rows.length,
+    facetCounts: { added, status },
+    stats: {
+      categories: distinct(rows.map(serviceCategory)),
+      sampleTypes: distinct(rows.map((s) => s.sample_type)),
+      averagePrice: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0,
+      highestPrice: Math.max(0, ...prices),
+      missing: rows.filter((s) => servicePrice(s) <= 0 || !serviceCategory(s)).length,
+    },
+  };
+}
 
 export function labServiceStats(list: ListFigures, now: Date): StatItem[] {
   const { stat } = readFigures(list);

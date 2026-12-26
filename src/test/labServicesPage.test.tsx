@@ -1,5 +1,16 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../context/PermissionContext', async (original) => ({
+  ...(await original<typeof import('../context/PermissionContext')>()),
+  usePermission: () => ({
+    canCreate: () => true,
+    canRead: () => true,
+    canUpdate: () => true,
+    canDelete: () => true,
+    canManage: () => true,
+  }),
+}));
 
 import LabServices from '../pages/LabServices';
 import api from '../utils/api';
@@ -94,5 +105,49 @@ describe('Lab Services Management Table', () => {
     // Routine Diagnostic Consultation has 0 price
     expect(screen.getByText('Routine Diagnostic Consultation')).toBeInTheDocument();
     expect(screen.getByText('₹0.00')).toBeInTheDocument();
+  });
+
+  it('opens the View drawer when clicking a row or card, and opens the Edit drawer only from Edit', async () => {
+    renderWithProviders(<LabServices />);
+
+    const table = within(await screen.findByRole('table'));
+    // Clicking a cell/row (including the category or service name) opens the View drawer, not Edit.
+    fireEvent.click(table.getByText('Hematology'));
+    const viewDrawer = await screen.findByRole('dialog');
+    expect(viewDrawer).toHaveClass('profile-drawer');
+    expect(within(viewDrawer).getByText('Complete Blood Count (CBC)')).toBeInTheDocument();
+    expect(screen.queryByText(/Edit Diagnostic Service/i)).not.toBeInTheDocument();
+
+    // Clicking the service name cell switches the View drawer to that service.
+    fireEvent.click(table.getByText('Lipid Profile Screen'));
+    await waitFor(() => {
+      expect(within(screen.getByRole('dialog')).getByText('Lipid Profile Screen')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('dialog')).toHaveClass('profile-drawer');
+
+    // Close the View drawer before testing Card view and Edit action.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // Clicking the Edit button inside Actions still opens the Edit drawer.
+    fireEvent.click(table.getByRole('button', { name: 'Edit Complete Blood Count (CBC)' }));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Complete Blood Count (CBC)')).toBeInTheDocument();
+    });
+    expect(document.querySelector('.profile-drawer')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByDisplayValue('Complete Blood Count (CBC)')).not.toBeInTheDocument();
+    });
+
+    // Switching to Cards view and clicking a card opens the View drawer too.
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = await screen.findByTestId('lab-service-card-srv-1');
+    fireEvent.click(card);
+    const cardDrawer = await screen.findByRole('dialog');
+    expect(cardDrawer).toHaveClass('profile-drawer');
+    expect(within(cardDrawer).getByText('Complete Blood Count (CBC)')).toBeInTheDocument();
   });
 });

@@ -3,9 +3,11 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 
 import { CARD_SCROLL } from '../../components/ui/cardScrollLayout';
 import { WorkspaceHeader } from '../../components/ui/DataViewWorkspace';
+import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Alert, cx } from '../../components/ui/primitives';
 import { StatStrip } from '../../components/ui/StatStrip';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
@@ -123,12 +125,23 @@ export default function CalendarTab({
     void load();
   }, [load, reloadKey]);
 
+  const { refreshing, refresh: refreshCalendar } = usePageRefresh(load);
+
   const today = meta?.today;
   const compact = view === 'month';
   const colWidth = compact ? 52 : view === 'day' ? 260 : 148;
 
   return (
-    <div className={`ui-page ui-page--workspace ui-theme-teal ${CARD_SCROLL.page}`}>
+    <div
+      className={cx(
+        'ui-page ui-page--workspace ui-theme-teal',
+        CARD_SCROLL.page,
+        'ui-busy-host',
+        refreshing && 'is-busy',
+      )}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing shift calendar…" />
       <WorkspaceHeader
         title="Shift Management"
         subtitle="Each person's resolved shift per day: assigned, weekly off or unassigned."
@@ -146,12 +159,18 @@ export default function CalendarTab({
             type="button"
             className={headerButtonClass.icon}
             onClick={() => {
-              void load();
+              void refreshCalendar();
             }}
+            disabled={refreshing}
+            aria-busy={refreshing}
             aria-label="Refresh"
             title="Refresh"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+            <RefreshCw
+              size={13}
+              className={loading || refreshing ? 'animate-spin' : ''}
+              aria-hidden="true"
+            />
           </button>
         }
         primaryAction={
@@ -247,7 +266,7 @@ export default function CalendarTab({
 
       <div
         className={cx(
-          'relative max-h-[68vh] overflow-auto lg:max-h-none lg:min-h-0 lg:flex-1',
+          'relative max-h-[68vh] overflow-auto md:max-h-none md:min-h-0 md:flex-1',
           loading && 'opacity-60 transition-opacity',
         )}
         aria-busy={loading}
