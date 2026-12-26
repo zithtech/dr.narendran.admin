@@ -824,7 +824,9 @@ export function buildPatientNavCategories(options?: {
       if (!kept) return [];
       const into = patientModules.find((p) => PATIENT_GROUP_SOURCES[p.name]?.includes(mod.name));
       if (!into) return [kept];
-      joining.set(into.name, [...(joining.get(into.name) ?? []), ...(kept.children ?? [])]);
+      // Not the shortcuts: the page itself joins from its own group (Bed Booking, Admission).
+      const pages = (kept.children ?? []).filter((child) => !child.shortcut);
+      joining.set(into.name, [...(joining.get(into.name) ?? []), ...pages]);
       return [];
     });
 

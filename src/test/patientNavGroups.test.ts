@@ -78,6 +78,11 @@ describe('patient menu groups', () => {
       ['My Health', ['Medical Records', 'My Admission', 'Patient Timelines', 'Bed Booking']],
       'My Reviews',
     ]);
+    // Bed Booking once, as the Admission page and not its shortcut under Patients.
+    const health = more
+      .find((c) => c.key === 'clinical')
+      ?.modules.find((m) => m.name === 'My Health');
+    expect(health?.children?.at(-1)?.path).toBe('/bed-bookings');
     expect(menu(more, 'support')).toEqual([
       ['Help & Messages', ['Patient Support', 'Patient Chat', 'Doctor Support']],
       'Chat',
