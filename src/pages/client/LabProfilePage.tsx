@@ -71,7 +71,7 @@ import {
 } from '../../utils/emailInput';
 import { getErrorMessage } from '../../utils/errors';
 import { getUploadSizeError } from '../../utils/uploadLimits';
-import { labServiceStats } from '../operationsStats';
+import { labServiceFigures, labServiceStats } from '../operationsStats';
 
 /** A titled card (same look as the Web App's Settings sections). */
 function InfoCard({
@@ -566,11 +566,13 @@ export default function LabProfilePage() {
   const serviceStats = useMemo(
     () =>
       labServiceStats(
-        services.map((s) => ({
-          ...s,
-          created_at: s.created_at ?? '',
-          updated_at: s.updated_at ?? s.created_at ?? '',
-        })),
+        labServiceFigures(
+          services.map((s) => ({
+            ...s,
+            created_at: s.created_at ?? '',
+            updated_at: s.updated_at ?? s.created_at ?? '',
+          })),
+        ),
         new Date(servicesSyncedAt ?? 0),
       ),
     [services, servicesSyncedAt],

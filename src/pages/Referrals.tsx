@@ -17,7 +17,7 @@ import { StatusDot } from '../components/ui/primitives';
 import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatDate, formatExportDate, titleCase } from '../lib/format';
 import api from '../utils/api';
@@ -59,10 +59,10 @@ const occupationOf = (r: Referral) => [r.occupation?.trim()].find(Boolean) ?? 'H
 const genderOf = (r: Referral) => (r.gender?.trim() ? titleCase(r.gender.trim()) : 'Not given');
 
 export default function Referrals() {
-  const resource = useResource<Referral>('referrals', 'referrals');
+  const resource = usePagedResource<Referral>('referrals', 'referrals');
   const stats = useMemo(
-    () => referralStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => referralStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canCreate, canUpdate, canDelete } = usePermission();
@@ -101,12 +101,12 @@ export default function Referrals() {
         { header: 'Partner Name', value: (r) => r.name },
         { header: 'Occupation', value: (r) => r.occupation },
       ],
-      cell: (r) => (
+      cell: (r, openView) => (
         <NetworkNameCell
           name={r.name}
           sub={occupationOf(r)}
           avatarSrc={r.profile_image_url}
-          onOpen={isUpdatable ? () => openEditor(r) : undefined}
+          onOpen={openView}
         />
       ),
     },
@@ -188,16 +188,6 @@ export default function Referrals() {
         nounPlural="referrals"
         resource={resource}
         searchPlaceholder="Search name, phone, city…"
-        searchFields={(r) => [
-          r.name,
-          r.phone,
-          r.email,
-          r.occupation,
-          r.city,
-          r.state,
-          r.pincode,
-          r.gender,
-        ]}
         facets={FACETS}
         dateOf={(r) => r.created_at}
         columns={columns}
@@ -206,6 +196,7 @@ export default function Referrals() {
         onEdit={openEditor}
         {...(isDeletable ? { onDelete: deleteReferral } : {})}
         nameOf={(r) => r.name}
+        rowOpensView
         viewProfile={(r) => ({
           name: r.name,
           sub: occupationOf(r),
@@ -230,7 +221,7 @@ export default function Referrals() {
             phone={r.phone}
             email={r.email}
             helpers={helpers}
-            onOpen={isUpdatable ? () => openEditor(r) : undefined}
+            onOpen={helpers.onView}
           />
         )}
       />

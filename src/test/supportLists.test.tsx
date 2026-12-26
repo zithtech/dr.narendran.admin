@@ -5,6 +5,8 @@ import { adminSupportApi } from '../features/support/api/adminSupportApi';
 import { articleStats, NO_TICKET_COUNTS, ticketStats } from '../features/support/lib/supportStats';
 import { SupportCenterPage } from '../features/support/pages/SupportCenterPage';
 import type { SupportKnowledgeArticle, SupportTicket } from '../features/support/types/support';
+import api from '../utils/api';
+import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../features/support/api/adminSupportApi', () => ({
@@ -14,8 +16,8 @@ vi.mock('../features/support/api/adminSupportApi', () => ({
     getTickets: vi.fn(),
     getTicketDetails: vi.fn(),
     assignTicket: vi.fn(),
-    getArticles: vi.fn(),
     deleteArticle: vi.fn(),
+    updateArticle: vi.fn(),
   },
 }));
 const allowed = vi.hoisted(() => ({ update: true }));
@@ -60,16 +62,24 @@ const article = (id: string, more: Partial<SupportKnowledgeArticle>): SupportKno
   is_faq: false,
   status: 'PUBLISHED',
   helpful_count: 0,
-  not_helpful_count: 0,
+  unhelpful_count: 0,
   created_at,
   updated_at: created_at,
   ...more,
 });
 const articles = [
-  article('a', { is_faq: true, helpful_count: 3, not_helpful_count: 1, keywords: ['slots'] }),
+  article('a', { is_faq: true, helpful_count: 3, unhelpful_count: 1, keywords: ['slots'] }),
   article('b', { status: 'DRAFT' }),
   article('c', { status: 'ARCHIVED' }),
 ];
+
+type Article = (typeof articles)[number];
+const ARTICLE_TABS = {
+  FAQ: (a: Article) => a.is_faq,
+  DRAFT: (a: Article) => a.status === 'DRAFT',
+};
+const articleRequests = () =>
+  vi.mocked(api.get).mock.calls.filter(([url]) => url === 'admin/support/articles').length;
 
 /** The last request for a page of the list (the count request asks for one row). */
 const lastQuery = () =>
@@ -109,7 +119,11 @@ beforeEach(() => {
   mocked.getTickets.mockResolvedValue({ tickets: [ticket], total: 24 });
   mocked.getTicketDetails.mockReturnValue(new Promise(() => undefined));
   mocked.assignTicket.mockResolvedValue(ticket);
-  mocked.getArticles.mockResolvedValue(articles);
+  vi.spyOn(api, 'get').mockImplementation(
+    withPaging(() => Promise.resolve({ data: { articles } }), {
+      'admin/support/articles': { tabs: ARTICLE_TABS },
+    }),
+  );
   mocked.deleteArticle.mockResolvedValue({ success: true });
 });
 
@@ -155,6 +169,17 @@ describe('support tickets', () => {
     expect(mocked.getTicketDetails).not.toHaveBeenCalled();
   });
 
+  it('picks an agent from the themed menu without opening the ticket', async () => {
+    await openList();
+    const select = await screen.findByRole('combobox', { name: 'Agent for ticket DOC-1001' });
+    const trigger = select.parentElement!.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    fireEvent.click(trigger);
+    const menu = await screen.findByRole('listbox');
+    fireEvent.click(within(menu).getByRole('option', { name: /Demo Agent/ }));
+    await waitFor(() => expect(mocked.assignTicket).toHaveBeenCalledWith('t1', 'agent-1'));
+    expect(mocked.getTicketDetails).not.toHaveBeenCalled();
+  });
+
   it('shows the agent as plain text without update permission', async () => {
     allowed.update = false;
     await openList();
@@ -165,6 +190,13 @@ describe('support tickets', () => {
   it('opens the ticket drawer from the row button', async () => {
     await openList();
     fireEvent.click(screen.getByRole('button', { name: 'Open ticket DOC-1001' }));
+    await waitFor(() => expect(mocked.getTicketDetails).toHaveBeenCalledWith('t1'));
+  });
+
+  it('opens the ticket a notification links to', async () => {
+    renderWithProviders(<SupportCenterPage defaultUserType="DOCTOR" />, {
+      initialEntries: ['/doctor-support?ticketId=t1'],
+    });
     await waitFor(() => expect(mocked.getTicketDetails).toHaveBeenCalledWith('t1'));
   });
 
@@ -192,10 +224,37 @@ describe('knowledge base', () => {
     await openArticles();
     fireEvent.click(within(stat('Drafts')).getByRole('button'));
     await waitFor(() => expect(screen.queryByText('Article a')).not.toBeInTheDocument());
-    expect(screen.getByText('Article b')).toBeInTheDocument();
+    expect(await screen.findByText('Article b')).toBeInTheDocument();
     fireEvent.click(within(stat('FAQ cards')).getByRole('button'));
     expect(await screen.findByText('Article a')).toBeInTheDocument();
     expect(screen.queryByText('Article b')).not.toBeInTheDocument();
+  });
+
+  it('shows an article from its name, and leads on to the form', async () => {
+    await openArticles();
+    fireEvent.click(screen.getByText('Article a'));
+    let drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('profile-drawer');
+    expect(within(drawer).getByText('Text')).toBeInTheDocument();
+    expect(within(drawer).getByText('slots')).toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit article' }));
+
+    drawer = await screen.findByRole('dialog');
+    const title = within(drawer).getByLabelText(/^Article title/);
+    expect(title).toHaveValue('Article a');
+    fireEvent.change(title, { target: { value: ' ' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Update article' }));
+    expect(within(drawer).getByRole('alert')).toHaveTextContent('Article title is required.');
+    expect(mocked.updateArticle).not.toHaveBeenCalled();
+    fireEvent.change(title, { target: { value: 'Article z' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Update article' }));
+    await waitFor(() =>
+      expect(mocked.updateArticle).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ title: 'Article z', slug: 'article-a', keywords: ['slots'] }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('deletes an article after confirming, and reloads the list', async () => {
@@ -207,7 +266,7 @@ describe('knowledge base', () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(mocked.deleteArticle).toHaveBeenCalledWith('a'));
-    await waitFor(() => expect(mocked.getArticles).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(articleRequests()).toBe(2));
   });
 
   it('hides the edit and delete buttons without permission', async () => {
@@ -227,9 +286,14 @@ describe('support figures', () => {
   });
 
   it('counts articles and ratings', () => {
-    const items = articleStats(articles, '', vi.fn());
+    const list = figures(
+      3,
+      { tab: { FAQ: 1, PUBLISHED: 1, DRAFT: 1, ARCHIVED: 1 } },
+      { helpful: 3, notHelpful: 1 },
+    );
+    const items = articleStats(list, '', vi.fn());
     expect(items.map((i) => i.value)).toEqual([3, 1, 1, 1, 1, 3]);
     expect(items.at(-1)?.note).toBe('75% of 4 ratings');
-    expect(articleStats([], '', vi.fn()).at(-1)?.note).toBe('No ratings yet');
+    expect(articleStats(figures(0), '', vi.fn()).at(-1)?.note).toBe('No ratings yet');
   });
 });

@@ -1,4 +1,4 @@
-import { App, Drawer, Modal as AntModal, Spin } from 'antd';
+import { App, Drawer, Spin } from 'antd';
 import dayjs from 'dayjs';
 import {
   AlertCircle,
@@ -24,13 +24,14 @@ import {
   medicineName,
   SlipButton,
 } from '../components/DispenseListParts';
+import DispenseSlipDrawer from '../components/DispenseSlipDrawer';
 import { DataView } from '../components/ui/DataView';
 import { Modal } from '../components/ui/Modal';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { SearchableSelect, type SearchableSelectOption } from '../components/ui/SearchableSelect';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { useSummary } from '../hooks/useSummary';
 import type {
   DispensePayload,
@@ -60,12 +61,14 @@ interface PrescriptionSummary {
   prescription_date: string;
   diagnosis?: string | undefined;
   additional_notes?: string | undefined;
-  doctor?: {
-    id?: string | undefined;
-    name: string;
-    specialization?: string | undefined;
-    specialty?: string | undefined;
-  } | undefined;
+  doctor?:
+    | {
+        id?: string | undefined;
+        name: string;
+        specialization?: string | undefined;
+        specialty?: string | undefined;
+      }
+    | undefined;
   medicines: {
     id?: string | undefined;
     medicine_id?: string | undefined;
@@ -164,11 +167,11 @@ const DISPENSE_REASON_OPTIONS: SearchableSelectOption[] = [
 ];
 
 export default function ReduceMedicineManagement() {
-  const resource = useResource<StockHistoryItem>(
-    'inventory/dispenses?transaction_type=ALL_REDUCTIONS&limit=500',
-    'dispense ledger'
+  const resource = usePagedResource<StockHistoryItem>('inventory/dispenses', 'dispense ledger');
+  const summary = useSummary<ReduceSummaryStats>(
+    'inventory/reduce-summary',
+    resource.server.refreshes,
   );
-  const summary = useSummary<ReduceSummaryStats>('inventory/reduce-summary', resource.syncedAt);
   const { message } = App.useApp();
   const navigate = useNavigate();
   const { canUpdate } = usePermission();
@@ -387,7 +390,7 @@ export default function ReduceMedicineManagement() {
 
     if (formQuantity > selectedFormVariant.available_quantity) {
       message.error(
-        `Cannot give ${formQuantity} tablets. Only ${selectedFormVariant.available_quantity} tablets are available in inventory.`
+        `Cannot give ${formQuantity} tablets. Only ${selectedFormVariant.available_quantity} tablets are available in inventory.`,
       );
       return;
     }
@@ -419,7 +422,7 @@ export default function ReduceMedicineManagement() {
       const historyItem = res.data?.historyRecord;
 
       message.success(
-        `Successfully dispensed ${formQuantity} tablets of ${selectedFormVariant.medicine_name || 'medicine'}! Available stock reduced from ${historyItem?.quantity_before ?? selectedFormVariant.available_quantity} to ${updated?.available_quantity ?? selectedFormVariant.available_quantity - formQuantity}.`
+        `Successfully dispensed ${formQuantity} tablets of ${selectedFormVariant.medicine_name || 'medicine'}! Available stock reduced from ${historyItem?.quantity_before ?? selectedFormVariant.available_quantity} to ${updated?.available_quantity ?? selectedFormVariant.available_quantity - formQuantity}.`,
       );
 
       setIsReduceDrawerOpen(false);
@@ -447,9 +450,12 @@ export default function ReduceMedicineManagement() {
   const loadAllPrescriptions = useCallback(async (searchQuery?: string) => {
     setRxLoading(true);
     try {
-      const res = await api.get<{ data?: PrescriptionSummary[] } | PrescriptionSummary[]>('prescriptions', {
-        params: { limit: 150, search: searchQuery || undefined },
-      });
+      const res = await api.get<{ data?: PrescriptionSummary[] } | PrescriptionSummary[]>(
+        'prescriptions',
+        {
+          params: { limit: 150, search: searchQuery || undefined },
+        },
+      );
       const rawList = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
       setAllPrescriptions(rawList);
     } catch (err) {
@@ -484,16 +490,11 @@ export default function ReduceMedicineManagement() {
         allVariants.find(
           (v) =>
             v.medicine_id === m.medicine_id ||
-            v.medicine_name?.toLowerCase().trim() === m.medicine_name.toLowerCase().trim()
+            v.medicine_name?.toLowerCase().trim() === m.medicine_name.toLowerCase().trim(),
         ) || null;
 
       const qty = m.prescribed_quantity && m.prescribed_quantity > 0 ? m.prescribed_quantity : 10;
-      const unitPrice =
-        matched?.final_price ||
-        matched?.mrp ||
-        m.final_price ||
-        m.mrp ||
-        25;
+      const unitPrice = matched?.final_price || matched?.mrp || m.final_price || m.mrp || 25;
 
       return {
         medicineName: m.medicine_name,
@@ -521,7 +522,9 @@ export default function ReduceMedicineManagement() {
 
     for (const item of includedItems) {
       if (!item.matchedVariantId || !item.matchedVariant) {
-        message.error(`Please match "${item.medicineName}" to a valid inventory variant before generating the bill.`);
+        message.error(
+          `Please match "${item.medicineName}" to a valid inventory variant before generating the bill.`,
+        );
         return;
       }
       if (item.dispenseQuantity <= 0) {
@@ -530,14 +533,16 @@ export default function ReduceMedicineManagement() {
       }
       if (item.dispenseQuantity > item.matchedVariant.available_quantity) {
         message.error(
-          `Insufficient stock for "${item.medicineName}". Available: ${item.matchedVariant.available_quantity}, requested: ${item.dispenseQuantity}.`
+          `Insufficient stock for "${item.medicineName}". Available: ${item.matchedVariant.available_quantity}, requested: ${item.dispenseQuantity}.`,
         );
         return;
       }
     }
 
     const patientName = selectedRx?.patient_name || 'Patient';
-    const rxNumber = selectedRx?.prescription_number || (selectedRx ? `RX-${selectedRx.id.slice(0, 8).toUpperCase()}` : 'RX-PRES');
+    const rxNumber =
+      selectedRx?.prescription_number ||
+      (selectedRx ? `RX-${selectedRx.id.slice(0, 8).toUpperCase()}` : 'RX-PRES');
 
     const billItems: DispenseBillItem[] = includedItems.map((i) => ({
       medicineName: i.medicineName,
@@ -570,7 +575,9 @@ export default function ReduceMedicineManagement() {
 
     setGeneratedBill(bill);
     setIsPrescriptionModalOpen(false);
-    message.success('Bill generated! Please review the bill and confirm dispensing to deduct stock.');
+    message.success(
+      'Bill generated! Please review the bill and confirm dispensing to deduct stock.',
+    );
   };
 
   // Step 2: Confirm Dispensing & Deduct Stock from Inventory (Separate action from bill generation)
@@ -583,7 +590,8 @@ export default function ReduceMedicineManagement() {
         patient_id: generatedBill.patientId || undefined,
         patient_name: generatedBill.patientName,
         prescription_id: generatedBill.prescriptionId || undefined,
-        reference_number: generatedBill.referenceNumber || `RX-DISP-${Date.now().toString(36).toUpperCase()}`,
+        reference_number:
+          generatedBill.referenceNumber || `RX-DISP-${Date.now().toString(36).toUpperCase()}`,
         reason: `Prescription Dispense (${generatedBill.prescriptionNumber})`,
         items: generatedBill.items.map((i) => ({
           medicine_strength_id: i.matchedVariantId!,
@@ -606,12 +614,12 @@ export default function ReduceMedicineManagement() {
               dispensedAt: dayjs().format('DD MMM YYYY, hh:mm A'),
               referenceNumber: res.data?.referenceNumber || payload.reference_number,
             }
-          : null
+          : null,
       );
 
       void resource.refresh();
       message.success(
-        `Prescription dispensed successfully! Stock has been deducted from inventory.`
+        `Prescription dispensed successfully! Stock has been deducted from inventory.`,
       );
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to process prescription dispensing.'));
@@ -623,11 +631,6 @@ export default function ReduceMedicineManagement() {
   const handleBackToPrescription = () => {
     setGeneratedBill(null);
     setIsPrescriptionModalOpen(true);
-  };
-
-  // Print voucher
-  const handlePrintReceipt = () => {
-    window.print();
   };
 
   return (
@@ -655,38 +658,28 @@ export default function ReduceMedicineManagement() {
         nounPlural="dispense records"
         resource={resource}
         searchPlaceholder="Search medicine, patient, reference…"
-        searchFields={(m) => [
-          m.medicine_name,
-          m.generic_name,
-          m.reference_number,
-          m.reason,
-          m.notes,
-          m.performer_name,
-          m.strength,
-          m.dosage_form,
-        ]}
         facets={DISPENSE_FACETS}
         dateOf={(m) => m.created_at}
         dateLabel="Dispensed"
-        columns={dispenseColumns(setSelectedReceipt)}
+        columns={dispenseColumns}
         createLabel="Give Tablet"
         onCreate={() => handleOpenGiveTabletDrawer()}
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
         canDelete={false}
         viewProfile={(m) => ({ name: medicineName(m), sub: m.reference_number })}
-        view="drawer"
-        onRowClick={(item) => setSelectedReceipt(item)}
+        rowOpensView
         activeId={selectedReceipt?.id ?? null}
         enableDesktopCardView
         desktopViewModePlacement="header"
-        renderMobileCard={(m, h) => (
+        renderMobileCard={(m, helpers) => (
           <DispenseCard
             key={m.id}
             item={m}
             isActive={selectedReceipt?.id === m.id}
-            onOpen={() => setSelectedReceipt(m)}
-            onView={h.onView}
+            onOpen={helpers.onView}
+            onSlip={() => setSelectedReceipt(m)}
+            onView={helpers.onView}
           />
         )}
         extraActions={
@@ -734,7 +727,8 @@ export default function ReduceMedicineManagement() {
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: 'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
+                background:
+                  'linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%)',
                 color: 'var(--color-blue-600)',
                 border: '1px solid var(--color-blue-200)',
                 display: 'grid',
@@ -757,7 +751,8 @@ export default function ReduceMedicineManagement() {
                 Reduce Medicine / Give Tablet
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 1 }}>
-                Select medicine formulation, specify tablet count, and deduct directly from live inventory stock.
+                Select medicine formulation, specify tablet count, and deduct directly from live
+                inventory stock.
               </div>
             </div>
           </div>
@@ -944,7 +939,11 @@ export default function ReduceMedicineManagement() {
                   options={variantSelectOptions}
                   onChange={(val) => setFormVariantId(val)}
                   loading={variantsLoading}
-                  emptyText={variantsLoading ? 'Loading medicine formulations...' : 'No medicine formulations found'}
+                  emptyText={
+                    variantsLoading
+                      ? 'Loading medicine formulations...'
+                      : 'No medicine formulations found'
+                  }
                   width="100%"
                   menuWidth="trigger"
                   searchable={true}
@@ -957,8 +956,14 @@ export default function ReduceMedicineManagement() {
                   style={{
                     padding: '12px 14px',
                     borderRadius: 10,
-                    border: selectedFormVariant.available_quantity > 0 ? '1px solid #a7f3d0' : '1px solid #fecaca',
-                    background: selectedFormVariant.available_quantity > 0 ? 'rgba(236, 253, 245, 0.8)' : 'rgba(254, 242, 242, 0.8)',
+                    border:
+                      selectedFormVariant.available_quantity > 0
+                        ? '1px solid #a7f3d0'
+                        : '1px solid #fecaca',
+                    background:
+                      selectedFormVariant.available_quantity > 0
+                        ? 'rgba(236, 253, 245, 0.8)'
+                        : 'rgba(254, 242, 242, 0.8)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -969,7 +974,8 @@ export default function ReduceMedicineManagement() {
                       Current Inventory Stock
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                      {selectedFormVariant.strip_count} strips · {selectedFormVariant.tablets_per_strip || 10} tabs/strip
+                      {selectedFormVariant.strip_count} strips ·{' '}
+                      {selectedFormVariant.tablets_per_strip || 10} tabs/strip
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
@@ -1020,7 +1026,9 @@ export default function ReduceMedicineManagement() {
                     if (p) setFormCustomPatientName(p.name);
                   }}
                   loading={patientsLoading}
-                  emptyText={patientsLoading ? 'Loading patients...' : 'No registered patients found'}
+                  emptyText={
+                    patientsLoading ? 'Loading patients...' : 'No registered patients found'
+                  }
                   width="100%"
                   menuWidth="trigger"
                   searchable={true}
@@ -1106,7 +1114,10 @@ export default function ReduceMedicineManagement() {
                           fontSize: 12,
                           fontWeight: 600,
                           cursor: 'pointer',
-                          border: formQuantity === qty ? '1.5px solid var(--color-blue-600)' : '1px solid #e2e8f0',
+                          border:
+                            formQuantity === qty
+                              ? '1.5px solid var(--color-blue-600)'
+                              : '1px solid #e2e8f0',
                           background: formQuantity === qty ? 'var(--color-blue-50)' : '#ffffff',
                           color: formQuantity === qty ? 'var(--color-blue-700)' : '#475569',
                           transition: 'all 0.15s ease',
@@ -1158,18 +1169,20 @@ export default function ReduceMedicineManagement() {
                       <span>
                         Current: <strong>{selectedFormVariant.available_quantity}</strong>
                       </span>
-                      <span style={{ color: '#dc2626', fontWeight: 700 }}>
-                        -{formQuantity}
-                      </span>
+                      <span style={{ color: '#dc2626', fontWeight: 700 }}>-{formQuantity}</span>
                       <ArrowRight size={12} style={{ color: '#94a3b8' }} />
                     </div>
                     <div
                       style={{
                         fontWeight: 750,
-                        color: selectedFormVariant.available_quantity - formQuantity >= 0 ? '#047857' : '#dc2626',
+                        color:
+                          selectedFormVariant.available_quantity - formQuantity >= 0
+                            ? '#047857'
+                            : '#dc2626',
                       }}
                     >
-                      Remaining After: {selectedFormVariant.available_quantity - formQuantity} Tablets
+                      Remaining After: {selectedFormVariant.available_quantity - formQuantity}{' '}
+                      Tablets
                     </div>
                   </div>
                 )}
@@ -1187,7 +1200,8 @@ export default function ReduceMedicineManagement() {
                   >
                     <AlertCircle size={14} style={{ flexShrink: 0 }} />
                     <span>
-                      Cannot give more tablets than available inventory stock ({selectedFormVariant.available_quantity}).
+                      Cannot give more tablets than available inventory stock (
+                      {selectedFormVariant.available_quantity}).
                     </span>
                   </div>
                 )}
@@ -1203,7 +1217,13 @@ export default function ReduceMedicineManagement() {
                 <div className="doctor-section-tag">4. Dispense Purpose & Audit Details</div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: 12,
+                }}
+              >
                 <div>
                   <label
                     style={{
@@ -1226,7 +1246,15 @@ export default function ReduceMedicineManagement() {
                     width="100%"
                     menuWidth={360}
                     renderSelected={(opt) => (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          minWidth: 0,
+                          overflow: 'hidden',
+                        }}
+                      >
                         <span style={{ fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap' }}>
                           {opt?.label}
                         </span>
@@ -1362,22 +1390,21 @@ export default function ReduceMedicineManagement() {
           },
         }}
         title={
-          <div className="flex items-start sm:items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+          <div className="flex items-start gap-2.5 sm:items-center">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
               <FileText size={16} />
             </div>
             <div>
-              <div className="text-sm font-bold text-slate-900">
-                Dispense from Prescription
-              </div>
+              <div className="text-sm font-bold text-slate-900">Dispense from Prescription</div>
               <div className="text-[11.5px] text-slate-500">
-                Search prescription by ID (e.g. AN-CH-001), auto-match medicines, and generate an itemized bill.
+                Search prescription by ID (e.g. AN-CH-001), auto-match medicines, and generate an
+                itemized bill.
               </div>
             </div>
           </div>
         }
         footer={
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
             <div className="text-xs text-slate-500">
               {selectedRx ? (
                 <span>
@@ -1389,11 +1416,11 @@ export default function ReduceMedicineManagement() {
               )}
             </div>
 
-            <div className="flex items-center gap-2 justify-end flex-wrap">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsPrescriptionModalOpen(false)}
-                className="px-3.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[36px]"
+                className="min-h-[36px] cursor-pointer rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
@@ -1402,7 +1429,7 @@ export default function ReduceMedicineManagement() {
                 type="button"
                 disabled={rxItemsToDispense.filter((i) => i.included).length === 0}
                 onClick={handleGenerateBill}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white shadow-2xs cursor-pointer disabled:opacity-50 min-h-[36px]"
+                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
               >
                 <ClipboardCheck size={14} />
                 <span>Generate Bill</span>
@@ -1413,8 +1440,8 @@ export default function ReduceMedicineManagement() {
       >
         <div className="space-y-4">
           {/* Search using Prescription ID */}
-          <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-2xs">
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
               Search using Prescription ID
             </label>
             <SearchableSelect
@@ -1435,31 +1462,37 @@ export default function ReduceMedicineManagement() {
 
           {/* Selected Prescription & Patient Summary Badge */}
           {selectedRx && (
-            <div className="p-3.5 sm:p-4 bg-gradient-to-r from-emerald-50/90 via-blue-50/50 to-slate-50 border border-emerald-200/90 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-2xs">
+            <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/90 via-blue-50/50 to-slate-50 p-3.5 shadow-2xs sm:flex-row sm:items-center sm:gap-4 sm:p-4">
               <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-2xs">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-2xs">
                   Rx
                 </div>
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-slate-900">
                       {selectedRx.patient_name || 'Patient'}
                     </span>
-                    <span className="font-mono text-xs font-bold text-emerald-700 bg-white px-2.5 py-0.5 rounded-md border border-emerald-300">
-                      {selectedRx.prescription_number || `RX-${selectedRx.id.slice(0, 8).toUpperCase()}`}
+                    <span className="rounded-md border border-emerald-300 bg-white px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-700">
+                      {selectedRx.prescription_number ||
+                        `RX-${selectedRx.id.slice(0, 8).toUpperCase()}`}
                     </span>
                   </div>
-                  <div className="text-[11.5px] text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-slate-500">
                     {selectedRx.patient_phone && <span>📞 {selectedRx.patient_phone}</span>}
                     <span>•</span>
                     <span>👨‍⚕️ {formatDoctorDisplay(selectedRx.doctor?.name)}</span>
                     <span>•</span>
-                    <span>📅 {selectedRx.prescription_date ? dayjs(selectedRx.prescription_date).format('DD MMM YYYY') : ''}</span>
+                    <span>
+                      📅{' '}
+                      {selectedRx.prescription_date
+                        ? dayjs(selectedRx.prescription_date).format('DD MMM YYYY')
+                        : ''}
+                    </span>
                   </div>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <span className="text-xs font-semibold text-emerald-800 bg-emerald-100/90 px-3 py-1 rounded-full border border-emerald-200">
+              <div className="shrink-0 text-right">
+                <span className="rounded-full border border-emerald-200 bg-emerald-100/90 px-3 py-1 text-xs font-semibold text-emerald-800">
                   {selectedRx.medicines?.length || 0} Prescribed Items
                 </span>
               </div>
@@ -1468,27 +1501,28 @@ export default function ReduceMedicineManagement() {
 
           {/* Prescribed Medicines Matching & Pricing Table */}
           {selectedRxId && rxItemsToDispense.length > 0 && (
-            <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-2xs space-y-3">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1">
-                <label className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex flex-col items-start justify-between gap-1 sm:flex-row sm:items-center">
+                <label className="text-xs font-bold tracking-wide text-slate-800 uppercase">
                   Prescribed Tablets &amp; Inventory Match
                 </label>
                 <span className="text-xs text-slate-500">
-                  {rxItemsToDispense.filter((i) => i.included).length} of {rxItemsToDispense.length} items selected for dispensing
+                  {rxItemsToDispense.filter((i) => i.included).length} of {rxItemsToDispense.length}{' '}
+                  items selected for dispensing
                 </span>
               </div>
 
-              <div className="border border-slate-200 rounded-lg overflow-x-auto">
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full min-w-[620px] text-left text-xs">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <th className="p-2.5 text-center w-12">Give</th>
+                    <tr className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
+                      <th className="w-12 p-2.5 text-center">Give</th>
                       <th className="p-2.5">Prescribed Medicine</th>
                       <th className="p-2.5">Inventory Match</th>
                       <th className="p-2.5 text-center">Available</th>
-                      <th className="p-2.5 text-center w-24">Rate (₹)</th>
-                      <th className="p-2.5 text-center w-24">Qty Given</th>
-                      <th className="p-2.5 text-right w-24">Total (₹)</th>
+                      <th className="w-24 p-2.5 text-center">Rate (₹)</th>
+                      <th className="w-24 p-2.5 text-center">Qty Given</th>
+                      <th className="w-24 p-2.5 text-right">Total (₹)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1496,9 +1530,10 @@ export default function ReduceMedicineManagement() {
                       const hasMatch = Boolean(item.matchedVariant);
                       const hasStock = Boolean(
                         item.matchedVariant &&
-                        item.matchedVariant.available_quantity >= item.dispenseQuantity
+                        item.matchedVariant.available_quantity >= item.dispenseQuantity,
                       );
-                      const lineTotal = Math.round(item.dispenseQuantity * item.unitPrice * 100) / 100;
+                      const lineTotal =
+                        Math.round(item.dispenseQuantity * item.unitPrice * 100) / 100;
 
                       return (
                         <tr key={index} className="border-b border-slate-100 hover:bg-slate-50/50">
@@ -1521,9 +1556,7 @@ export default function ReduceMedicineManagement() {
                             />
                           </td>
                           <td className="p-2.5">
-                            <div className="font-semibold text-slate-900">
-                              {item.medicineName}
-                            </div>
+                            <div className="font-semibold text-slate-900">{item.medicineName}</div>
                             <div className="text-[11px] text-slate-500">
                               {item.strength || ''} · {item.notes}
                             </div>
@@ -1532,11 +1565,11 @@ export default function ReduceMedicineManagement() {
                             {hasMatch ? (
                               <div className="text-slate-800">
                                 {item.matchedVariant?.medicine_name} (
-                                {item.matchedVariant?.strength}{' '}
-                                {item.matchedVariant?.strength_unit})
+                                {item.matchedVariant?.strength} {item.matchedVariant?.strength_unit}
+                                )
                               </div>
                             ) : (
-                              <span className="text-red-500 text-[11px]">
+                              <span className="text-[11px] text-red-500">
                                 No matching inventory item
                               </span>
                             )}
@@ -1544,8 +1577,9 @@ export default function ReduceMedicineManagement() {
                           <td className="p-2.5 text-center">
                             {hasMatch ? (
                               <span
-                                className={`font-bold ${hasStock ? 'text-emerald-700' : 'text-red-600'
-                                  }`}
+                                className={`font-bold ${
+                                  hasStock ? 'text-emerald-700' : 'text-red-600'
+                                }`}
                               >
                                 {item.matchedVariant?.available_quantity}
                               </span>
@@ -1572,7 +1606,7 @@ export default function ReduceMedicineManagement() {
                                   setRxItemsToDispense(copy);
                                 }
                               }}
-                              className="w-16 px-1.5 py-1 rounded border border-slate-300 text-center font-bold text-xs"
+                              className="w-16 rounded border border-slate-300 px-1.5 py-1 text-center text-xs font-bold"
                             />
                           </td>
                           <td className="p-2.5 text-right">
@@ -1588,13 +1622,27 @@ export default function ReduceMedicineManagement() {
               </div>
 
               {/* Subtotal & Grand Total Summary Bar */}
-              <div className="mt-2.5 p-3 bg-slate-50 border border-slate-200 rounded-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
+              <div className="mt-2.5 flex flex-col items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:flex-row sm:items-center">
                 <div className="text-slate-600">
-                  Total Selected: <strong className="text-slate-900">{rxItemsToDispense.filter((i) => i.included).length} items</strong> (
-                  {rxItemsToDispense.filter((i) => i.included).reduce((sum, i) => sum + i.dispenseQuantity, 0)} units)
+                  Total Selected:{' '}
+                  <strong className="text-slate-900">
+                    {rxItemsToDispense.filter((i) => i.included).length} items
+                  </strong>{' '}
+                  (
+                  {rxItemsToDispense
+                    .filter((i) => i.included)
+                    .reduce((sum, i) => sum + i.dispenseQuantity, 0)}{' '}
+                  units)
                 </div>
                 <div className="text-sm font-bold text-slate-900">
-                  Grand Total: <span className="text-emerald-700 font-extrabold text-base">₹{rxItemsToDispense.filter((i) => i.included).reduce((sum, i) => sum + i.dispenseQuantity * i.unitPrice, 0).toFixed(2)}</span>
+                  Grand Total:{' '}
+                  <span className="text-base font-extrabold text-emerald-700">
+                    ₹
+                    {rxItemsToDispense
+                      .filter((i) => i.included)
+                      .reduce((sum, i) => sum + i.dispenseQuantity * i.unitPrice, 0)
+                      .toFixed(2)}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1625,19 +1673,19 @@ export default function ReduceMedicineManagement() {
           },
         }}
         title={
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pr-2 sm:pr-4 w-full">
+          <div className="flex w-full flex-col justify-between gap-2.5 pr-2 sm:flex-row sm:items-center sm:pr-4">
             <div className="flex items-center gap-2.5">
               <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-base shrink-0 shadow-2xs ${
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-bold shadow-2xs ${
                   generatedBill?.isDispensed
-                    ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                    : 'bg-amber-100 text-amber-800 border border-amber-200'
+                    ? 'border border-emerald-200 bg-emerald-100 text-emerald-700'
+                    : 'border border-amber-200 bg-amber-100 text-amber-800'
                 }`}
               >
                 ₹
               </div>
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-slate-900">
                     {generatedBill?.isDispensed
                       ? 'Pharmacy Cash Memo & Dispensation Receipt'
@@ -1645,17 +1693,19 @@ export default function ReduceMedicineManagement() {
                   </span>
                   {generatedBill && (
                     <span
-                      className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                         generatedBill.isDispensed
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                          : 'bg-amber-50 text-amber-800 border-amber-300'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                          : 'border-amber-300 bg-amber-50 text-amber-800'
                       }`}
                     >
-                      {generatedBill.isDispensed ? '✓ Dispensed & Stock Deducted' : '⏳ Step 1 of 2: Bill Generated'}
+                      {generatedBill.isDispensed
+                        ? '✓ Dispensed & Stock Deducted'
+                        : '⏳ Step 1 of 2: Bill Generated'}
                     </span>
                   )}
                 </div>
-                <div className="text-[11.5px] text-slate-500 font-mono mt-0.5">
+                <div className="mt-0.5 font-mono text-[11.5px] text-slate-500">
                   Invoice #{generatedBill?.billNumber}
                 </div>
               </div>
@@ -1664,7 +1714,7 @@ export default function ReduceMedicineManagement() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-2xs self-start sm:self-auto min-h-[32px]"
+              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 self-start rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 sm:self-auto"
             >
               <Printer size={13} />
               <span>{generatedBill?.isDispensed ? 'Print Receipt' : 'Print Draft'}</span>
@@ -1673,30 +1723,33 @@ export default function ReduceMedicineManagement() {
         }
         footer={
           generatedBill && (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="text-xs text-slate-500 flex items-center gap-1.5">
+            <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-1.5 text-xs text-slate-500">
                 {generatedBill.isDispensed ? (
                   <>
-                    <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                    <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
                     <span>
-                      Stock deducted on <strong>{generatedBill.dispensedAt}</strong> (Ref: {generatedBill.referenceNumber})
+                      Stock deducted on <strong>{generatedBill.dispensedAt}</strong> (Ref:{' '}
+                      {generatedBill.referenceNumber})
                     </span>
                   </>
                 ) : (
                   <>
-                    <AlertCircle size={14} className="text-amber-600 shrink-0" />
-                    <span>Review items below. Stock has <strong>not</strong> been deducted yet.</span>
+                    <AlertCircle size={14} className="shrink-0 text-amber-600" />
+                    <span>
+                      Review items below. Stock has <strong>not</strong> been deducted yet.
+                    </span>
                   </>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 {!generatedBill.isDispensed ? (
                   <>
                     <button
                       type="button"
                       onClick={handleBackToPrescription}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-2xs min-h-[36px]"
+                      className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
                     >
                       <ArrowLeft size={13} />
                       <span>Back to Prescription</span>
@@ -1705,10 +1758,12 @@ export default function ReduceMedicineManagement() {
                       type="button"
                       disabled={rxSubmitting}
                       onClick={handleConfirmRxDispense}
-                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white shadow-2xs cursor-pointer disabled:opacity-50 min-h-[36px]"
+                      className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
                     >
                       <ClipboardCheck size={14} />
-                      <span>{rxSubmitting ? 'Deducting Stock…' : 'Confirm Dispense & Deduct Stock'}</span>
+                      <span>
+                        {rxSubmitting ? 'Deducting Stock…' : 'Confirm Dispense & Deduct Stock'}
+                      </span>
                     </button>
                   </>
                 ) : (
@@ -1716,7 +1771,7 @@ export default function ReduceMedicineManagement() {
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-2xs min-h-[36px]"
+                      className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
                     >
                       <Printer size={13} />
                       <span>Print Receipt</span>
@@ -1724,7 +1779,7 @@ export default function ReduceMedicineManagement() {
                     <button
                       type="button"
                       onClick={() => setGeneratedBill(null)}
-                      className="px-4 py-1.5 rounded-md bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer min-h-[36px]"
+                      className="min-h-[36px] cursor-pointer rounded-md bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                     >
                       Done / Close
                     </button>
@@ -1739,30 +1794,36 @@ export default function ReduceMedicineManagement() {
           <div className="space-y-4">
             {/* Status Information Banner */}
             {!generatedBill.isDispensed ? (
-              <div className="p-3.5 bg-amber-50/90 border border-amber-200/90 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-950 shadow-2xs">
+              <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200/90 bg-amber-50/90 p-3.5 text-xs text-amber-950 shadow-2xs sm:flex-row sm:items-center">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
                     <AlertCircle size={16} />
                   </div>
                   <div>
-                    <div className="font-bold text-amber-900">Step 1 of 2 Complete (Draft Bill Preview)</div>
-                    <div className="text-amber-800 text-[11.5px] mt-0.5">
-                      Stock has <strong>not</strong> been deducted from inventory yet. Review the details below and click{' '}
-                      <strong>Confirm Dispense &amp; Deduct Stock</strong> in the bottom bar to deduct stock from pharmacy inventory.
+                    <div className="font-bold text-amber-900">
+                      Step 1 of 2 Complete (Draft Bill Preview)
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-amber-800">
+                      Stock has <strong>not</strong> been deducted from inventory yet. Review the
+                      details below and click <strong>Confirm Dispense &amp; Deduct Stock</strong>{' '}
+                      in the bottom bar to deduct stock from pharmacy inventory.
                     </div>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 bg-emerald-50/90 border border-emerald-200/90 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-emerald-950 shadow-2xs">
+              <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-emerald-200/90 bg-emerald-50/90 p-3.5 text-xs text-emerald-950 shadow-2xs sm:flex-row sm:items-center">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
                     <CheckCircle2 size={16} />
                   </div>
                   <div>
-                    <div className="font-bold text-emerald-900">Step 2 of 2 Complete · Dispensed &amp; Stock Deducted</div>
-                    <div className="text-emerald-800 text-[11.5px] mt-0.5">
-                      Medication stock was deducted on <strong>{generatedBill.dispensedAt}</strong>. Official reference ID:{' '}
+                    <div className="font-bold text-emerald-900">
+                      Step 2 of 2 Complete · Dispensed &amp; Stock Deducted
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-emerald-800">
+                      Medication stock was deducted on <strong>{generatedBill.dispensedAt}</strong>.
+                      Official reference ID:{' '}
                       <strong className="font-mono">{generatedBill.referenceNumber}</strong>.
                     </div>
                   </div>
@@ -1773,96 +1834,127 @@ export default function ReduceMedicineManagement() {
             {/* Printable Official Invoice Card */}
             <div
               id="pharmacy-bill-print-area"
-              className="p-4 sm:p-6 border border-slate-200 rounded-2xl bg-white shadow-2xs space-y-5"
+              className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-6"
             >
               {/* Hospital Clinical Header */}
-              <div className="text-center border-b border-dashed border-slate-300 pb-4">
-                <div className="inline-flex items-center justify-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full uppercase tracking-wider mb-2 border border-emerald-200">
+              <div className="border-b border-dashed border-slate-300 pb-4 text-center">
+                <div className="mb-2 inline-flex items-center justify-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold tracking-wider text-emerald-700 uppercase">
                   <Pill size={12} />
                   <span>Pharmacy Cash Memo · Medication Dispensation</span>
                 </div>
-                <div className="text-xl font-bold text-slate-900 tracking-tight">
+                <div className="text-xl font-bold tracking-tight text-slate-900">
                   Annaamalai Cancer Center
                 </div>
-                <div className="text-xs font-semibold text-slate-600 mt-0.5">
+                <div className="mt-0.5 text-xs font-semibold text-slate-600">
                   Department of Pharmacy &amp; Clinical Medication Dispensation
                 </div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  No. 18, Kottivakkam Kuppam Rd, Thiruvanmiyur, Chennai, Tamil Nadu - 600 041 · Ph: +91 84380 56883 · GSTIN: 33AAAAA0000A1Z5
+                <div className="mt-1 text-[11px] text-slate-400">
+                  No. 18, Kottivakkam Kuppam Rd, Thiruvanmiyur, Chennai, Tamil Nadu - 600 041 · Ph:
+                  +91 84380 56883 · GSTIN: 33AAAAA0000A1Z5
                 </div>
               </div>
 
               {/* Invoice Meta Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3 text-xs bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/70">
+              <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/80 p-3.5 text-xs sm:grid-cols-2 sm:gap-3 md:grid-cols-4">
                 <div>
-                  <span className="text-[11px] text-slate-500 block uppercase font-medium">Bill Number</span>
-                  <strong className="text-slate-900 font-mono text-[12.5px]">{generatedBill.billNumber}</strong>
+                  <span className="block text-[11px] font-medium text-slate-500 uppercase">
+                    Bill Number
+                  </span>
+                  <strong className="font-mono text-[12.5px] text-slate-900">
+                    {generatedBill.billNumber}
+                  </strong>
                 </div>
                 <div>
-                  <span className="text-[11px] text-slate-500 block uppercase font-medium">Date &amp; Time</span>
+                  <span className="block text-[11px] font-medium text-slate-500 uppercase">
+                    Date &amp; Time
+                  </span>
                   <strong className="text-slate-900">{generatedBill.billDate}</strong>
                 </div>
                 <div>
-                  <span className="text-[11px] text-slate-500 block uppercase font-medium">Prescription ID</span>
-                  <span className="inline-block font-mono font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded text-[11px] border border-emerald-300 mt-0.5">
+                  <span className="block text-[11px] font-medium text-slate-500 uppercase">
+                    Prescription ID
+                  </span>
+                  <span className="mt-0.5 inline-block rounded border border-emerald-300 bg-emerald-100/90 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800">
                     {generatedBill.prescriptionNumber}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[11px] text-slate-500 block uppercase font-medium">Prescribing Doctor</span>
-                  <strong className="text-slate-900">{formatDoctorDisplay(generatedBill.doctorName)}</strong>
+                  <span className="block text-[11px] font-medium text-slate-500 uppercase">
+                    Prescribing Doctor
+                  </span>
+                  <strong className="text-slate-900">
+                    {formatDoctorDisplay(generatedBill.doctorName)}
+                  </strong>
                 </div>
-                <div className="col-span-1 sm:col-span-2 md:col-span-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 border-t border-slate-200 pt-2.5 mt-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[11px] text-slate-500 uppercase font-medium">Patient:</span>
-                    <strong className="text-slate-900 text-[13px]">{generatedBill.patientName}</strong>
+                <div className="col-span-1 mt-1 flex flex-col items-start justify-between gap-1.5 border-t border-slate-200 pt-2.5 sm:col-span-2 sm:flex-row sm:items-center md:col-span-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-medium text-slate-500 uppercase">
+                      Patient:
+                    </span>
+                    <strong className="text-[13px] text-slate-900">
+                      {generatedBill.patientName}
+                    </strong>
                     {generatedBill.patientId && (
-                      <span className="text-[10.5px] text-slate-400 font-mono">({generatedBill.patientId.slice(0, 8)})</span>
+                      <span className="font-mono text-[10.5px] text-slate-400">
+                        ({generatedBill.patientId.slice(0, 8)})
+                      </span>
                     )}
                   </div>
                   {generatedBill.patientPhone && (
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-slate-500 uppercase font-medium">Phone:</span>
-                      <strong className="text-slate-900 font-mono">{generatedBill.patientPhone}</strong>
+                      <span className="text-[11px] font-medium text-slate-500 uppercase">
+                        Phone:
+                      </span>
+                      <strong className="font-mono text-slate-900">
+                        {generatedBill.patientPhone}
+                      </strong>
                     </div>
                   )}
                 </div>
               </div>
 
               {/* Itemized Table */}
-              <div className="border border-slate-200 rounded-xl overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full min-w-[540px] text-left text-xs">
                   <thead>
-                    <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[11px]">
-                      <th className="py-2.5 px-3 w-10 text-center">#</th>
-                      <th className="py-2.5 px-3">Item Description &amp; Formulation</th>
-                      <th className="py-2.5 px-3 text-center w-24">Qty Given</th>
-                      <th className="py-2.5 px-3 text-right w-24">Rate (₹)</th>
-                      <th className="py-2.5 px-3 text-right w-28">Amount (₹)</th>
+                    <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-bold tracking-wider text-slate-600 uppercase">
+                      <th className="w-10 px-3 py-2.5 text-center">#</th>
+                      <th className="px-3 py-2.5">Item Description &amp; Formulation</th>
+                      <th className="w-24 px-3 py-2.5 text-center">Qty Given</th>
+                      <th className="w-24 px-3 py-2.5 text-right">Rate (₹)</th>
+                      <th className="w-28 px-3 py-2.5 text-right">Amount (₹)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {generatedBill.items.map((item, idx) => (
                       <tr key={idx} className="hover:bg-slate-50/40">
-                        <td className="py-2.5 px-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                        <td className="py-2.5 px-3">
-                          <div className="font-bold text-slate-900 text-[12.5px]">{item.medicineName}</div>
+                        <td className="px-3 py-2.5 text-center font-mono text-slate-400">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="text-[12.5px] font-bold text-slate-900">
+                            {item.medicineName}
+                          </div>
                           {item.strength && (
-                            <div className="text-[11px] text-slate-500 font-medium">{item.strength}</div>
+                            <div className="text-[11px] font-medium text-slate-500">
+                              {item.strength}
+                            </div>
                           )}
                           {item.notes && (
-                            <div className="text-[10.5px] text-slate-400 italic mt-0.5">{item.notes}</div>
+                            <div className="mt-0.5 text-[10.5px] text-slate-400 italic">
+                              {item.notes}
+                            </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold text-xs">
+                        <td className="px-3 py-2.5 text-center">
+                          <span className="inline-block rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-800">
                             {item.quantity}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-600 font-medium">
+                        <td className="px-3 py-2.5 text-right font-medium text-slate-600">
                           ₹{item.unitPrice.toFixed(2)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-bold text-slate-900 text-[12.5px]">
+                        <td className="px-3 py-2.5 text-right text-[12.5px] font-bold text-slate-900">
                           ₹{item.totalPrice.toFixed(2)}
                         </td>
                       </tr>
@@ -1874,36 +1966,45 @@ export default function ReduceMedicineManagement() {
               {/* Financial Summary */}
               <div className="border-t-2 border-slate-200 pt-3">
                 <div className="flex justify-end">
-                  <div className="w-full sm:w-72 space-y-2 text-xs">
+                  <div className="w-full space-y-2 text-xs sm:w-72">
                     <div className="flex justify-between text-slate-600">
                       <span>Subtotal:</span>
-                      <span className="font-semibold text-slate-900">₹{generatedBill.subtotal.toFixed(2)}</span>
+                      <span className="font-semibold text-slate-900">
+                        ₹{generatedBill.subtotal.toFixed(2)}
+                      </span>
                     </div>
                     <div className="flex justify-between text-slate-600">
                       <span>GST / Taxes:</span>
                       <span className="font-semibold text-slate-900">
-                        ₹{generatedBill.tax.toFixed(2)} <span className="text-[10px] text-slate-400 font-normal">(Exempted)</span>
+                        ₹{generatedBill.tax.toFixed(2)}{' '}
+                        <span className="text-[10px] font-normal text-slate-400">(Exempted)</span>
                       </span>
                     </div>
-                    <div className="flex justify-between items-center text-sm font-bold text-slate-900 border-t-2 border-slate-200 pt-2 bg-emerald-50/50 p-2 rounded-lg">
+                    <div className="flex items-center justify-between rounded-lg border-t-2 border-slate-200 bg-emerald-50/50 p-2 pt-2 text-sm font-bold text-slate-900">
                       <span>Net Amount Payable:</span>
-                      <span className="text-emerald-700 font-extrabold text-lg">₹{generatedBill.grandTotal.toFixed(2)}</span>
+                      <span className="text-lg font-extrabold text-emerald-700">
+                        ₹{generatedBill.grandTotal.toFixed(2)}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Signatures & Certification */}
-              <div className="pt-6 border-t border-dashed border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 text-[11px] text-slate-500">
+              <div className="flex flex-col items-start justify-between gap-3 border-t border-dashed border-slate-200 pt-6 text-[11px] text-slate-500 sm:flex-row sm:items-end">
                 <div>
                   <div className="font-semibold text-slate-800">Thank you! Get well soon.</div>
-                  <div className="text-[10.5px] text-slate-400 mt-0.5">Computer-generated tax receipt. Valid without signature.</div>
+                  <div className="mt-0.5 text-[10.5px] text-slate-400">
+                    Computer-generated tax receipt. Valid without signature.
+                  </div>
                 </div>
                 <div className="text-left sm:text-right">
-                  <div className="w-40 border-b border-slate-300 pb-1 mb-1 font-semibold text-slate-700 text-center">
+                  <div className="mb-1 w-40 border-b border-slate-300 pb-1 text-center font-semibold text-slate-700">
                     Authorized Pharmacist
                   </div>
-                  <div className="text-[10px] text-slate-400 text-center">Annaamalai Pharmacy Seal</div>
+                  <div className="text-center text-[10px] text-slate-400">
+                    Annaamalai Pharmacy Seal
+                  </div>
                 </div>
               </div>
             </div>
@@ -1911,101 +2012,8 @@ export default function ReduceMedicineManagement() {
         )}
       </Drawer>
 
-      {/* ── MODAL 3: PRINTABLE DISPENSE RECEIPT / SLIP ── */}
       {selectedReceipt && (
-        <AntModal
-          open={Boolean(selectedReceipt)}
-          onCancel={() => setSelectedReceipt(null)}
-          footer={null}
-          width="min(520px, calc(100vw - 24px))"
-          title={
-            <div className="flex items-center justify-between gap-2 pr-4 sm:pr-6 flex-wrap">
-              <span className="text-sm font-bold text-slate-900">Dispense Receipt Voucher</span>
-              <button
-                type="button"
-                onClick={handlePrintReceipt}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer min-h-[30px]"
-              >
-                <Printer size={12} />
-                <span>Print Voucher</span>
-              </button>
-            </div>
-          }
-        >
-          <div
-            id="dispense-voucher-print-area"
-            className="p-4 border border-slate-200 rounded-lg bg-white mt-3 space-y-3"
-          >
-            {/* Header */}
-            <div className="text-center border-b border-dashed border-slate-300 pb-3">
-              <div className="text-base font-bold text-slate-900">Dr. Narendran Medical Center</div>
-              <div className="text-xs text-slate-500">Pharmacy & Medicine Dispensing Unit</div>
-              <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                Voucher Ref: #{selectedReceipt.reference_number || selectedReceipt.id.slice(0, 8)}
-              </div>
-            </div>
-
-            {/* Meta */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-b border-dashed border-slate-300 pb-3">
-              <div>
-                <span className="text-slate-500">Date & Time: </span>
-                <strong className="text-slate-900">
-                  {dayjs(selectedReceipt.created_at).format('DD/MM/YYYY, hh:mm A')}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Dispensed By: </span>
-                <strong className="text-slate-900">
-                  {selectedReceipt.performer_name || 'Pharmacist'}
-                </strong>
-              </div>
-              <div className="col-span-1 sm:col-span-2">
-                <span className="text-slate-500">Recipient / Reason: </span>
-                <strong className="text-slate-900">
-                  {selectedReceipt.reason || 'Dispensed to Patient'}
-                </strong>
-              </div>
-            </div>
-
-            {/* Medicine item */}
-            <div className="py-1">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                Medicine Issued
-              </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    {selectedReceipt.medicine_name || 'Prescribed Medicine'}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {selectedReceipt.strength} {selectedReceipt.strength_unit} (
-                    {selectedReceipt.dosage_form || 'Tablet'})
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-sm font-bold text-red-600">
-                    -{Math.abs(selectedReceipt.quantity_change)} Units
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    Stock Balance: {selectedReceipt.quantity_after}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {selectedReceipt.notes && (
-              <div className="text-xs text-slate-600 p-2 bg-slate-50 rounded">
-                <strong>Instructions: </strong> {selectedReceipt.notes}
-              </div>
-            )}
-
-            {/* Signature Area */}
-            <div className="flex justify-between pt-6 border-t border-slate-100 text-[11px] text-slate-400">
-              <div>Pharmacist Signature</div>
-              <div>Recipient Signature</div>
-            </div>
-          </div>
-        </AntModal>
+        <DispenseSlipDrawer item={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
       )}
     </>
   );

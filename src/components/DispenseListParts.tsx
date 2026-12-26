@@ -63,16 +63,17 @@ export function getPatientName(m: StockHistoryItem): string {
   return 'Clinical / OP Recipient';
 }
 
-export const medicineName = (m: StockHistoryItem) => filled(m.medicine_name) ?? 'Prescribed Medicine';
+export const medicineName = (m: StockHistoryItem) =>
+  filled(m.medicine_name) ?? 'Prescribed Medicine';
 
-const formulation = (m: StockHistoryItem) =>
+export const formulation = (m: StockHistoryItem) =>
   [[m.strength, m.strength_unit].filter(Boolean).join(' '), filled(m.dosage_form) ?? 'Tablet']
     .filter(Boolean)
     .join(' · ');
 
 const performerOf = (m: StockHistoryItem) => filled(m.performer_name) ?? 'Staff User';
 
-const reasonOf = (m: StockHistoryItem) => filled(m.reason) ?? 'Dispensed to Patient';
+export const reasonOf = (m: StockHistoryItem) => filled(m.reason) ?? 'Dispensed to Patient';
 
 /** Reference number and notes; the note that only repeats the patient is left out. */
 const referenceOf = (m: StockHistoryItem) =>
@@ -92,9 +93,7 @@ const QuantityBadge = ({ item: m }: { item: StockHistoryItem }) => (
   </Badge>
 );
 
-export const dispenseColumns = (
-  openSlip: (m: StockHistoryItem) => void,
-): Column<StockHistoryItem>[] => [
+export const dispenseColumns: Column<StockHistoryItem>[] = [
   {
     id: 'medicine',
     header: 'Medicine',
@@ -107,8 +106,8 @@ export const dispenseColumns = (
       { header: 'Dosage Form', value: (m) => m.dosage_form },
       { header: 'Generic Name', value: (m) => m.generic_name },
     ],
-    cell: (m) => (
-      <NetworkNameCell name={medicineName(m)} sub={formulation(m)} onOpen={() => openSlip(m)} />
+    cell: (m, openView) => (
+      <NetworkNameCell name={medicineName(m)} sub={formulation(m)} onOpen={openView} />
     ),
   },
   {
@@ -209,12 +208,14 @@ export function DispenseCard({
   isActive,
   onOpen,
   onView,
+  onSlip,
 }: {
   item: StockHistoryItem;
   isActive: boolean;
   onOpen: () => void;
   /** Opens the record's view drawer, as the View button of its row does. */
   onView?: (() => void) | undefined;
+  onSlip: () => void;
 }) {
   return (
     <RecordCard
@@ -232,10 +233,8 @@ export function DispenseCard({
       footer={dayjs(m.created_at).format('DD MMM YYYY, hh:mm A')}
       actions={
         <>
-          <SlipButton item={m} onOpen={onOpen} />
-          {onView && (
-            <RecordAction icon={Eye} label={`View ${medicineName(m)}`} onClick={onView} />
-          )}
+          <SlipButton item={m} onOpen={onSlip} />
+          {onView && <RecordAction icon={Eye} label={`View ${medicineName(m)}`} onClick={onView} />}
         </>
       }
       isActive={isActive}

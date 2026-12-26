@@ -5,18 +5,20 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import api from '../utils/api';
 import { clearMediaTokens } from '../utils/mediaAuth';
-import { isPatientRole, usePermission } from '../context/PermissionContext';
+import { isDoctorRole, isPatientRole, usePermission } from '../context/PermissionContext';
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import {
   activeChildOf,
   buildPatientNavCategories,
+  DOCTOR_OWN_DATA_SLUGS,
   filterNavigationByPermissions,
   findActiveNavigation,
   NAVIGATION_CATEGORIES,
   type NavCategory,
   type NavModule,
   removeHiddenModules,
+  withDoctorOwnPages,
 } from './navigation/navigationConfig';
 import { SubNavbar } from './navigation/SubNavbar';
 import { useChatUnreadCount } from '../features/chat/hooks/useChatUnreadCount';
@@ -57,6 +59,7 @@ export default function SidebarLayout() {
   const { canView, isSystemAdmin, permissions, explicitSlugs, roleName } = usePermission();
   const currentRole = roleName || localStorage.getItem('adminRole') || 'System Administrator';
   const isPatient = isPatientRole(currentRole);
+  const isDoctor = isDoctorRole(currentRole);
 
   const userInitials = useMemo(() => {
     const parts = (currentUsername || 'SA')
@@ -231,8 +234,10 @@ export default function SidebarLayout() {
         ? buildPatientNavCategories({
             showAvailabilityPage: explicitSlugs.includes('AVAILABILITY'),
           })
-        : NAVIGATION_CATEGORIES,
-    [isPatient, explicitSlugs],
+        : isDoctor
+          ? withDoctorOwnPages(NAVIGATION_CATEGORIES)
+          : NAVIGATION_CATEGORIES,
+    [isPatient, isDoctor, explicitSlugs],
   );
 
   // Filtered categories based on RBAC permissions
@@ -243,7 +248,8 @@ export default function SidebarLayout() {
         allowedSlugs,
         isSystemAdmin,
         deniedSlugs,
-        canView,
+        // A doctor's own pages need no module permission.
+        (slug) => DOCTOR_OWN_DATA_SLUGS.has(slug) || canView(slug),
       ),
     [navSourceCategories, allowedSlugs, isSystemAdmin, deniedSlugs, canView],
   );

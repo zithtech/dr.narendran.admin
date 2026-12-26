@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReferralModal, { type Referral } from '../components/ReferralModal';
 import Referrals from '../pages/Referrals';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -137,14 +138,17 @@ describe('ReferralModal & Referrals Page', () => {
 
   describe('Referrals Page with DataView', () => {
     it('fetches and displays referrals using DataView', async () => {
-      vi.mocked(api.get).mockResolvedValue({
+      vi.mocked(api.get).mockImplementation(withPaging(() => Promise.resolve({
         data: [mockReferral],
-      });
+      })));
 
       renderWithProviders(<Referrals />);
 
       await waitFor(() => {
-        expect(api.get).toHaveBeenCalledWith('referrals');
+        expect(api.get).toHaveBeenCalledWith(
+          'referrals',
+          expect.objectContaining({ params: expect.objectContaining({ paged: 'true' }) }),
+        );
       });
 
       // Confirm referral partner appears in DataView

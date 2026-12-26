@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Doctor } from '../components/DoctorModal';
 import Doctors from '../pages/Doctors';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -40,7 +41,7 @@ describe('Doctors Page Actions', () => {
   });
 
   it('renders schedule icon with no text, edit icon, and delete icon in actions', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [mockDoctor] });
+    vi.mocked(api.get).mockImplementation(withPaging(() => Promise.resolve({ data: [mockDoctor] })));
 
     renderWithProviders(<Doctors />);
 
@@ -74,7 +75,7 @@ describe('Doctors Page Actions', () => {
       { ...mockDoctor, doctor_code: 'DOC_001' },
       { ...mockDoctor, id: 'doc-002', name: 'Dr. Second', status: 'INACTIVE', user_account_id: 'u1' },
     ];
-    vi.mocked(api.get).mockImplementation((url: string) =>
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) =>
       Promise.resolve({
         data:
           url === 'doctors'
@@ -85,8 +86,7 @@ describe('Doctors Page Actions', () => {
                   { entityId: 'doc-002', status: 'FAILED' },
                 ]
               : [],
-      }),
-    );
+      }), { doctors: { stats: { hospitals: 1, withAccount: 1 } } }));
 
     renderWithProviders(<Doctors />);
 

@@ -6903,6 +6903,242 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   background: #b91c1c;
 }
 
+/* Delete and other confirm popups (ConfirmDialog in Modal.tsx). */
+.ui-modal.ui-confirm {
+  max-width: 440px;
+}
+
+.ui-confirm .ui-modal-head {
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom-color: #f1f5f9;
+}
+
+.ui-confirm .ui-modal-body {
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.ui-confirm-message {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.ui-confirm-message p {
+  margin: 0;
+}
+
+.ui-confirm-message :is(strong, b) {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.ui-confirm-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid #fee2e2;
+  border-radius: 8px;
+  background: #fef2f2;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b91c1c;
+}
+
+.ui-confirm-warning svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.ui-confirm .ui-modal-foot {
+  gap: 10px;
+  padding: 14px 20px;
+  border-top-color: #e2e8f0;
+  background: #ffffff;
+}
+
+.ui-confirm .ui-modal-foot .ui-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* The slip of one dispense (DispenseSlipDrawer.tsx). */
+.dispense-voucher {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.02);
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.dispense-voucher :is(strong, dd) {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dispense-voucher-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed #cbd5e1;
+  font-size: 12px;
+  text-align: center;
+  color: #64748b;
+}
+
+.dispense-voucher-head strong {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.dispense-voucher-ref {
+  margin-top: 6px;
+  padding: 2px 9px;
+  border: 1px solid var(--fd-accent-border);
+  border-radius: 6px;
+  background: var(--fd-accent-soft);
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fd-accent);
+}
+
+.dispense-voucher-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.dispense-voucher-details dt {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.dispense-voucher-details dd {
+  margin: 1px 0 0;
+}
+
+.dispense-voucher h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.dispense-voucher-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.dispense-voucher-item :is(strong, span) {
+  display: block;
+}
+
+.dispense-voucher-item span {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.dispense-voucher-item .is-units {
+  color: #dc2626;
+}
+
+.dispense-voucher-item .dispense-voucher-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--fd-accent-border);
+  border-radius: 9px;
+  background: var(--fd-accent-soft);
+  color: var(--fd-accent);
+}
+
+.dispense-voucher-notes {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 12px;
+  color: #475569;
+}
+
+.dispense-voucher-signatures {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 34px;
+}
+
+.dispense-voucher-signatures span {
+  flex: 1;
+  max-width: 170px;
+  padding-top: 6px;
+  border-top: 1px solid #cbd5e1;
+  font-size: 11.5px;
+  text-align: center;
+  color: #64748b;
+}
+
+/* Print only the voucher: not the page behind it, nor the drawer's title and buttons. */
+@media print {
+  body:has(.dispense-slip) > :not(.ui-overlay),
+  .dispense-slip > :is(.ui-modal-head, .ui-modal-foot) {
+    display: none !important;
+  }
+
+  body:has(.dispense-slip) {
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  /* The entrance animations start again for print, from fully transparent. */
+  .ui-overlay:has(.dispense-slip) {
+    position: static;
+    animation: none;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .ui-modal.is-drawer.dispense-slip,
+  .ui-modal.is-drawer.dispense-slip .ui-modal-body {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    animation: none;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+  }
+}
+
 .ui-form-choice {
   display: flex;
   flex-direction: column;
@@ -7820,23 +8056,6 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 /* ───────────────────────── Support ticket drawer ───────────────────────── */
-.ticket-drawer .ui-drawer-hero {
-  align-items: flex-start;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.ticket-drawer .ui-drawer-hero h2 {
-  font-size: 16.5px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.ticket-drawer .ui-drawer-top .ui-btn {
-  height: 32px;
-  font-size: 12.5px;
-}
-
-.ticket-drawer .ui-eyebrow,
 .ticket-next-status > span {
   white-space: nowrap;
 }
@@ -7851,68 +8070,11 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   background: var(--ui-primary);
 }
 
-.ticket-drawer .ui-drawer-scroll {
-  background: #f8fafc;
-}
-
-.ticket-drawer .ui-drawer-content {
-  gap: 14px;
-}
-
-.ticket-details {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px 16px;
-  margin: 0;
-}
-
-.ticket-detail {
-  min-width: 0;
-}
-
-.ticket-detail dt {
-  margin-bottom: 3px;
-  font-size: 11px;
-  color: #64748b;
-}
-
-.ticket-detail dd {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-  color: #0f172a;
-}
-
-.ticket-detail a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-blue-700);
-  text-decoration: none;
-}
-
-.ticket-detail a:hover {
-  text-decoration: underline;
-}
-
-.ticket-detail a svg {
-  flex-shrink: 0;
-}
-
-.ticket-detail a span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Purple marks what the AI wrote, here as in the rest of the app. */
 .ticket-ai {
-  --fd-accent: #7c3aed;
-  --fd-accent-soft: #f5f3ff;
-  --fd-accent-mid: #ede9fe;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  border-color: #ddd6fe;
 }
 
 .ticket-ai p {
@@ -7928,7 +8090,7 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   color: #6d28d9;
 }
 
-.ticket-ai .ui-btn {
+.ticket-ai-btn {
   height: 28px;
   border-color: #ddd6fe;
   font-size: 12px;
@@ -8037,10 +8199,6 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
   color: #64748b;
 }
 
-.ticket-drawer .ui-drawer-foot {
-  background: #ffffff;
-}
-
 .ticket-composer {
   display: flex;
   flex: 1;
@@ -8098,26 +8256,6 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 @media (max-width: 640px) {
-  .ticket-details {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ticket-drawer .ui-drawer-content {
-    padding: 14px;
-  }
-
-  .ticket-drawer .ui-drawer-top {
-    padding-left: 14px;
-  }
-
-  .ticket-drawer .ui-drawer-top .ui-btn {
-    padding: 0 9px;
-  }
-
-  .ticket-drawer .ui-drawer-top .ui-btn svg {
-    display: none;
-  }
-
   .ticket-message {
     max-width: 92%;
   }
@@ -8259,9 +8397,10 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 }
 
 /* View drawers (ProfileDrawer.tsx): the record's name on a teal header, then cards of rows. */
+/* As wide as the edit drawers, so that going from one to the other does not jump. */
 .ui-drawer.profile-drawer,
 .ui-modal.is-drawer.profile-drawer {
-  width: min(640px, 100vw);
+  width: min(740px, 100vw);
   background: #f5f7f9;
 }
 

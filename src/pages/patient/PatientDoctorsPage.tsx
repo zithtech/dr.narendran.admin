@@ -16,6 +16,8 @@ import { DoctorQualificationTable } from '../../components/DoctorQualificationBa
 import { type Column, DataView, type Facet, PrimaryCell } from '../../components/ui/DataView';
 import { Badge, StatusDot } from '../../components/ui/primitives';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
+import { Stars } from '../../features/reviews/components/ReviewListParts';
+import { doctorRatingOf } from '../../features/reviews/lib/doctorRating';
 import { usePortalList } from '../../hooks/usePortalList';
 import { monthKey } from '../../lib/format';
 
@@ -150,6 +152,24 @@ export default function PatientDoctorsPage() {
           <div className="ui-cell-sub">{d.branch_name || d.city || 'In-Clinic Consultation'}</div>
         </div>
       ),
+    },
+    {
+      id: 'rating',
+      header: 'Rating',
+      sort: (d) => doctorRatingOf(d)?.average ?? -1,
+      cell: (d) => {
+        const r = doctorRatingOf(d);
+        return r ? (
+          <div>
+            <Stars rating={r.average} />
+            <div className="ui-cell-sub">
+              {r.count} {r.count === 1 ? 'review' : 'reviews'}
+            </div>
+          </div>
+        ) : (
+          <span className="ui-muted">No ratings yet</span>
+        );
+      },
     },
     {
       id: 'experience',

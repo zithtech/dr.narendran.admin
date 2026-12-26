@@ -17,6 +17,7 @@ import {
   Settings,
   Shield,
   ShoppingBag,
+  Star,
   Stethoscope,
   User,
   UserCheck,
@@ -695,6 +696,13 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
         },
       ],
     },
+    {
+      name: 'My Reviews',
+      path: '/patient/reviews',
+      icon: Star,
+      slug: 'MY_REVIEWS',
+      description: 'Your ratings and reviews of the doctors you consulted',
+    },
   ]),
   portalCategory('operations', 'View prescriptions issued by your doctors and download PDFs', [
     {
@@ -736,7 +744,35 @@ export const PATIENT_NAV_CATEGORIES: NavCategory[] = [
  * sees them, without a module permission. The backend reads them for the signed-in
  * patient only.
  */
-export const PATIENT_OWN_DATA_SLUGS = new Set(['MY_ADMISSION']);
+export const PATIENT_OWN_DATA_SLUGS = new Set(['MY_ADMISSION', 'MY_REVIEWS']);
+
+/**
+ * Pages of a doctor's own data, like My Profile: every doctor sees them, without a module
+ * permission, and nobody else does. They are not modules, so the role editor (which lists
+ * NAVIGATION_CATEGORIES) does not offer them.
+ */
+const DOCTOR_OWN_PAGES: { category: string; module: NavModule }[] = [
+  {
+    category: 'clinical',
+    module: {
+      name: 'My Ratings & Reviews',
+      path: '/doctor/reviews',
+      icon: Star,
+      slug: 'MY_DOCTOR_REVIEWS',
+      description: 'Ratings and reviews patients gave you after their visits',
+    },
+  },
+];
+
+export const DOCTOR_OWN_DATA_SLUGS = new Set(DOCTOR_OWN_PAGES.map((p) => p.module.slug));
+
+/** The staff menu with a doctor's own pages added to their categories. */
+export function withDoctorOwnPages(categories: NavCategory[]): NavCategory[] {
+  return categories.map((cat) => {
+    const own = DOCTOR_OWN_PAGES.filter((p) => p.category === cat.key).map((p) => p.module);
+    return own.length > 0 ? { ...cat, modules: [...cat.modules, ...own] } : cat;
+  });
+}
 
 const PATIENT_OVERRIDE_SLUGS = new Set([
   'DASHBOARD',

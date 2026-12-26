@@ -19,7 +19,7 @@ import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import BedBookingModal from '../features/wards/components/BedBookingModal';
 import { RowAction } from '../features/wards/components/WardUi';
-import { useExistingPatients } from '../hooks/useExistingPatients';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { ageFrom, formatDate, formatPatientDisplayName } from '../lib/format';
 import { existingPatientStats } from './patientStats';
 
@@ -60,7 +60,10 @@ interface OpenRecord {
 
 export default function ExistingPatientsPage() {
   const { canCreate, canUpdate, canDelete } = usePermission();
-  const resource = useExistingPatients();
+  const resource = usePagedResource<ExistingPatientListingItem>(
+    'patients/existing',
+    'existing patients',
+  );
   const [isAddOpen, setIsAddOpen] = useState(false);
   // Kept while the drawer closes; `isRecordOpen` is what shows it.
   const [record, setRecord] = useState<OpenRecord | null>(null);
@@ -71,8 +74,8 @@ export default function ExistingPatientsPage() {
   const mayBookBed = canCreate('BED_BOOKINGS');
 
   const stats = useMemo(
-    () => existingPatientStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => existingPatientStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
 
   const openRecord = (
@@ -195,9 +198,6 @@ export default function ExistingPatientsPage() {
         nounPlural="existing patients"
         resource={resource}
         searchPlaceholder="Search name, phone, doctor…"
-        searchFields={(p) => [p.name, p.patient_id, p.phone, p.email]}
-        onSearchChange={resource.setSearch}
-        searchMatchIds={resource.searchMatchIds}
         facets={FACETS}
         dateOf={(p) => p.created_at}
         dateLabel="Registered"

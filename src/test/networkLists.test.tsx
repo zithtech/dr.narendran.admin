@@ -10,6 +10,7 @@ import LinkedMedicals from '../pages/LinkedMedicals';
 import { hospitalStats, labStats } from '../pages/networkStats';
 import Referrals from '../pages/Referrals';
 import api from '../utils/api';
+import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -54,20 +55,22 @@ const values = (stats: ReturnType<typeof labStats>) =>
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  vi.mocked(api.get).mockImplementation((url: string) =>
-    Promise.resolve({
-      data:
-        url === 'hospitals'
-          ? {
-              data: [record],
-              meta: {
-                total: 1,
-                overall: 1,
-                facets: { status: { ACTIVE: 1 }, contact: { complete: 1 }, added: {} },
-              },
-            }
-          : [record],
-    }),
+  vi.mocked(api.get).mockImplementation(
+    withPaging((url: string) =>
+      Promise.resolve({
+        data:
+          url === 'hospitals'
+            ? {
+                data: [record],
+                meta: {
+                  total: 1,
+                  overall: 1,
+                  facets: { status: { ACTIVE: 1 }, contact: { complete: 1 }, added: {} },
+                },
+              }
+            : [record],
+      }),
+    ),
   );
 });
 
@@ -98,6 +101,39 @@ describe('Network list pages', () => {
     expect((await screen.findAllByText('Demo Record')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('list', { name: /summary$/ })).toBeNull();
     expect(container.querySelector('.ui-page--workspace')).toBeNull();
+  });
+
+  it.each([
+    ['hospital', <Dashboard key="p" />, 'HSP-001'],
+    ['branch', <Branches key="p" />, 'BR-001'],
+    ['lab', <Labs key="p" />, 'Blood Test'],
+    ['medical', <LinkedMedicals key="p" />, 'Demo Record'],
+    ['referral', <Referrals key="p" />, 'Demo Record'],
+  ])('opens the %s details, not the form, from the row and the name', async (_noun, page, code) => {
+    renderWithProviders(page);
+    const name = await screen.findByRole('button', { name: 'Demo Record' });
+    const row = name.closest('tr');
+    if (!row) throw new Error('row not found');
+
+    for (const target of [within(row).getByText(/^12 Demo Street/), name]) {
+      fireEvent.click(target);
+      const drawer = await screen.findByRole('dialog');
+      expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument();
+      expect(drawer).toHaveTextContent('Reach out');
+      expect(drawer).toHaveTextContent(code);
+      fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+  });
+
+  it('leaves no drawer open when an edit started from the details is cancelled', async () => {
+    renderWithProviders(<AllianceDoctorsPage />);
+    const [view] = await screen.findAllByRole('button', { name: 'View details for Demo Record' });
+    fireEvent.click(view!);
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit Doctor/ }));
+    const form = await screen.findByRole('dialog');
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('opens the portal form of the lab named in the link', async () => {
@@ -148,14 +184,12 @@ describe('networkStats', () => {
   });
 
   it('counts lab portals, different services and missing details', () => {
-    const stats = labStats(
-      [
-        { ...record, portal_account: {} },
-        { ...record, phone: '', services: [{ name: 'blood test ' }] },
-        { ...record, services: [], status: 'INACTIVE' },
-      ],
-      now,
+    const list = figures(
+      3,
+      { status: { ACTIVE: 2, INACTIVE: 1 }, added: { '2026-01': 3 } },
+      { withPortal: 1, services: 2, withoutServices: 1, missing: 1 },
     );
+    const stats = labStats(list, now);
     expect(values(stats)).toMatchObject({
       total: [3, '3 added this year'],
       active: [2, '1 inactive'],

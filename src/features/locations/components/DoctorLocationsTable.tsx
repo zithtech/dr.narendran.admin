@@ -10,10 +10,11 @@ import { StatusDot } from '../../../components/ui/primitives';
 import { activeStatus } from '../../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
-import { useResource } from '../../../hooks/useResource';
+import { usePagedResource } from '../../../hooks/usePagedResource';
 import { titleCase } from '../../../lib/format';
 import { doctorTitle, isActiveStatus, locationCount, locationStats } from '../lib/locationStats';
 import type { DoctorSummaryWithLocations } from '../types/locations';
+import { DoctorLocationsSection } from './DoctorLocationsSection';
 import { DoctorLocationsCard, LocationCountBadge, specializationOf } from './LocationListParts';
 
 const COUNT_LABELS: Record<string, string> = {
@@ -65,15 +66,21 @@ const COLUMN_GROUPS = [
   { id: 'work', label: 'Locations & status', description: 'Where the doctor practises.' },
 ];
 
-/** Every doctor with the number of practice locations; a row opens that doctor's locations. */
+const LOCATIONS_VIEW = { view: 'locations' };
+
+/** Every doctor with the number of practice locations; a row opens their details. */
 export function DoctorLocationsTable() {
   const navigate = useNavigate();
   const { canUpdate, canManage } = usePermission();
   const isManageable = canUpdate('LOCATIONS', ['DOCTORS']) || canManage('LOCATIONS', ['DOCTORS']);
   const actionLabel = isManageable ? 'Manage Locations' : 'View Locations';
 
-  const resource = useResource<DoctorSummaryWithLocations>('doctors', 'doctors');
-  const stats = useMemo(() => locationStats(resource.items), [resource.items]);
+  const resource = usePagedResource<DoctorSummaryWithLocations>(
+    'doctors',
+    'doctors',
+    LOCATIONS_VIEW,
+  );
+  const stats = useMemo(() => locationStats(resource.server), [resource.server]);
 
   const openLocations = (d: DoctorSummaryWithLocations) => {
     void navigate(`/locations/${d.id}`);
@@ -90,13 +97,13 @@ export function DoctorLocationsTable() {
         { header: 'Doctor Name', value: (d) => doctorTitle(d.name) },
         { header: 'Doctor Code', value: (d) => d.doctor_code },
       ],
-      cell: (d) => (
+      cell: (d, openView) => (
         <PatientNameCell
           name={doctorTitle(d.name)}
           code={d.doctor_code}
           codeLabel="doctor code"
           avatarSrc={d.profile_image_url}
-          onOpen={() => openLocations(d)}
+          onOpen={openView ?? (() => openLocations(d))}
         />
       ),
     },
@@ -156,6 +163,8 @@ export function DoctorLocationsTable() {
       group: 'work',
       sort: locationCount,
       exportAs: [{ header: 'Registered Locations', value: locationCount }],
+      // The drawer lists the locations themselves.
+      viewAs: () => [],
       cell: (d) => <LocationCountBadge doctor={d} />,
     },
     {
@@ -190,15 +199,6 @@ export function DoctorLocationsTable() {
       nounPlural="doctors"
       resource={resource}
       searchPlaceholder="Search doctor, code, contact…"
-      searchFields={(d) => [
-        d.name,
-        d.doctor_code,
-        d.specialization,
-        d.specialty,
-        d.phone,
-        d.email,
-        d.hospital_name,
-      ]}
       facets={FACETS}
       columns={columns}
       nameOf={(d) => doctorTitle(d.name)}
@@ -208,7 +208,9 @@ export function DoctorLocationsTable() {
         avatarSrc: d.profile_image_url,
         status: activeStatus(isActiveStatus(d.status)),
       })}
+      viewExtra={(d) => <DoctorLocationsSection key={d.id} doctorId={d.id} />}
       view="drawer"
+      rowOpensView
       viewOpenLabel={actionLabel}
       onRowClick={openLocations}
       minTableWidth={680}
@@ -219,8 +221,8 @@ export function DoctorLocationsTable() {
           key={d.id}
           doctor={d}
           actionLabel={actionLabel}
-          onOpen={() => openLocations(d)}
           onView={h.onView}
+          onOpen={() => openLocations(d)}
         />
       )}
       rowActions={(d) => (

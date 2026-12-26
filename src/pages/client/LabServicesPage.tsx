@@ -39,7 +39,7 @@ import type { Resource } from '../../hooks/useResource';
 import { filled, formatExportDate, tenure, timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
-import { labServiceStats } from '../operationsStats';
+import { labServiceFigures, labServiceStats } from '../operationsStats';
 
 interface LabService {
   id: string;
@@ -291,7 +291,9 @@ export default function LabServicesPage() {
   const stats = useMemo(
     () =>
       labServiceStats(
-        services.map((s) => ({ ...s, updated_at: s.updated_at ?? s.created_at })),
+        labServiceFigures(
+          services.map((s) => ({ ...s, updated_at: s.updated_at ?? s.created_at })),
+        ),
         new Date(syncedAt ?? 0),
       ),
     [services, syncedAt],

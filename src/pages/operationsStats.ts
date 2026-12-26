@@ -20,29 +20,21 @@ import {
 
 import type { LabService } from '../components/LabServiceModal';
 import type { StatItem } from '../components/ui/StatStrip';
-import { filled, formatRupees } from '../lib/format';
+import type { ListFigures } from '../hooks/useServerResource';
+import { filled, formatRupees, monthKey } from '../lib/format';
 import type { ReduceSummaryStats } from '../types/inventory';
 import type { Medicine, MedicinePackage } from '../types/pharmacy';
-import { distinct, entryStats, percent, plural } from './networkStats';
+import { entryStats, percent, plural, readFigures } from './networkStats';
 
 /** The six figures above each Operations list. They cover every record, whatever is filtered. */
 
 const wholeRupees = (amount: number) => formatRupees(amount, 0);
 
-const average = (values: number[]) =>
-  values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0;
-
-export function pharmacyStats(medicines: Medicine[], now: Date): StatItem[] {
-  const total = medicines.length;
-  const needsRx = medicines.filter((m) => m.prescription_required).length;
-  const variants = medicines.reduce((sum, m) => sum + (m.variants?.length ?? 0), 0);
+export function pharmacyStats(list: ListFigures, now: Date): StatItem[] {
+  const { total, stat } = readFigures(list);
+  const needsRx = stat('prescription');
   return [
-    ...entryStats(
-      medicines.map((m) => ({ ...m, status: m.status.toUpperCase() })),
-      'medicines',
-      Pill,
-      now,
-    ),
+    ...entryStats(list, 'medicines', Pill, now, 'Active'),
     {
       id: 'prescription',
       label: 'Prescription only',
@@ -53,18 +45,14 @@ export function pharmacyStats(medicines: Medicine[], now: Date): StatItem[] {
     {
       id: 'variants',
       label: 'Strength variants',
-      value: variants,
-      note: plural(
-        distinct(medicines.map((m) => m.therapeutic_category)),
-        'category',
-        'categories',
-      ),
+      value: stat('variants'),
+      note: plural(stat('categories'), 'category', 'categories'),
       icon: Layers,
     },
     {
       id: 'no-variants',
       label: 'Without variants',
-      value: medicines.filter((m) => !m.variants?.length).length,
+      value: stat('withoutVariants'),
       note: 'No stock is kept for them',
       icon: ClipboardList,
       tone: 'attention',
@@ -208,33 +196,24 @@ export const medicinesOf = (pkg: Partial<MedicinePackage>): Medicine[] => pkg.me
 export const packageValue = (pkg: MedicinePackage): number =>
   medicinesOf(pkg).reduce((sum, m) => sum + (Number(m.final_price) || Number(m.mrp) || 0), 0);
 
-export function packageStats(packages: MedicinePackage[], now: Date): StatItem[] {
-  const total = packages.length;
-  const medicines = packages.flatMap(medicinesOf);
-  const needsRx = packages.filter((p) =>
-    medicinesOf(p).some((m) => m.prescription_required),
-  ).length;
-  const values = packages.map(packageValue);
+export function packageStats(list: ListFigures, now: Date): StatItem[] {
+  const { total, stat } = readFigures(list);
+  const needsRx = stat('prescription');
   return [
     // Packages have no status, so there is no "Active" figure.
-    ...entryStats(
-      packages.map((p) => ({ ...p, status: '' })),
-      'packages',
-      Package,
-      now,
-    ).filter((s) => s.id !== 'active'),
+    ...entryStats(list, 'packages', Package, now).filter((s) => s.id !== 'active'),
     {
       id: 'doctors',
       label: 'Doctors',
-      value: distinct(packages.map((p) => p.doctor_name)),
-      note: `${packages.filter((p) => !p.doctor_name?.trim()).length} clinic-wide packages`,
+      value: stat('doctors'),
+      note: `${stat('clinicWide')} clinic-wide packages`,
       icon: UserRound,
     },
     {
       id: 'medicines',
       label: 'Medicines used',
-      value: distinct(medicines.map((m) => m.id)),
-      note: `${total ? (medicines.length / total).toFixed(1) : 0} per package`,
+      value: stat('medicines'),
+      note: `${total ? (stat('medicineRows') / total).toFixed(1) : 0} per package`,
       icon: Pill,
     },
     {
@@ -247,8 +226,8 @@ export function packageStats(packages: MedicinePackage[], now: Date): StatItem[]
     {
       id: 'value',
       label: 'Average value',
-      value: average(values),
-      note: `Highest ${wholeRupees(Math.max(0, ...values))}`,
+      value: stat('averageValue'),
+      note: `Highest ${wholeRupees(stat('highestValue'))}`,
       icon: IndianRupee,
       format: wholeRupees,
     },
@@ -325,29 +304,57 @@ export const serviceCategory = (s: LabService) =>
 
 export const servicePrice = (s: LabService) => Number(s.price ?? s.service_price ?? 0) || 0;
 
-export function labServiceStats(services: LabService[], now: Date): StatItem[] {
-  const prices = services.map(servicePrice).filter((p) => p > 0);
+/** The figures for a page that has every service loaded (the lab's own Client Portal lists). */
+export function labServiceFigures(
+  services: (Pick<LabService, 'status' | 'created_at' | 'sample_type'> & Partial<LabService>)[],
+): ListFigures {
+  const rows = services as LabService[];
+  const prices = rows.map(servicePrice).filter((p) => p > 0);
+  const distinct = (values: (string | null | undefined)[]) =>
+    new Set(values.map((v) => v?.trim().toLowerCase()).filter(Boolean)).size;
+  const added: Record<string, number> = {};
+  const status: Record<string, number> = {};
+  for (const s of rows) {
+    const key = monthKey(s.created_at);
+    if (key) added[key] = (added[key] ?? 0) + 1;
+    status[s.status] = (status[s.status] ?? 0) + 1;
+  }
+  return {
+    overall: rows.length,
+    facetCounts: { added, status },
+    stats: {
+      categories: distinct(rows.map(serviceCategory)),
+      sampleTypes: distinct(rows.map((s) => s.sample_type)),
+      averagePrice: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0,
+      highestPrice: Math.max(0, ...prices),
+      missing: rows.filter((s) => servicePrice(s) <= 0 || !serviceCategory(s)).length,
+    },
+  };
+}
+
+export function labServiceStats(list: ListFigures, now: Date): StatItem[] {
+  const { stat } = readFigures(list);
   return [
-    ...entryStats(services, 'services', FlaskConical, now),
+    ...entryStats(list, 'services', FlaskConical, now),
     {
       id: 'categories',
       label: 'Categories',
-      value: distinct(services.map(serviceCategory)),
-      note: plural(distinct(services.map((s) => s.sample_type)), 'sample type'),
+      value: stat('categories'),
+      note: plural(stat('sampleTypes'), 'sample type'),
       icon: Stethoscope,
     },
     {
       id: 'price',
       label: 'Average price',
-      value: average(prices),
-      note: `Highest ${wholeRupees(Math.max(0, ...prices))}`,
+      value: stat('averagePrice'),
+      note: `Highest ${wholeRupees(stat('highestPrice'))}`,
       icon: IndianRupee,
       format: wholeRupees,
     },
     {
       id: 'missing',
       label: 'Missing details',
-      value: services.filter((s) => servicePrice(s) <= 0 || !serviceCategory(s)).length,
+      value: stat('missing'),
       note: 'No price or category',
       icon: ClipboardList,
       tone: 'attention',

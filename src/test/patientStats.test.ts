@@ -1,36 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import { patientStats } from '../pages/patientStats';
+import { figures } from './paged';
 
 const now = new Date(2026, 0, 15);
-const patient = (id: string, over: Partial<Parameters<typeof patientStats>[0][number]> = {}) => ({
-  id,
-  status: 'ACTIVE' as const,
-  created_at: new Date(2026, 0, 3).toISOString(),
-  hospital_id: 'h1',
-  phone: '1',
-  email: 'a@example.com',
-  date_of_birth: '1990-01-01',
-  gender: 'Female',
-  blood_group: 'O+',
-  ...over,
-});
 const values = (stats: ReturnType<typeof patientStats>) =>
   Object.fromEntries(stats.map((s) => [s.id, [s.value, s.note]]));
 
 describe('patientStats', () => {
   it('counts patients, months across a new year, emails and incomplete records', () => {
-    const status = { a: 'SENT', b: 'FAILED', c: 'NO_EMAIL', d: 'NOT_SENT' } as const;
-    const stats = patientStats(
-      [
-        patient('a'),
-        patient('b', { status: 'INACTIVE', hospital_id: 'h2' }),
-        patient('c', { email: '', created_at: new Date(2025, 11, 20).toISOString() }),
-        patient('d', { blood_group: null, created_at: new Date(2025, 0, 10).toISOString() }),
-      ],
-      (id) => status[id as keyof typeof status],
-      now,
+    const list = figures(
+      4,
+      {
+        status: { ACTIVE: 3, INACTIVE: 1 },
+        added: { '2026-01': 2, '2025-12': 1, '2025-01': 1 },
+      },
+      { hospitals: 2, incomplete: 2 },
     );
+    const stats = patientStats(list, { SENT: 1, FAILED: 1, NO_EMAIL: 1, NOT_SENT: 1 }, now);
     expect(values(stats)).toMatchObject({
       total: [4, '2 hospitals'],
       active: [3, '1 inactive'],
@@ -42,7 +29,7 @@ describe('patientStats', () => {
   });
 
   it('does not report zero emails when their status could not be loaded', () => {
-    const stats = values(patientStats([patient('a')], () => undefined, now));
+    const stats = values(patientStats(figures(1), {}, now));
     expect(stats['emails-sent']).toEqual([null, 'Not available']);
     expect(stats['emails-pending']).toEqual([null, 'Not available']);
   });

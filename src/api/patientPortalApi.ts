@@ -105,6 +105,16 @@ export interface PatientAppointmentItem extends Appointment {
   prescriptionId?: string;
   prescriptionNumber?: string;
   doctor?: PatientAppointmentDoctorInfo;
+  /** The patient's review of this visit, when there is one. */
+  review?: PatientAppointmentReview;
+}
+
+export interface PatientAppointmentReview {
+  id: string;
+  rating: number;
+  status: string;
+  /** Still active and within the 30 days a review may be edited. */
+  canEdit: boolean;
 }
 
 export type PatientAdmissionStatus =

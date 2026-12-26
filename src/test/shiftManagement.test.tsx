@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ShiftManagementPage from '../pages/shifts/ShiftManagementPage';
 import { historyStats, shiftStats } from '../pages/shifts/shiftStats';
-import type { AssignmentRecord, Shift } from '../pages/shifts/shiftTypes';
+import type { Shift } from '../pages/shifts/shiftTypes';
 import api from '../utils/api';
 import { openViewFromCard } from './cardView';
+import { figures, withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => ({
@@ -86,21 +87,35 @@ const ASSIGNMENT = {
   created_at: '2026-12-14T10:00:00.000Z',
 };
 
+const PAGED = {
+  shifts: { stats: { averageMinutes: 480 } },
+  'shifts/users': {
+    tabs: {
+      ACTIVE: (p: { active: boolean }) => p.active,
+      UNASSIGNED: (p: { active: boolean; today: { status: string } }) =>
+        p.active && p.today.status === 'UNASSIGNED',
+      INACTIVE: (p: { active: boolean }) => !p.active,
+    },
+  },
+};
+
 describe('Shift Management', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === 'shifts/meta') {
-        const meta = { roles: [], departments: [], branches: [], today: '2026-12-15' };
-        return Promise.resolve({ data: { data: meta } });
-      }
-      if (url === 'shifts/users') return Promise.resolve({ data: { data: { users: PEOPLE } } });
-      if (url.startsWith('shifts/assignments')) {
-        return Promise.resolve({ data: { data: [ASSIGNMENT] } });
-      }
-      return Promise.resolve({ data: { data: url === 'shifts' ? [shift('A')] : [] } });
-    });
+    vi.mocked(api.get).mockImplementation(
+      withPaging((url: string) => {
+        if (url === 'shifts/meta') {
+          const meta = { roles: [], departments: [], branches: [], today: '2026-12-15' };
+          return Promise.resolve({ data: { data: meta } });
+        }
+        if (url === 'shifts/users') return Promise.resolve({ data: { data: { users: PEOPLE } } });
+        if (url.startsWith('shifts/assignments')) {
+          return Promise.resolve({ data: { data: [ASSIGNMENT] } });
+        }
+        return Promise.resolve({ data: { data: url === 'shifts' ? [shift('A')] : [] } });
+      }, PAGED),
+    );
   });
 
   it('shows the figures above the shifts', async () => {
@@ -127,6 +142,24 @@ describe('Shift Management', () => {
     },
   );
 
+  it('opens the details, not the editor, from a shift or a person', async () => {
+    renderWithProviders(<ShiftManagementPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Shift A' }));
+    let drawer = within(await screen.findByRole('dialog'));
+    expect(drawer.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.click(drawer.getByRole('button', { name: 'Close details' }));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Assignments' }));
+    const cell = await waitFor(() => {
+      const found = screen.queryAllByText('Asha').find((el) => el.closest('tr'));
+      expect(found).toBeDefined();
+      return found!;
+    });
+    fireEvent.click(cell);
+    drawer = within(await screen.findByRole('dialog'));
+    expect(drawer.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
+  });
+
   it('reports a failed load once', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('Server is down'));
     renderWithProviders(<ShiftManagementPage />);
@@ -141,13 +174,16 @@ describe('Shift Management', () => {
     await waitFor(() => expect(row('Asha')).toBeDefined());
     expect(row('Bala')).toBeDefined();
     expect(row('Chitra')).toBeUndefined();
-    expect(api.get).toHaveBeenCalledWith('shifts/users', { params: { date: '2026-12-15' } });
+    expect(api.get).toHaveBeenCalledWith('shifts/users', {
+      params: expect.objectContaining({ date: '2026-12-15', tab: 'ACTIVE' }),
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Show inactive people' }));
-    expect(row('Chitra')).toBeDefined();
+    await waitFor(() => expect(row('Chitra')).toBeDefined());
     expect(row('Asha')).toBeUndefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show unassigned' }));
+    await waitFor(() => expect(row('Asha')).toBeDefined());
     expect(row('Bala')).toBeUndefined();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }));
     fireEvent.click(screen.getByRole('button', { name: 'Assign to selected' }));
@@ -236,11 +272,12 @@ describe('shift figures', () => {
     Object.fromEntries(stats.map((s) => [s.id, s.value]));
 
   it('counts shifts', () => {
-    const stats = shiftStats([
-      shift('A', { active_assignments: 3 }),
-      shift('B', { start_time: '21:00', end_time: '06:00', working_minutes: 540 }),
-      shift('C', { is_active: false, working_minutes: 60 }),
-    ]);
+    const list = figures(
+      3,
+      { status: { ACTIVE: 2, INACTIVE: 1 }, category: { CUSTOM: 2, NIGHT: 1 } },
+      { overnight: 1, averageMinutes: 510, assignments: 3, inUse: 1, unused: 1 },
+    );
+    const stats = shiftStats(list);
     expect(values(stats)).toEqual({
       total: 3,
       active: 2,
@@ -249,28 +286,20 @@ describe('shift figures', () => {
       assignments: 3,
       unused: 1,
     });
+    expect(stats[0]?.note).toBe('2 categories');
+  });
+
+  it('has no average without an active shift', () => {
+    expect(values(shiftStats(figures(0))).working).toBeNull();
   });
 
   it('counts assignments', () => {
-    const record = (over: Partial<AssignmentRecord>) =>
-      ({
-        user_id: 'u',
-        status: 'ACTIVE',
-        specific_date: null,
-        effective_to: null,
-        is_week_off: false,
-        created_at: '2026-12-03T10:00:00Z',
-        ...over,
-      }) as AssignmentRecord;
-    const stats = historyStats(
-      [
-        record({}),
-        record({ specific_date: '2026-12-04', is_week_off: true }),
-        record({ status: 'CANCELLED', created_at: '2026-10-03T10:00:00Z' }),
-      ],
-      new Date(2026, 11, 15),
+    const list = figures(
+      3,
+      { status: { ACTIVE: 2, CANCELLED: 1 } },
+      { people: 1, ongoing: 1, weekOff: 1, thisMonth: 2 },
     );
-    expect(values(stats)).toEqual({
+    expect(values(historyStats(list))).toEqual({
       total: 3,
       active: 2,
       ongoing: 1,

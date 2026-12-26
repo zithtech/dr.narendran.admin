@@ -11,7 +11,8 @@ import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import ViewPackageModal from '../components/ViewPackageModal';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { useOpenRecord } from '../hooks/useOpenRecord';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { filled, formatExportDate, formatRupees, timeAgo } from '../lib/format';
 import type { MedicinePackage } from '../types/pharmacy';
 import { medicinesOf, packageStats, packageValue } from './operationsStats';
@@ -82,10 +83,10 @@ const COLUMN_GROUPS = [
 ];
 
 export default function MedicinePackages() {
-  const resource = useResource<MedicinePackage>('medicines/packages/all', 'medicine packages');
+  const resource = usePagedResource<MedicinePackage>('medicines/packages/all', 'medicine packages');
   const stats = useMemo(
-    () => packageStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => packageStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { canCreate, canUpdate } = usePermission();
 
@@ -96,10 +97,8 @@ export default function MedicinePackages() {
   const [isCreateEditOpen, setIsCreateEditOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<MedicinePackage | null>(null);
 
-  // Looked up from live list so drawer reflects edits and clears on delete.
-  const viewingPackage = viewingId
-    ? (resource.items.find((p) => p.id === viewingId) ?? null)
-    : null;
+  // Looked up from live list so drawer reflects edits.
+  const viewingPackage = useOpenRecord(resource.items, viewingId);
 
   const openDetails = (pkg: MedicinePackage) => setViewingId(pkg.id);
 
@@ -233,18 +232,6 @@ export default function MedicinePackages() {
         nounPlural="medicine packages"
         resource={resource}
         searchPlaceholder="Search package or medicine…"
-        searchFields={(p) => [
-          p.name,
-          p.description,
-          p.doctor_name,
-          p.id,
-          ...medicinesOf(p).flatMap((m) => [
-            m.medicine_name,
-            m.generic_name,
-            m.manufacturer,
-            m.therapeutic_category,
-          ]),
-        ]}
         facets={FACETS}
         dateOf={(p) => p.created_at}
         columns={columns}
