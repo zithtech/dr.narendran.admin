@@ -35,8 +35,10 @@ const detail = {
 };
 
 const renderDrawer = async () => {
-  renderWithProviders(<ExistingPatientDrawer open patientId="p1" onClose={vi.fn()} />);
+  const onClose = vi.fn();
+  renderWithProviders(<ExistingPatientDrawer open patientId="p1" onClose={onClose} />);
   await screen.findByText('9876543210');
+  return onClose;
 };
 
 describe('ExistingPatientDrawer', { timeout: 30000 }, () => {
@@ -60,15 +62,14 @@ describe('ExistingPatientDrawer', { timeout: 30000 }, () => {
     expect(await screen.findByRole('button', { name: 'Edit Patient' })).toBeInTheDocument();
   });
 
-  it('drops what was typed when editing is cancelled', async () => {
-    await renderDrawer();
+  it('closes, without saving, when editing is cancelled', async () => {
+    const onClose = await renderDrawer();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Patient' }));
     fireEvent.change(await screen.findByDisplayValue('Sample Patient'), {
       target: { value: 'Oops' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Patient' }));
-    expect(await screen.findByDisplayValue('Sample Patient')).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(api.put).not.toHaveBeenCalled();
   });
 

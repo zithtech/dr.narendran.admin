@@ -40,6 +40,7 @@ export interface WardBranch {
   branch_code: string | null;
   hospital_id: string;
   hospital_name: string | null;
+  status?: string;
 }
 
 export interface Ward {

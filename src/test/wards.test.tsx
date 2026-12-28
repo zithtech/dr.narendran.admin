@@ -646,6 +646,119 @@ describe('wards, rooms, beds and admissions', () => {
       renderWithProviders(<BedCatalogDrawer kind="tags" onClose={vi.fn()} onChanged={vi.fn()} />);
       expect(await screen.findByText('Used with: ICU')).toBeInTheDocument();
     });
+
+    it.each([
+      ['types', 'Add bed type'],
+      ['tags', 'Add bed tag'],
+    ] as const)('puts %s Add in the drawer header, not the footer', async (kind, label) => {
+      serve({ 'bed-types': [], 'bed-tags': [] });
+      renderWithProviders(<BedCatalogDrawer kind={kind} onClose={vi.fn()} onChanged={vi.fn()} />);
+      const add = await screen.findByRole('button', { name: label });
+      expect(add.closest('.ui-modal-head')).not.toBeNull();
+      expect(add.closest('.ui-modal-foot')).toBeNull();
+      const foot = document.querySelector<HTMLElement>('.ui-modal-foot')!;
+      expect(within(foot).queryByRole('button', { name: label })).toBeNull();
+
+      // While adding, the header has no second Add; Save is at the bottom of the form.
+      fireEvent.click(add);
+      const head = document.querySelector<HTMLElement>('.ui-modal-head')!;
+      expect(within(head).queryByRole('button', { name: label })).toBeNull();
+      expect(
+        within(document.querySelector<HTMLElement>('.ui-modal-foot')!).getByRole('button', {
+          name: label,
+        }),
+      ).toHaveAttribute('type', 'submit');
+    });
+
+    it('filters the catalog by its figures and by search', async () => {
+      const entry = (id: string, name: string, status: string, bed_count: number) => ({
+        id,
+        name,
+        description: `${name} beds`,
+        status,
+        bed_count,
+        room_types: ['ICU'],
+        tag_ids: [],
+        ...stamps,
+      });
+      serve({
+        'bed-types': [
+          entry('t1', 'Critical', 'Active', 3),
+          entry('t2', 'Pediatric', 'Active', 0),
+          entry('t3', 'Old', 'Inactive', 1),
+        ],
+        'bed-tags': [],
+      });
+      renderWithProviders(<BedCatalogDrawer kind="types" onClose={vi.fn()} onChanged={vi.fn()} />);
+      const list = await screen.findByRole('list', { name: 'Bed types' });
+      expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+      expect(within(list).getByText('On 3 beds')).toBeInTheDocument();
+      // A bed type in use cannot be deleted; an unused one can.
+      expect(screen.getByRole('button', { name: 'Delete Critical' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Delete Pediatric' })).toBeEnabled();
+
+      const summary = within(screen.getByRole('list', { name: 'Bed types summary' }));
+      fireEvent.click(summary.getByRole('button', { name: 'Show inactive' }));
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(list).getByText('Old')).toBeInTheDocument();
+      fireEvent.click(summary.getByRole('button', { name: 'Show not on any bed' }));
+      expect(within(list).getByText('Pediatric')).toBeInTheDocument();
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+
+      fireEvent.click(summary.getByRole('button', { name: 'Show all bed types' }));
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search bed types' }), {
+        target: { value: 'crit' },
+      });
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search bed types' }), {
+        target: { value: 'nothing like it' },
+      });
+      expect(screen.getByText(/No bed types match/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(
+        within(screen.getByRole('list', { name: 'Bed types' })).getAllByRole('listitem'),
+      ).toHaveLength(3);
+    });
+
+    it('edits a bed type in the drawer, warns that beds have it, and goes back to the list', async () => {
+      serve({
+        'bed-types': [
+          {
+            id: 't1',
+            name: 'Critical',
+            description: null,
+            status: 'Active',
+            bed_count: 2,
+            room_types: ['ICU'],
+            tag_ids: [],
+            ...stamps,
+          },
+        ],
+        'bed-tags': [],
+      });
+      vi.mocked(api.put).mockResolvedValue({ data: {} });
+      const onChanged = vi.fn();
+      renderWithProviders(
+        <BedCatalogDrawer kind="types" onClose={vi.fn()} onChanged={onChanged} />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit Critical' }));
+      const form = within(screen.getByRole('form', { name: 'Edit bed type' }));
+      expect(form.getByText(/2 beds have this bed type/)).toBeInTheDocument();
+      expect(form.getByLabelText(/Name/)).toHaveValue('Critical');
+      // The list makes way for the form, and comes back with Back.
+      expect(screen.queryByRole('list', { name: 'Bed types' })).toBeNull();
+      fireEvent.click(form.getByRole('button', { name: /All bed types/ }));
+      expect(await screen.findByRole('list', { name: 'Bed types' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Critical' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Inactive/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+      expect(api.put).toHaveBeenCalledWith(
+        'bed-types/t1',
+        expect.objectContaining({ name: 'Critical', status: 'Inactive', room_types: ['ICU'] }),
+      );
+    });
   });
 
   describe('admission', { timeout: 30_000 }, () => {

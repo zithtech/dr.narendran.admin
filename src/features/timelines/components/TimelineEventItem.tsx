@@ -29,6 +29,7 @@ import {
   resolveStoredDocumentUrl,
 } from '@/utils/fileUrl';
 
+import { temperatureText } from '../../prescriptions/utils/vitalUnits';
 import type { TimelineEvent } from '../types/patientTimelines';
 
 interface TimelineMedicineItem {
@@ -423,7 +424,7 @@ export const TimelineEventItem: React.FC<TimelineEventItemProps> = ({
                   {vitals.temp && (
                     <div className="p-1.5 bg-white border border-slate-200 rounded text-center">
                       <div className="text-[10px] text-slate-400">Temperature</div>
-                      <div className="font-bold text-slate-800">{vitals.temp} °F</div>
+                      <div className="font-bold text-slate-800">{temperatureText(vitals.temp)}</div>
                     </div>
                   )}
                 </div>

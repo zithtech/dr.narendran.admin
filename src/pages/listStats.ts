@@ -2,48 +2,34 @@ import { Clock, MailCheck, UserCheck, UserPlus, Users } from 'lucide-react';
 
 import type { StatItem } from '../components/ui/StatStrip';
 import type { OnboardingDisplayStatus } from '../features/onboarding/onboardingEmailApi';
-import { monthKey } from '../lib/format';
+import type { ListFigures } from '../hooks/useServerResource';
+import { addedLately, plural, readFigures } from './networkStats';
 
-export type EmailStatusOf = (id: string) => OnboardingDisplayStatus | undefined;
-
-interface Person {
-  id: string;
-  status: string;
-  created_at: string;
-  hospital_id: string;
-}
+/** People per onboarding email status. Empty means the statuses could not be loaded. */
+export type EmailCounts = Partial<Record<OnboardingDisplayStatus, number>>;
 
 /** The figures every list of people starts with. They cover everyone, whatever is filtered. */
 export function listStats(
-  people: Person[],
+  list: ListFigures,
   nounPlural: string,
-  emailStatusOf: EmailStatusOf,
+  emails: EmailCounts,
   now: Date,
 ): StatItem[] {
-  const total = people.length;
-  const active = people.filter((p) => p.status === 'ACTIVE').length;
-  const hospitals = new Set(people.map((p) => p.hospital_id).filter(Boolean)).size;
+  const { total, months, count, stat } = readFigures(list);
+  const active = count('status', 'ACTIVE');
+  const { thisMonth, lastMonth } = addedLately(months, now);
 
-  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const addedIn = (month: Date) => {
-    const key = monthKey(month.toISOString());
-    return people.filter((p) => monthKey(p.created_at) === key).length;
-  };
-
-  const emails = people.map((p) => emailStatusOf(p.id)).filter((s) => s !== undefined);
   const emailCount = (...statuses: OnboardingDisplayStatus[]) =>
-    emails.filter((s) => statuses.includes(s)).length;
+    statuses.reduce((sum, status) => sum + (emails[status] ?? 0), 0);
   // No status at all means the emails could not be loaded, which is not the same as zero.
-  const emailsKnown = emails.length > 0 || total === 0;
-  const failed = emailCount('FAILED');
-  const noAddress = emailCount('NO_EMAIL');
+  const emailsKnown = Object.keys(emails).length > 0 || total === 0;
 
   return [
     {
       id: 'total',
       label: `Total ${nounPlural}`,
       value: total,
-      note: `${hospitals} ${hospitals === 1 ? 'hospital' : 'hospitals'}`,
+      note: plural(stat('hospitals'), 'hospital'),
       icon: Users,
     },
     {
@@ -56,22 +42,22 @@ export function listStats(
     {
       id: 'new',
       label: 'New this month',
-      value: addedIn(now),
-      note: `${addedIn(lastMonth)} last month`,
+      value: thisMonth,
+      note: `${lastMonth} last month`,
       icon: UserPlus,
     },
     {
       id: 'emails-sent',
       label: 'Emails sent',
       value: emailsKnown ? emailCount('SENT') : null,
-      note: emailsKnown ? `${noAddress} without an email` : 'Not available',
+      note: emailsKnown ? `${emailCount('NO_EMAIL')} without an email` : 'Not available',
       icon: MailCheck,
     },
     {
       id: 'emails-pending',
       label: 'Emails pending',
       value: emailsKnown ? emailCount('NOT_SENT', 'PENDING', 'SENDING', 'FAILED') : null,
-      note: emailsKnown ? `${failed} failed` : 'Not available',
+      note: emailsKnown ? `${emailCount('FAILED')} failed` : 'Not available',
       icon: Clock,
       tone: 'attention',
     },

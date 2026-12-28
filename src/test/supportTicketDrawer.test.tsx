@@ -48,7 +48,7 @@ const open = async () => {
       onTicketUpdated={onTicketUpdated}
     />,
   );
-  await screen.findByRole('heading', { name: 'Move my visit' });
+  await screen.findByText('Move my visit');
 };
 
 describe('Support ticket drawer', () => {
@@ -114,6 +114,6 @@ describe('Support ticket drawer', () => {
       <SupportTicketDrawer ticketId="t1" visible onClose={vi.fn()} onTicketUpdated={vi.fn()} />,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { name: 'Move my visit' })).toBeInTheDocument();
+    expect(await screen.findByText('Move my visit')).toBeInTheDocument();
   });
 });

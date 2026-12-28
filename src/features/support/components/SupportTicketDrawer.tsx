@@ -2,30 +2,29 @@ import { message } from 'antd';
 import {
   Bot,
   CheckCircle2,
-  CircleUser,
   Loader2,
   Lock,
-  Mail,
   MessageSquare,
-  Phone,
   RefreshCw,
   Send,
-  Sparkles,
-  Stethoscope,
-  User,
   XCircle,
 } from 'lucide-react';
-import React, { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Drawer } from '../../../components/ui/Drawer';
-import { FormDrawerSection } from '../../../components/ui/FormDrawerParts';
 import { Modal } from '../../../components/ui/Modal';
-import { Badge, cx } from '../../../components/ui/primitives';
+import { cx } from '../../../components/ui/primitives';
+import {
+  emailRow,
+  phoneRow,
+  ProfileDrawer,
+  ProfileSection,
+} from '../../../components/ui/ProfileDrawer';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import { usePermission } from '../../../context/PermissionContext';
 import { getErrorMessage } from '../../../utils/errors';
 import { adminSupportApi, type TicketDetailsResponse } from '../api/adminSupportApi';
-import { STATUS_LABELS } from '../lib/supportLabels';
+import { agentLabel } from '../lib/agentLabel';
+import { labelOf, STATUS_LABELS } from '../lib/supportLabels';
 import type { AdminAgent, SupportTicketMessage, TicketStatus } from '../types/support';
 import {
   categoryOf,
@@ -68,17 +67,6 @@ const shortDateTime = (value: string) =>
     hour: '2-digit',
     minute: '2-digit',
   });
-
-/** One labelled value; a missing one shows a dash. */
-function Detail({ label, children }: { label: string; children?: ReactNode }) {
-  const empty = children == null || children === '' || children === false;
-  return (
-    <div className="ticket-detail">
-      <dt>{label}</dt>
-      <dd>{empty ? <span className="ui-muted">—</span> : children}</dd>
-    </div>
-  );
-}
 
 function TimelineMessage({
   message: m,
@@ -152,6 +140,7 @@ function TicketDrawer({
   const [resolutionModalVisible, setResolutionModalVisible] = useState(false);
   const [resolutionNotes, setResolutionNotes] = useState('');
   const timeline = useRef<HTMLUListElement>(null);
+  const composerBox = useRef<HTMLTextAreaElement>(null);
   /** Set after sending, so the new message is scrolled to once it is on screen. */
   const showLatest = useRef(false);
 
@@ -309,15 +298,13 @@ function TicketDrawer({
 
   const messages = details?.messages ?? [];
   const aiMessages = details?.aiConversation?.messages ?? [];
-  const phone = ticket && phoneOf(ticket);
-  const email = ticket && emailOf(ticket);
   const agentOptions = [
     { value: '', label: 'Unassigned' },
     // An agent who is no longer active keeps their tickets but is not in the list.
     ...(ticket?.assigned_to && !agents.some((a) => a.id === ticket.assigned_to)
       ? [{ value: ticket.assigned_to, label: ticket.assigned_agent_name ?? 'Assigned' }]
       : []),
-    ...agents.map((a) => ({ value: a.id, label: a.name })),
+    ...agents.map((a) => ({ value: a.id, label: agentLabel(a, agents) })),
   ];
   const nextStatuses: TicketStatus[] = [
     isDoctor ? 'WAITING_FOR_DOCTOR' : 'WAITING_FOR_PATIENT',
@@ -332,43 +319,65 @@ function TicketDrawer({
       ].filter(([, text]) => text)
     : [];
 
-  const headerActions = ticket && canModify && (
-    <>
-      {ticket.status === 'RESOLVED' && (
-        <button
-          type="button"
-          className="ui-btn ui-btn-neutral"
-          disabled={changingStatus}
-          onClick={() => {
-            void handleCloseTicket();
-          }}
-        >
-          <XCircle size={14} aria-hidden="true" /> Close ticket
-        </button>
-      )}
-      {isDone ? (
-        <button
-          type="button"
-          className="ui-btn ui-btn-soft"
-          disabled={changingStatus}
-          onClick={() => {
-            void handleReopenTicket();
-          }}
-        >
-          <RefreshCw size={14} aria-hidden="true" /> Reopen ticket
-        </button>
-      ) : (
+  const closeButton = (
+    <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
+      Close
+    </button>
+  );
+  const footer =
+    ticket && canModify ? (
+      <>
+        {/* Next to "Close ticket" a plain "Close" would be easy to mix up. */}
+        {ticket.status === 'RESOLVED' ? (
+          <button
+            type="button"
+            className="ui-btn ui-btn-neutral"
+            disabled={changingStatus}
+            onClick={() => {
+              void handleCloseTicket();
+            }}
+          >
+            <XCircle size={14} aria-hidden="true" /> Close ticket
+          </button>
+        ) : (
+          closeButton
+        )}
+        {isDone ? (
+          <button
+            type="button"
+            className="ui-btn ui-btn-neutral"
+            disabled={changingStatus}
+            onClick={() => {
+              void handleReopenTicket();
+            }}
+          >
+            <RefreshCw size={14} aria-hidden="true" /> Reopen ticket
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="ui-btn ui-btn-neutral"
+            disabled={changingStatus}
+            onClick={() => setResolutionModalVisible(true)}
+          >
+            <CheckCircle2 size={14} aria-hidden="true" /> Mark resolved
+          </button>
+        )}
         <button
           type="button"
           className="ui-btn ui-btn-primary"
-          disabled={changingStatus}
-          onClick={() => setResolutionModalVisible(true)}
+          onClick={() => {
+            setComposer('reply');
+            composerBox.current?.scrollIntoView?.({ block: 'center' });
+            composerBox.current?.focus({ preventScroll: true });
+          }}
         >
-          <CheckCircle2 size={14} aria-hidden="true" /> Mark resolved
+          <MessageSquare size={14} aria-hidden="true" /> Write a reply
         </button>
-      )}
-    </>
-  );
+      </>
+    ) : (
+      closeButton
+    );
 
   const isReply = composer === 'reply';
   const sending = isReply ? submittingReply : submittingNote;
@@ -408,8 +417,9 @@ function TicketDrawer({
         </span>
       </div>
       <textarea
+        ref={composerBox}
         className="ui-textarea"
-        rows={2}
+        rows={3}
         aria-label={isReply ? `Reply to ${audience}` : 'Internal note'}
         placeholder={
           isReply
@@ -455,13 +465,19 @@ function TicketDrawer({
 
   return (
     <>
-      <Drawer
+      <ProfileDrawer
         open
         onClose={onClose}
-        size="lg"
-        className="ui-form-drawer ticket-drawer has-soft-hero"
         label={ticket ? (isDoctor ? 'Doctor ticket' : 'Patient ticket') : 'Support ticket'}
-        headerActions={headerActions}
+        profile={
+          ticket
+            ? {
+                name: requesterOf(ticket),
+                sub: ticketNumberOf(ticket),
+                status: { label: labelOf(STATUS_LABELS, ticket.status), active: !isDone },
+              }
+            : { name: 'Support ticket' }
+        }
         loading={!details && !loadError}
         loadingText="Loading ticket…"
         error={details ? null : loadError}
@@ -469,124 +485,99 @@ function TicketDrawer({
           setLoadError(null);
           void fetchDetails();
         }}
-        footer={composerForm}
-        hero={
-          ticket && (
-            <>
-              <span className="ui-form-drawer-icon" aria-hidden="true">
-                {isDoctor ? <Stethoscope size={19} /> : <User size={19} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <h2>{ticket.subject}</h2>
-                <div className="ui-drawer-hero-sub">
-                  Raised by {requesterOf(ticket)} · {dateTime(ticket.created_at)}
-                </div>
-                <div className="ui-drawer-tags">
-                  <Badge mono>{ticketNumberOf(ticket)}</Badge>
-                  <TicketStatusPill ticket={ticket} />
-                  <PriorityBadge ticket={ticket} />
-                  <Badge>{categoryOf(ticket)}</Badge>
-                </div>
-              </div>
-            </>
-          )
-        }
+        footer={footer}
       >
         {ticket && (
           <>
-            <FormDrawerSection
-              icon={<CircleUser size={13} />}
-              title={isDoctor ? 'Doctor and assignment' : 'Patient and assignment'}
-            >
-              <dl className="ticket-details">
-                <Detail label={isDoctor ? 'Doctor' : 'Patient'}>{requesterOf(ticket)}</Detail>
-                <Detail label="Phone">
-                  {phone && (
-                    <a href={`tel:${phone}`}>
-                      <Phone size={12} aria-hidden="true" />
-                      <span>{phone}</span>
-                    </a>
-                  )}
-                </Detail>
-                <Detail label="Email">
-                  {email && (
-                    <a href={`mailto:${email}`} title={email}>
-                      <Mail size={12} aria-hidden="true" />
-                      <span>{email}</span>
-                    </a>
-                  )}
-                </Detail>
-                {isDoctor && (
-                  <>
-                    <Detail label="Specialization">{ticket.doctor_specialization}</Detail>
-                    <Detail label="Qualification">{ticket.doctor_qualification}</Detail>
-                    <Detail label="Hospital / branch">
-                      {[ticket.doctor_hospital_name, ticket.doctor_branch_name]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </Detail>
-                  </>
-                )}
-                <Detail label="Assigned agent">
-                  <SearchableSelect
-                    aria-label="Assigned agent"
-                    size="sm"
-                    disabled={!canModify}
-                    value={ticket.assigned_to ?? ''}
-                    onChange={(v) => {
-                      void handleAssignChange(v || null);
-                    }}
-                    options={agentOptions}
-                    isSet={false}
-                  />
-                </Detail>
-                <Detail label="Last updated">{dateTime(ticket.updated_at)}</Detail>
-                <Detail label="Resolved on">
-                  {ticket.resolved_at && dateTime(ticket.resolved_at)}
-                </Detail>
-              </dl>
-            </FormDrawerSection>
+            <ProfileSection
+              title="Reach out"
+              rows={[phoneRow(phoneOf(ticket)), emailRow(emailOf(ticket))]}
+            />
 
-            <section className="ui-form-card ticket-ai">
-              <div className="ui-form-card-head">
-                <span className="ui-form-card-badge" aria-hidden="true">
-                  <Sparkles size={13} />
-                </span>
-                <h3>AI summary</h3>
-                <div className="ui-form-card-extra">
-                  <button
-                    type="button"
-                    className="ui-btn"
-                    disabled={generatingSummary}
-                    onClick={() => {
-                      void handleGenerateSummary();
-                    }}
-                  >
-                    {generatingSummary ? (
-                      <Loader2 size={13} className="is-spinning" aria-hidden="true" />
-                    ) : (
-                      <Bot size={13} aria-hidden="true" />
-                    )}
-                    {aiSummary ? 'Regenerate' : 'Generate summary'}
-                  </button>
-                </div>
+            <ProfileSection
+              title="Ticket"
+              rows={[
+                { label: 'Subject', value: ticket.subject },
+                { label: 'Status', value: <TicketStatusPill ticket={ticket} /> },
+                { label: 'Priority', value: <PriorityBadge ticket={ticket} /> },
+                { label: 'Category', value: categoryOf(ticket) },
+                {
+                  label: 'Assigned agent',
+                  value: (
+                    <SearchableSelect
+                      aria-label="Assigned agent"
+                      size="sm"
+                      disabled={!canModify}
+                      value={ticket.assigned_to ?? ''}
+                      onChange={(v) => {
+                        void handleAssignChange(v || null);
+                      }}
+                      options={agentOptions}
+                      isSet={false}
+                    />
+                  ),
+                },
+                { label: 'Raised on', value: dateTime(ticket.created_at) },
+                { label: 'Last updated', mark: 'Up', value: dateTime(ticket.updated_at) },
+                ...(ticket.resolved_at
+                  ? [{ label: 'Resolved on', value: dateTime(ticket.resolved_at) }]
+                  : []),
+              ]}
+            />
+
+            {isDoctor && (
+              <ProfileSection
+                title="Doctor"
+                rows={[
+                  { label: 'Specialization', value: ticket.doctor_specialization },
+                  { label: 'Qualification', value: ticket.doctor_qualification },
+                  {
+                    label: 'Hospital & branch',
+                    value: ticket.doctor_hospital_name ?? ticket.doctor_branch_name,
+                    sub: ticket.doctor_hospital_name && ticket.doctor_branch_name,
+                  },
+                ]}
+              />
+            )}
+
+            <ProfileSection
+              title="AI summary"
+              extra={
+                <button
+                  type="button"
+                  className="ui-btn ticket-ai-btn"
+                  disabled={generatingSummary}
+                  onClick={() => {
+                    void handleGenerateSummary();
+                  }}
+                >
+                  {generatingSummary ? (
+                    <Loader2 size={13} className="is-spinning" aria-hidden="true" />
+                  ) : (
+                    <Bot size={13} aria-hidden="true" />
+                  )}
+                  {aiSummary ? 'Regenerate' : 'Generate summary'}
+                </button>
+              }
+            >
+              <div className="ticket-ai">
+                {summaryParts.length > 0 ? (
+                  summaryParts.map(([title, text]) => (
+                    <div key={title}>
+                      <strong>{title}</strong>
+                      <p>{text}</p>
+                    </div>
+                  ))
+                ) : (
+                  <p>
+                    A short briefing written by Gemini from the {audience}’s details and messages.
+                  </p>
+                )}
               </div>
-              {summaryParts.length > 0 ? (
-                summaryParts.map(([title, text]) => (
-                  <div key={title}>
-                    <strong>{title}</strong>
-                    <p>{text}</p>
-                  </div>
-                ))
-              ) : (
-                <p>
-                  A short briefing written by Gemini from the {audience}’s details and messages.
-                </p>
-              )}
-            </section>
+            </ProfileSection>
 
             {aiMessages.length > 0 && (
-              <FormDrawerSection icon={<Bot size={13} />} title="AI chat before this ticket">
+              <ProfileSection title="AI chat before this ticket">
                 <ul className="ticket-timeline is-short">
                   {aiMessages.map((m) => (
                     <li
@@ -600,10 +591,10 @@ function TicketDrawer({
                     </li>
                   ))}
                 </ul>
-              </FormDrawerSection>
+              </ProfileSection>
             )}
 
-            <FormDrawerSection icon={<MessageSquare size={13} />} title="Conversation and history">
+            <ProfileSection title="Conversation and history">
               {messages.length === 0 ? (
                 <p className="ticket-empty">No messages yet.</p>
               ) : (
@@ -618,10 +609,14 @@ function TicketDrawer({
                   ))}
                 </ul>
               )}
-            </FormDrawerSection>
+            </ProfileSection>
+
+            {composerForm && (
+              <ProfileSection title={isReply ? 'Reply' : 'Internal note'}>{composerForm}</ProfileSection>
+            )}
           </>
         )}
-      </Drawer>
+      </ProfileDrawer>
 
       <Modal
         open={resolutionModalVisible}

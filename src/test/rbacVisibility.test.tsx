@@ -2,17 +2,18 @@ import { screen, waitFor } from '@testing-library/react';
 import { Building2 } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DataView, PrimaryCell } from '../components/ui/DataView';
 import {
   filterNavigationByPermissions,
   NAVIGATION_CATEGORIES,
 } from '../components/navigation/navigationConfig';
+import { DataView, PrimaryCell } from '../components/ui/DataView';
 import { PermissionProvider, usePermission } from '../context/PermissionContext';
 import type { Resource } from '../hooks/useResource';
 import AllianceDoctorsPage from '../pages/AllianceDoctorsPage';
 import DoctorAvailabilityPage from '../pages/DoctorAvailabilityPage';
 import Patients from '../pages/Patients';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -56,7 +57,7 @@ describe('RBAC UI Action Visibility', () => {
   it('enforces exact AVAILABILITY permissions for Doctor without inheriting from DOCTORS or fallback overrides', async () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
-    vi.mocked(api.get).mockResolvedValueOnce({
+    vi.mocked(api.get).mockImplementationOnce(withPaging(() => Promise.resolve({
       data: {
         name: 'DOCTOR',
         is_system_role: false,
@@ -65,7 +66,7 @@ describe('RBAC UI Action Visibility', () => {
           { module_slug: 'DOCTORS', can_read: true, can_write: true, can_delete: true },
         ],
       },
-    });
+    })));
 
     renderWithProviders(
       <PermissionProvider>
@@ -86,7 +87,7 @@ describe('RBAC UI Action Visibility', () => {
   it('completely hides Create, Edit, and Delete controls in DataView when user only has Read permission', async () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
-    vi.mocked(api.get).mockResolvedValueOnce({
+    vi.mocked(api.get).mockImplementationOnce(withPaging(() => Promise.resolve({
       data: {
         name: 'DOCTOR',
         is_system_role: false,
@@ -94,7 +95,7 @@ describe('RBAC UI Action Visibility', () => {
           { module_slug: 'HOSPITALS', can_read: true, can_write: false, can_delete: false },
         ],
       },
-    });
+    })));
 
     const resource: Resource<SampleRow> = {
       items: [{ id: 'h-1', name: 'Main Hospital', created_at: '2026-11-01T10:00:00.000Z' }],
@@ -147,7 +148,7 @@ describe('RBAC UI Action Visibility', () => {
   it('shows Edit but hides Delete in DataView when user has Read and Write without Delete permission', async () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
-    vi.mocked(api.get).mockResolvedValueOnce({
+    vi.mocked(api.get).mockImplementationOnce(withPaging(() => Promise.resolve({
       data: {
         name: 'DOCTOR',
         is_system_role: false,
@@ -155,7 +156,7 @@ describe('RBAC UI Action Visibility', () => {
           { module_slug: 'HOSPITALS', can_read: true, can_write: true, can_delete: false },
         ],
       },
-    });
+    })));
 
     const resource: Resource<SampleRow> = {
       items: [{ id: 'h-1', name: 'Main Hospital', created_at: '2026-11-01T10:00:00.000Z' }],
@@ -206,7 +207,7 @@ describe('RBAC UI Action Visibility', () => {
   it('hides Add, Edit, Delete, and Apply Slot Duration controls on DoctorAvailabilityPage when AVAILABILITY is Read-only', async () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('rbac/portal-modules/me')) {
         return Promise.resolve({
           data: {
@@ -259,7 +260,7 @@ describe('RBAC UI Action Visibility', () => {
         return Promise.resolve({ data: [] });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(
       <PermissionProvider>
@@ -289,7 +290,7 @@ describe('RBAC UI Action Visibility', () => {
   it('shows Edit and Add but hides Delete controls on DoctorAvailabilityPage when AVAILABILITY has Read and Write only', async () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('rbac/portal-modules/me')) {
         return Promise.resolve({
           data: {
@@ -341,7 +342,7 @@ describe('RBAC UI Action Visibility', () => {
         return Promise.resolve({ data: [] });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(
       <PermissionProvider>
@@ -366,7 +367,7 @@ describe('RBAC UI Action Visibility', () => {
   it('distinguishes granular Create vs Update vs Manage permissions in DataView', async () => {
     localStorage.setItem('adminRole', 'DOCTOR');
 
-    vi.mocked(api.get).mockResolvedValueOnce({
+    vi.mocked(api.get).mockImplementationOnce(withPaging(() => Promise.resolve({
       data: {
         name: 'DOCTOR',
         is_system_role: false,
@@ -381,7 +382,7 @@ describe('RBAC UI Action Visibility', () => {
           },
         ],
       },
-    });
+    })));
 
     const resource: Resource<SampleRow> = {
       items: [{ id: 'h-1', name: 'Main Hospital', created_at: '2026-11-01T10:00:00.000Z' }],
@@ -433,7 +434,7 @@ describe('RBAC UI Action Visibility', () => {
   it('correctly evaluates granular permissions for PATIENT_TIMELINES, MEDICAL_RECORDS, and LOCATIONS', async () => {
     localStorage.setItem('adminRole', 'STAFF');
 
-    vi.mocked(api.get).mockResolvedValueOnce({
+    vi.mocked(api.get).mockImplementationOnce(withPaging(() => Promise.resolve({
       data: {
         name: 'STAFF',
         is_system_role: false,
@@ -462,7 +463,7 @@ describe('RBAC UI Action Visibility', () => {
           },
         ],
       },
-    });
+    })));
 
     function NewModulesProbe() {
       const { canView, canCreate, canUpdate, canDelete } = usePermission();
@@ -504,7 +505,7 @@ describe('RBAC UI Action Visibility', () => {
   it('does not leak permissions from parent or fallback slugs when a module permission is not assigned', async () => {
     localStorage.setItem('adminRole', 'NURSE');
 
-    vi.mocked(api.get).mockResolvedValueOnce({
+    vi.mocked(api.get).mockImplementationOnce(withPaging(() => Promise.resolve({
       data: {
         name: 'NURSE',
         is_system_role: false,
@@ -525,7 +526,7 @@ describe('RBAC UI Action Visibility', () => {
           },
         ],
       },
-    });
+    })));
 
     function StrictProbe() {
       const { canView, canCreate, canUpdate, canDelete } = usePermission();
@@ -567,7 +568,7 @@ describe('RBAC UI Action Visibility', () => {
   it('hides Edit, Create, Delete, and Settings in AllianceDoctorsPage when Doctor role only has Read permission on ALLIANCE_DOCTORS', async () => {
     localStorage.setItem('adminRole', 'Doctor');
 
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('rbac/portal-modules/me')) {
         return Promise.resolve({
           data: {
@@ -614,7 +615,7 @@ describe('RBAC UI Action Visibility', () => {
         });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(
       <PermissionProvider>
@@ -634,7 +635,7 @@ describe('RBAC UI Action Visibility', () => {
   it('hides Patient Settings and mutation buttons on Patients page when role has Read-only access', async () => {
     localStorage.setItem('adminRole', 'FrontDesk');
 
-    vi.mocked(api.get).mockImplementation((url: string) => {
+    vi.mocked(api.get).mockImplementation(withPaging((url: string) => {
       if (url.includes('rbac/portal-modules/me')) {
         return Promise.resolve({
           data: {
@@ -669,7 +670,7 @@ describe('RBAC UI Action Visibility', () => {
         });
       }
       return Promise.resolve({ data: [] });
-    });
+    }));
 
     renderWithProviders(
       <PermissionProvider>

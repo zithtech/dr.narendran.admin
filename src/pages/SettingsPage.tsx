@@ -16,6 +16,7 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 
 import defaultBrandLogo from '../assets/brand-logo.png';
+import { HeartbeatLoader } from '../components/ui/HeartbeatLoader';
 import { ImageCropModal } from '../components/ui/ImageCropModal';
 import { usePermission } from '../context/PermissionContext';
 import api from '../utils/api';
@@ -23,6 +24,7 @@ import { getErrorMessage } from '../utils/errors';
 import { getMediaProxyUrl } from '../utils/mediaProxy';
 import { getUploadSizeError, MAX_UPLOAD_SIZE_MB } from '../utils/uploadLimits';
 import { useMediaToken } from '../hooks/useMediaToken';
+import { usePageRefresh } from '../hooks/usePageRefresh';
 
 interface SettingsResponse {
   firstName?: string;
@@ -225,6 +227,9 @@ export default function SettingsPage() {
     void fetchSettings();
   }, []);
 
+  // A Refresh keeps the page on screen as its skeleton instead of the full-page spinner.
+  const { refreshing, refresh: refreshPage } = usePageRefresh(fetchSettings);
+
   /** Uploads a logo file; the server stores it and makes it the active logo. */
   const uploadLogoFile = async (file: File): Promise<string> => {
     const formData = new FormData();
@@ -410,7 +415,7 @@ export default function SettingsPage() {
     }
   };
 
-  if (loading) {
+  if (loading && !refreshing) {
     return (
       <div className="ui-page flex items-center justify-center min-h-[400px]">
         <div className="text-center space-y-3">
@@ -422,9 +427,13 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="ui-page ui-theme-teal w-full space-y-3 pb-12">
+    <div
+      className={`ui-page ui-theme-teal w-full space-y-3 pb-12 ui-busy-host${refreshing ? ' is-busy' : ''}`}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing settings…" />
       {/* Page Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 min-w-0">
+      <header className="ui-busy-keep flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 min-w-0">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-2xs">
             <SettingsIcon size={17} aria-hidden="true" />
@@ -442,11 +451,15 @@ export default function SettingsPage() {
           <button
             type="button"
             className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700 hover:bg-blue-50 transition-colors shadow-2xs cursor-pointer"
-            onClick={() => void fetchSettings()}
+            onClick={() => {
+              void refreshPage();
+            }}
+            disabled={refreshing}
+            aria-busy={refreshing}
             aria-label="Refresh settings"
             title="Refresh"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={13} className={loading || refreshing ? 'animate-spin' : ''} />
           </button>
 
           {isSettingsEditable && (

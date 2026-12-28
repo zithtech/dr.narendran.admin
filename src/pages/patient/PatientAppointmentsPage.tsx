@@ -10,6 +10,7 @@ import {
   FileText,
   History,
   RefreshCw,
+  Star,
   XCircle,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -24,6 +25,7 @@ import { Alert, Badge, type BadgeTone } from '../../components/ui/primitives';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import type { Prescription } from '../../features/prescriptions/api/prescriptionsApi';
 import ViewPrescriptionModal from '../../features/prescriptions/components/ViewPrescriptionModal';
+import RateDoctorDrawer, { type RatedVisit } from '../../features/reviews/components/RateDoctorDrawer';
 import { usePortalList } from '../../hooks/usePortalList';
 import { monthKey, titleCase } from '../../lib/format';
 import { getErrorMessage } from '../../utils/errors';
@@ -172,6 +174,7 @@ const actionClass = {
     'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-blue-200 text-blue-600 hover:bg-blue-50 text-xs font-medium transition-colors cursor-pointer',
   danger:
     'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium transition-colors cursor-pointer',
+  rate: 'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 text-xs font-semibold transition-colors cursor-pointer',
   icon: 'p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer',
 };
 
@@ -188,6 +191,7 @@ export default function PatientAppointmentsPage() {
   const [detailTarget, setDetailTarget] = useState<PatientAppointmentItem | null>(null);
   const [viewingPrescription, setViewingPrescription] = useState<Prescription | null>(null);
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState<string | null>(null);
+  const [ratingVisit, setRatingVisit] = useState<RatedVisit | null>(null);
 
   // Both lists at once, so the figures and the tab counts cover every appointment.
   // One list failing still shows the other, and its own tab shows the error; only both
@@ -425,6 +429,36 @@ export default function PatientAppointmentsPage() {
                   <span>{loadingPrescriptionId === a.id ? 'Loading...' : 'Prescription'}</span>
                 </button>
               )}
+              {a.status === 'completed' && (
+                <button
+                  type="button"
+                  className={a.review ? actionClass.outline : actionClass.rate}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRatingVisit({
+                      appointmentId: a.id,
+                      doctorName: doctorOf(a),
+                      visitLabel: [a.date, a.time, a.tokenNumber].filter(Boolean).join(' · '),
+                    });
+                  }}
+                  aria-label={
+                    a.review
+                      ? `${a.review.canEdit ? 'Edit' : 'View'} your ${a.review.rating}-star review`
+                      : `Rate ${doctorOf(a)}`
+                  }
+                >
+                  <Star
+                    size={13}
+                    aria-hidden="true"
+                    className={a.review ? 'fill-amber-400 text-amber-400' : undefined}
+                  />
+                  <span>
+                    {a.review
+                      ? `${a.review.rating} · ${a.review.canEdit ? 'Edit' : 'View'}`
+                      : 'Rate Doctor'}
+                  </span>
+                </button>
+              )}
               {isActiveUpcoming && (
                 <>
                   <button
@@ -472,6 +506,7 @@ export default function PatientAppointmentsPage() {
       <ConfirmDialog
         open={cancelTarget !== null}
         title="Cancel Appointment"
+        icon={<CalendarX size={18} />}
         message={
           cancelTarget
             ? `Are you sure you want to cancel your appointment with ${doctorOf(cancelTarget)}?`
@@ -499,6 +534,15 @@ export default function PatientAppointmentsPage() {
         onReschedule={(appt) => setRescheduleTarget(appt)}
         onViewPrescription={(appt) => {
           void handleOpenPrescription(appt);
+        }}
+      />
+
+      <RateDoctorDrawer
+        visit={ratingVisit}
+        onClose={() => setRatingVisit(null)}
+        onSaved={() => {
+          setRatingVisit(null);
+          void resource.refresh();
         }}
       />
 

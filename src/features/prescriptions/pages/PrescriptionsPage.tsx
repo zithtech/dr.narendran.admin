@@ -9,15 +9,11 @@ import { WorkspaceHeader } from '../../../components/ui/DataViewWorkspace';
 import { QuickSelect } from '../../../components/ui/QuickSelect';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { isDoctorRole, usePermission } from '../../../context/PermissionContext';
-import { useResource } from '../../../hooks/useResource';
+import { usePagedResource } from '../../../hooks/usePagedResource';
 import { getErrorMessage } from '../../../utils/errors';
 import { type Prescription, prescriptionsApi } from '../api/prescriptionsApi';
 import CreatePrescriptionModal from '../components/CreatePrescriptionModal';
 import {
-  diagnosisOf,
-  doctorOf,
-  numberOf,
-  patientOf,
   prescribedOn,
   PRESCRIPTION_COLUMN_GROUPS,
   PRESCRIPTION_FACETS,
@@ -39,9 +35,6 @@ import { PrescriptionTemplatesPage } from './PrescriptionTemplatesPage';
 const TITLE = 'Prescriptions & Consultations';
 const SUBTITLE = 'Doctor prescriptions, patient history, adherence tracking and PDF generation.';
 
-/** All prescriptions are loaded, this many per request; the server's default is the newest 100. */
-const PAGE_SIZE = 200;
-
 /** The server sends a doctor only their own prescriptions, so there is no doctor to filter by. */
 const DOCTOR_FACETS = PRESCRIPTION_FACETS.filter((f) => f.id !== 'doctor');
 
@@ -58,7 +51,7 @@ export default function PrescriptionsPage() {
   const [viewing, setViewing] = useState<Prescription | null>(null);
   const [editing, setEditing] = useState<Prescription | null>(null);
 
-  const resource = useResource<Prescription>('/prescriptions', 'prescriptions', PAGE_SIZE);
+  const resource = usePagedResource<Prescription>('prescriptions', 'prescriptions');
 
   const changeSection = (next: PrescriptionSection) => {
     setSearchParams((prev) => {
@@ -124,7 +117,7 @@ export default function PrescriptionsPage() {
               {resource.error && !loaded ? null : (
                 <StatStrip
                   label="Prescriptions summary"
-                  items={prescriptionStats(resource.items, status, setStatus)}
+                  items={prescriptionStats(resource.server, status, setStatus)}
                   loading={!loaded}
                 />
               )}
@@ -132,22 +125,11 @@ export default function PrescriptionsPage() {
             </>
           }
           searchPlaceholder="Search patient, phone, doctor, diagnosis, medicine…"
-          searchFields={(p) => [
-            p.id,
-            numberOf(p),
-            patientOf(p),
-            p.patient_phone,
-            doctorOf(p),
-            p.doctor?.specialization ?? p.doctor?.specialty,
-            diagnosisOf(p),
-            ...(p.medicines ?? []).flatMap((m) => [m.medicine_name, m.generic_name]),
-          ]}
           facets={isDoctorRole(roleName) ? DOCTOR_FACETS : PRESCRIPTION_FACETS}
           dateOf={prescribedOn}
           dateLabel="Prescribed"
           activeTab={status}
           onTabChange={() => setStatus('')}
-          tabFilter={(p, tab) => (p.status || '').toLowerCase() === tab}
           scope={status}
           toolbarExtra={<QuickSelect placement="toolbar" {...statusSelect} />}
           columnGroups={PRESCRIPTION_COLUMN_GROUPS}

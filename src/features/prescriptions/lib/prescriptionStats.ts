@@ -1,6 +1,8 @@
 import { CalendarClock, CheckCircle2, FileText, Pill, PlayCircle, XCircle } from 'lucide-react';
 
 import type { StatItem } from '../../../components/ui/StatStrip';
+import type { ListFigures } from '../../../hooks/useServerResource';
+import { readFigures } from '../../../pages/networkStats';
 import type { Prescription } from '../api/prescriptionsApi';
 
 export type PrescriptionStatus = 'active' | 'completed' | 'expired' | 'cancelled';
@@ -37,34 +39,25 @@ export function followUpDue(p: Prescription, now = new Date()): 'overdue' | 'soo
 
 /** The cards above the prescriptions; the status cards also filter the list. */
 export function prescriptionStats(
-  items: Prescription[],
+  list: ListFigures,
   status: PrescriptionStatus | '',
   onStatusChange: (status: PrescriptionStatus | '') => void,
-  now = new Date(),
 ): StatItem[] {
-  const count = (own: PrescriptionStatus) =>
-    items.filter((p) => (p.status || '').toLowerCase() === own).length;
+  const { total, count: countOf, stat } = readFigures(list);
+  const count = (own: PrescriptionStatus) => countOf('tab', own);
   const filter = (own: PrescriptionStatus) => ({
     selected: status === own,
     onSelect: () => onStatusChange(status === own ? '' : own),
   });
-  const thisMonth = items.filter((p) => {
-    const day = dayOf(p.prescription_date || p.created_at || '');
-    return day.getFullYear() === now.getFullYear() && day.getMonth() === now.getMonth();
-  }).length;
-  const due = items.map((p) => followUpDue(p, now));
-  const overdue = due.filter((d) => d === 'overdue').length;
-  const medicines = items.reduce(
-    (sum, p) => sum + (p.medicines?.length || p.medicines_count || 0),
-    0,
-  );
+  const overdue = stat('followUpsOverdue');
+  const medicines = stat('medicines');
 
   return [
     {
       id: 'total',
       label: 'Prescriptions',
-      value: items.length,
-      note: `${thisMonth} this month`,
+      value: total,
+      note: `${stat('thisMonth')} this month`,
       icon: FileText,
     },
     {
@@ -94,7 +87,7 @@ export function prescriptionStats(
     {
       id: 'follow-up',
       label: 'Follow-ups due',
-      value: due.filter(Boolean).length,
+      value: overdue + stat('followUpsSoon'),
       note: overdue ? `${overdue} overdue` : `Next ${FOLLOW_UP_WINDOW_DAYS} days`,
       icon: CalendarClock,
       tone: 'attention',
@@ -103,9 +96,7 @@ export function prescriptionStats(
       id: 'medicines',
       label: 'Medicines prescribed',
       value: medicines,
-      note: items.length
-        ? `${(medicines / items.length).toFixed(1)} per prescription`
-        : 'No prescriptions yet',
+      note: total ? `${(medicines / total).toFixed(1)} per prescription` : 'No prescriptions yet',
       icon: Pill,
     },
   ];

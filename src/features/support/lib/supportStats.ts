@@ -14,6 +14,8 @@ import {
 
 import type { StatItem } from '../../../components/ui/StatStrip';
 import type { Counts } from '../../../hooks/useCountedServerResource';
+import type { ListFigures } from '../../../hooks/useServerResource';
+import { readFigures } from '../../../pages/networkStats';
 import type { SupportKnowledgeArticle, TicketStatus } from '../types/support';
 import type { SupportAudience } from './supportLabels';
 
@@ -126,26 +128,21 @@ export function ticketStats(
 /** What the article cards and the toolbar select narrow the list to. */
 export type ArticleView = 'FAQ' | SupportKnowledgeArticle['status'];
 
-export const inArticleView = (a: SupportKnowledgeArticle, view: string) =>
-  view === 'FAQ' ? a.is_faq : a.status === view;
-
 export function articleStats(
-  articles: SupportKnowledgeArticle[],
+  list: ListFigures,
   view: ArticleView | '',
   onViewChange: (view: ArticleView | '') => void,
 ): StatItem[] {
-  const count = (own: ArticleView) => articles.filter((a) => inArticleView(a, own)).length;
-  const sum = (key: 'helpful_count' | 'not_helpful_count') =>
-    articles.reduce((total, a) => total + (a[key] || 0), 0);
+  const { total, count: countOf, stat } = readFigures(list);
+  const count = (own: ArticleView) => countOf('tab', own);
   const published = count('PUBLISHED');
-  const helpful = sum('helpful_count');
-  const notHelpful = sum('not_helpful_count');
-  const ratings = helpful + notHelpful;
+  const helpful = stat('helpful');
+  const ratings = helpful + stat('notHelpful');
   return [
     {
       id: 'total',
       label: 'Total articles',
-      value: articles.length,
+      value: total,
       note: 'Guides and FAQs',
       icon: BookOpen,
     },
@@ -161,7 +158,7 @@ export function articleStats(
       id: 'published',
       label: 'Published',
       value: published,
-      note: `${percent(published, articles.length)}% of articles`,
+      note: `${percent(published, total)}% of articles`,
       icon: CircleCheck,
       ...filterCard('PUBLISHED', view, onViewChange),
     },

@@ -7,7 +7,6 @@ import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { useCountedServerResource } from '../../../hooks/useCountedServerResource';
 import type { FacetCounts, ServerListQuery, ServerPage } from '../../../hooks/useServerResource';
-import { filled } from '../../../lib/format';
 import { ReviewDetailsDrawer } from '../components/ReviewDetailsDrawer';
 import {
   DOCTOR_COLUMN_GROUPS,
@@ -257,17 +256,15 @@ export function ReviewsManagementPage() {
           facets={[]}
           columnGroups={DOCTOR_COLUMN_GROUPS}
           columns={doctorColumns}
-          viewProfile={(d) => ({
-            name: d.doctorName,
-            sub: filled(d.specialization) ?? 'Consultant Physician',
-            avatarSrc: d.profileImageUrl,
-          })}
-          view="drawer"
-          viewOpenLabel="Show reviews"
           onRowClick={showDoctorReviews}
           rowActions={(d) => <ShowReviewsButton doctor={d} onShow={showDoctorReviews} />}
-          renderMobileCard={(d) => (
-            <DoctorSummaryCard key={d.doctorId} doctor={d} onShow={showDoctorReviews} />
+          renderMobileCard={(d, h) => (
+            <DoctorSummaryCard
+              key={d.doctorId}
+              doctor={d}
+              onShow={showDoctorReviews}
+              onView={h.onView}
+            />
           )}
           emptyTitle="No doctor ratings yet"
           emptyHint="Doctors appear here once patients rate their consultations."

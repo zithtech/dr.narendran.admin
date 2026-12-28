@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminSupportApi } from '../features/support/api/adminSupportApi';
 import { SupportCenterPage } from '../features/support/pages/SupportCenterPage';
 import type { SupportMetrics, SupportTicket } from '../features/support/types/support';
+import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../features/support/api/adminSupportApi', () => ({
@@ -17,7 +19,6 @@ vi.mock('../features/support/api/adminSupportApi', () => ({
     replyToTicket: vi.fn(),
     addInternalNote: vi.fn(),
     generateAiSummary: vi.fn(),
-    getArticles: vi.fn(),
     createArticle: vi.fn(),
     updateArticle: vi.fn(),
     deleteArticle: vi.fn(),
@@ -90,7 +91,7 @@ describe('Doctor & Patient Support Unified UI Pages', () => {
       tickets: mockTickets,
       total: 2,
     });
-    vi.mocked(adminSupportApi.getArticles).mockResolvedValue([]);
+    vi.spyOn(api, 'get').mockImplementation(withPaging(() => Promise.resolve({ data: [] })));
   });
 
   it('renders Patient Support page with common table, header, KPI cards, and filter bar', async () => {
@@ -172,7 +173,7 @@ describe('Doctor & Patient Support Unified UI Pages', () => {
     fireEvent.click(kbTabBtn);
 
     await waitFor(() => {
-      expect(adminSupportApi.getArticles).toHaveBeenCalled();
+      expect(api.get).toHaveBeenCalledWith('admin/support/articles', expect.anything());
       // In the header and, as there are no articles yet, in the empty state.
       expect(screen.getAllByRole('button', { name: /New Patient Article/i })).toHaveLength(2);
     });

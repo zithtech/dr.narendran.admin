@@ -1,6 +1,7 @@
 import { App } from 'antd';
 import { LifeBuoy } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { DataView, type Facet } from '../../../components/ui/DataView';
 import { QuickSelect } from '../../../components/ui/QuickSelect';
@@ -19,6 +20,7 @@ import {
   type TicketListActions,
 } from '../components/SupportListParts';
 import { SupportTicketDrawer } from '../components/SupportTicketDrawer';
+import { agentLabel } from '../lib/agentLabel';
 import {
   labelOf,
   PRIORITY_LABELS,
@@ -113,6 +115,9 @@ export function TicketsQueue({
   // The ticket stays set while the drawer closes, so that its content does not vanish first.
   const [openTicketId, setOpenTicketId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  // A notification links to `?ticketId=…`; that ticket opens until the drawer is closed.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedTicketId = searchParams.get('ticketId');
 
   useEffect(() => {
     adminSupportApi.getAgents().then(setAgents, () => {
@@ -163,15 +168,28 @@ export function TicketsQueue({
         label: 'Assigned agent',
         allLabel: 'All agents',
         value: (t) => t.assigned_to ?? UNASSIGNED,
-        optionLabel: (v) =>
-          v === UNASSIGNED ? 'Unassigned' : (agents.find((a) => a.id === v)?.name ?? 'Agent'),
+        optionLabel: (v) => {
+          if (v === UNASSIGNED) return 'Unassigned';
+          const agent = agents.find((a) => a.id === v);
+          return agent ? agentLabel(agent, agents) : 'Agent';
+        },
         order: [UNASSIGNED, ...agents.map((a) => a.id)],
       },
     ],
     [agents],
   );
 
+  const dropLinkedTicket = () =>
+    setSearchParams(
+      (params) => {
+        params.delete('ticketId');
+        return params;
+      },
+      { replace: true },
+    );
+
   const openTicket = (t: SupportTicket) => {
+    if (linkedTicketId) dropLinkedTicket();
     setOpenTicketId(t.id);
     setIsDrawerOpen(true);
   };
@@ -204,7 +222,16 @@ export function TicketsQueue({
     value: status,
     onChange: setStatus,
   };
-  const activeId = isDrawerOpen ? openTicketId : null;
+  const drawerTicketId = linkedTicketId ?? openTicketId;
+  const drawerOpen = Boolean(linkedTicketId) || isDrawerOpen;
+  const activeId = drawerOpen ? drawerTicketId : null;
+  const closeDrawer = () => {
+    if (linkedTicketId) {
+      setOpenTicketId(linkedTicketId);
+      dropLinkedTicket();
+    }
+    setIsDrawerOpen(false);
+  };
 
   return (
     <>
@@ -256,9 +283,9 @@ export function TicketsQueue({
         emptyHint="Tickets that doctors and patients send from their apps appear here."
       />
       <SupportTicketDrawer
-        ticketId={openTicketId}
-        visible={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
+        ticketId={drawerTicketId}
+        visible={drawerOpen}
+        onClose={closeDrawer}
         onTicketUpdated={() => {
           void resource.refresh();
         }}

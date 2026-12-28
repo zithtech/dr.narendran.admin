@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { AlertCircle, Trash2, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -14,6 +14,8 @@ interface ModalProps {
   variant?: 'dialog' | 'drawer';
   className?: string;
   zIndex?: number | undefined;
+  /** Buttons at the top right of the header, before Close, e.g. the main action of a list. */
+  headerActions?: ReactNode;
   children: ReactNode;
 }
 
@@ -31,6 +33,7 @@ export function Modal({
   variant = 'dialog',
   className,
   zIndex,
+  headerActions,
   children,
 }: ModalProps) {
   const titleId = useId();
@@ -67,9 +70,18 @@ export function Modal({
             <h2 id={titleId}>{title}</h2>
             {description && <p>{description}</p>}
           </div>
-          <button type="button" className="ui-icon-btn" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
+          {headerActions ? (
+            <div className="ui-modal-head-actions">
+              {headerActions}
+              <button type="button" className="ui-icon-btn" onClick={onClose} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="ui-icon-btn" onClick={onClose} aria-label="Close">
+              <X size={18} />
+            </button>
+          )}
         </div>
         {children}
       </div>
@@ -172,6 +184,10 @@ interface ConfirmProps {
   open: boolean;
   title: string;
   message: ReactNode;
+  /** What the user should know before confirming, in a red strip below the message. */
+  warning?: ReactNode;
+  /** Icon beside the title; a bin unless given. */
+  icon?: ReactNode;
   confirmLabel?: string;
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
@@ -182,6 +198,8 @@ export function ConfirmDialog({
   open,
   title,
   message,
+  warning,
+  icon = <Trash2 size={18} />,
   confirmLabel = 'Delete',
   onConfirm,
   onClose,
@@ -202,9 +220,29 @@ export function ConfirmDialog({
   };
 
   return (
-    <Modal open={open} onClose={busy ? () => undefined : onClose} title={title} size="sm">
-      <div className="ui-modal-body" style={{ color: 'var(--ui-text-2)', fontSize: 13.5 }}>
-        {message}
+    <Modal
+      open={open}
+      onClose={busy ? () => undefined : onClose}
+      size="sm"
+      className="ui-form-drawer is-danger ui-confirm"
+      title={
+        <span className="ui-form-drawer-title">
+          <span className="ui-form-drawer-icon" aria-hidden="true">
+            {icon}
+          </span>
+          <span className="ui-form-drawer-name">{title}</span>
+        </span>
+      }
+    >
+      <div className="ui-modal-body">
+        {/* One element, so that names in bold stay inside the sentence. */}
+        <div className="ui-confirm-message">{message}</div>
+        {warning && (
+          <div className="ui-confirm-warning">
+            <AlertCircle size={15} aria-hidden="true" />
+            <span>{warning}</span>
+          </div>
+        )}
       </div>
       <div className="ui-modal-foot">
         <button type="button" className="ui-btn" onClick={onClose} disabled={busy}>

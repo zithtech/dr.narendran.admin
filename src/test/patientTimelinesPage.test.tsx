@@ -83,6 +83,15 @@ describe('PatientTimelinesPage', () => {
     expect(await screen.findByText('Timeline detail')).toBeInTheDocument();
   });
 
+  it('has one View button per row, which opens the timeline and not a drawer', async () => {
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'View timeline for Demo Patient' });
+    expect(screen.queryByTitle('View')).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByText('Timeline detail')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('searches on the server without counting again', async () => {
     renderPage();
     await screen.findByRole('button', { name: 'Demo Patient' });
@@ -97,5 +106,18 @@ describe('PatientTimelinesPage', () => {
       expect(listCalls().at(-1)).toMatchObject({ search: 'PA_039', page: 1 });
     });
     expect(getPatients.mock.calls.length - listCalls().length).toBe(8);
+  });
+
+  it('shows a View icon on the patient card in Cards view and opens the view drawer', async () => {
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Demo Patient' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = await screen.findByTestId('patient-card-p1');
+    fireEvent.click(within(card).getByRole('button', { name: 'View Demo Patient' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('profile-drawer');
+    expect(within(drawer).getByText('Demo Patient')).toBeInTheDocument();
   });
 });

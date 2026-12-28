@@ -6,14 +6,23 @@ import {
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import brandLogoImg from '../assets/brand-logo.png';
-import loginDoctorImg from '../assets/login-doctor-illustration.png';
+import {
+  RESET_PORTALS,
+  type ResetPortal,
+  ResetPortalBrand,
+} from '../components/auth/passwordResetPortal';
 import { Alert } from '../components/ui/primitives';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 
-export default function ForgotPasswordPage() {
+interface ForgotPasswordPageProps {
+  /** Which portal's reset link to request. The Client Portal has its own flow. */
+  portal?: ResetPortal;
+}
+
+export default function ForgotPasswordPage({ portal = 'admin' }: ForgotPasswordPageProps = {}) {
+  const config = RESET_PORTALS[portal];
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -21,12 +30,6 @@ export default function ForgotPasswordPage() {
   const [success, setSuccess] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
-
-  // Hospital Brand details from storage matching Login page
-  const brandFirstName =
-    localStorage.getItem('adminFirstName') || 'Hospital Management System';
-  const brandLastName =
-    localStorage.getItem('adminLastName') || 'Clinical Suite';
 
   const validateEmail = (val: string): boolean => {
     const trimmed = val.trim();
@@ -36,7 +39,7 @@ export default function ForgotPasswordPage() {
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(trimmed)) {
-      setEmailError('Please enter a valid email address (e.g. doctor@hospital.com).');
+      setEmailError(`Please enter a valid email address (e.g. ${config.emailExample}).`);
       return false;
     }
     setEmailError('');
@@ -61,7 +64,7 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     try {
-      const response = await api.post('tenant/auth/forgot-password', {
+      const response = await api.post(config.forgotEndpoint, {
         email: email.trim().toLowerCase(),
       });
 
@@ -90,21 +93,7 @@ export default function ForgotPasswordPage() {
         <div className="lg:col-span-5 xl:col-span-5 bg-white flex flex-col justify-between px-6 py-8 sm:px-12 sm:py-12 md:px-16 lg:px-14 xl:px-20 z-10">
           {/* Top Brand Area: Kept at the top */}
           <div className="w-full max-w-md mx-auto">
-            <div className="flex items-center gap-4">
-              <img
-                src={brandLogoImg}
-                alt={`${brandFirstName} Logo`}
-                className="w-14 h-14 sm:w-16 sm:h-16 object-contain shrink-0"
-              />
-              <div className="flex flex-col justify-center min-w-0">
-                <span className="block text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-tight truncate">
-                  {brandFirstName}
-                </span>
-                <span className="block text-xs sm:text-sm font-medium text-slate-500 tracking-wide mt-0.5 truncate">
-                  {brandLastName}
-                </span>
-              </div>
-            </div>
+            <ResetPortalBrand portal={portal} />
           </div>
 
           {/* Center Content Area */}
@@ -115,7 +104,7 @@ export default function ForgotPasswordPage() {
                 Forgot Password.
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-2">
-                Enter your registered email address and we will send you a secure link to reset your password.
+                {config.forgotSubtitle}
               </p>
             </div>
 
@@ -144,7 +133,7 @@ export default function ForgotPasswordPage() {
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-left text-xs text-slate-600 space-y-1.5">
                   <p className="font-semibold text-slate-800">Next Steps:</p>
                   <ul className="list-disc list-inside space-y-1 text-slate-500">
-                    <li>Check your inbox for an email from our Healthcare System.</li>
+                    <li>{config.inboxHint}</li>
                     <li>Click the secure link inside the email to set a new password.</li>
                     <li>The reset link is time-limited and expires in 30 minutes.</li>
                   </ul>
@@ -152,8 +141,8 @@ export default function ForgotPasswordPage() {
 
                 <button
                   type="button"
-                  onClick={() => void navigate('/login')}
-                  className="w-full h-12 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer flex items-center justify-center gap-2"
+                  onClick={() => void navigate(config.loginPath)}
+                  className="w-full h-12 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <ArrowLeft size={16} />
                   <span>Back to Login</span>
@@ -175,7 +164,7 @@ export default function ForgotPasswordPage() {
                       name="email"
                       type="email"
                       autoComplete="email"
-                      placeholder="you@hospital.com"
+                      placeholder={config.emailPlaceholder}
                       value={email}
                       onKeyDown={preventEmailSpaceKeyDown}
                       onPaste={(e) =>
@@ -190,7 +179,7 @@ export default function ForgotPasswordPage() {
                       required
                       className={`w-full h-12 px-4 rounded-xl border ${emailError
                         ? 'border-red-400 focus:border-red-500 focus:ring-red-500/10'
-                        : 'border-slate-300 focus:border-[#5d45db] focus:ring-[#5d45db]/10'
+                        : 'border-slate-300 focus:border-[#0f766e] focus:ring-[#0f766e]/10'
                         } bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 transition-all shadow-2xs`}
                     />
                   </div>
@@ -204,7 +193,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 mt-2 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                  className="w-full h-12 mt-2 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                 >
                   {loading ? (
                     <>
@@ -219,7 +208,7 @@ export default function ForgotPasswordPage() {
                 <div className="pt-3 border-t border-slate-200">
                   <button
                     type="button"
-                    onClick={() => void navigate('/login')}
+                    onClick={() => void navigate(config.loginPath)}
                     className="w-full h-11 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <ArrowLeft size={14} />
@@ -232,27 +221,27 @@ export default function ForgotPasswordPage() {
 
           {/* Bottom Security Note */}
           <div className="w-full max-w-md mx-auto pt-6 border-t border-slate-100 text-center text-xs text-slate-400">
-            Protected administrative area · Authorised healthcare staff only
+            {config.securityNote}
           </div>
         </div>
 
         {/* Right Column: Hero Welcome Section with User-provided Doctor Consultation Image matching Login */}
-        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f7f5ff] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
+        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f0fdfa] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
           {/* Subtle Ambient Decorative Circles / Bubbles matching login page */}
-          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-violet-200/60 pointer-events-none" />
-          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-violet-100/70 blur-2xl pointer-events-none" />
-          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-indigo-100/60 blur-3xl pointer-events-none" />
+          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-teal-200/60 pointer-events-none" />
+          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-teal-100/70 blur-2xl pointer-events-none" />
+          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-teal-100/60 blur-3xl pointer-events-none" />
 
           {/* Top Heading */}
           <div className="relative z-10 text-center pt-4 sm:pt-6">
             <span className="block text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-              Healthcare Administration &amp; Clinical Operations
+              {config.heroKicker}
             </span>
-            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#5d45db] tracking-tight">
+            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#0f766e] tracking-tight">
               Manage. Monitor. Care.
             </h2>
           </div>
@@ -260,15 +249,15 @@ export default function ForgotPasswordPage() {
           {/* Centered Doctor Consultation Illustration */}
           <div className="relative z-10 w-full flex-1 flex items-center justify-center p-4 max-w-xl">
             <img
-              src={loginDoctorImg}
-              alt="Doctor and Patient Consultation"
+              src={config.illustration}
+              alt={config.illustrationAlt}
               className="w-full max-h-[540px] object-contain drop-shadow-2xl transition-transform duration-500 hover:scale-[1.02]"
             />
           </div>
 
           {/* Bottom Hospital Tagline */}
           <div className="relative z-10 text-center pb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-violet-400/90">
+            <span className="text-xs font-semibold uppercase tracking-wider text-teal-400/90">
               Healthcare Management Information System
             </span>
           </div>

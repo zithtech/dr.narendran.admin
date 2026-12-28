@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionProvider } from '../context/PermissionContext';
 import ClientPortals from '../pages/ClientPortals';
 import api from '../utils/api';
+import { pagedAnswer } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -29,7 +30,7 @@ const portal = {
 
 function mockRole(perm: { create: boolean; update: boolean; delete: boolean }) {
   localStorage.setItem('adminRole', 'LabCoordinator');
-  vi.mocked(api.get).mockImplementation((url: string) => {
+  vi.mocked(api.get).mockImplementation((url, config) => {
     if (url.includes('rbac/portal-modules/me')) {
       return Promise.resolve({
         data: {
@@ -48,7 +49,9 @@ function mockRole(perm: { create: boolean; update: boolean; delete: boolean }) {
         },
       });
     }
-    if (url === 'client-portals') return Promise.resolve({ data: [portal] });
+    if (url === 'client-portals') {
+      return Promise.resolve({ data: pagedAnswer([portal], (config?.params ?? {}) as Record<string, unknown>) });
+    }
     return Promise.resolve({ data: [] });
   });
 }
@@ -107,7 +110,10 @@ describe('Client Portals page RBAC', () => {
     const labCellText = within(table).getByText('City Diagnostics');
     fireEvent.click(labCellText);
 
+    // A row click opens the view drawer, never the form.
+    expect(document.querySelector('.ui-drawer')).toHaveTextContent('City Diagnostics');
     expect(screen.queryByText('Edit Client Portal')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
 
     // Delete icon triggers confirmation dialog cleanly.
     const deleteBtn = within(table).getByRole('button', { name: 'Delete City Diagnostics' });
@@ -121,5 +127,20 @@ describe('Client Portals page RBAC', () => {
     const editBtn = within(table).getByRole('button', { name: 'Edit City Diagnostics' });
     fireEvent.click(editBtn);
     expect(await screen.findByText('Edit Client Portal')).toBeInTheDocument();
+  });
+
+  it('shows a View icon on each card in Cards view and opens the view drawer', async () => {
+    mockRole({ create: true, update: true, delete: true });
+    renderPage();
+
+    expect((await screen.findAllByText('City Diagnostics')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+
+    const card = await screen.findByTestId('client-portal-card-portal-1');
+    fireEvent.click(within(card).getByRole('button', { name: 'View City Diagnostics' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(drawer).toHaveClass('profile-drawer');
+    expect(within(drawer).getAllByText('City Diagnostics').length).toBeGreaterThan(0);
   });
 });

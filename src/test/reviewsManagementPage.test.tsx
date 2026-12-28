@@ -163,6 +163,16 @@ describe('Ratings & Reviews', () => {
     expect(screen.getByText('Meena S')).toBeInTheDocument();
   });
 
+  it('shows the doctor’s reviews, not a drawer, from the View icon', async () => {
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Doctor Summaries' }));
+    const row = (await screen.findByText('Dr. Kiran Rao')).closest('tr');
+    if (!row) throw new Error('row not found');
+    fireEvent.click(within(row).getByTitle('View'));
+    await waitFor(() => expect(lastQuery()?.doctor_id).toBe('d2'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('opens a review in the moderation drawer', async () => {
     mocked.getAdminReviewDetails.mockResolvedValue({
       review: reviews[0]!,
@@ -172,6 +182,22 @@ describe('Ratings & Reviews', () => {
     await openPage();
     fireEvent.click(screen.getByRole('button', { name: 'View and moderate review by Ravi Kumar' }));
     await waitFor(() => expect(mocked.getAdminReviewDetails).toHaveBeenCalledWith('r1'));
+  });
+
+  it('shows View icons on the cards; on Doctor Summaries it shows the reviews, as in the table', async () => {
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const reviewCard = await screen.findByTestId('review-card-r1');
+    expect(
+      within(reviewCard).getByRole('button', { name: 'View and moderate review by Ravi Kumar' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Doctor Summaries' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const summaryCard = await screen.findByTestId('doctor-rating-card-d2');
+    fireEvent.click(within(summaryCard).getByRole('button', { name: 'View Dr. Kiran Rao' }));
+    await waitFor(() => expect(lastQuery()?.doctor_id).toBe('d2'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

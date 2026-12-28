@@ -1,5 +1,5 @@
 import { ListFilter, X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cx } from './primitives';
@@ -25,6 +25,7 @@ export interface FilterSheetProps {
  * Mobile bottom sheet that hosts a page's filter controls. Filters apply live,
  * so the footer button only closes the sheet. Esc, the backdrop and the close
  * button all dismiss it; focus is trapped inside and restored to the trigger.
+ * Styled like the form drawers, in the accent of the page it is placed in.
  */
 export function FilterSheet({
   open,
@@ -39,6 +40,13 @@ export function FilterSheet({
 }: FilterSheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // The sheet is portalled out of the page, so the page's accent has to be carried over.
+  const placeRef = useRef<HTMLSpanElement>(null);
+  const [isTeal, setIsTeal] = useState(false);
+  useLayoutEffect(() => {
+    if (open) setIsTeal(placeRef.current?.closest('.ui-theme-teal') != null);
+  }, [open]);
+
   // Held in a ref so an inline onClose doesn't re-run the focus effect each render.
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -85,11 +93,14 @@ export function FilterSheet({
 
   if (!open || typeof document === 'undefined') return null;
 
-  return createPortal(
+  const sheet = createPortal(
     // Backdrop click is a pointer convenience; Esc and the Close button are the keyboard paths.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
-      className="fixed inset-0 z-[1000] flex items-end justify-center bg-slate-900/45 backdrop-blur-[1px]"
+      className={cx(
+        'fixed inset-0 z-[1000] flex items-end justify-center bg-slate-900/45 backdrop-blur-[1px]',
+        isTeal && 'ui-theme-teal',
+      )}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -102,7 +113,7 @@ export function FilterSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-2xl outline-none"
+        className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl outline-none"
         data-testid="filter-sheet"
       >
         {/* Grab handle (decorative) */}
@@ -111,9 +122,14 @@ export function FilterSheet({
         </div>
 
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 pb-3">
-          <h2 id={titleId} className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <ListFilter size={15} className="text-slate-500" aria-hidden="true" />
-            {title}
+          <h2 id={titleId} className="flex min-w-0 items-center gap-2.5 text-[15px] font-bold text-slate-900">
+            <span
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-blue-200 bg-linear-to-br from-blue-50 to-blue-100 text-blue-600"
+              aria-hidden="true"
+            >
+              <ListFilter size={16} />
+            </span>
+            <span className="min-w-0 truncate">{title}</span>
             {activeCount > 0 && (
               <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white">
                 {activeCount}
@@ -123,15 +139,17 @@ export function FilterSheet({
           <button
             type="button"
             onClick={onClose}
-            className="ui-tap inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+            className="ui-tap inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-blue-50 hover:text-blue-600"
             aria-label="Close filters"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-4">
-          {children}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 p-3">
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+            {children}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 border-t border-slate-100 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
@@ -161,5 +179,12 @@ export function FilterSheet({
       </div>
     </div>,
     document.body,
+  );
+
+  return (
+    <>
+      <span ref={placeRef} hidden />
+      {sheet}
+    </>
   );
 }

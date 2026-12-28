@@ -26,6 +26,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { Alert, Badge, cx } from '../../../components/ui/primitives';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
+import { ADMISSION_LOCATION_HINT, useAdmissionLocation } from '../admissionLocation';
 import {
   ADMISSION_TYPES,
   type AdmissionType,
@@ -306,6 +307,14 @@ const detailBody = (d: Details, saved: BedBooking | null) => ({
 
 /* ───────────────────────────── Admission wizard ───────────────────────────── */
 
+/** A patient the booking starts with, e.g. when opened from the Patients list. */
+export interface PresetPatient {
+  id: string;
+  name: string;
+  hospitalId: string;
+  branchId: string | null;
+}
+
 const STEPS = [
   { label: 'Patient', text: 'Hospital, branch, patient' },
   { label: 'Admission details', text: 'Dates, type, care team' },
@@ -453,10 +462,12 @@ const detailsOf = (b: BedBooking | null): Details =>
  */
 function AdmissionWizard({
   booking,
+  patient: preset,
   onClose,
   onSaved,
 }: {
   booking: BedBooking | null;
+  patient: PresetPatient | null;
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
@@ -474,10 +485,13 @@ function AdmissionWizard({
   const [tried, setTried] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // In the Admission pages the hospital and branch are the ones chosen there, and fixed.
+  const location = useAdmissionLocation();
+  const fixed = Boolean(location);
   const [chosen, setChosen] = useState({
-    hospital: booking?.hospital_id ?? '',
-    branch: booking?.branch_id ?? '',
-    patient: booking?.patient_id ?? '',
+    hospital: booking?.hospital_id ?? location?.hospitalId ?? preset?.hospitalId ?? '',
+    branch: booking?.branch_id ?? location?.branchId ?? preset?.branchId ?? '',
+    patient: booking?.patient_id ?? preset?.id ?? '',
   });
   const [admitNow, setAdmitNow] = useState<'now' | 'later'>(waitingNow ? 'later' : 'now');
   const [details, setDetails] = useState<Details>(() => detailsOf(booking));
@@ -545,6 +559,19 @@ function AdmissionWizard({
         ]
       : patients.items;
   const patient = patientItems.find((p) => p.id === chosen.patient);
+  // The patient it was opened for is not free to admit: already admitted, or waiting.
+  const presetTaken = Boolean(
+    preset &&
+      !booking &&
+      chosen.patient === preset.id &&
+      (chosen.branch || hospitalId) &&
+      !patients.loading &&
+      !patients.error &&
+      !patient,
+  );
+  const presetTakenText = preset
+    ? `${preset.name} already has an open admission (admitted or on the To Admit list). Open it from Bed Booking.`
+    : '';
   // A patient registered at a branch is admitted there.
   const patientBranch = branchItems.find((b) => b.id === patient?.branch_id);
   const branchId =
@@ -621,6 +648,7 @@ function AdmissionWizard({
       if (!hospitalId) e.hospital = 'Please select a hospital.';
       if (!branchId) e.branch = 'Please select a branch.';
       if (!chosen.patient) e.patient = 'Please select a patient.';
+      else if (presetTaken) e.patient = presetTakenText;
       return e;
     }
     if (s === 1) {
@@ -737,7 +765,9 @@ function AdmissionWizard({
           subtitle={
             editing
               ? 'Review each step and correct what is wrong. The hospital and branch stay the same.'
-              : 'Choose a registered patient, record the admission and allocate a free bed.'
+              : preset
+                ? `Book a bed for ${preset.name}: record the admission and allocate a free bed.`
+                : 'Choose a registered patient, record the admission and allocate a free bed.'
           }
         />
       }
@@ -753,6 +783,7 @@ function AdmissionWizard({
         <div className="ui-modal-body">
           <Stepper step={step} skipBed={skipBed} onGo={goTo} />
           {shown && <Alert>{shown}</Alert>}
+          {step === 0 && presetTaken && !shown && <Alert>{presetTakenText}</Alert>}
 
           {step === 0 && (
             <FormDrawerSection icon={<UserRound size={13} />} title="Patient">
@@ -760,7 +791,13 @@ function AdmissionWizard({
                 <FormDrawerField
                   label="Hospital"
                   required
-                  hint={editing ? 'An admission stays in its hospital.' : undefined}
+                  hint={
+                    editing
+                      ? 'An admission stays in its hospital.'
+                      : fixed
+                        ? ADMISSION_LOCATION_HINT
+                        : undefined
+                  }
                   {...kit.field('hospital')}
                 >
                   <WardSelect
@@ -776,7 +813,7 @@ function AdmissionWizard({
                     icon={optionIcon(Hospital)}
                     placeholder="Select hospital"
                     loading={hospitals.loading}
-                    disabled={editing}
+                    disabled={editing || fixed}
                     emptyText="No hospitals found."
                   />
                 </FormDrawerField>
@@ -786,7 +823,9 @@ function AdmissionWizard({
                   hint={
                     editing
                       ? 'An admission stays in its branch.'
-                      : patientBranch && !chosen.branch
+                      : fixed
+                        ? undefined
+                        : patientBranch && !chosen.branch
                         ? `${patient?.name} is registered at ${patientBranch.name}.`
                         : 'Narrows the patients to those of the branch.'
                   }
@@ -805,7 +844,7 @@ function AdmissionWizard({
                     icon={optionIcon(Network)}
                     placeholder={hospitalId ? 'Select branch' : 'Select a hospital first'}
                     loading={branches.loading}
-                    disabled={editing || !hospitalId}
+                    disabled={editing || fixed || !hospitalId}
                     emptyText="No active branches in this hospital."
                   />
                 </FormDrawerField>
@@ -1087,12 +1126,17 @@ function AdmissionWizard({
  */
 export default function BedBookingModal({
   booking,
+  patient = null,
   onClose,
   onSaved,
 }: {
   booking: BedBooking | null;
+  /** A new booking only: starts with this patient (and their hospital and branch) chosen. */
+  patient?: PresetPatient | null;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
-  return <AdmissionWizard booking={booking} onClose={onClose} onSaved={onSaved} />;
+  return (
+    <AdmissionWizard booking={booking} patient={patient} onClose={onClose} onSaved={onSaved} />
+  );
 }

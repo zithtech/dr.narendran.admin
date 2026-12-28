@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { FormDrawerField, FormDrawerSection } from '../../../components/ui/FormDrawerParts';
 import { cx } from '../../../components/ui/primitives';
 import api from '../../../utils/api';
+import { inBranch, useAdmissionLocation } from '../admissionLocation';
 import { type Bed, type CatalogEntry, type Room, roomLabel } from '../types';
 import { useOptions } from '../useOptions';
 import { BedLayout } from './BedLayout';
@@ -30,7 +31,8 @@ export default function BedModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const rooms = useOptions<Room>('rooms?status=Active');
+  // In the Admission pages, only rooms of the branch chosen there.
+  const rooms = useOptions<Room>(inBranch('rooms?status=Active', useAdmissionLocation()));
   const types = useOptions<CatalogEntry>('bed-types');
   const tags = useOptions<CatalogEntry>('bed-tags');
   const [form, setForm] = useState({

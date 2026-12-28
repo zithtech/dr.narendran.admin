@@ -2,7 +2,10 @@ import { App } from 'antd';
 import {
   Activity,
   AlertCircle,
+  Briefcase,
+  Building,
   Building2,
+  Cake,
   Calendar,
   CalendarCheck,
   CalendarDays,
@@ -12,19 +15,32 @@ import {
   CheckCircle2,
   Clock,
   Clock3,
+  Droplet,
   FileText,
+  GitBranch,
+  Hash,
+  HeartHandshake,
   HeartPulse,
+  Hospital,
+  House,
+  IdCard,
   Loader2,
   type LucideIcon,
   Mail,
+  Map as MapIcon,
   MapPin,
   Pencil,
   Phone,
   RefreshCw,
+  Ruler,
   Stethoscope,
   Trash2,
   User,
   UserCheck,
+  UserRound,
+  Users,
+  VenusAndMars,
+  Weight,
   X,
   XCircle,
 } from 'lucide-react';
@@ -38,12 +54,11 @@ import {
   type PatientOwnProfileUpdate,
   type PatientPortalProfile,
 } from '../../api/patientPortalApi';
+import { DoctorProfileStyles } from '../../components/profile/DoctorProfileStyles';
 import { EditableProfileCard } from '../../components/profile/EditableProfileCard';
 import { ProfilePageStyles } from '../../components/profile/ProfilePageStyles';
 import { WorkspaceHeader } from '../../components/ui/DataViewWorkspace';
-import { headerButtonClass } from '../../components/ui/PageHeader';
 import { ProfilePhoto } from '../../components/ui/ProfilePhoto';
-import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import { usePermission } from '../../context/PermissionContext';
 import { formatDate, formatPatientAge, initials, titleCase, toneFor } from '../../lib/format';
 import { getErrorMessage } from '../../utils/errors';
@@ -105,33 +120,6 @@ function ProfileFrame({
 interface Tone {
   background: string;
   color: string;
-}
-
-function CardSection({
-  icon: Icon,
-  title,
-  tone,
-  children,
-}: {
-  icon: LucideIcon;
-  title: string;
-  tone: Tone;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      <div className="doctor-card-divider" />
-      <div className="doctor-card-section">
-        <div className="doctor-card-section-head">
-          <span className="doctor-section-icon-badge" style={tone}>
-            <Icon size={13} />
-          </span>
-          <span className="doctor-card-section-title">{title}</span>
-        </div>
-        {children}
-      </div>
-    </>
-  );
 }
 
 function ViewHeader({
@@ -392,44 +380,31 @@ export default function PatientProfilePage() {
   const completed = all.filter((a) => a.status === 'completed');
   const cancelled = all.filter((a) => CANCELLED_STATUSES.includes(a.status));
 
-  const pills = profile && (
-    <>
-      <span className="doctor-card-status-pill">
-        <span className={`doctor-status-dot ${isActive ? 'is-active' : ''}`} />
-        <span>{isActive ? 'Active Patient' : titleCase(profile.status)}</span>
-      </span>
-      <span className="doctor-card-account-pill">
-        <UserCheck size={11} style={{ color: '#16a34a' }} />
-        <span>Account Linked</span>
-      </span>
-    </>
-  );
-
-  const actions: { label: string; icon: LucideIcon; color: string; path: string }[] = [];
+  const actions: { label: string; icon: LucideIcon; path: string }[] = [];
   if (canViewAppointments) {
-    actions.push({
-      label: 'My Appointments',
-      icon: CalendarDays,
-      color: '#2563eb',
-      path: '/patient/appointments',
-    });
+    actions.push({ label: 'My Appointments', icon: CalendarDays, path: '/patient/appointments' });
   }
   if (canViewAppointments || canView('DOCTORS')) {
-    actions.push({
-      label: 'Book Appointment',
-      icon: CalendarPlus,
-      color: '#16a34a',
-      path: '/patient/doctors',
-    });
+    actions.push({ label: 'Book Appointment', icon: CalendarPlus, path: '/patient/doctors' });
   }
 
-  const stats: StatItem[] = [
+  const stats: {
+    id: string;
+    label: string;
+    value: number | null;
+    note: string;
+    icon: LucideIcon;
+    tint: string;
+    ink: string;
+  }[] = [
     {
       id: 'total',
       label: 'Total Appointments',
       value: all.length,
       note: 'Upcoming and past together',
       icon: CalendarCheck,
+      tint: '#ecfeff',
+      ink: '#0e7490',
     },
     {
       id: 'upcoming',
@@ -437,6 +412,8 @@ export default function PatientProfilePage() {
       value: upcoming.length,
       note: upcoming[0] ? `Next: ${upcoming[0].date}, ${upcoming[0].time}` : 'Nothing booked yet',
       icon: Clock3,
+      tint: '#eff6ff',
+      ink: '#1d4ed8',
     },
     {
       id: 'completed',
@@ -444,6 +421,8 @@ export default function PatientProfilePage() {
       value: completed.length,
       note: 'Visits you attended',
       icon: CheckCircle2,
+      tint: '#f0fdf4',
+      ink: '#15803d',
     },
     {
       id: 'cancelled',
@@ -451,7 +430,8 @@ export default function PatientProfilePage() {
       value: cancelled.length,
       note: 'Visits that did not happen',
       icon: XCircle,
-      tone: 'attention',
+      tint: '#fff1f2',
+      ink: '#be123c',
     },
     {
       id: 'doctors',
@@ -459,6 +439,8 @@ export default function PatientProfilePage() {
       value: new Set(completed.map((a) => a.doctorId)).size,
       note: 'Across completed visits',
       icon: Stethoscope,
+      tint: '#f0fdfa',
+      ink: '#0f766e',
     },
     {
       id: 'prescriptions',
@@ -466,471 +448,503 @@ export default function PatientProfilePage() {
       value: prescriptionCount,
       note: canViewPrescriptions ? 'Issued for you' : 'Not available',
       icon: FileText,
+      tint: '#fffbeb',
+      ink: '#b45309',
     },
   ];
 
-  return (
-    <ProfileFrame
-      actions={actions.map((a, i) => (
-        <button
-          key={a.path}
-          type="button"
-          onClick={() => {
-            void navigate(a.path);
-          }}
-          className={
-            i === actions.length - 1 ? headerButtonClass.primary : headerButtonClass.secondary
-          }
-        >
-          <a.icon size={13} aria-hidden="true" />
-          <span>{a.label}</span>
-        </button>
-      ))}
-      summary={
-        canViewAppointments &&
-        (appointmentsError ? (
-          <div className="border-b border-slate-100 px-2.5 py-2 text-xs text-rose-700" role="alert">
-            {appointmentsError}
-          </div>
-        ) : (
-          <StatStrip label="Appointment Summary" items={stats} loading={!appointments} />
-        ))
-      }
+  const health = profile
+    ? [
+        { label: 'Patient ID', value: profile.patient_code, icon: IdCard },
+        {
+          label: 'Age',
+          value: profile.date_of_birth && formatPatientAge(profile.date_of_birth),
+          icon: Cake,
+        },
+        { label: 'Blood Group', value: profile.blood_group, icon: Droplet },
+        {
+          label: 'Height',
+          value: profile.height_cm && `${Number(profile.height_cm)} cm`,
+          icon: Ruler,
+        },
+        {
+          label: 'Weight',
+          value: profile.weight_kg && `${Number(profile.weight_kg)} kg`,
+          icon: Weight,
+        },
+      ]
+    : [];
+
+  const photoFallback = (
+    <div
+      aria-hidden="true"
+      className="dpd-photo"
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        fontSize: 30,
+        fontWeight: 700,
+        background: avatarTone.bg,
+        color: avatarTone.fg,
+      }}
     >
-      {/* ── Status line (the title lives in the header) ── */}
-      {pills && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {pills}
-        </div>
-      )}
+      {initials(name)}
+    </div>
+  );
 
-      <div className="doctor-drawer-split">
-        {/* ── Left: patient card ── */}
-        <aside className="doctor-drawer-left">
-          <div className="doctor-ref-card">
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={onPhotoSelected}
-              accept={PHOTO_TYPES.join(',')}
-              style={{ display: 'none' }}
-              aria-label="Upload Profile Photo File"
+  return (
+    <div className="dpd ppd">
+      {/* ── Hero band: photo, name, status, contact and quick links ── */}
+      <section className="dpd-hero" aria-label="Patient">
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={onPhotoSelected}
+          accept={PHOTO_TYPES.join(',')}
+          style={{ display: 'none' }}
+          aria-label="Upload Profile Photo File"
+        />
+        <div className="dpd-photo-wrap">
+          <div className="dpd-photo-ring">
+            <ProfilePhoto
+              src={profile?.profile_image_url}
+              alt={name}
+              className="dpd-photo"
+              fallback={photoFallback}
             />
-            <div className="doctor-card-photo-hero">
-              <ProfilePhoto
-                src={profile?.profile_image_url}
-                alt={name}
-                className="doctor-card-photo"
-                fallback={
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      width: 130,
-                      height: 130,
-                      margin: 'auto',
-                      borderRadius: '50%',
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontSize: 44,
-                      fontWeight: 700,
-                      background: avatarTone.bg,
-                      color: avatarTone.fg,
-                    }}
-                  >
-                    {initials(name)}
-                  </div>
-                }
-              />
-              {profile && (
-                <>
-                  <div className="doctor-photo-actions-overlay">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={photoBusy}
-                      className="doctor-photo-btn"
-                      aria-label="Change Profile Photo"
-                    >
-                      {photoBusy ? (
-                        <Loader2 size={12} className="animate-spin" />
-                      ) : (
-                        <Camera size={12} />
-                      )}
-                      <span>{profile.profile_image_url ? 'Change Photo' : 'Upload Photo'}</span>
-                    </button>
-                    {profile.profile_image_url && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void changePhoto(
-                            () => patientPortalApi.removePhoto(),
-                            'Profile photo removed.',
-                          )
-                        }
-                        disabled={photoBusy}
-                        className="doctor-photo-remove-btn"
-                        title="Remove photo"
-                        aria-label="Remove Profile Photo"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    )}
-                  </div>
-                  <div className="doctor-card-photo-badge">
-                    <HeartPulse size={13} />
-                    <span>Registered Patient</span>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="doctor-card-body">
-              <div className="doctor-card-name-block">
-                {nameDraft !== null ? (
-                  <div className="doctor-inline-editor">
-                    <label htmlFor="inline-patient-name" className="doctor-field-micro-label">
-                      Patient Name
-                    </label>
-                    <div className="doctor-inline-input-row">
-                      <input
-                        id="inline-patient-name"
-                        type="text"
-                        value={nameDraft}
-                        maxLength={150}
-                        onChange={(e) => setNameDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !savingName) void saveName();
-                          if (e.key === 'Escape') setNameDraft(null);
-                        }}
-                        className={`doctor-inline-input ${nameError ? 'is-invalid' : ''}`}
-                        placeholder="Enter full name"
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void saveName()}
-                        disabled={savingName}
-                        className="doctor-inline-save-btn"
-                        aria-label="Save Name"
-                      >
-                        {savingName ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Check size={12} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNameDraft(null)}
-                        disabled={savingName}
-                        className="doctor-inline-cancel-btn"
-                        aria-label="Cancel Name"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                    {nameError && (
-                      <span className="doctor-inline-error" role="alert">
-                        {nameError}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="doctor-name-display-group">
-                    <h2 className="doctor-card-name">{name}</h2>
-                    {profile && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNameError('');
-                          setNameDraft(profile.name);
-                        }}
-                        className="doctor-inline-edit-btn"
-                        aria-label="Edit Name"
-                      >
-                        <Pencil size={12} />
-                      </button>
-                    )}
-                  </div>
-                )}
-                <div
-                  style={{
-                    marginTop: 8,
-                    display: 'flex',
-                    justifyContent: 'center',
-                    gap: 6,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {pills}
-                </div>
-              </div>
-
-              {profile && (
-                <CardSection
-                  icon={HeartPulse}
-                  title="Health Information"
-                  tone={{ background: '#eff6ff', color: '#2563eb' }}
-                >
-                  <div className="doctor-card-cred-list">
-                    {[
-                      { label: 'Patient ID', value: profile.patient_code },
-                      {
-                        label: 'Age',
-                        value: profile.date_of_birth && formatPatientAge(profile.date_of_birth),
-                      },
-                      { label: 'Blood Group', value: profile.blood_group },
-                      {
-                        label: 'Height',
-                        value: profile.height_cm && `${Number(profile.height_cm)} cm`,
-                      },
-                      {
-                        label: 'Weight',
-                        value: profile.weight_kg && `${Number(profile.weight_kg)} kg`,
-                      },
-                    ].map((row) => (
-                      <div key={row.label} className="doctor-card-cred-row">
-                        <span className="doctor-card-cred-label">{row.label}</span>
-                        <span className="doctor-card-cred-val" style={{ fontWeight: 600 }}>
-                          {row.value || <NotRecorded />}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </CardSection>
-              )}
-
-              <CardSection
-                icon={Mail}
-                title="Email"
-                tone={{ background: '#ecfdf5', color: '#059669' }}
-              >
-                <div className="doctor-card-section-text" style={{ paddingLeft: 32 }}>
-                  {email || <NotRecorded />}
-                </div>
-              </CardSection>
-
-              <CardSection
-                icon={Phone}
-                title="Phone"
-                tone={{ background: '#f5f3ff', color: '#7c3aed' }}
-              >
-                <div className="doctor-card-section-text" style={{ paddingLeft: 32 }}>
-                  {phone || <NotRecorded />}
-                </div>
-                <p style={{ margin: '6px 0 0', paddingLeft: 32, fontSize: 11, color: '#64748b' }}>
-                  To change your email or phone, please contact the hospital.
-                </p>
-              </CardSection>
-
-              {actions.length > 0 && (
-                <>
-                  <div className="doctor-card-divider" />
-                  <div className="doctor-card-actions">
-                    {actions.map((a) => (
-                      <button
-                        key={a.path}
-                        type="button"
-                        onClick={() => void navigate(a.path)}
-                        className="doctor-card-secondary-btn"
-                      >
-                        <a.icon size={13} />
-                        <span>{a.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
           </div>
-        </aside>
+          {profile && (
+            <>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={photoBusy}
+                className="dpd-photo-btn"
+                title={profile.profile_image_url ? 'Change Photo' : 'Upload Photo'}
+                aria-label="Change Profile Photo"
+              >
+                {photoBusy ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
+              </button>
+              {profile.profile_image_url && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void changePhoto(() => patientPortalApi.removePhoto(), 'Profile photo removed.')
+                  }
+                  disabled={photoBusy}
+                  className="dpd-photo-remove"
+                  title="Remove photo"
+                  aria-label="Remove Profile Photo"
+                >
+                  <Trash2 size={13} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
 
-        {/* ── Right: summary, appointments and details ── */}
-        <section className="doctor-drawer-right">
-          {!profile && (
-            <div className="doctor-view-card" role="status">
-              <ViewHeader
-                icon={AlertCircle}
-                title="No patient record linked yet"
-                subtitle="Please ask the hospital to link this login to your patient record. Your personal details will then appear here."
-                tone={{ background: '#fffbeb', borderColor: '#fde68a', color: '#b45309' }}
-              />
+        <div className="dpd-identity">
+          <h1 className="dpd-eyebrow">My Profile</h1>
+          {profile && (
+            <span className="dpd-verified">
+              <HeartPulse size={14} />
+              <span>Registered Patient</span>
+            </span>
+          )}
+
+          {nameDraft !== null ? (
+            <div className="doctor-inline-editor dpd-name-editor">
+              <label htmlFor="inline-patient-name" className="doctor-field-micro-label">
+                Patient Name
+              </label>
+              <div className="doctor-inline-input-row">
+                <input
+                  id="inline-patient-name"
+                  type="text"
+                  value={nameDraft}
+                  maxLength={150}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !savingName) void saveName();
+                    if (e.key === 'Escape') setNameDraft(null);
+                  }}
+                  className={`doctor-inline-input ${nameError ? 'is-invalid' : ''}`}
+                  placeholder="Enter full name"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveName()}
+                  disabled={savingName}
+                  className="doctor-inline-save-btn"
+                  aria-label="Save Name"
+                >
+                  {savingName ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Check size={12} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNameDraft(null)}
+                  disabled={savingName}
+                  className="doctor-inline-cancel-btn"
+                  aria-label="Cancel Name"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              {nameError && (
+                <span className="doctor-inline-error" role="alert">
+                  {nameError}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="dpd-name-row">
+              <h2 className="dpd-name">{name}</h2>
+              {profile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameError('');
+                    setNameDraft(profile.name);
+                  }}
+                  className="dpd-icon-btn"
+                  aria-label="Edit Name"
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
             </div>
           )}
 
+          <p className="dpd-specialization">
+            Your personal details, contact information, and appointment summary.
+          </p>
+
+          {profile && (
+            <div className="dpd-pills">
+              <span className={`dpd-pill dpd-pill-status ${isActive ? '' : 'is-inactive'}`}>
+                <span className="dpd-pill-dot" />
+                <span>{isActive ? 'Active Patient' : titleCase(profile.status)}</span>
+              </span>
+              <span className="dpd-pill dpd-pill-linked">
+                <UserCheck size={13} />
+                <span>Account Linked</span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="dpd-contact">
+          <div className="dpd-contact-row">
+            <span className="dpd-contact-icon">
+              <Mail size={18} />
+            </span>
+            <div className="dpd-contact-body">
+              <div className="dpd-contact-label">Email</div>
+              {email ? (
+                <span className="dpd-contact-value">{email}</span>
+              ) : (
+                <span className="dpd-contact-value dpd-contact-empty">Not recorded</span>
+              )}
+            </div>
+          </div>
+          <div className="dpd-contact-row">
+            <span className="dpd-contact-icon">
+              <Phone size={18} />
+            </span>
+            <div className="dpd-contact-body">
+              <div className="dpd-contact-label">Phone</div>
+              {phone ? (
+                <span className="dpd-contact-value">{phone}</span>
+              ) : (
+                <span className="dpd-contact-value dpd-contact-empty">Not recorded</span>
+              )}
+            </div>
+          </div>
+          <p className="ppd-contact-note">
+            To change your email or phone, please contact the hospital.
+          </p>
+        </div>
+
+        {actions.length > 0 && (
+          <div className="dpd-hero-actions">
+            {actions.map((a, i) => (
+              <button
+                key={a.path}
+                type="button"
+                onClick={() => {
+                  void navigate(a.path);
+                }}
+                className={`dpd-btn ${i === 0 ? 'dpd-btn-light' : 'dpd-btn-ghost'}`}
+              >
+                <a.icon size={15} aria-hidden="true" />
+                <span>{a.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ── Health Information strip ── */}
+      {profile && (
+        <section className="dpd-creds ppd-health" aria-label="Health Information">
+          {health.map(({ label, value, icon: Icon }) => (
+            <div key={label} className="dpd-cred">
+              <span className="dpd-cred-icon">
+                <Icon size={18} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="dpd-cred-label">{label}</div>
+                <div className="dpd-cred-value">
+                  {value || <span className="dpd-cred-muted">Not recorded</span>}
+                </div>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* ── Appointment summary beside the upcoming appointments ── */}
+      {(canViewAppointments || !profile) && (
+        <div className="dpd-body">
           {canViewAppointments && (
-            <>
-              <div className="doctor-view-card doctor-schedule-card">
-                <ViewHeader
-                  icon={Calendar}
-                  title="Upcoming Appointments"
-                  subtitle="Your next consultations"
-                  tone={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#16a34a' }}
-                />
+            <section className="dpd-section" aria-label="Appointment Summary">
+              <h2 className="dpd-h2">Appointment Summary</h2>
+              <p className="dpd-lead">Your visits at a glance</p>
+              {appointmentsError ? (
+                <div className="ppd-error" role="alert">
+                  {appointmentsError}
+                </div>
+              ) : (
+                <ul className="dpd-stats ppd-stats" aria-busy={!appointments}>
+                  {stats.map(({ id, label, value, note, icon: Icon, tint, ink }) => (
+                    <li key={id} className="dpd-stat">
+                      <span className="dpd-stat-icon" style={{ background: tint, color: ink }}>
+                        <Icon size={17} />
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="dpd-stat-value tabular-nums">
+                          {!appointments ? '…' : (value ?? '—')}
+                        </div>
+                        <div className="dpd-stat-label">{label}</div>
+                        <div className="ppd-stat-note" title={note}>
+                          {note}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          <section className="dpd-section" aria-label="Upcoming Appointments">
+            {!profile && (
+              <div className="ppd-notice" role="status">
+                <AlertCircle size={18} />
+                <div>
+                  <div className="ppd-notice-title">No patient record linked yet</div>
+                  <div className="dpd-lead">
+                    Please ask the hospital to link this login to your patient record. Your personal
+                    details will then appear here.
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {canViewAppointments && (
+              <>
+                <div className="dpd-section-head">
+                  <div>
+                    <h2 className="dpd-h2">Upcoming Appointments</h2>
+                    <p className="dpd-lead">Your next consultations</p>
+                  </div>
+                </div>
                 {upcoming.length > 0 && (
-                  <div className="doctor-week-grid">
+                  <ul className="ppd-upcoming">
                     {upcoming.slice(0, 5).map((a) => (
-                      <div key={a.id} className="doctor-day-row has-slots" style={{ gap: 8 }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, color: '#334155' }}>
+                      <li key={a.id} className="ppd-appt">
+                        <span className="ppd-appt-icon">
+                          <Stethoscope size={16} />
+                        </span>
+                        <div className="ppd-appt-body">
+                          <div className="ppd-appt-doctor">
                             {a.doctor?.fullName || a.doctorName || 'Doctor'}
                           </div>
-                          <div style={{ color: '#64748b' }}>{a.clinicName || a.purpose}</div>
+                          <div className="ppd-appt-place">{a.clinicName || a.purpose}</div>
                         </div>
-                        <span className="doctor-slot-pill" style={{ flexShrink: 0 }}>
-                          <Clock size={11} style={{ color: '#16a34a' }} />
+                        <span className="ppd-appt-when">
+                          <Clock size={12} />
                           <span>
                             {a.date}, {a.time}
                           </span>
                         </span>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
                 {appointments && upcoming.length === 0 && (
-                  <div className="doctor-schedule-empty" style={{ minHeight: 180 }}>
-                    <Calendar size={28} style={{ color: '#94a3b8' }} />
-                    <span style={{ fontWeight: 600, color: '#475569' }}>
+                  <div className="dpd-empty ppd-empty">
+                    <Calendar size={26} style={{ color: '#94a3b8' }} />
+                    <span style={{ fontWeight: 600, color: '#334155' }}>
                       No upcoming appointments
                     </span>
                   </div>
                 )}
-              </div>
-            </>
-          )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
 
-          {profile && (
-            <>
-              <EditableProfileCard
-                title="Personal Details"
-                subtitle="Basic information on your patient record"
-                icon={User}
-                tone={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
-                fields={[
-                  {
-                    key: 'date_of_birth',
-                    label: 'Date of Birth',
-                    type: 'date',
-                    max: new Date().toLocaleDateString('en-CA'),
-                    display: showDate(profile.date_of_birth),
-                  },
-                  {
-                    key: 'gender',
-                    label: 'Gender',
-                    options: GENDER_OPTIONS,
-                    display: titleCase(profile.gender),
-                  },
-                  {
-                    key: 'marital_status',
-                    label: 'Marital Status',
-                    options: MARITAL_OPTIONS,
-                    display: titleCase(profile.marital_status),
-                  },
-                  { key: 'occupation', label: 'Occupation', maxLength: 150 },
-                ]}
-                values={{
-                  date_of_birth: profile.date_of_birth ?? '',
-                  gender: profile.gender?.toUpperCase() ?? '',
-                  marital_status: profile.marital_status?.toUpperCase() ?? '',
-                  occupation: profile.occupation ?? '',
-                }}
-                onSave={(v) =>
-                  save(
-                    {
-                      date_of_birth: orNull(v.date_of_birth),
-                      gender: orNull(v.gender),
-                      marital_status: orNull(v.marital_status),
-                      occupation: orNull(v.occupation),
-                    },
-                    'Personal details',
-                  )
-                }
-              />
+      {/* ── Personal details, address, emergency contact, hospital ── */}
+      {profile && (
+        <div className="ppd-details">
+          <EditableProfileCard
+            title="Personal Details"
+            subtitle="Basic information on your patient record"
+            icon={User}
+            tone={{ background: '#0f766e', borderColor: '#0f766e', color: '#ffffff' }}
+            fields={[
+              {
+                key: 'date_of_birth',
+                label: 'Date of Birth',
+                icon: Cake,
+                type: 'date',
+                max: new Date().toLocaleDateString('en-CA'),
+                display: showDate(profile.date_of_birth),
+              },
+              {
+                key: 'gender',
+                label: 'Gender',
+                icon: VenusAndMars,
+                options: GENDER_OPTIONS,
+                display: titleCase(profile.gender),
+              },
+              {
+                key: 'marital_status',
+                label: 'Marital Status',
+                icon: HeartHandshake,
+                options: MARITAL_OPTIONS,
+                display: titleCase(profile.marital_status),
+              },
+              { key: 'occupation', label: 'Occupation', maxLength: 150, icon: Briefcase },
+            ]}
+            values={{
+              date_of_birth: profile.date_of_birth ?? '',
+              gender: profile.gender?.toUpperCase() ?? '',
+              marital_status: profile.marital_status?.toUpperCase() ?? '',
+              occupation: profile.occupation ?? '',
+            }}
+            onSave={(v) =>
+              save(
+                {
+                  date_of_birth: orNull(v.date_of_birth),
+                  gender: orNull(v.gender),
+                  marital_status: orNull(v.marital_status),
+                  occupation: orNull(v.occupation),
+                },
+                'Personal details',
+              )
+            }
+          />
 
-              <EditableProfileCard
-                title="Residential Address"
-                subtitle="Where the hospital can reach you"
-                icon={MapPin}
-                tone={{ background: '#fef2f2', borderColor: '#fecaca', color: '#dc2626' }}
-                fields={[
-                  { key: 'address_line_1', label: 'Address Line 1', maxLength: 255 },
-                  { key: 'address_line_2', label: 'Address Line 2', maxLength: 255 },
-                  { key: 'city', label: 'City', maxLength: 100 },
-                  { key: 'state', label: 'State', maxLength: 100 },
-                  { key: 'pincode', label: 'Pincode', maxLength: 10 },
-                ]}
-                values={{
-                  // Records from the mobile app only have the single combined address.
-                  address_line_1: profile.address_line_1 ?? profile.address ?? '',
-                  address_line_2: profile.address_line_2 ?? '',
-                  city: profile.city ?? '',
-                  state: profile.state ?? '',
-                  pincode: profile.pincode ?? '',
-                }}
-                onSave={(v) =>
-                  save(
-                    {
-                      address_line_1: orNull(v.address_line_1),
-                      address_line_2: orNull(v.address_line_2),
-                      city: orNull(v.city),
-                      state: orNull(v.state),
-                      pincode: orNull(v.pincode),
-                    },
-                    'Address',
-                  )
-                }
-              />
+          <EditableProfileCard
+            title="Residential Address"
+            subtitle="Where the hospital can reach you"
+            icon={MapPin}
+            tone={{ background: '#0f766e', borderColor: '#0f766e', color: '#ffffff' }}
+            fields={[
+              { key: 'address_line_1', label: 'Address Line 1', maxLength: 255, icon: House },
+              { key: 'address_line_2', label: 'Address Line 2', maxLength: 255, icon: Building },
+              { key: 'city', label: 'City', maxLength: 100, icon: MapPin },
+              { key: 'state', label: 'State', maxLength: 100, icon: MapIcon },
+              { key: 'pincode', label: 'Pincode', maxLength: 10, icon: Hash },
+            ]}
+            values={{
+              // Records from the mobile app only have the single combined address.
+              address_line_1: profile.address_line_1 ?? profile.address ?? '',
+              address_line_2: profile.address_line_2 ?? '',
+              city: profile.city ?? '',
+              state: profile.state ?? '',
+              pincode: profile.pincode ?? '',
+            }}
+            onSave={(v) =>
+              save(
+                {
+                  address_line_1: orNull(v.address_line_1),
+                  address_line_2: orNull(v.address_line_2),
+                  city: orNull(v.city),
+                  state: orNull(v.state),
+                  pincode: orNull(v.pincode),
+                },
+                'Address',
+              )
+            }
+          />
 
-              <EditableProfileCard
-                title="Emergency Contact"
-                subtitle="Who to call in an emergency"
-                icon={Phone}
-                tone={{ background: '#f5f3ff', borderColor: '#ddd6fe', color: '#7c3aed' }}
-                fields={[
-                  { key: 'name', label: 'Contact Name', maxLength: 100 },
-                  { key: 'relation', label: 'Relationship', maxLength: 50 },
-                  { key: 'phone', label: 'Contact Phone', type: 'tel', maxLength: 20 },
-                ]}
-                values={{
-                  name: profile.emergency_contact?.name ?? '',
-                  relation: profile.emergency_contact?.relation ?? '',
-                  phone: profile.emergency_contact?.phone ?? '',
-                }}
-                onSave={(v) => {
-                  const contact = {
-                    name: v.name?.trim() ?? '',
-                    relation: v.relation?.trim() ?? '',
-                    phone: v.phone?.trim() ?? '',
-                  };
-                  const isEmpty = !contact.name && !contact.relation && !contact.phone;
-                  return save({ emergency_contact: isEmpty ? null : contact }, 'Emergency contact');
-                }}
-              />
+          <EditableProfileCard
+            title="Emergency Contact"
+            subtitle="Who to call in an emergency"
+            icon={Phone}
+            tone={{ background: '#0f766e', borderColor: '#0f766e', color: '#ffffff' }}
+            fields={[
+              { key: 'name', label: 'Contact Name', maxLength: 100, icon: UserRound },
+              { key: 'relation', label: 'Relationship', maxLength: 50, icon: Users },
+              { key: 'phone', label: 'Contact Phone', type: 'tel', maxLength: 20, icon: Phone },
+            ]}
+            values={{
+              name: profile.emergency_contact?.name ?? '',
+              relation: profile.emergency_contact?.relation ?? '',
+              phone: profile.emergency_contact?.phone ?? '',
+            }}
+            onSave={(v) => {
+              const contact = {
+                name: v.name?.trim() ?? '',
+                relation: v.relation?.trim() ?? '',
+                phone: v.phone?.trim() ?? '',
+              };
+              const isEmpty = !contact.name && !contact.relation && !contact.phone;
+              return save({ emergency_contact: isEmpty ? null : contact }, 'Emergency contact');
+            }}
+          />
 
-              <div className="doctor-view-card">
-                <ViewHeader
-                  icon={Building2}
-                  title="Hospital & Branch"
-                  subtitle="Where you are registered"
-                  tone={{ background: '#fef3c7', borderColor: '#fde68a', color: '#b45309' }}
-                />
-                <div className="doctor-grid-2col">
-                  {[
-                    { label: 'Hospital', value: profile.hospital_name },
-                    { label: 'Branch', value: profile.branch_name },
-                    { label: 'Registered On', value: formatDate(profile.created_at) },
-                  ].map((field) => (
-                    <div key={field.label} className="doctor-info-field">
-                      <div className="doctor-info-label">{field.label}</div>
-                      <div className="doctor-info-value">{field.value || <NotRecorded />}</div>
-                    </div>
-                  ))}
+          <div className="doctor-view-card">
+            <ViewHeader
+              icon={Hospital}
+              title="Hospital & Branch"
+              subtitle="Where you are registered"
+              tone={{ background: '#0f766e', borderColor: '#0f766e', color: '#ffffff' }}
+            />
+            <div className="doctor-grid-2col">
+              {[
+                { label: 'Hospital', value: profile.hospital_name, icon: Building2 },
+                { label: 'Branch', value: profile.branch_name, icon: GitBranch },
+                {
+                  label: 'Registered On',
+                  value: formatDate(profile.created_at),
+                  icon: CalendarCheck,
+                },
+              ].map((field) => (
+                <div key={field.label} className="doctor-info-field">
+                  <span className="doctor-info-icon" aria-hidden="true">
+                    <field.icon size={14} />
+                  </span>
+                  <div className="doctor-info-label">{field.label}</div>
+                  <div className="doctor-info-value">{field.value || <NotRecorded />}</div>
                 </div>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
-    </ProfileFrame>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ProfilePageStyles />
+      <DoctorProfileStyles />
+    </div>
   );
 }

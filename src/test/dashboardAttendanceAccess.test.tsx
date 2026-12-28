@@ -6,6 +6,7 @@ import { DashboardAttendanceSection } from '../components/attendance/DashboardAt
 import {
   HomeRoute,
   ModuleRouteGuard,
+  OWN_ATTENDANCE_FALLBACK,
   PermissionProvider,
   usePermission,
 } from '../context/PermissionContext';
@@ -52,8 +53,20 @@ function open(permissions: object[], path = '/') {
         <Route
           path="/staff/my-attendance"
           element={
-            <ModuleRouteGuard module="DOCTOR_ATTENDANCE" title="My Attendance" fallbackSlugs={['ATTENDANCE']}>
+            <ModuleRouteGuard
+              module="ATTENDANCE"
+              title="My Attendance"
+              fallbackSlugs={OWN_ATTENDANCE_FALLBACK}
+            >
               <div>my attendance page</div>
+            </ModuleRouteGuard>
+          }
+        />
+        <Route
+          path="/attendance"
+          element={
+            <ModuleRouteGuard module="ATTENDANCE" title="Attendance & Shifts">
+              <div>admin attendance page</div>
             </ModuleRouteGuard>
           }
         />
@@ -68,9 +81,14 @@ function open(permissions: object[], path = '/') {
 function ChatProbe() {
   const { canWithFallback, isLoading } = usePermission();
   if (isLoading) return null;
-  const canSend = canWithFallback('CHAT', 'can_create', ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'], {
-    respectDenial: true,
-  });
+  const canSend = canWithFallback(
+    'CHAT',
+    'can_create',
+    ['SUPPORT', 'PATIENT_SUPPORT', 'DOCTOR_SUPPORT'],
+    {
+      respectDenial: true,
+    },
+  );
   return <div>{canSend ? 'chat: can send' : 'chat: cannot send'}</div>;
 }
 
@@ -116,8 +134,8 @@ describe('Dashboard and Daily Attendance follow RBAC', () => {
     expect(screen.queryByRole('button', { name: 'Start Working Day' })).not.toBeInTheDocument();
   });
 
-  it.each(['DOCTOR_ATTENDANCE', 'ATTENDANCE'])('lets a role with Create on %s punch', async (slug) => {
-    open([grant('DASHBOARD'), grant(slug, { can_create: true })]);
+  it('lets a role with Create on Attendance & Shifts punch', async () => {
+    open([grant('DASHBOARD'), grant('ATTENDANCE', { can_create: true })]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
@@ -132,42 +150,54 @@ describe('Dashboard and Daily Attendance follow RBAC', () => {
 });
 
 /*
- * The rule shared with the API (rbacService.hasPermission and attendance.routes.ts):
- * a row on Doctor Attendance that grants anything decides alone; otherwise
- * Attendance & Shifts opens it. Chat additionally keeps an explicit denial closed.
+ * The rule shared with the API (attendance.routes.ts): a user's own attendance
+ * follows Attendance & Shifts, for any role. Doctor Attendance is no longer in the
+ * role editor, but roles saved with it keep their own attendance.
  */
-describe('own attendance: the same fallback rule as the API', () => {
+describe('own attendance follows Attendance & Shifts, as the API does', () => {
   const punch = () => screen.queryByRole('button', { name: 'Start Working Day' });
 
-  it('opens the card and the page to an Attendance-only role', async () => {
+  it('opens the card and the page to an Attendance role with Create', async () => {
     open([grant('DASHBOARD'), grant('ATTENDANCE', { can_create: true })]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
-  it('opens the page through the route guard for an Attendance-only role', async () => {
+  it('opens the page through the route guard for an Attendance role', async () => {
     open([grant('ATTENDANCE')], '/staff/my-attendance');
     expect(await screen.findByText('my attendance page')).toBeInTheDocument();
   });
 
-  it('opens them to a Doctor-Attendance-only role', async () => {
+  it('stays open to a role saved with Doctor Attendance', async () => {
     open([grant('DASHBOARD'), grant('DOCTOR_ATTENDANCE', { can_create: true })]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
-  it('keeps them closed to a role with Doctor Attendance cleared and no Attendance', async () => {
-    open([grant('DASHBOARD'), off('DOCTOR_ATTENDANCE')]);
-    expect(await screen.findByText('dashboard page')).toBeInTheDocument();
-    expect(screen.queryByText('Daily Attendance')).not.toBeInTheDocument();
-    expect(requested()).not.toContain('attendance/today-status');
+  it('Doctor Attendance opens the own attendance page, not the admin one', async () => {
+    open([grant('DOCTOR_ATTENDANCE')], '/staff/my-attendance');
+    expect(await screen.findByText('my attendance page')).toBeInTheDocument();
   });
 
-  it('lets Attendance open them over an all-off Doctor Attendance row, as the API does', async () => {
+  it('Doctor Attendance does not open Attendance & Shifts', async () => {
+    open([grant('DOCTOR_ATTENDANCE')], '/attendance');
+    expect(await screen.findByText('Access Restricted')).toBeInTheDocument();
+  });
+
+  it('is not closed by an all-off Doctor Attendance row', async () => {
     open([grant('DASHBOARD'), off('DOCTOR_ATTENDANCE'), grant('ATTENDANCE', { can_create: true })]);
     expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
   });
 
-  it('lets a Doctor Attendance grant decide alone: read-only there means no punching', async () => {
-    open([grant('DASHBOARD'), grant('DOCTOR_ATTENDANCE'), grant('ATTENDANCE', { can_create: true })]);
+  it('ignores a read-only Doctor Attendance row: Attendance with Create can punch', async () => {
+    open([
+      grant('DASHBOARD'),
+      grant('DOCTOR_ATTENDANCE'),
+      grant('ATTENDANCE', { can_create: true }),
+    ]);
+    expect(await screen.findByRole('button', { name: 'Start Working Day' })).toBeInTheDocument();
+  });
+
+  it('shows the card without punching to an Attendance role with Read only', async () => {
+    open([grant('DASHBOARD'), grant('ATTENDANCE')]);
     expect(await screen.findByText('Daily Attendance')).toBeInTheDocument();
     await waitFor(() => expect(requested()).toContain('attendance/today-status'));
     expect(punch()).not.toBeInTheDocument();
@@ -182,8 +212,16 @@ describe('own attendance: the same fallback rule as the API', () => {
 describe('chat: an explicit denial is not reopened by a support permission', () => {
   it.each([
     ['support only', [grant('SUPPORT', { can_create: true })], 'chat: can send'],
-    ['chat cleared, with support', [off('CHAT'), grant('SUPPORT', { can_create: true })], 'chat: cannot send'],
-    ['chat read only, with support', [grant('CHAT'), grant('SUPPORT', { can_create: true })], 'chat: cannot send'],
+    [
+      'chat cleared, with support',
+      [off('CHAT'), grant('SUPPORT', { can_create: true })],
+      'chat: cannot send',
+    ],
+    [
+      'chat read only, with support',
+      [grant('CHAT'), grant('SUPPORT', { can_create: true })],
+      'chat: cannot send',
+    ],
     ['no grant', [], 'chat: cannot send'],
   ])('%s', async (_name, permissions, expected) => {
     open(permissions, '/chat-probe');

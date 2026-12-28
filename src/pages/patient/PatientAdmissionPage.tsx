@@ -2,21 +2,17 @@ import {
   ArrowRight,
   BedDouble,
   CalendarDays,
-  ChevronRight,
   ClipboardList,
   Clock,
   DoorOpen,
   Eye,
   Hospital,
-  Layers,
   Lock,
   LogOut,
-  MapPin,
   RefreshCw,
   Repeat,
   Stethoscope,
-  UserRound,
-  Users,
+  UserCheck,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -28,6 +24,7 @@ import {
 } from '../../api/patientPortalApi';
 import { StatusPill, type StatusTone } from '../../components/ui/CommonTable';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
+import { Badge } from '../../components/ui/primitives';
 import { ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
 import { usePortalList } from '../../hooks/usePortalList';
@@ -292,287 +289,173 @@ const shortDateTime = (value: string) =>
     minute: '2-digit',
   });
 
-const initialsOf = (name: string) =>
-  name
-    .replace(/^dr\.?\s*/i, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('');
+/* The card is kept short, so the list of admissions below it keeps its room. */
+const TILE = 'min-w-0 rounded-lg border border-slate-200/80 bg-slate-50/60 px-2.5 py-1.5';
+const tileValue = 'm-0 truncate text-[13px] leading-snug font-bold text-slate-900';
+const tileSub = 'm-0 truncate text-[11px] leading-snug text-slate-500';
+const notAllocated = (
+  <span className="text-xs font-semibold text-slate-400">Not allocated yet</span>
+);
 
-/** 1. The stay at a glance: status, number, hospital and start, with the main actions. */
-function AdmissionHero({ a, onOpen }: { a: Row; onOpen: () => void }) {
-  const waiting = a.status === 'Requested';
-  const leaving = a.status === 'DischargeRequested';
-  const hospital = a.hospital_name ?? a.branch_name;
+function TileLabel({
+  icon: Icon,
+  children,
+  tag,
+  mine = false,
+}: {
+  icon: typeof BedDouble;
+  children: ReactNode;
+  tag?: ReactNode;
+  mine?: boolean;
+}) {
   return (
     <div
-      className={`relative flex flex-col gap-2 overflow-hidden px-4 py-2.5 text-white md:flex-row md:items-center ${
-        waiting
-          ? 'bg-linear-to-r from-amber-700 via-amber-600 to-amber-500'
-          : 'bg-linear-to-r from-teal-900 via-teal-700 to-teal-600'
+      className={`flex items-center gap-1 text-[10.5px] font-medium ${mine ? 'text-teal-700' : 'text-slate-500'}`}
+    >
+      <Icon size={11} aria-hidden="true" />
+      <span className="truncate">{children}</span>
+      {tag && <span className="ml-auto shrink-0">{tag}</span>}
+    </div>
+  );
+}
+
+function Tag({ children, pending = false }: { children: ReactNode; pending?: boolean }) {
+  return (
+    <span
+      className={`rounded-full px-1.5 text-[10px] font-bold ${
+        pending ? 'bg-amber-50 text-amber-700' : 'bg-teal-50 text-teal-700'
       }`}
     >
-      <span
-        className="pointer-events-none absolute -top-24 -right-16 h-60 w-60 rounded-full bg-white/5"
-        aria-hidden="true"
-      />
-      <div className="relative flex min-w-0 items-center gap-3">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/25 bg-white/15">
-          <BedDouble size={18} aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+/** The header band: status, number, branch, start and type, with the main actions. */
+function AdmissionHeader({ a, onOpen }: { a: Row; onOpen: () => void }) {
+  const waiting = a.status === 'Requested';
+  const amber = waiting || a.status === 'DischargeRequested';
+  const hospital = a.hospital_name ?? a.branch_name;
+  const parts = [
+    a.branch_name?.replace(/[.\s]+$/, ''),
+    `${waiting ? 'Planned for' : 'Since'} ${dateTime(a.admitted_at ?? a.admission_date)}`,
+    a.admission_type,
+  ].filter(Boolean);
+  return (
+    <div
+      className={`flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between ${
+        amber ? 'bg-amber-50' : 'bg-teal-50'
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white ${
+            amber ? 'bg-amber-500' : 'bg-teal-700'
+          }`}
+        >
+          <BedDouble size={16} aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <h2 className="m-0 truncate text-[15px] leading-tight font-semibold">
-            {waiting
-              ? 'Your admission is confirmed, a bed is on its way'
-              : `You're admitted at ${hospital}`}
-          </h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-white/90">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full bg-white py-px pr-2 pl-1.5 text-[11px] font-bold ${
-                leaving || waiting ? 'text-amber-700' : 'text-emerald-700'
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${leaving || waiting ? 'bg-amber-500' : 'bg-emerald-500'}`}
-                aria-hidden="true"
-              />
-              {a.status_label}
-            </span>
-            <span className="font-mono tracking-wide">{a.admission_number}</span>
-            {a.branch_name && (
-              <span className="inline-flex items-center gap-1">
-                <MapPin size={12} aria-hidden="true" />
-                {a.branch_name.replace(/[.\s]+$/, '')}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays size={12} aria-hidden="true" />
-              {waiting ? 'Planned for ' : 'Since '}
-              {dateTime(a.admitted_at ?? a.admission_date)}
-            </span>
-            {a.admission_type && (
-              <span className="inline-flex items-center gap-1">
-                <Stethoscope size={12} aria-hidden="true" />
-                {a.admission_type}
-              </span>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="m-0 text-[13.5px] leading-tight font-bold text-slate-900">
+              {waiting
+                ? 'Your admission is confirmed, a bed is on its way'
+                : `You're admitted at ${hospital}`}
+            </h2>
+            <Badge tone={amber ? 'amber' : 'green'}>{a.status_label}</Badge>
           </div>
+          <p className="m-0 truncate text-[11px] text-slate-600">
+            <span className="font-mono font-semibold text-slate-800">{a.admission_number}</span>
+            {parts.map((p) => (
+              <span key={p}>
+                {' · '}
+                <span>{p}</span>
+              </span>
+            ))}
+          </p>
         </div>
       </div>
-      <div className="relative flex shrink-0 flex-wrap gap-2 md:ml-auto">
+      <div className="flex shrink-0 flex-wrap gap-1.5">
         {!waiting && a.transfers.length > 0 && (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/35 bg-white/15 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/25"
-          >
-            <Repeat size={13} aria-hidden="true" />
-            Bed transfers ({a.transfers.length})
+          <button type="button" onClick={onOpen} className="ui-btn ui-btn-neutral ui-btn-sm">
+            <Repeat size={12} aria-hidden="true" />
+            <span>Bed transfers ({a.transfers.length})</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={onOpen}
-          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold text-teal-800 shadow-2xs transition-colors hover:bg-teal-50"
-        >
-          <Eye size={13} aria-hidden="true" />
-          View full details
+        <button type="button" onClick={onOpen} className="ui-btn ui-btn-primary ui-btn-sm">
+          <Eye size={12} aria-hidden="true" />
+          <span>View full details</span>
         </button>
       </div>
     </div>
   );
 }
 
-function SectionTitle({ icon: Icon, children }: { icon: typeof BedDouble; children: ReactNode }) {
+/** Ward → room → bed, the patient's own bed picked out, then the doctor and the nurse. */
+function PlaceAndCareTeam({ a }: { a: Row }) {
   return (
-    <h3 className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-[0.06em] text-slate-500 uppercase">
-      <Icon size={13} className="text-teal-700" aria-hidden="true" />
-      {children}
-    </h3>
-  );
-}
-
-/** 2. Ward → room → bed, with the patient's own bed highlighted. */
-function WhereYouAre({ a }: { a: Row }) {
-  const latest = a.transfers.at(-1);
-  const steps = [
-    { label: 'Ward', icon: Hospital, value: a.ward_name, sub: a.hospital_name },
-    {
-      label: 'Room',
-      icon: DoorOpen,
-      value: a.room && `Room ${a.room}`,
-      sub: a.room_type && `${a.room_type} room`,
-    },
-    {
-      label: 'Your bed',
-      icon: BedDouble,
-      value: a.bed && `Bed ${a.bed}`,
-      sub: a.bed_type && `${a.bed_type} bed`,
-    },
-  ];
-  return (
-    <div className="min-w-0 px-4 py-3">
-      <SectionTitle icon={MapPin}>Where you are</SectionTitle>
-      <ol className="m-0 grid list-none grid-cols-3 p-0" aria-label="Your bed">
-        {steps.map((s, i) => {
-          const mine = i === steps.length - 1;
-          return (
-            <li
-              key={s.label}
-              className={`relative min-w-0 border px-2.5 py-1.5 ${
-                mine
-                  ? 'rounded-r-lg border-teal-500 bg-teal-50 ring-1 ring-teal-500 ring-inset'
-                  : `border-slate-200 bg-white ${i === 0 ? 'rounded-l-lg' : ''}`
-              } ${i > 0 ? '-ml-px' : ''}`}
-            >
-              <div
-                className={`flex items-center gap-1 text-[11px] ${mine ? 'font-semibold text-teal-700' : 'text-slate-500'}`}
-              >
-                <s.icon size={11} aria-hidden="true" />
-                {s.label}
-              </div>
-              <div className="truncate text-[13.5px] font-bold text-slate-900">
-                {s.value ?? (
-                  <span className="text-xs font-semibold text-slate-400">Not allocated yet</span>
-                )}
-              </div>
-              {s.sub && <div className="truncate text-[11px] text-slate-500">{s.sub}</div>}
-              {!mine && (
-                <span
-                  className="absolute top-1/2 -right-2.5 z-10 grid h-4 w-4 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white text-slate-400"
-                  aria-hidden="true"
-                >
-                  <ChevronRight size={10} />
-                </span>
-              )}
-            </li>
-          );
-        })}
+    <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-5">
+      <ol
+        className="col-span-2 m-0 grid list-none grid-cols-3 gap-1.5 p-0 lg:col-span-3"
+        aria-label="Your bed"
+      >
+        <li className={TILE}>
+          <TileLabel icon={Hospital}>Ward</TileLabel>
+          <div className={tileValue}>{a.ward_name ?? notAllocated}</div>
+          {a.hospital_name && <div className={tileSub}>{a.hospital_name}</div>}
+        </li>
+        <li className={TILE}>
+          <TileLabel icon={DoorOpen}>Room</TileLabel>
+          <div className={tileValue}>{a.room ? `Room ${a.room}` : notAllocated}</div>
+          {(a.room_type ?? a.floor) && (
+            <div className={tileSub}>
+              {a.room_type && <span>{`${a.room_type} room`}</span>}
+              {a.room_type && a.floor && ' · '}
+              {a.floor && <span>{`Floor: ${a.floor}`}</span>}
+            </div>
+          )}
+        </li>
+        <li className="min-w-0 rounded-lg border border-teal-300 bg-teal-50/60 px-2.5 py-1.5">
+          <TileLabel icon={BedDouble} mine>
+            Your bed
+          </TileLabel>
+          <div className={tileValue}>{a.bed ? `Bed ${a.bed}` : notAllocated}</div>
+          {a.bed_type && <div className={tileSub}>{`${a.bed_type} bed`}</div>}
+        </li>
       </ol>
-      {a.floor && (
-        <p className="m-0 mt-2 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-          <Layers size={11} aria-hidden="true" />
-          Floor: {a.floor}
-        </p>
-      )}
-      {latest && (
-        <p
-          className="m-0 mt-1.5 flex items-center gap-1 truncate text-[11px] text-slate-600"
-          title={`Moved from ${placeText(latest.from)} to ${placeText(latest.to)}`}
+      <div className={TILE}>
+        <TileLabel
+          icon={Stethoscope}
+          tag={a.attending_doctor_name ? <Tag>Doctor</Tag> : <Tag pending>Pending</Tag>}
         >
-          <Repeat size={11} className="shrink-0 text-slate-400" aria-hidden="true" />
-          <span className="truncate">
-            Moved from {placeText(latest.from)} to {placeText(latest.to)} on {dateTime(latest.at)}
-            {latest.reason ? ` · ${latest.reason}` : ''}
-          </span>
-        </p>
-      )}
-    </div>
-  );
-}
-
-function PersonRow({
-  label,
-  name,
-  detail,
-  tag,
-  empty = false,
-}: {
-  label: string;
-  name: string;
-  detail: string | null;
-  tag: string;
-  empty?: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-1.5 ${
-        empty ? 'border-dashed border-slate-300 bg-slate-50' : 'border-slate-200 bg-white'
-      }`}
-    >
-      <div
-        className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold ${
-          empty
-            ? 'bg-slate-200 text-slate-500'
-            : 'bg-linear-to-br from-teal-600 to-teal-800 text-white'
-        }`}
-        aria-hidden="true"
-      >
-        {empty ? <UserRound size={15} /> : initialsOf(name)}
-      </div>
-      <div className="min-w-0">
-        <div className="text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
-          {label}
+          Attending doctor
+        </TileLabel>
+        <div className={tileValue}>{a.attending_doctor_name ?? 'Not assigned yet'}</div>
+        <div className={tileSub}>
+          {a.attending_doctor_name ? a.department : 'The hospital will assign a doctor'}
         </div>
-        <div
-          className={`truncate text-[13.5px] leading-tight font-bold ${empty ? 'text-slate-500' : 'text-slate-900'}`}
+      </div>
+      <div className={TILE}>
+        <TileLabel
+          icon={UserCheck}
+          tag={a.assigned_nurse ? <Tag>Nurse</Tag> : <Tag pending>Pending</Tag>}
         >
-          {name}
+          Assigned nurse
+        </TileLabel>
+        <div className={tileValue}>{a.assigned_nurse?.name ?? 'Not assigned yet'}</div>
+        <div className={tileSub}>
+          {a.assigned_nurse ? a.assigned_nurse.role : 'The ward will assign a nurse to you shortly'}
         </div>
-        {detail && <div className="truncate text-[11px] text-slate-500">{detail}</div>}
-      </div>
-      <span
-        className={`ml-auto shrink-0 rounded-full px-2 py-px text-[10.5px] font-bold ${
-          empty ? 'bg-amber-50 text-amber-700' : 'bg-teal-50 text-teal-700'
-        }`}
-      >
-        {tag}
-      </span>
-    </div>
-  );
-}
-
-/** 3. The doctor and the nurse looking after the patient. */
-function CareTeam({ a }: { a: Row }) {
-  return (
-    <div className="min-w-0 px-4 py-3">
-      <SectionTitle icon={Users}>Your care team</SectionTitle>
-      <div className="space-y-2">
-        {a.attending_doctor_name ? (
-          <PersonRow
-            label="Attending doctor"
-            name={a.attending_doctor_name}
-            detail={a.department}
-            tag="Doctor"
-          />
-        ) : (
-          <PersonRow
-            label="Attending doctor"
-            name="Not assigned yet"
-            detail="The hospital will assign a doctor"
-            tag="Pending"
-            empty
-          />
-        )}
-        {a.assigned_nurse ? (
-          <PersonRow
-            label="Assigned nurse"
-            name={a.assigned_nurse.name}
-            detail={a.assigned_nurse.role}
-            tag="Nurse"
-          />
-        ) : (
-          <PersonRow
-            label="Assigned nurse"
-            name="Not assigned yet"
-            detail="The ward will assign a nurse to you shortly"
-            tag="Pending"
-            empty
-          />
-        )}
       </div>
     </div>
   );
 }
 
-/** 4. How long so far, and when the patient is expected to go home. */
+/** How long so far, on a thin timeline, and when the patient is expected to go home. */
 function YourStay({ a, now }: { a: Row; now: number }) {
   if (a.status === 'Requested') {
     return (
-      <div className="min-w-0 px-4 py-3">
-        <SectionTitle icon={Clock}>Your stay</SectionTitle>
+      <div className="min-w-0 lg:col-span-2">
         <StatusNotice a={a} />
       </div>
     );
@@ -584,54 +467,53 @@ function YourStay({ a, now }: { a: Row; now: number }) {
     planned && planned > start ? Math.min(1, Math.max(0, (now - start) / (planned - start))) : null;
   const percent = `${Math.round((progress ?? 0) * 100)}%`;
   return (
-    <div className="min-w-0 px-4 py-3">
-      <SectionTitle icon={Clock}>Your stay</SectionTitle>
-      <div className="flex items-baseline gap-1.5">
-        <span className="text-xl leading-none font-bold text-slate-900 tabular-nums">
-          {so.value}
-        </span>
-        <span className="text-xs font-semibold text-slate-500">{so.unit}</span>
-        <span className="ml-auto text-[11px] text-slate-500">
-          Day {Math.floor(Math.max(0, now - start) / DAY) + 1} of your stay
-        </span>
-      </div>
-      <div
-        className="relative mt-2.5 h-2 rounded-full bg-slate-100"
-        role="progressbar"
-        aria-label="Your stay so far"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
-        aria-valuetext={
-          planned ? `${so.value} ${so.unit}, until the expected discharge` : 'No discharge date yet'
-        }
-      >
-        {progress !== null && (
-          <>
+    <>
+      <div className={TILE}>
+        <div className="flex items-baseline gap-1.5">
+          <Clock size={11} className="self-center text-slate-500" aria-hidden="true" />
+          <span className="text-[15px] leading-none font-bold text-slate-900 tabular-nums">
+            {so.value}
+          </span>
+          <span className="text-[11px] font-semibold text-slate-500">{so.unit}</span>
+          <span className="ml-auto text-[10.5px] text-slate-500">
+            Day {Math.floor(Math.max(0, now - start) / DAY) + 1} of your stay
+          </span>
+        </div>
+        <div
+          className="relative mt-1.5 h-1.5 rounded-full bg-slate-200/70"
+          role="progressbar"
+          aria-label="Your stay so far"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
+          aria-valuetext={
+            planned
+              ? `${so.value} ${so.unit}, until the expected discharge`
+              : 'No discharge date yet'
+          }
+        >
+          {progress !== null && (
             <div
-              className="absolute inset-y-0 left-0 rounded-full bg-linear-to-r from-teal-600 to-teal-400"
+              className="absolute inset-y-0 left-0 rounded-full bg-teal-700"
               style={{ width: percent }}
             />
-            <div
-              className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-teal-600 bg-white shadow"
-              style={{ left: percent }}
-            />
-          </>
-        )}
-      </div>
-      <div className="mt-1.5 flex justify-between gap-3 text-[11px] text-slate-500">
-        <span>
-          Admitted <b className="text-slate-800">{shortDateTime(new Date(start).toISOString())}</b>
-        </span>
-        <span className="text-right">
-          Expected{' '}
-          <b className="text-slate-800">
-            {planned ? shortDateTime(new Date(planned).toISOString()) : 'Not set yet'}
-          </b>
-        </span>
+          )}
+        </div>
+        <div className="mt-1 flex justify-between gap-2 text-[10.5px] text-slate-500">
+          <span className="truncate">
+            Admitted{' '}
+            <b className="text-slate-800">{shortDateTime(new Date(start).toISOString())}</b>
+          </span>
+          <span className="truncate text-right">
+            Expected{' '}
+            <b className="text-slate-800">
+              {planned ? shortDateTime(new Date(planned).toISOString()) : 'Not set yet'}
+            </b>
+          </span>
+        </div>
       </div>
       <GoingHome a={a} planned={planned} now={now} />
-    </div>
+    </>
   );
 }
 
@@ -661,19 +543,19 @@ function GoingHome({ a, planned, now }: { a: Row; planned: number | null; now: n
   const full = leaving && a.discharge.reason ? `${text} Reason: ${a.discharge.reason}` : text;
   return (
     <div
-      className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5"
+      className="min-w-0 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5"
       title={full}
     >
       <div className="flex items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 text-[10.5px] font-bold tracking-wide text-amber-700 uppercase">
-          <Clock size={11} aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wide text-amber-700 uppercase">
+          <Clock size={10} aria-hidden="true" />
           Going home
         </span>
-        <span className="text-[13px] font-bold text-slate-900">{title}</span>
+        <span className="truncate text-[12.5px] font-bold text-slate-900">{title}</span>
       </div>
-      <p className="m-0 mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600">{text}</p>
+      <p className="m-0 line-clamp-2 text-[10.5px] leading-snug text-slate-600">{text}</p>
       {leaving && a.discharge.reason && (
-        <p className="m-0 truncate text-[11px] text-slate-600">Reason: {a.discharge.reason}</p>
+        <p className="m-0 truncate text-[10.5px] text-slate-600">Reason: {a.discharge.reason}</p>
       )}
     </div>
   );
@@ -689,11 +571,9 @@ function Detail({
   full?: boolean;
 }) {
   return (
-    <div className={full ? 'col-span-2 min-w-0' : 'min-w-0'}>
-      <dt className="text-[11px] text-slate-500">{label}</dt>
-      <dd
-        className={`m-0 text-[13px] font-semibold text-slate-900 ${full ? 'line-clamp-2 break-words' : 'truncate'}`}
-      >
+    <div className={full ? 'col-span-3 flex min-w-0 gap-1.5' : 'flex min-w-0 gap-1.5'}>
+      <dt className="shrink-0 text-[10.5px] leading-[18px] text-slate-500">{label}</dt>
+      <dd className="m-0 truncate text-[11.5px] leading-[18px] font-semibold text-slate-900">
         {children}
       </dd>
     </div>
@@ -704,12 +584,11 @@ const notRecorded = (text = 'Not recorded') => (
   <span className="font-medium text-slate-400 italic">{text}</span>
 );
 
-/** 5. The facts not shown above; empty ones say what they mean. */
+/** The facts not shown above, as short label–value pairs; empty ones say what they mean. */
 function AdmissionDetails({ a }: { a: Row }) {
   return (
-    <div className="min-w-0 px-4 py-3">
-      <SectionTitle icon={ClipboardList}>Admission details</SectionTitle>
-      <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-1.5">
+    <div className={`${TILE} lg:col-span-2`}>
+      <dl className="m-0 grid grid-cols-3 gap-x-3" aria-label="Admission details">
         <Detail label="Patient">{a.patient_name}</Detail>
         <Detail label="Patient ID">
           {a.patient_code ? <span className="font-mono">{a.patient_code}</span> : notRecorded()}
@@ -728,7 +607,7 @@ function AdmissionDetails({ a }: { a: Row }) {
   );
 }
 
-/** The patient's stay now: a slim banner and one row of four panels, in a single view. */
+/** The patient's stay now, in three short rows, so the list below keeps its room. */
 function CurrentAdmission({
   current,
   loaded,
@@ -743,21 +622,23 @@ function CurrentAdmission({
     return (
       <section
         aria-label="Current admission"
-        className="shrink-0 border-b border-slate-100 bg-slate-50/60 px-2.5 py-2.5"
+        className="shrink-0 border-b border-slate-100 bg-slate-50/60 px-2.5 py-2"
       >
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 text-center">
+        <div className="flex items-center justify-center gap-2.5 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-2.5 text-left">
           {!loaded ? (
             <p className="m-0 text-[13px] text-slate-500" aria-busy="true">
               Loading your admission details…
             </p>
           ) : (
             <>
-              <BedDouble size={22} className="mx-auto text-slate-300" aria-hidden="true" />
-              <div className="mt-1 text-[13px] font-semibold text-slate-600">
-                You are not admitted at the moment
-              </div>
-              <div className="mt-0.5 text-xs text-slate-400">
-                When the hospital admits you, your ward, room, bed and care team will appear here.
+              <BedDouble size={20} className="shrink-0 text-slate-300" aria-hidden="true" />
+              <div>
+                <div className="text-[13px] font-semibold text-slate-600">
+                  You are not admitted at the moment
+                </div>
+                <div className="text-xs text-slate-400">
+                  When the hospital admits you, your ward, room, bed and care team will appear here.
+                </div>
               </div>
             </>
           )}
@@ -765,22 +646,39 @@ function CurrentAdmission({
       </section>
     );
   }
+  const amber = current.status === 'Requested' || current.status === 'DischargeRequested';
+  const latest = current.transfers.at(-1);
   return (
     <section
       aria-label="Current admission"
-      className="shrink-0 border-b border-slate-200 bg-slate-50/60 px-2.5 py-2.5"
+      className="shrink-0 border-b border-slate-200 bg-slate-50/60 px-2.5 py-2"
     >
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-        <AdmissionHero a={current} onOpen={() => onOpen(current)} />
-        <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-2 xl:grid-cols-[1.25fr_1fr_1.1fr_1.15fr] xl:divide-x xl:divide-y-0">
-          <WhereYouAre a={current} />
-          <CareTeam a={current} />
-          <YourStay a={current} now={now} />
-          <AdmissionDetails a={current} />
+      <div
+        className={`overflow-hidden rounded-lg border bg-white shadow-2xs ${
+          amber ? 'border-amber-300' : 'border-teal-300'
+        }`}
+      >
+        <AdmissionHeader a={current} onOpen={() => onOpen(current)} />
+        <div className="space-y-1.5 px-2.5 pt-2 pb-1.5">
+          <PlaceAndCareTeam a={current} />
+          <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2 lg:grid-cols-4">
+            <YourStay a={current} now={now} />
+            <AdmissionDetails a={current} />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 bg-slate-50/60 px-4 py-1.5 text-[11px] text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <Lock size={11} aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 pb-1.5 text-[10.5px] text-slate-500">
+          {latest && (
+            <span className="inline-flex min-w-0 items-center gap-1 text-slate-600">
+              <Repeat size={11} className="shrink-0 text-slate-400" aria-hidden="true" />
+              <span className="truncate">
+                Moved from {placeText(latest.from)} to {placeText(latest.to)} on{' '}
+                {dateTime(latest.at)}
+                {latest.reason ? ` · ${latest.reason}` : ''}
+              </span>
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1">
+            <Lock size={10} aria-hidden="true" />
             Only you can see your admission details
           </span>
           <span className="h-1 w-1 rounded-full bg-slate-300" aria-hidden="true" />

@@ -13,6 +13,7 @@ import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
 import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
+import { AdmissionLocationBar, inBranch, useAdmissionLocation } from '../admissionLocation';
 import { BedCatalogDrawer } from '../components/BedCatalogDrawer';
 import BedModal from '../components/BedModal';
 import { BedDrawer } from '../components/WardDrawers';
@@ -109,7 +110,8 @@ const lastActivity = (b: Bed) =>
     : { label: 'Bed added', when: timeAgo(b.created_at) };
 
 export default function BedsPage() {
-  const resource = useResource<Bed>('beds', 'beds');
+  const location = useAdmissionLocation();
+  const resource = useResource<Bed>(inBranch('beds', location), 'beds');
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ bed: Bed | null } | null>(null);
@@ -229,9 +231,12 @@ export default function BedsPage() {
         accent="teal"
         columnGroups={COLUMN_GROUPS}
         summary={
-          resource.error && !resource.syncedAt ? null : (
-            <StatStrip label="Bed summary" items={stats} loading={!resource.syncedAt} />
-          )
+          <>
+            <AdmissionLocationBar />
+            {resource.error && !resource.syncedAt ? null : (
+              <StatStrip label="Bed summary" items={stats} loading={!resource.syncedAt} />
+            )}
+          </>
         }
         title="Bed Management"
         subtitle="Beds in each room: their type, tags, position, and whether a patient is in them."
@@ -253,10 +258,11 @@ export default function BedsPage() {
           b.branch_name,
           b.occupancy,
         ]}
-        facets={FACETS}
+        // The branch is set for the whole Admission module, so no Hospital or Branch filter.
+        facets={location ? FACETS.filter((f) => f.id !== 'hospital' && f.id !== 'branch') : FACETS}
         dateOf={(b) => b.created_at}
         dateLabel="Added"
-        columns={columns}
+        columns={location ? columns.filter((c) => c.id !== 'location') : columns}
         createLabel="Add Bed"
         onCreate={() => setEditing({ bed: null })}
         onEdit={(bed) => setEditing({ bed })}

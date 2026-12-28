@@ -1,9 +1,15 @@
 import { Check, ChevronDown, Compass, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { cx } from '../ui/primitives';
-import { getProfilePath, type NavCategory, type NavModule } from './navigationConfig';
+import {
+  activeChildOf,
+  getProfilePath,
+  type NavCategory,
+  type NavChildModule,
+  type NavModule,
+} from './navigationConfig';
 
 interface TopNavbarProps {
   categories: NavCategory[];
@@ -44,6 +50,18 @@ export function TopNavbar({
   } catch {
     navigate = null;
   }
+  let pathname = '';
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- same guard as useNavigate above: the navbar also renders outside a router in tests
+    pathname = useLocation().pathname;
+  } catch {
+    pathname = '';
+  }
+  // Sub-pages (Patients → All Patients / Existing Patients) are listed in the page dropdown too,
+  // so they stay reachable below 1024px where the sidebar is hidden.
+  const isChildActive = (child: NavChildModule, siblings: readonly NavChildModule[]) =>
+    activeChildOf(siblings, pathname) === child;
+  const activeChild = activeChildOf(activeModule?.children, pathname);
 
   const profilePath = getProfilePath(currentRole);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -74,7 +92,8 @@ export function TopNavbar({
   }, [isDropdownOpen]);
 
   // Compute active page title and icon
-  const currentTitle = activeModule?.name || activeCategory?.name || 'Dashboard';
+  const currentTitle =
+    activeChild?.name ?? (activeModule?.name || activeCategory?.name || 'Dashboard');
   const CurrentIcon = activeModule?.icon || activeCategory?.icon || Compass;
 
   return (
@@ -167,16 +186,19 @@ export function TopNavbar({
                           activeModule?.path === mod.path ||
                           activeModule?.slug === mod.slug ||
                           Boolean(mod.aliases?.some((a) => a === activeModule?.path));
+                        const modChildren = mod.children ?? [];
+                        const isParentOnlyActive =
+                          isModActive && !modChildren.some((c) => isChildActive(c, modChildren));
 
                         return (
+                          <div key={mod.path}>
                           <button
-                            key={mod.path}
                             type="button"
                             role="option"
-                            aria-selected={isModActive}
+                            aria-selected={isParentOnlyActive}
                             className={cx(
                               'ui-top-mobile-dropdown-item',
-                              isModActive && 'is-active',
+                              isParentOnlyActive && 'is-active',
                             )}
                             onClick={() => {
                               onSelectCategory(category);
@@ -195,10 +217,38 @@ export function TopNavbar({
                               />
                               <span className="truncate">{mod.name}</span>
                             </div>
-                            {isModActive && (
+                            {isParentOnlyActive && (
                               <Check size={14} className="text-blue-600 shrink-0 ml-2" />
                             )}
                           </button>
+                          {modChildren.map((child) => {
+                            const isSubActive = isChildActive(child, modChildren);
+                            return (
+                              <button
+                                key={child.path}
+                                type="button"
+                                role="option"
+                                aria-selected={isSubActive}
+                                className={cx(
+                                  'ui-top-mobile-dropdown-item ui-top-mobile-dropdown-subitem',
+                                  isSubActive && 'is-active',
+                                )}
+                                onClick={() => {
+                                  onSelectCategory(category);
+                                  if (navigate) {
+                                    void navigate(child.path);
+                                  }
+                                  setIsDropdownOpen(false);
+                                }}
+                              >
+                                <span className="truncate">{child.name}</span>
+                                {isSubActive && (
+                                  <Check size={14} className="text-blue-600 shrink-0 ml-2" />
+                                )}
+                              </button>
+                            );
+                          })}
+                          </div>
                         );
                       })
                     ) : (

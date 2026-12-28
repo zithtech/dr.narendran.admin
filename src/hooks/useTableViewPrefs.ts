@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import api from '../utils/api';
+import { sessionForPath } from '../utils/portalScope';
 
 export type RowDensity = 'compact' | 'standard' | 'roomy';
 
@@ -68,6 +69,31 @@ function writeCopy(storageKey: string, { prefs, unsaved }: BrowserCopy) {
 }
 
 const currentUserId = () => localStorage.getItem('adminUserId') ?? '';
+
+/** The id of the lab client portal user, from the stored login. */
+function labUserId(): string {
+  try {
+    const user = JSON.parse(localStorage.getItem('labClientUser') ?? 'null') as {
+      id?: unknown;
+    } | null;
+    return typeof user?.id === 'string' ? user.id : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Whose choices a page keeps. Only the Web App's own login has them on the server
+ * (`/table-preferences` takes the admin token); the lab client and partner portals
+ * keep theirs in this browser, per user, and never call it: their token is refused
+ * there, which showed as an "Invalid authentication token" error on their lists.
+ */
+function ownerOfPage(): { id: string; onServer: boolean } {
+  const session = sessionForPath(window.location.pathname);
+  if (session === 'admin') return { id: currentUserId(), onServer: true };
+  const id = session === 'lab' ? labUserId() : (localStorage.getItem('clientPortalUser') ?? '');
+  return { id: id && `${session}:${id}`, onServer: false };
+}
 /** Per user, so two people sharing a computer do not see each other's columns. */
 const storageKeyOf = (userId: string, tableKey: string) => `dataview:${userId}:${tableKey}`;
 const urlOf = (tableKey: string) => `/table-preferences/${tableKey}`;
@@ -129,7 +155,7 @@ export function applyOrder<T extends { id: string }>(items: T[], order: string[]
  */
 export function useTableViewPrefs(tableName: string | null) {
   const tableKey = tableName === null ? null : toTableKey(tableName);
-  const [userId] = useState(currentUserId);
+  const [{ id: userId, onServer }] = useState(ownerOfPage);
   const [prefs, setPrefs] = useState<TableViewPrefs>(() =>
     tableKey === null ? DEFAULT_TABLE_PREFS : readCopy(storageKeyOf(userId, tableKey)).prefs,
   );
@@ -138,7 +164,7 @@ export function useTableViewPrefs(tableName: string | null) {
   const revision = useRef(0);
 
   useEffect(() => {
-    if (tableKey === null || !userId) return;
+    if (tableKey === null || !userId || !onServer) return;
     const storageKey = storageKeyOf(userId, tableKey);
     let left = false;
 
@@ -165,22 +191,23 @@ export function useTableViewPrefs(tableName: string | null) {
       saveTimer.current = undefined;
       saveCopy(userId, tableKey);
     };
-  }, [tableKey, userId]);
+  }, [tableKey, userId, onServer]);
 
   const update = useCallback(
     (next: TableViewPrefs) => {
       revision.current += 1;
       setPrefs(next);
       if (tableKey === null) return;
-      writeCopy(storageKeyOf(userId, tableKey), { prefs: next, unsaved: true });
-      if (!userId) return;
+      // Nothing to send for a portal page: its copy in this browser is all there is.
+      writeCopy(storageKeyOf(userId, tableKey), { prefs: next, unsaved: onServer });
+      if (!userId || !onServer) return;
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => {
         saveTimer.current = undefined;
         saveCopy(userId, tableKey);
       }, SAVE_DELAY_MS);
     },
-    [tableKey, userId],
+    [tableKey, userId, onServer],
   );
 
   return [prefs, update] as const;

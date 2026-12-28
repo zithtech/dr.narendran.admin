@@ -17,6 +17,10 @@ interface DashboardAttendanceSectionProps {
   userRole?: string;
   isDoctor?: boolean;
   className?: string;
+  /** Changing it reloads the card (the dashboard's Refresh). */
+  reloadKey?: number;
+  /** Told when the card starts and finishes loading, so the page can show it is busy. */
+  onLoadingChange?: (loading: boolean) => void;
 }
 
 /** Daily Attendance card; renders (and requests) nothing without attendance permission. */
@@ -29,6 +33,8 @@ function AttendanceCard({
   userRole = '',
   isDoctor = false,
   className = '',
+  reloadKey = 0,
+  onLoadingChange,
   canPunch,
 }: DashboardAttendanceSectionProps & { canPunch: boolean }) {
   const navigate = useNavigate();
@@ -72,8 +78,18 @@ function AttendanceCard({
   };
 
   useEffect(() => {
-    void loadAttendanceData();
-  }, []);
+    let active = true;
+    onLoadingChange?.(true);
+    void loadAttendanceData().finally(() => {
+      if (active) onLoadingChange?.(false);
+    });
+    return () => {
+      active = false;
+      onLoadingChange?.(false);
+    };
+    // Reloads only when asked (reloadKey); the loader and the callback are not triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
 
   // Timer tick for live working time
   useEffect(() => {

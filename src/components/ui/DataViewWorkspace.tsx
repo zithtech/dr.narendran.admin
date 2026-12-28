@@ -53,7 +53,7 @@ export function WorkspaceHeader({
   plainTitle?: boolean | undefined;
 }) {
   return (
-    <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-100 px-2.5 py-1.5">
+    <header className="ui-busy-keep flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-100 px-2.5 py-1.5">
       <div className="flex min-w-0 flex-1 items-center gap-2" title={subtitle}>
         {back && (
           <button

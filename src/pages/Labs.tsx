@@ -20,7 +20,7 @@ import { StatusDot } from '../components/ui/primitives';
 import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { fetchPagedRow, usePagedResource } from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatExportDate, tenure } from '../lib/format';
 import api from '../utils/api';
@@ -84,10 +84,10 @@ const portalButtonName = (l: Lab) =>
 
 /** `inClientPortal`: the portal keeps its own layout and colours. */
 export default function Labs({ inClientPortal = false }: { inClientPortal?: boolean }) {
-  const resource = useResource<Lab>('labs', 'labs');
+  const resource = usePagedResource<Lab>('labs', 'labs');
   const stats = useMemo(
-    () => labStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => labStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
@@ -108,29 +108,33 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
         portalLab)
     : null;
 
-  // Deep link: /labs?portalLabId=<id> opens that lab's portal form once the list is loaded.
+  // Deep link: /labs?portalLabId=<id> opens that lab's portal form.
   const linkedLabId = searchParams.get('portalLabId');
-  const [handledLink, setHandledLink] = useState<string | null>(null);
-  const linkedLab = linkedLabId ? resource.items.find((l) => l.id === linkedLabId) : undefined;
-  if (linkedLab && handledLink !== linkedLab.id) {
-    setHandledLink(linkedLab.id);
-    setPortalLab(linkedLab);
-    setIsPortalModalOpen(true);
-  } else if (!linkedLabId && handledLink) {
-    // Link consumed: forget it so the same link opens again next time.
-    setHandledLink(null);
-  }
   useEffect(() => {
-    if (!handledLink) return;
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete('portalLabId');
-        return next;
-      },
-      { replace: true },
-    );
-  }, [handledLink, setSearchParams]);
+    if (!linkedLabId) return undefined;
+    let stale = false;
+    const open = (lab: Lab | null) => {
+      if (stale) return;
+      if (lab) {
+        setPortalLab(lab);
+        setIsPortalModalOpen(true);
+      } else {
+        void message.info('That lab could not be opened.');
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('portalLabId');
+          return next;
+        },
+        { replace: true },
+      );
+    };
+    fetchPagedRow<Lab>('labs', linkedLabId).then(open, () => open(null));
+    return () => {
+      stale = true;
+    };
+  }, [linkedLabId, message, setSearchParams]);
 
   const openEditor = (lab: Lab | null) => {
     if (lab ? !isUpdatable : !isCreatable) return;
@@ -192,11 +196,11 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
         { header: 'Lab Name', value: (l) => l.name },
         { header: 'Opening Hours', value: hoursOf },
       ],
-      cell: (l) => (
+      cell: (l, openView) => (
         <NetworkNameCell
           name={l.name}
           sub={hoursOf(l) ?? 'No opening hours'}
-          onOpen={isUpdatable ? () => openEditor(l) : undefined}
+          onOpen={openView}
         />
       ),
     },
@@ -310,7 +314,6 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
         nounPlural="labs"
         resource={resource}
         searchPlaceholder="Search lab name, phone, city…"
-        searchFields={(l) => [l.name, l.phone, l.address_line_1, l.city, l.state, l.pincode]}
         facets={FACETS}
         dateOf={(l) => l.created_at}
         columns={columns}
@@ -319,6 +322,7 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
         onEdit={openEditor}
         onDelete={(l) => api.delete(`labs/${l.id}`)}
         nameOf={(l) => l.name}
+        rowOpensView
         minTableWidth={820}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -338,7 +342,7 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
             email={l.email}
             mapLink={l.map_link}
             helpers={helpers}
-            onOpen={isUpdatable ? () => openEditor(l) : undefined}
+            onOpen={helpers.onView}
           >
             <div className="text-[11px]">
               <LabServices services={l.services} />

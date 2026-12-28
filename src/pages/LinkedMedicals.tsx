@@ -18,7 +18,7 @@ import { StatusDot } from '../components/ui/primitives';
 import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
@@ -51,10 +51,10 @@ const COLUMN_GROUPS = [
 
 /** `inClientPortal`: the portal keeps its own layout and colours. */
 export default function LinkedMedicals({ inClientPortal = false }: { inClientPortal?: boolean }) {
-  const resource = useResource<LinkedMedical>('linked-medicals', 'linked medicals');
+  const resource = usePagedResource<LinkedMedical>('linked-medicals', 'linked medicals');
   const stats = useMemo(
-    () => medicalStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => medicalStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
@@ -83,11 +83,11 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
         { header: 'Medical Name', value: (m) => m.name },
         { header: 'Opening Hours', value: hoursOf },
       ],
-      cell: (m) => (
+      cell: (m, openView) => (
         <NetworkNameCell
           name={m.name}
           sub={hoursOf(m) ?? 'No opening hours'}
-          onOpen={isUpdatable ? () => openEditor(m) : undefined}
+          onOpen={openView}
         />
       ),
     },
@@ -170,7 +170,6 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
         nounPlural="medicals"
         resource={resource}
         searchPlaceholder="Search name, city, phone…"
-        searchFields={(m) => [m.name, m.city, m.phone, m.state, m.email]}
         facets={FACETS}
         dateOf={(m) => m.created_at}
         columns={columns}
@@ -180,6 +179,7 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
         onEdit={openEditor}
         onDelete={deleteMedical}
         nameOf={(m) => m.name}
+        rowOpensView
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(m, helpers) => (
@@ -198,7 +198,7 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
             email={m.email}
             mapLink={m.map_link}
             helpers={helpers}
-            onOpen={isUpdatable ? () => openEditor(m) : undefined}
+            onOpen={helpers.onView}
           />
         )}
       />

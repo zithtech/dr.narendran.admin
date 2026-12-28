@@ -10,16 +10,17 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import brandLogoImg from '../assets/brand-logo.png';
-import loginDoctorImg from '../assets/login-doctor-illustration.png';
+import loginDoctorImg from '../assets/login-doctor-illustration-teal.png';
+import { BrandLogo } from '../components/auth/BrandLogo';
 import { Alert } from '../components/ui/primitives';
 import { chatSocket } from '../features/chat/services/chatSocket';
 import { isPatientRole } from '../context/PermissionContext';
 import { notificationKeys } from '../features/notifications/hooks/useNotifications';
+import { usePublicBranding } from '../hooks/usePublicBranding';
 import api from '../utils/api';
 import { noSpaceEmailHandlers } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
 import { clearMediaTokens } from '../utils/mediaAuth';
-import { getMediaProxyUrl } from '../utils/mediaProxy';
 
 export default function Login({ defaultForgot = false }: { defaultForgot?: boolean }) {
   const navigate = useNavigate();
@@ -47,11 +48,9 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
   // on ResetPasswordPage, with the single-use token from the email.
   const [resetSuccess, setResetSuccess] = useState(false);
 
-  // Hospital Brand details from storage & backend
-  const [brandLogoUrl, setBrandLogoUrl] = useState<string>(
-    () => localStorage.getItem('adminLogoUrl') || '',
-  );
-  const [logoError, setLogoError] = useState<boolean>(false);
+  // Hospital brand: the uploaded logo and names from settings/public-branding (no
+  // session needed), with the names last seen kept for the first paint.
+  const publicBranding = usePublicBranding();
   const [brandFirstName, setBrandFirstName] = useState<string>(
     () => localStorage.getItem('adminFirstName') || 'Annaamalai',
   );
@@ -60,54 +59,22 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
   );
 
   React.useEffect(() => {
-    // Attempt to load public branding for unauthenticated login screen
-    api
-      .get('settings/public-branding')
-      ?.then((res) => {
-        if (res.data) {
-          if (res.data.logoUrl) {
-            setBrandLogoUrl(res.data.logoUrl);
-            localStorage.setItem('adminLogoUrl', res.data.logoUrl);
-          } else {
-            setBrandLogoUrl('');
-            localStorage.removeItem('adminLogoUrl');
-          }
-          if (res.data.firstName) {
-            setBrandFirstName(res.data.firstName);
-            localStorage.setItem('adminFirstName', res.data.firstName);
-          }
-          if (res.data.lastName) {
-            setBrandLastName(res.data.lastName);
-            localStorage.setItem('adminLastName', res.data.lastName);
-          }
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  React.useEffect(() => {
-    const handleBrandingChanged = () => {
-      const url = localStorage.getItem('adminLogoUrl') || '';
-      const first = localStorage.getItem('adminFirstName');
-      const last = localStorage.getItem('adminLastName');
-      setBrandLogoUrl(url);
-      setLogoError(false);
-      if (first) setBrandFirstName(first);
-      if (last) setBrandLastName(last);
-    };
-
-    window.addEventListener('admin-logo-changed', handleBrandingChanged);
-    window.addEventListener('admin-settings-changed', handleBrandingChanged);
-    window.addEventListener('storage', handleBrandingChanged);
-    return () => {
-      window.removeEventListener('admin-logo-changed', handleBrandingChanged);
-      window.removeEventListener('admin-settings-changed', handleBrandingChanged);
-      window.removeEventListener('storage', handleBrandingChanged);
-    };
-  }, []);
-
-  const proxiedLogo = brandLogoUrl ? getMediaProxyUrl(brandLogoUrl) : '';
-  const activeDisplayLogo = proxiedLogo && !logoError ? proxiedLogo : brandLogoImg;
+    if (!publicBranding) return;
+    // The saved logo URL (not the short-lived display link) is what the app keeps.
+    if (publicBranding.logoUrl) {
+      localStorage.setItem('adminLogoUrl', publicBranding.logoUrl);
+    } else {
+      localStorage.removeItem('adminLogoUrl');
+    }
+    if (publicBranding.firstName) {
+      setBrandFirstName(publicBranding.firstName);
+      localStorage.setItem('adminFirstName', publicBranding.firstName);
+    }
+    if (publicBranding.lastName) {
+      setBrandLastName(publicBranding.lastName);
+      localStorage.setItem('adminLastName', publicBranding.lastName);
+    }
+  }, [publicBranding]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,11 +219,17 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
           {/* Top Brand Area: Kept at the top */}
           <div className="w-full max-w-md mx-auto">
             <div className="flex items-center gap-4">
-              <img
-                src={activeDisplayLogo}
+              <BrandLogo
+                branding={publicBranding}
                 alt={`${brandFirstName} Logo`}
-                className="w-14 h-14 sm:w-16 sm:h-16 object-contain shrink-0"
-                onError={() => setLogoError(true)}
+                className="w-14 h-14 sm:w-16 sm:h-16"
+                fallback={
+                  <img
+                    src={brandLogoImg}
+                    alt={`${brandFirstName} Logo`}
+                    className="w-14 h-14 sm:w-16 sm:h-16 object-contain shrink-0"
+                  />
+                }
               />
               <div className="flex flex-col justify-center min-w-0">
                 <span className="block text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-tight truncate">
@@ -303,7 +276,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     <button
                       type="button"
                       onClick={() => void navigate('/client/login')}
-                      className="w-full h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full h-10 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <span>Go to Client Portal Login</span>
                       <ExternalLink size={14} />
@@ -327,7 +300,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                   <button
                     type="button"
                     onClick={backToLogin}
-                    className="w-full h-12 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer"
+                    className="w-full h-12 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer"
                   >
                     Back to Sign in
                   </button>
@@ -355,14 +328,14 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                       {...noSpaceEmailHandlers(setForgotIdentifier)}
                       autoComplete="username"
                       required
-                      className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 transition-all shadow-2xs"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-12 mt-4 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                    className="w-full h-12 mt-4 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                   >
                     {loading ? 'Sending reset link…' : 'Send Reset Link'}
                   </button>
@@ -402,7 +375,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     {...noSpaceEmailHandlers(setUsername)}
                     autoComplete="username"
                     required
-                    className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
+                    className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 transition-all shadow-2xs"
                   />
                 </div>
 
@@ -423,7 +396,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                       onChange={(e) => setPassword(e.target.value)}
                       autoComplete="current-password"
                       required
-                      className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5d45db] focus:ring-4 focus:ring-[#5d45db]/10 transition-all shadow-2xs"
+                      className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-300 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0f766e] focus:ring-4 focus:ring-[#0f766e]/10 transition-all shadow-2xs"
                     />
                     <button
                       type="button"
@@ -442,7 +415,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                   <button
                     type="button"
                     onClick={openForgotPassword}
-                    className="text-xs font-semibold text-[#5d45db] hover:text-[#4d38c7] hover:underline cursor-pointer transition-colors"
+                    className="text-xs font-semibold text-[#0f766e] hover:text-[#115e59] hover:underline cursor-pointer transition-colors"
                   >
                     Forgot password?
                   </button>
@@ -452,7 +425,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 mt-2 rounded-2xl bg-[#5d45db] hover:bg-[#4e36d4] active:bg-[#432dbf] text-white font-semibold text-sm shadow-md shadow-[#5d45db]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                  className="w-full h-12 mt-2 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] active:bg-[#134e4a] text-white font-semibold text-sm shadow-md shadow-[#0f766e]/25 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                 >
                   {loading ? 'Logging in…' : 'Log in'}
                 </button>
@@ -464,7 +437,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
                     <button
                       type="button"
                       onClick={() => void navigate('/client/login')}
-                      className="font-bold text-[#5d45db] hover:underline cursor-pointer"
+                      className="font-bold text-[#0f766e] hover:underline cursor-pointer"
                     >
                       Register
                     </button>
@@ -491,22 +464,22 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
         </div>
 
         {/* Right Column: Hero Welcome Section with User-provided Doctor Consultation Image */}
-        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f7f5ff] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
+        <div className="hidden lg:flex lg:col-span-7 xl:col-span-7 bg-[#f0fdfa] relative overflow-hidden flex-col items-center justify-between p-8 xl:p-14 border-l border-slate-200/60 select-none">
           {/* Subtle Ambient Decorative Circles / Bubbles matching reference */}
-          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-violet-200/60 pointer-events-none" />
-          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-violet-200/40 pointer-events-none" />
-          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-violet-200/50 pointer-events-none" />
-          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-violet-100/70 blur-2xl pointer-events-none" />
-          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-indigo-100/60 blur-3xl pointer-events-none" />
+          <div className="absolute top-12 left-14 w-20 h-20 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-36 right-20 w-12 h-12 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute top-1/2 left-10 w-8 h-8 rounded-full bg-teal-200/60 pointer-events-none" />
+          <div className="absolute bottom-28 left-20 w-14 h-14 rounded-full bg-teal-200/40 pointer-events-none" />
+          <div className="absolute bottom-20 right-16 w-24 h-24 rounded-full bg-teal-200/50 pointer-events-none" />
+          <div className="absolute top-1/4 right-1/3 w-36 h-36 rounded-full bg-teal-100/70 blur-2xl pointer-events-none" />
+          <div className="absolute bottom-1/4 left-1/3 w-48 h-48 rounded-full bg-teal-100/60 blur-3xl pointer-events-none" />
 
           {/* Top Heading */}
           <div className="relative z-10 text-center pt-4 sm:pt-6">
             <span className="block text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
               Healthcare Administration &amp; Clinical Operations
             </span>
-            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#5d45db] tracking-tight">
+            <h2 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold text-[#0f766e] tracking-tight">
               Manage. Monitor. Care.
             </h2>
           </div>
@@ -522,7 +495,7 @@ export default function Login({ defaultForgot = false }: { defaultForgot?: boole
 
           {/* Bottom Hospital Tagline */}
           <div className="relative z-10 text-center pb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-violet-400/90">
+            <span className="text-xs font-semibold uppercase tracking-wider text-teal-400/90">
               Healthcare Management Information System
             </span>
           </div>

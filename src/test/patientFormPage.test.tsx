@@ -132,4 +132,23 @@ describe('PatientFormPage - Dedicated Full Page Registration & Editing', () => {
 
     expect(screen.getByText('Back to Patients')).toBeInTheDocument();
   });
+
+  it.each([
+    ['the list', 'Back to Patients', undefined, 'Patient list'],
+    ['the list', 'Cancel', undefined, 'Patient list'],
+    ['the profile', 'Back to Patients', { fromProfile: true }, 'Patient list'],
+    ['the profile', 'Cancel', { fromProfile: true }, 'Patient profile'],
+  ])('opened from %s, "%s" leads to the right page', async (_from, button, state, destination) => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/patients/pat-existing-123/edit', state }]}>
+        <Routes>
+          <Route path="/patients" element={<p>Patient list</p>} />
+          <Route path="/patients/:patientId" element={<p>Patient profile</p>} />
+          <Route path="/patients/:patientId/edit" element={<PatientFormPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: button }));
+    expect(await screen.findByText(destination)).toBeInTheDocument();
+  });
 });

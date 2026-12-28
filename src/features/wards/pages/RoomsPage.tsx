@@ -12,6 +12,7 @@ import { usePermission } from '../../../context/PermissionContext';
 import { useResource } from '../../../hooks/useResource';
 import { filled, timeAgo } from '../../../lib/format';
 import api from '../../../utils/api';
+import { AdmissionLocationBar, inBranch, useAdmissionLocation } from '../admissionLocation';
 import RoomModal from '../components/RoomModal';
 import { RoomDrawer } from '../components/WardDrawers';
 import { CardActions, OccupancyCell, RowAction } from '../components/WardUi';
@@ -93,7 +94,8 @@ const lastActivity = (r: Room) =>
     : { label: 'Room added', when: timeAgo(r.created_at) };
 
 export default function RoomsPage() {
-  const resource = useResource<Room>('rooms', 'rooms');
+  const location = useAdmissionLocation();
+  const resource = useResource<Room>(inBranch('rooms', location), 'rooms');
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
   const [editing, setEditing] = useState<{ room: Room | null } | null>(null);
@@ -212,10 +214,13 @@ export default function RoomsPage() {
         accent="teal"
         columnGroups={COLUMN_GROUPS}
         summary={
-          // Nothing to count when the list itself failed to load; the table shows the error.
-          resource.error && !resource.syncedAt ? null : (
-            <StatStrip label="Room summary" items={stats} loading={!resource.syncedAt} />
-          )
+          <>
+            <AdmissionLocationBar />
+            {/* Nothing to count when the list itself failed to load; the table shows the error. */}
+            {resource.error && !resource.syncedAt ? null : (
+              <StatStrip label="Room summary" items={stats} loading={!resource.syncedAt} />
+            )}
+          </>
         }
         title="Room Management"
         subtitle="Rooms of each hospital and branch, and how full they are."
@@ -234,10 +239,11 @@ export default function RoomsPage() {
           r.hospital_name,
           r.branch_name,
         ]}
-        facets={FACETS}
+        // The branch is set for the whole Admission module, so no Hospital or Branch filter.
+        facets={location ? FACETS.filter((f) => f.id !== 'hospital' && f.id !== 'branch') : FACETS}
         dateOf={(r) => r.created_at}
         dateLabel="Added"
-        columns={columns}
+        columns={location ? columns.filter((c) => c.id !== 'location') : columns}
         createLabel="Add Room"
         onCreate={() => setEditing({ room: null })}
         onEdit={(room) => setEditing({ room })}

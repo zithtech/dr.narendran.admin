@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PrescriptionsPage from '../features/prescriptions/pages/PrescriptionsPage';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -98,12 +99,12 @@ const mockPrescriptions = [
 describe('Prescription Search and Filter UI Responsiveness & Alignment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url.includes('/prescriptions')) {
+    vi.mocked(api.get).mockImplementation(withPaging(async (url: string) => {
+      if (url === 'prescriptions') {
         return { data: { data: mockPrescriptions } };
       }
       return { data: [] };
-    });
+    }));
   });
 
   it('renders search field with stable responsive width classes across desktop, tablet, and mobile', async () => {
@@ -147,7 +148,7 @@ describe('Prescription Search and Filter UI Responsiveness & Alignment', () => {
     // Search for Kavitha
     fireEvent.change(searchInput, { target: { value: 'Kavitha' } });
     expect(screen.getByText('Kavitha Raj')).toBeInTheDocument();
-    expect(screen.queryByText('Anitha Sharma')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Anitha Sharma')).not.toBeInTheDocument());
     expect(screen.queryByText('Suresh Kumar')).not.toBeInTheDocument();
 
     // Clear search button is present
@@ -156,7 +157,7 @@ describe('Prescription Search and Filter UI Responsiveness & Alignment', () => {
     fireEvent.click(clearBtn);
 
     expect(searchInput).toHaveValue('');
-    expect(screen.getByText('Anitha Sharma')).toBeInTheDocument();
+    expect(await screen.findByText('Anitha Sharma')).toBeInTheDocument();
     expect(screen.getByText('Kavitha Raj')).toBeInTheDocument();
     expect(screen.getByText('Suresh Kumar')).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();

@@ -18,9 +18,10 @@ import { Modal } from '../components/ui/Modal';
 import { Alert } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { useOpenRecord } from '../hooks/useOpenRecord';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { filled } from '../lib/format';
-import { formatWorkDays, type StaffMember, type StaffStatus } from '../types/staff';
+import type { StaffMember, StaffStatus } from '../types/staff';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { staffStats } from './adminStats';
@@ -54,7 +55,7 @@ const FACETS: Facet<StaffMember>[] = [
 export default function StaffManagement() {
   const { message } = App.useApp();
   const { canUpdate, canDelete, canView } = usePermission();
-  const resource = useResource<StaffMember>('staff', 'staff');
+  const resource = usePagedResource<StaffMember>('staff', 'staff');
   // Shifts are assigned only in Shift Management; this page just shows today's.
   const canSeeShifts = canView('SHIFT_ASSIGNMENTS');
   const [resolvedShifts, setResolvedShifts] = useState<Map<string, Resolution>>(new Map());
@@ -74,7 +75,7 @@ export default function StaffManagement() {
     return () => {
       cancelled = true;
     };
-  }, [canSeeShifts, resource.syncedAt]);
+  }, [canSeeShifts, resource.server.refreshes]);
   const todayShiftOf = canSeeShifts ? (s: StaffMember) => resolvedShifts.get(s.id) : undefined;
 
   const facets = useMemo<Facet<StaffMember>[]>(() => {
@@ -93,14 +94,8 @@ export default function StaffManagement() {
     ];
   }, [canSeeShifts, resolvedShifts]);
   const stats = useMemo(
-    () =>
-      staffStats(
-        resource.items,
-        new Date(resource.syncedAt ?? 0),
-        // Until the shifts arrive (or when they may not be seen) the card shows the inactive count.
-        canSeeShifts && resolvedShifts.size > 0 ? resolvedShifts : undefined,
-      ),
-    [resource.items, resource.syncedAt, canSeeShifts, resolvedShifts],
+    () => staffStats(resource.server, new Date(resource.syncedAt ?? 0), canSeeShifts),
+    [resource.server, resource.syncedAt, canSeeShifts],
   );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -110,16 +105,15 @@ export default function StaffManagement() {
   const [isDeletingStaff, setIsDeletingStaff] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
-  // Derive currently viewed staff from live items
-  const viewingStaff = viewingStaffId
-    ? (resource.items.find((s) => s.id === viewingStaffId) ?? null)
-    : null;
+  const viewingStaff = useOpenRecord(resource.items, viewingStaffId);
 
   const openDetails = (staff: StaffMember) => {
     setViewingStaffId(staff.id);
   };
 
   const openEdit = (staff: StaffMember) => {
+    // Closed first, or it would show again behind the form when that closes.
+    setViewingStaffId(null);
     setEditingStaff(staff);
     setIsModalOpen(true);
   };
@@ -193,22 +187,6 @@ export default function StaffManagement() {
         nounPlural="staff members"
         resource={resource}
         searchPlaceholder="Search name, phone, role, code…"
-        searchFields={(s) => [
-          s.name,
-          s.phone,
-          s.email,
-          s.staffCode,
-          s.role,
-          s.hospitalName,
-          s.branchName,
-          shiftLabel(resolvedShifts.get(s.id)),
-          s.address,
-          s.address_line_1,
-          s.city,
-          s.state,
-          s.pincode,
-          formatWorkDays(s.workDays ?? s.work_days),
-        ]}
         facets={facets}
         dateOf={(s) => s.created_at}
         dateLabel="Registered"

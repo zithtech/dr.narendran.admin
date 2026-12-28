@@ -254,11 +254,6 @@ export function ExistingPatientDrawer({
     setIsEditing(true);
     setActiveTab('basic');
   };
-  /** Back to the details, dropping what was typed. */
-  const cancelEditing = () => {
-    if (data) fillPatientForm(data.patient);
-    setIsEditing(false);
-  };
 
   const loadPatientData = async (id: string, shouldOpenVisitModal = false) => {
     setLoading(true);
@@ -675,7 +670,7 @@ export function ExistingPatientDrawer({
                     <button
                       type="button"
                       className="ui-btn ui-btn-neutral"
-                      onClick={cancelEditing}
+                      onClick={onClose}
                       disabled={isUpdatingPatient}
                     >
                       Cancel

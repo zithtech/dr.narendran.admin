@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
+import { HeartbeatLoader } from '../../../components/ui/HeartbeatLoader';
 import { usePermission } from '../../../context/PermissionContext';
+import { usePageRefresh } from '../../../hooks/usePageRefresh';
 import api from '../../../utils/api';
 import { PrescriptionTemplateBuilderModal } from '../components/builder/PrescriptionTemplateBuilderModal';
 import { PrescriptionPreviewModal } from '../components/PrescriptionPreviewModal';
@@ -96,6 +98,8 @@ export const PrescriptionTemplatesPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  const { refreshing, refresh: refreshPage } = usePageRefresh(fetchTemplates);
 
   useEffect(() => {
     void fetchHospitals();
@@ -298,9 +302,13 @@ export const PrescriptionTemplatesPage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <div
+      className={`flex flex-col gap-4 w-full ui-busy-host${refreshing ? ' is-busy' : ''}`}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing prescription templates…" />
       {/* Top Header Row with Hospital Selector */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+      <div className="ui-busy-keep flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-base font-bold text-slate-900 tracking-tight m-0">
@@ -339,12 +347,18 @@ export const PrescriptionTemplatesPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => void fetchTemplates()}
-            disabled={loading}
+            onClick={() => {
+              void refreshPage();
+            }}
+            disabled={loading || refreshing}
+            aria-busy={refreshing}
             className="h-8 px-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
             title="Refresh Templates"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin text-blue-600' : ''} />
+            <RefreshCw
+              size={13}
+              className={loading || refreshing ? 'animate-spin text-blue-600' : ''}
+            />
             <span className="hidden sm:inline">Refresh</span>
           </button>
 

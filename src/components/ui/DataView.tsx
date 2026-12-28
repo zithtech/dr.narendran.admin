@@ -23,6 +23,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { usePermission } from '../../context/PermissionContext';
+import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { usePinnedOffsets } from '../../hooks/usePinnedOffsets';
 import type { Resource } from '../../hooks/useResource';
 import type { ServerListQuery, ServerPaging } from '../../hooks/useServerResource';
@@ -53,6 +54,7 @@ import {
 } from './DataViewWorkspace';
 import { FilterSheet } from './FilterSheet';
 import { type FilterSection, FiltersPanel } from './FiltersPanel';
+import { HeartbeatLoader } from './HeartbeatLoader';
 import { ConfirmDialog } from './Modal';
 import { headerButtonClass, PageHeader } from './PageHeader';
 import { Alert, cx } from './primitives';
@@ -83,7 +85,8 @@ export interface Facet<T> {
 export interface Column<T> {
   id: string;
   header: string;
-  cell: (item: T) => ReactNode;
+  /** `openView` does what the View button of the row does; absent inside the view drawer. */
+  cell: (item: T, openView?: () => void) => ReactNode;
   sort?: (item: T) => string | number;
   width?: number | string;
   /**
@@ -125,23 +128,13 @@ function defaultExportValue(item: unknown, id: string): string {
       : String(v);
   if (Array.isArray(val)) {
     return val
-      .map((v: unknown) => (v !== null && typeof v === 'object' && 'name' in v ? text(v.name) : text(v)))
+      .map((v: unknown) =>
+        v !== null && typeof v === 'object' && 'name' in v ? text(v.name) : text(v),
+      )
       .filter(Boolean)
       .join('; ');
   }
   return text(val);
-}
-
-/**
- * Rejection reason for an `onDelete` handler whose own (second) confirmation the
- * user cancelled. DataView then treats that row as untouched: no "deleted" toast,
- * no error toast, no refresh, and the selection is kept.
- */
-export class DeleteCancelledError extends Error {
-  constructor() {
-    super('Delete cancelled');
-    this.name = 'DeleteCancelledError';
-  }
 }
 
 /** Tailwind classes per breakpoint (literal strings so Tailwind generates them). */
@@ -199,13 +192,10 @@ export interface DataViewProps<T extends { id: string }> {
   /** Optional summary (e.g. stat cards) shown between the header and the list. */
   stats?: ReactNode;
   searchPlaceholder: string;
-  searchFields: (item: T) => (string | null | undefined)[];
+  /** What the search looks in. Not used with a server resource: the API searches. */
+  searchFields?: (item: T) => (string | null | undefined)[];
   /** Search text the list starts with, e.g. from a link. */
   initialSearch?: string;
-  /** Called with the search text whenever it changes. */
-  onSearchChange?: (text: string) => void;
-  /** Ids of rows that match the search by data the rows do not carry. */
-  searchMatchIds?: ReadonlySet<string> | undefined;
   facets: Facet<T>[];
   /** Optional quick filter tabs (e.g. All, Placed, Processing, Delivered) */
   tabs?: DataViewTab[];
@@ -236,7 +226,12 @@ export interface DataViewProps<T extends { id: string }> {
    * whose rows lead to a page or a form. 'own': no button, `rowActions` already has one.
    */
   view?: 'auto' | 'drawer' | 'own';
-  /** Adds a button to the read-only drawer that does what clicking the row does. */
+  /**
+   * Clicking a row opens its view drawer, also when there is an `onRowClick` (then for
+   * `viewOpenLabel` only; needs `view="drawer"`). Without both it opens `onEdit`.
+   */
+  rowOpensView?: boolean;
+  /** Adds a button to the read-only drawer that calls `onRowClick`. */
   viewOpenLabel?: string;
   /** More about the row in the read-only drawer, e.g. a long text. */
   viewExtra?: (item: T) => ReactNode;
@@ -320,6 +315,8 @@ export interface DataViewProps<T extends { id: string }> {
     helpers: {
       isSel: boolean;
       toggleRow: () => void;
+      /** Does what the View button of the row does. */
+      onView: () => void;
       onEdit?: (() => void) | undefined;
       onDelete?: (() => void) | undefined;
       isUpdateAllowed: boolean;
@@ -373,8 +370,6 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     searchPlaceholder,
     searchFields,
     initialSearch = '',
-    onSearchChange,
-    searchMatchIds,
     facets,
     tabs,
     activeTab,
@@ -395,6 +390,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     onRowClick,
     disableRowClick = false,
     view = 'auto',
+    rowOpensView = false,
     viewOpenLabel,
     viewExtra,
     viewProfile,
@@ -435,10 +431,16 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   // Server mode: the API filters, sorts and pages; `items` is the current page.
   const server = resource.server;
   const isServer = Boolean(server);
+  // Lists whose API takes one value per filter show radio buttons instead of checkboxes.
+  const isSingleChoice = isServer && !server?.multiple;
   const setServerQuery = server?.setQuery;
   const { message } = App.useApp();
 
-  const { canCreate: permCanCreate, canUpdate: permCanUpdate, canDelete: permCanDelete } = usePermission();
+  const {
+    canCreate: permCanCreate,
+    canUpdate: permCanUpdate,
+    canDelete: permCanDelete,
+  } = usePermission();
 
   const isCreateAllowed =
     propCanCreate !== undefined
@@ -519,6 +521,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Refresh the user asked for: the page shows its skeleton and the heartbeat
+  // until the list is back (not for paging, searching or after a save).
+  const { refreshing: userRefreshing, refresh: refreshByUser } = usePageRefresh(refresh);
+
   // Keeps "Last synced 2 minutes ago" honest without a refetch.
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -526,10 +532,6 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   }, []);
 
   /* ── Filtering ─────────────────────────────────────────── */
-
-  useEffect(() => {
-    onSearchChange?.(search);
-  }, [onSearchChange, search]);
 
   useEffect(() => {
     if (!isServer) return;
@@ -564,7 +566,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         } else if (facet.sortBy === 'value-desc') {
           options.sort((a, b) => b.value.localeCompare(a.value));
         } else {
-          options = options.sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label));
+          options = options.sort(
+            (a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label),
+          );
         }
         const total = options.reduce((sum, o) => sum + (o.count ?? 0), 0);
         return { facet, options, total };
@@ -617,11 +621,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       if (tabFilter && activeTab && activeTab !== 'ALL' && activeTab !== 'all') {
         if (!tabFilter(item, activeTab)) return false;
       }
-      if (
-        q &&
-        !searchFields(item).some((f) => f?.toLowerCase().includes(q)) &&
-        !searchMatchIds?.has(item.id)
-      ) {
+      if (q && !searchFields?.(item).some((f) => f?.toLowerCase().includes(q))) {
         return false;
       }
       for (const facet of facets) {
@@ -657,7 +657,23 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       return [...groups.values()].flat();
     }
     return rows;
-  }, [isServer, groupIdOf, items, search, filters, facets, preset, from, to, dateOf, searchFields, searchMatchIds, sort, columns, tabFilter, activeTab]);
+  }, [
+    isServer,
+    groupIdOf,
+    items,
+    search,
+    filters,
+    facets,
+    preset,
+    from,
+    to,
+    dateOf,
+    searchFields,
+    sort,
+    columns,
+    tabFilter,
+    activeTab,
+  ]);
 
   const activeRules =
     Object.values(filters).filter((v) => v.length > 0).length +
@@ -696,15 +712,22 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     const start = presetStart(preset);
     const fromTime = from ? new Date(`${from}T00:00:00`).getTime() : null;
     const toTime = to ? new Date(`${to}T23:59:59.999`).getTime() : null;
-    const lower = start !== null && fromTime !== null ? Math.max(start, fromTime) : (start ?? fromTime);
+    const lower =
+      start !== null && fromTime !== null ? Math.max(start, fromTime) : (start ?? fromTime);
     const selectedFilters: Record<string, string> = {};
-    // The list endpoints take one value per filter (see `multiple` in the filters popup).
-    for (const [id, [value]] of Object.entries(filters)) if (value) selectedFilters[id] = value;
+    const filterValues: Record<string, string[]> = {};
+    for (const [id, values] of Object.entries(filters)) {
+      const [value] = values;
+      if (!value) continue;
+      selectedFilters[id] = value;
+      filterValues[id] = values;
+    }
     return {
       page: current,
       perPage,
       search: serverSearch,
       filters: selectedFilters,
+      filterValues,
       from: lower !== null ? new Date(lower).toISOString() : null,
       to: toTime !== null ? new Date(toTime).toISOString() : null,
       sort,
@@ -796,18 +819,15 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     deleteInFlight.current = true;
     try {
       const results = await Promise.allSettled(targets.map((t) => onDelete(t)));
-      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-      // A handler whose own confirmation was cancelled did not delete anything.
-      const cancelled = rejected.filter((r) => r.reason instanceof DeleteCancelledError).length;
-      const failed = rejected.filter((r) => !(r.reason instanceof DeleteCancelledError));
-      const done = targets.length - rejected.length;
+      const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      const done = targets.length - failed.length;
 
       if (done > 0) {
         const firstSuccess = results.find(
           (r): r is PromiseFulfilledResult<unknown> => r.status === 'fulfilled',
         );
-        const serverMsg = (firstSuccess?.value as { data?: { message?: unknown } } | undefined)?.data
-          ?.message;
+        const serverMsg = (firstSuccess?.value as { data?: { message?: unknown } } | undefined)
+          ?.data?.message;
         const successText =
           done === 1 && typeof serverMsg === 'string' && serverMsg.trim()
             ? serverMsg.trim()
@@ -820,7 +840,6 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         void message.error(getErrorMessage(failed[0].reason, `Failed to delete ${noun}.`));
       }
       setPendingDelete(null);
-      if (cancelled === targets.length) return; // nothing changed: keep selection, skip refresh
       setSelected(new Set());
       await refresh();
     } finally {
@@ -891,9 +910,11 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
   /* ── Render ────────────────────────────────────────────── */
 
-  const syncedLabel = syncedAt
-    ? `Last synced ${timeAgo(new Date(syncedAt).toISOString(), now)}`
-    : 'Syncing…';
+  const syncedLabel = userRefreshing
+    ? `Refreshing ${nounPlural}…`
+    : syncedAt
+      ? `Last synced ${timeAgo(new Date(syncedAt).toISOString(), now)}`
+      : 'Syncing…';
   // Whether any row exists at all (vs. none matching the search and filters).
   const hasData = server ? server.overall > 0 || items.length > 0 : items.length > 0;
   const showCheckCol = (isDeleteAllowed && Boolean(onDelete)) || Boolean(bulkActions);
@@ -924,9 +945,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const colSpan = visibleColumns.length + (showCheckCol ? 1 : 0) + (showActionsCol ? 1 : 0);
 
   const activeFilterCount =
-    Object.values(filters).filter((v) => v.length > 0).length + (preset !== 'any' ? 1 : 0) + (from || to ? 1 : 0);
+    Object.values(filters).filter((v) => v.length > 0).length +
+    (preset !== 'any' ? 1 : 0) +
+    (from || to ? 1 : 0);
   const hasFilterControls = facetOptions.length > 0 || Boolean(dateOf);
-  const showCardsView = Boolean(renderMobileCard) && (!enableDesktopCardView || desktopViewMode === 'cards');
+  const showCardsView =
+    Boolean(renderMobileCard) && (!enableDesktopCardView || desktopViewMode === 'cards');
   const showTableView = !enableDesktopCardView || desktopViewMode === 'table';
   // The min width only exists to stop crunching when every column shows; once
   // low-priority columns are hidden it would force needless sideways scrolling.
@@ -966,7 +990,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     <button
       type="button"
       className={cx(
-        'inline-flex items-center gap-1.5 hover:text-slate-900 transition-colors font-semibold cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+        'inline-flex cursor-pointer items-center gap-1.5 rounded font-semibold transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
         sorted && 'text-blue-600',
       )}
       onClick={() => toggleSort(c.id)}
@@ -988,7 +1012,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             key={c.id}
             style={pinned ? pinStyle(c.id) : undefined}
             className={cx(
-              'whitespace-nowrap bg-white',
+              'bg-white whitespace-nowrap',
               pinned && 'sticky z-10',
               headCellClass,
               gridLine(c),
@@ -1002,10 +1026,10 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       {showActionsCol && (
         <td
           className={cx(
-            'text-right whitespace-nowrap sticky right-0 z-10 bg-white',
+            'sticky right-0 z-10 bg-white text-right whitespace-nowrap',
             isWorkspace
               ? 'px-2.5 py-1.5 shadow-[inset_0_-1px_0_#e2e8f0,-4px_0_6px_-2px_rgba(0,0,0,0.05)]'
-              : 'px-3 xl:px-3.5 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
+              : 'px-3 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] xl:px-3.5',
           )}
         >
           Actions
@@ -1051,7 +1075,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   const renderFilterControls = (inSheet: boolean) => {
     const wrap = (key: string, label: string, control: ReactNode, wide = false) =>
       inSheet ? (
-        <div key={key} className="flex flex-col gap-1.5 min-w-0">
+        <div key={key} className="flex min-w-0 flex-col gap-1.5">
           <span className="text-[11px] font-semibold text-slate-600" aria-hidden="true">
             {label}
           </span>
@@ -1064,17 +1088,13 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       );
 
     const dateInputClass = inSheet
-      ? 'h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer'
+      ? 'h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-[13px] text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 cursor-pointer'
       : 'bg-transparent text-xs text-slate-700 outline-none flex-1 min-w-0 cursor-pointer';
 
     return (
       <>
         {facetOptions.map(({ facet, options }) =>
-          wrap(
-            facet.id,
-            facet.label,
-            renderFacetSelect({ facet, options }, inSheet ? 'lg' : 'sm'),
-          ),
+          wrap(facet.id, facet.label, renderFacetSelect({ facet, options }, inSheet ? 'lg' : 'sm')),
         )}
 
         {dateOf &&
@@ -1101,8 +1121,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
         {dateOf &&
           (inSheet ? (
-            <fieldset className="flex flex-col gap-1.5 min-w-0 border-0 p-0 m-0">
-              <legend className="text-[11px] font-semibold text-slate-600 mb-1.5">
+            <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
+              <legend className="mb-1.5 text-[11px] font-semibold text-slate-600">
                 {dateLabel} between
               </legend>
               <div className="grid grid-cols-2 gap-2">
@@ -1134,8 +1154,8 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             wrap(
               '__range',
               `${dateLabel} range`,
-              <div className="ui-daterange flex items-center gap-1.5 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 shadow-2xs w-full max-w-full min-w-0">
-                <span className="text-slate-500 font-medium text-[11px] select-none shrink-0">
+              <div className="ui-daterange flex h-8 w-full max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600 shadow-2xs">
+                <span className="shrink-0 text-[11px] font-medium text-slate-500 select-none">
                   {dateLabel}
                 </span>
                 <input
@@ -1149,7 +1169,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   aria-label={`${dateLabel} from`}
                   className={dateInputClass}
                 />
-                <ArrowRight size={11} className="text-slate-400 shrink-0" aria-hidden="true" />
+                <ArrowRight size={11} className="shrink-0 text-slate-400" aria-hidden="true" />
                 <input
                   type="date"
                   value={to}
@@ -1171,22 +1191,22 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
   const emptyState = loadFailure ? (
     <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
-      <div className="p-2.5 rounded-full bg-amber-50 text-amber-600">
+      <div className="rounded-full bg-amber-50 p-2.5 text-amber-600">
         <TriangleAlert size={22} aria-hidden="true" />
       </div>
       <strong className="text-xs font-semibold text-slate-700">{loadFailure.title}</strong>
-      <span className="text-[11px] text-slate-500 max-w-sm">{loadFailure.hint}</span>
+      <span className="max-w-sm text-[11px] text-slate-500">{loadFailure.hint}</span>
       {loadFailure.action && <div className="mt-1.5">{loadFailure.action}</div>}
     </div>
   ) : (
     <div className="flex flex-col items-center justify-center gap-2 text-slate-400">
-      <div className="p-2.5 rounded-full bg-slate-50 text-slate-400">
+      <div className="rounded-full bg-slate-50 p-2.5 text-slate-400">
         {hasData ? <SearchX size={22} /> : <Icon size={22} />}
       </div>
       <strong className="text-xs font-semibold text-slate-700">
         {hasData ? `No matching ${nounPlural}` : emptyTitle}
       </strong>
-      <span className="text-[11px] text-slate-500 max-w-sm">
+      <span className="max-w-sm text-[11px] text-slate-500">
         {hasData
           ? 'Try a different search term or remove filters.'
           : (emptyHint ??
@@ -1198,7 +1218,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {hasData ? (
           <button
             type="button"
-            className="ui-tap inline-flex items-center gap-1.5 h-7 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="ui-tap inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
             onClick={clearAll}
           >
             Clear filters
@@ -1206,7 +1226,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         ) : onCreate && isCreateAllowed ? (
           <button
             type="button"
-            className="ui-tap inline-flex items-center gap-1.5 h-7 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+            className="ui-tap inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-medium text-white hover:bg-blue-700"
             onClick={onCreate}
           >
             <Plus size={13} /> {createLabel || 'Create'}
@@ -1222,12 +1242,18 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         type="button"
         className={headerButtonClass.icon}
         onClick={() => {
-          void refresh();
+          void refreshByUser();
         }}
-        aria-label="Refresh"
+        disabled={userRefreshing}
+        aria-busy={userRefreshing}
+        aria-label={userRefreshing ? `Refreshing ${nounPlural}` : 'Refresh'}
         title={isWorkspace ? `Refresh · ${syncedLabel}` : 'Refresh'}
       >
-        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+        <RefreshCw
+          size={13}
+          className={loading || userRefreshing ? 'animate-spin' : ''}
+          aria-hidden="true"
+        />
       </button>
 
       {enableDesktopCardView && renderMobileCard && desktopViewModePlacement === 'header' && (
@@ -1293,7 +1319,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       chips.push({
         id: '__range',
         label: `${dateLabel} date`,
-        value: from && to ? `${formatDate(from)} – ${formatDate(to)}` : from ? `from ${formatDate(from)}` : `until ${formatDate(to)}`,
+        value:
+          from && to
+            ? `${formatDate(from)} – ${formatDate(to)}`
+            : from
+              ? `from ${formatDate(from)}`
+              : `until ${formatDate(to)}`,
         onRemove: () => {
           setFrom('');
           setTo('');
@@ -1307,7 +1338,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
   // Below xl there is no room for inline filters, so the popover holds all of them.
   const quickFacets = isWorkspace && !isBelowXl ? facetOptions.filter((f) => f.facet.quick) : [];
   const popoverFacets = facetOptions.filter((f) => !quickFacets.includes(f));
-  const popoverFilterCount = chips.filter((c) => !quickFacets.some((f) => f.facet.id === c.id)).length;
+  const popoverFilterCount = chips.filter(
+    (c) => !quickFacets.some((f) => f.facet.id === c.id),
+  ).length;
 
   const overallCount = server ? server.overall : items.length;
 
@@ -1316,12 +1349,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
     return {
       id: facet.id,
       label: facet.label,
-      description: isServer
+      description: isSingleChoice
         ? `Show ${nounPlural} with this value.`
         : `Show ${nounPlural} that match any ticked option.`,
-      options: isServer ? [{ value: '', label: facet.allLabel }, ...options] : options,
-      selected: isServer && selectedValues.length === 0 ? [''] : selectedValues,
-      multiple: !isServer,
+      options: isSingleChoice ? [{ value: '', label: facet.allLabel }, ...options] : options,
+      selected: isSingleChoice && selectedValues.length === 0 ? [''] : selectedValues,
+      multiple: !isSingleChoice,
       onChange: (values) => setFacet(facet.id, values.filter(Boolean)),
       count: `${selectedValues.length}/${options.length}`,
     };
@@ -1490,8 +1523,13 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         CARD_SCROLL.page,
         Boolean(stats) && 'ui-page--fill-tall',
         concealed && 'hidden!',
+        'ui-busy-host',
+        userRefreshing && 'is-busy',
       )}
+      aria-busy={userRefreshing}
     >
+      <HeartbeatLoader active={userRefreshing} label={`Refreshing ${nounPlural}…`} />
+
       {/* ── Page Header ── */}
       {!isWorkspace && (
         <PageHeader
@@ -1511,9 +1549,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
       <div
         className={cx(
-          'overflow-hidden flex flex-col min-w-0',
+          'flex min-w-0 flex-col overflow-hidden',
           // The workspace layout sits flat on the page: no card around the list.
-          !isWorkspace && 'bg-white border border-slate-200/90 rounded-lg shadow-2xs',
+          !isWorkspace && 'rounded-lg border border-slate-200/90 bg-white shadow-2xs',
           CARD_SCROLL.panel,
         )}
       >
@@ -1547,7 +1585,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {/* ── Optional Quick Filter Tabs Row ── */}
         {tabs && tabs.length > 0 && (
           <div
-            className="ui-scroll-x flex items-center gap-1 px-3.5 py-1.5 border-b border-slate-100 bg-slate-50/60 flex-nowrap shrink-0"
+            className="ui-scroll-x flex shrink-0 flex-nowrap items-center gap-1 border-b border-slate-100 bg-slate-50/60 px-3.5 py-1.5"
             role="group"
             aria-label={`Filter ${nounPlural}`}
           >
@@ -1563,17 +1601,17 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     setPage(1);
                   }}
                   className={cx(
-                    'ui-tap inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
+                    'ui-tap inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors',
                     isActive
-                      ? 'bg-white text-blue-700 font-semibold shadow-2xs border border-slate-200/80'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                      ? 'border border-slate-200/80 bg-white font-semibold text-blue-700 shadow-2xs'
+                      : 'text-slate-600 hover:bg-white/60 hover:text-slate-900',
                   )}
                 >
                   <span>{tab.label}</span>
                   {tab.count !== undefined && (
                     <span
                       className={cx(
-                        'px-1.5 py-0.5 rounded text-[10.5px] font-semibold transition-colors',
+                        'rounded px-1.5 py-0.5 text-[10.5px] font-semibold transition-colors',
                         isActive ? 'bg-blue-50 text-blue-700' : 'bg-slate-200/70 text-slate-600',
                       )}
                     >
@@ -1589,20 +1627,20 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {/* ── Filter Bar: search always visible; filters inline (md+) or in a sheet (< md) ── */}
         <div
           className={cx(
-            'border-b border-slate-100 bg-white min-w-0 flex flex-col shrink-0',
-            isWorkspace ? 'px-2.5 py-1.5' : 'px-3 sm:px-3.5 py-2.5 gap-2.5',
+            'flex min-w-0 shrink-0 flex-col border-b border-slate-100 bg-white',
+            isWorkspace ? 'px-2.5 py-1.5' : 'gap-2.5 px-3 py-2.5 sm:px-3.5',
           )}
         >
-          <div className={cx('flex items-center min-w-0', isWorkspace ? 'gap-1.5' : 'gap-2')}>
+          <div className={cx('flex min-w-0 items-center', isWorkspace ? 'gap-1.5' : 'gap-2')}>
             <div
               className={cx(
-                'relative flex-1 min-w-0',
-                isWorkspace ? 'md:max-w-72' : 'md:flex-none md:w-72 lg:w-80',
+                'relative min-w-0 flex-1',
+                isWorkspace ? 'md:max-w-72' : 'md:w-72 md:flex-none lg:w-80',
               )}
             >
               <Search
                 size={13}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400"
                 aria-hidden="true"
               />
               <input
@@ -1614,7 +1652,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   setPage(1);
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full h-10 md:h-8 pl-8 pr-8 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-8 pl-8 text-base text-slate-800 placeholder-slate-400 shadow-2xs transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100 focus:outline-none md:h-8 md:text-xs"
                 aria-label={`Search ${nounPlural}`}
               />
               {search ? (
@@ -1625,7 +1663,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     setPage(1);
                     searchInputRef.current?.focus();
                   }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
                   aria-label="Clear search"
                   data-testid="clear-search-button"
                 >
@@ -1633,7 +1671,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                 </button>
               ) : (
                 <span
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 pointer-events-none select-none font-medium hidden md:inline"
+                  className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 text-[10px] font-medium text-slate-400 select-none md:inline"
                   aria-hidden="true"
                 >
                   ⌘K
@@ -1648,7 +1686,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                 type="button"
                 onClick={() => setIsFilterSheetOpen(true)}
                 className={cx(
-                  'md:hidden inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border text-xs font-semibold transition-colors shrink-0 cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+                  'inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 md:hidden',
                   activeFilterCount > 0
                     ? 'border-blue-200 bg-blue-50/70 text-blue-800'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
@@ -1666,7 +1704,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                 />
                 <span>Filters</span>
                 {activeFilterCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white leading-none">
+                  <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white">
                     {activeFilterCount}
                   </span>
                 )}
@@ -1678,7 +1716,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             {/* Legacy mobile-only Cards/Table switch (pages without the desktop toggle) */}
             {renderMobileCard && !enableDesktopCardView && (
               <div
-                className="md:hidden inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 text-xs shrink-0 shadow-2xs"
+                className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-slate-50 text-xs shadow-2xs md:hidden"
                 role="group"
                 aria-label="View presentation"
                 data-testid="data-view-mobile-switcher"
@@ -1689,9 +1727,9 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     type="button"
                     onClick={() => setMobileViewMode(mode)}
                     className={cx(
-                      'ui-tap px-2.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                      'ui-tap cursor-pointer rounded-md px-2.5 text-[11px] font-medium transition-colors',
                       mobileViewMode === mode
-                        ? 'bg-white text-blue-700 shadow-2xs font-semibold'
+                        ? 'bg-white font-semibold text-blue-700 shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900',
                     )}
                     aria-pressed={mobileViewMode === mode}
@@ -1712,7 +1750,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
             {hasFilterControls && !isWorkspace && !isBelowMd && facetOptions.length === 0 && (
               <div
-                className="max-md:hidden flex items-center gap-2 min-w-0 shrink-0 [&>*:first-child]:min-w-[130px]"
+                className="flex min-w-0 shrink-0 items-center gap-2 max-md:hidden [&>*:first-child]:min-w-[130px]"
                 data-testid="data-view-filter-content"
               >
                 {renderFilterControls(false)}
@@ -1726,11 +1764,11 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                 onClick={clearAll}
                 disabled={activeRules === 0}
                 className={cx(
-                  'hidden md:inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors shadow-2xs cursor-pointer shrink-0',
+                  'hidden h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium shadow-2xs transition-colors md:inline-flex',
                   desktopViewModePlacement === 'header' || !enableDesktopCardView ? 'ml-auto' : '',
                   activeRules > 0
-                    ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-                    : 'border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-60',
+                    ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                    : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400 opacity-60',
                 )}
                 title="Reset all filters"
                 data-testid="data-view-reset-filters"
@@ -1744,7 +1782,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           {/* md+: every filter in an aligned grid with equal-height controls when facet dropdowns exist */}
           {hasFilterControls && !isWorkspace && !isBelowMd && facetOptions.length > 0 && (
             <div
-              className="max-md:hidden grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 items-center min-w-0"
+              className="grid min-w-0 grid-cols-2 items-center gap-2 max-md:hidden lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
               data-testid="data-view-filter-content"
             >
               {renderFilterControls(false)}
@@ -1775,11 +1813,15 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
           <div
             className={cx(
               enableDesktopCardView
-                ? cx(isWorkspace ? 'p-2' : 'p-2.5 sm:p-4', 'bg-slate-50/50 min-h-[220px] border-b border-slate-100 w-full min-w-0', CARD_SCROLL.list)
+                ? cx(
+                    isWorkspace ? 'p-2' : 'p-2.5 sm:p-4',
+                    'min-h-[220px] w-full min-w-0 border-b border-slate-100 bg-slate-50/50',
+                    CARD_SCROLL.list,
+                  )
                 : cx(
-                  'md:hidden p-2.5 sm:p-3 space-y-2.5 bg-slate-50/50 min-h-[220px]',
-                  mobileViewMode === 'table' && 'hidden',
-                ),
+                    'min-h-[220px] space-y-2.5 bg-slate-50/50 p-2.5 sm:p-3 md:hidden',
+                    mobileViewMode === 'table' && 'hidden',
+                  ),
             )}
             data-testid={enableDesktopCardView ? 'data-view-cards' : 'data-view-mobile-cards'}
             data-card-list=""
@@ -1788,21 +1830,21 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               <div
                 className={
                   enableDesktopCardView
-                    ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 w-full min-w-0'
+                    ? 'grid w-full min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
                     : 'space-y-2.5'
                 }
               >
                 {SKELETON_ROWS.slice(0, enableDesktopCardView ? 6 : 4).map((i) => (
                   <div
                     key={i}
-                    className="animate-pulse bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-2xs space-y-2.5 w-full min-w-0"
+                    className="w-full min-w-0 animate-pulse space-y-2.5 rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="h-4 bg-slate-100 rounded w-32" />
-                      <div className="h-4 bg-slate-100 rounded w-16" />
+                      <div className="h-4 w-32 rounded bg-slate-100" />
+                      <div className="h-4 w-16 rounded bg-slate-100" />
                     </div>
-                    <div className="h-3 bg-slate-50 rounded w-48 max-w-full" />
-                    <div className="h-3 bg-slate-50 rounded w-40 max-w-full" />
+                    <div className="h-3 w-48 max-w-full rounded bg-slate-50" />
+                    <div className="h-3 w-40 max-w-full rounded bg-slate-50" />
                   </div>
                 ))}
               </div>
@@ -1812,7 +1854,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               <div
                 className={
                   enableDesktopCardView
-                    ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 w-full min-w-0'
+                    ? 'grid w-full min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
                     : 'space-y-2.5'
                 }
               >
@@ -1823,17 +1865,19 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                         {groupHeading(group.id, group.rows.length)}
                       </div>
                     )}
-                    {!isCollapsed(group.id) && group.rows.map((item) =>
-                      renderMobileCard(item, {
-                        isSel: selected.has(item.id),
-                        toggleRow: () => toggleRow(item.id),
-                        onEdit: onEdit ? () => onEdit(item) : undefined,
-                        onDelete: onDelete ? () => setPendingDelete([item]) : undefined,
-                        isUpdateAllowed,
-                        isDeleteAllowed,
-                        showCheckCol,
-                      }),
-                    )}
+                    {!isCollapsed(group.id) &&
+                      group.rows.map((item) =>
+                        renderMobileCard(item, {
+                          isSel: selected.has(item.id),
+                          toggleRow: () => toggleRow(item.id),
+                          onView: () => openView(item),
+                          onEdit: onEdit ? () => onEdit(item) : undefined,
+                          onDelete: onDelete ? () => setPendingDelete([item]) : undefined,
+                          isUpdateAllowed,
+                          isDeleteAllowed,
+                          showCheckCol,
+                        }),
+                      )}
                   </Fragment>
                 ))}
               </div>
@@ -1847,8 +1891,11 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
           <div
             className={cx(
-              'overflow-x-auto overscroll-x-contain no-scrollbar min-w-0 lg:flex-1 lg:min-h-0 lg:overflow-y-auto',
-              renderMobileCard && !enableDesktopCardView && mobileViewMode === 'card' && 'hidden md:block',
+              'no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain md:min-h-0 md:flex-1 md:overflow-y-auto',
+              renderMobileCard &&
+                !enableDesktopCardView &&
+                mobileViewMode === 'card' &&
+                'hidden md:block',
               // Lets the group headings take the width of the visible part (see `100cqw`).
               grouping && '@container',
             )}
@@ -1871,15 +1918,19 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     <th
                       {...(pinnedIds.length > 0 && { 'data-pin': '__check', style: { left: 0 } })}
                       className={cx(
-                        'w-9 select-none sticky top-0 bg-[#f8fafc]',
+                        'sticky top-0 w-9 bg-[#f8fafc] select-none',
                         pinnedIds.length > 0 ? 'z-30' : 'z-20',
-                        headingsPerGroup ? hiddenHeadClass : isWorkspace ? headCellClass : 'px-3.5 py-2',
+                        headingsPerGroup
+                          ? hiddenHeadClass
+                          : isWorkspace
+                            ? headCellClass
+                            : 'px-3.5 py-2',
                       )}
                     >
                       <input
                         type="checkbox"
                         className={cx(
-                          'w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer',
+                          'h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500',
                           isWorkspace && 'block',
                         )}
                         checked={pageAllSelected}
@@ -1904,14 +1955,18 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                           ...(pinned && pinStyle(c.id)),
                         }}
                         className={cx(
-                          'whitespace-nowrap sticky top-0 bg-[#f8fafc]',
+                          'sticky top-0 bg-[#f8fafc] whitespace-nowrap',
                           pinned ? 'z-30' : 'z-20',
                           headingsPerGroup ? hiddenHeadClass : headCellClass,
                           !headingsPerGroup && gridLine(c),
                           hideClass(c),
                         )}
                         aria-sort={
-                          sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined
+                          sorted === 'asc'
+                            ? 'ascending'
+                            : sorted === 'desc'
+                              ? 'descending'
+                              : undefined
                         }
                       >
                         {headingsPerGroup ? (
@@ -1927,12 +1982,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                   {showActionsCol && (
                     <th
                       className={cx(
-                        'text-right whitespace-nowrap font-semibold sticky top-0 right-0 z-30 bg-[#f8fafc]',
+                        'sticky top-0 right-0 z-30 bg-[#f8fafc] text-right font-semibold whitespace-nowrap',
                         headingsPerGroup
                           ? hiddenHeadClass
                           : isWorkspace
                             ? 'px-2.5 py-1.5 shadow-[inset_0_-1px_0_#e2e8f0,-4px_0_6px_-2px_rgba(0,0,0,0.05)]'
-                            : 'px-3 xl:px-3.5 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
+                            : 'px-3 py-2 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] xl:px-3.5',
                       )}
                     >
                       {headingsPerGroup ? <span className="sr-only">Actions</span> : 'Actions'}
@@ -1946,30 +2001,30 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                     <tr key={i} className="animate-pulse">
                       {showCheckCol && (
                         <td className="px-3.5 py-2">
-                          <div className="w-3.5 h-3.5 bg-slate-100 rounded" />
+                          <div className="h-3.5 w-3.5 rounded bg-slate-100" />
                         </td>
                       )}
                       {visibleColumns.map((c, ci) => (
                         <td key={c.id} className={cx('px-3.5 py-2', hideClass(c))}>
                           {ci === 0 ? (
                             <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-full bg-slate-100 shrink-0" />
-                              <div className="space-y-1 flex-1">
-                                <div className="h-3 bg-slate-100 rounded w-28" />
-                                <div className="h-2 bg-slate-50 rounded w-16" />
+                              <div className="h-7 w-7 shrink-0 rounded-full bg-slate-100" />
+                              <div className="flex-1 space-y-1">
+                                <div className="h-3 w-28 rounded bg-slate-100" />
+                                <div className="h-2 w-16 rounded bg-slate-50" />
                               </div>
                             </div>
                           ) : (
                             <div
-                              className="h-3 bg-slate-100 rounded"
+                              className="h-3 rounded bg-slate-100"
                               style={{ width: `${50 + ((i * 7 + ci * 13) % 40)}%` }}
                             />
                           )}
                         </td>
                       ))}
                       {showActionsCol && (
-                        <td className="px-3.5 py-2 text-right sticky right-0 z-10 bg-white shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
-                          <div className="w-4 h-4 bg-slate-100 rounded ml-auto" />
+                        <td className="sticky right-0 z-10 bg-white px-3.5 py-2 text-right shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">
+                          <div className="ml-auto h-4 w-4 rounded bg-slate-100" />
                         </td>
                       )}
                     </tr>
@@ -2002,136 +2057,150 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
                         group.rows.length > 0 &&
                         !isCollapsed(group.id) &&
                         groupColumnsRow(group.id)}
-                      {!isCollapsed(group.id) && group.rows.map((item) => {
-                        const isSel = selected.has(item.id);
-                        return (
-                          <tr
-                            key={item.id}
-                            className={cx(
-                              'group transition-colors duration-100 hover:bg-slate-50/70',
-                              isSel && 'bg-blue-50/40',
-                              !disableRowClick && (onRowClick || (onEdit && isUpdateAllowed)) && 'cursor-pointer',
-                              activeId === item.id && 'bg-blue-50/60',
-                            )}
-                            onClick={(e) => {
-                              if (disableRowClick) return;
-                              // Let buttons, links, inputs, and selects handle their own clicks
-                              if ((e.target as HTMLElement).closest('button, input, a, label, select'))
-                                return;
-                              if (onRowClick) {
-                                onRowClick(item);
-                              } else if (onEdit && isUpdateAllowed) {
-                                onEdit(item);
-                              }
-                            }}
-                          >
-                            {/* Checkbox */}
-                            {showCheckCol && (
-                              <td
-                                className={cx(
-                                  'w-9',
-                                  pinnedIds.length > 0 &&
-                                  cx('left-0', pinnedCellClass(isSel || activeId === item.id)),
-                                  isWorkspace ? cx('align-middle', cellClass) : 'px-3.5 py-2',
-                                  rowLine,
-                                )}
-                              >
-                                <input
-                                  type="checkbox"
+                      {!isCollapsed(group.id) &&
+                        group.rows.map((item) => {
+                          const isSel = selected.has(item.id);
+                          return (
+                            <tr
+                              key={item.id}
+                              className={cx(
+                                'group transition-colors duration-100 hover:bg-slate-50/70',
+                                isSel && 'bg-blue-50/40',
+                                !disableRowClick &&
+                                  (onRowClick || rowOpensView || (onEdit && isUpdateAllowed)) &&
+                                  'cursor-pointer',
+                                (activeId === item.id || (rowOpensView && viewingId === item.id)) &&
+                                  'bg-blue-50/60',
+                              )}
+                              onClick={(e) => {
+                                if (disableRowClick) return;
+                                // Let buttons, links, inputs, and selects handle their own clicks
+                                if (
+                                  (e.target as HTMLElement).closest(
+                                    'button, input, a, label, select',
+                                  )
+                                )
+                                  return;
+                                if (rowOpensView) {
+                                  openView(item);
+                                } else if (onRowClick) {
+                                  onRowClick(item);
+                                } else if (onEdit && isUpdateAllowed) {
+                                  onEdit(item);
+                                }
+                              }}
+                            >
+                              {/* Checkbox */}
+                              {showCheckCol && (
+                                <td
                                   className={cx(
-                                    'w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer',
-                                    isWorkspace && 'block',
+                                    'w-9',
+                                    pinnedIds.length > 0 &&
+                                      cx('left-0', pinnedCellClass(isSel || activeId === item.id)),
+                                    isWorkspace ? cx('align-middle', cellClass) : 'px-3.5 py-2',
+                                    rowLine,
                                   )}
-                                  checked={isSel}
-                                  onChange={() => toggleRow(item.id)}
-                                  aria-label={`Select ${nameOf ? nameOf(item) : noun}`}
-                                />
-                              </td>
-                            )}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className={cx(
+                                      'h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500',
+                                      isWorkspace && 'block',
+                                    )}
+                                    checked={isSel}
+                                    onChange={() => toggleRow(item.id)}
+                                    aria-label={`Select ${nameOf ? nameOf(item) : noun}`}
+                                  />
+                                </td>
+                              )}
 
-                            {/* Data Columns */}
-                            {visibleColumns.map((c) => (
-                              <td
-                                key={c.id}
-                                style={pinnedIds.includes(c.id) ? pinStyle(c.id) : undefined}
-                                className={cx(
-                                  pinnedIds.includes(c.id) &&
-                                  pinnedCellClass(isSel || activeId === item.id),
-                                  'align-middle whitespace-nowrap text-xs',
-                                  cellClass,
-                                  rowLine,
-                                  gridLine(c),
-                                  hideClass(c),
-                                )}
-                              >
-                                {c.cell(item)}
-                              </td>
-                            ))}
+                              {/* Data Columns */}
+                              {visibleColumns.map((c) => (
+                                <td
+                                  key={c.id}
+                                  style={pinnedIds.includes(c.id) ? pinStyle(c.id) : undefined}
+                                  className={cx(
+                                    pinnedIds.includes(c.id) &&
+                                      pinnedCellClass(isSel || activeId === item.id),
+                                    'align-middle text-xs whitespace-nowrap',
+                                    cellClass,
+                                    rowLine,
+                                    gridLine(c),
+                                    hideClass(c),
+                                  )}
+                                >
+                                  {c.cell(item, () => openView(item))}
+                                </td>
+                              ))}
 
-                            {/* Action Buttons */}
-                            {showActionsCol && (
-                              <td
-                                className={cx(
-                                  cellClass,
-                                  rowLine,
-                                  'text-right whitespace-nowrap align-middle sticky right-0 z-10 transition-colors duration-100 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]',
-                                  isSel
-                                    ? 'bg-blue-50/90 group-hover:bg-blue-100/70'
-                                    : activeId === item.id
+                              {/* Action Buttons */}
+                              {showActionsCol && (
+                                <td
+                                  className={cx(
+                                    cellClass,
+                                    rowLine,
+                                    'sticky right-0 z-10 text-right align-middle whitespace-nowrap shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] transition-colors duration-100',
+                                    isSel
                                       ? 'bg-blue-50/90 group-hover:bg-blue-100/70'
-                                      : 'bg-white group-hover:bg-slate-50',
-                                )}
-                              >
-                                <div className="ui-row-actions flex items-center justify-end gap-1">
-                                  {view !== 'own' && (
-                                    <button
-                                      type="button"
-                                      className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        openView(item);
-                                      }}
-                                      aria-label={`View ${rowName(item)}`}
-                                      title="View"
-                                    >
-                                      <Eye size={14} aria-hidden="true" />
-                                    </button>
+                                      : activeId === item.id
+                                        ? 'bg-blue-50/90 group-hover:bg-blue-100/70'
+                                        : 'bg-white group-hover:bg-slate-50',
                                   )}
-                                  {rowActions?.(item)}
-                                  {(!rowActions || keepDefaultActions) && onEdit && isUpdateAllowed && (
-                                    <button
-                                      type="button"
-                                      className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        onEdit(item);
-                                      }}
-                                      aria-label={`Edit ${nameOf ? nameOf(item) : noun}`}
-                                      title="Edit"
-                                    >
-                                      <Pencil size={14} aria-hidden="true" />
-                                    </button>
-                                  )}
-                                  {(!rowActions || keepDefaultActions) && onDelete && isDeleteAllowed && (
-                                    <button
-                                      type="button"
-                                      className="ui-tap p-1.5 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-500"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setPendingDelete([item]);
-                                      }}
-                                      aria-label={`Delete ${nameOf ? nameOf(item) : noun}`}
-                                      title="Delete"
-                                    >
-                                      <Trash2 size={14} aria-hidden="true" />
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
+                                >
+                                  <div className="ui-row-actions flex items-center justify-end gap-1">
+                                    {view !== 'own' && (
+                                      <button
+                                        type="button"
+                                        className="ui-tap inline-flex cursor-pointer items-center justify-center rounded-md p-1.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-indigo-500"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openView(item);
+                                        }}
+                                        aria-label={`View ${rowName(item)}`}
+                                        title="View"
+                                      >
+                                        <Eye size={14} aria-hidden="true" />
+                                      </button>
+                                    )}
+                                    {rowActions?.(item)}
+                                    {(!rowActions || keepDefaultActions) &&
+                                      onEdit &&
+                                      isUpdateAllowed && (
+                                        <button
+                                          type="button"
+                                          className="ui-tap inline-flex cursor-pointer items-center justify-center rounded-md p-1.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-indigo-500"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onEdit(item);
+                                          }}
+                                          aria-label={`Edit ${nameOf ? nameOf(item) : noun}`}
+                                          title="Edit"
+                                        >
+                                          <Pencil size={14} aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    {(!rowActions || keepDefaultActions) &&
+                                      onDelete &&
+                                      isDeleteAllowed && (
+                                        <button
+                                          type="button"
+                                          className="ui-tap inline-flex cursor-pointer items-center justify-center rounded-md p-1.5 text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-indigo-500"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setPendingDelete([item]);
+                                          }}
+                                          aria-label={`Delete ${nameOf ? nameOf(item) : noun}`}
+                                          title="Delete"
+                                        >
+                                          <Trash2 size={14} aria-hidden="true" />
+                                        </button>
+                                      )}
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
                     </Fragment>
                   ))
                 )}
@@ -2143,12 +2212,12 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         {/* Bulk Action Bar */}
         {selectedItems.length > 0 && showCheckCol && (
           <div
-            className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-blue-50/80 border-t border-blue-100 text-xs text-blue-900 shrink-0"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-blue-100 bg-blue-50/80 px-3 py-2 text-xs text-blue-900 sm:px-4"
             role="toolbar"
             aria-label="Bulk actions"
           >
             <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
                 {selectedItems.length}
               </span>
               <span>
@@ -2159,7 +2228,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="ui-tap px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
+                className="ui-tap cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
                 onClick={() => setSelected(new Set())}
               >
                 Clear selection
@@ -2168,7 +2237,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
               {onDelete && isDeleteAllowed && (
                 <button
                   type="button"
-                  className="ui-tap px-2.5 py-1 rounded-md bg-rose-600 text-white hover:bg-rose-700 font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                  className="ui-tap inline-flex cursor-pointer items-center justify-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-700"
                   onClick={() => setPendingDelete(selectedItems)}
                 >
                   <Trash2 size={12} aria-hidden="true" /> Delete
@@ -2259,14 +2328,15 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
             <>
               {pendingDelete?.length === 1 && pendingDelete[0] ? (
                 <>
-                  <strong>{nameOf ? nameOf(pendingDelete[0]) : noun}</strong> will be permanently removed.
+                  <strong>{nameOf ? nameOf(pendingDelete[0]) : noun}</strong> will be permanently
+                  removed.
                 </>
               ) : (
                 <>The selected {nounPlural} will be permanently removed.</>
-              )}{' '}
-              {deleteWarning ?? 'This cannot be undone.'}
+              )}
             </>
           }
+          warning={deleteWarning ?? 'This cannot be undone.'}
           onClose={() => setPendingDelete(null)}
           onConfirm={() => (pendingDelete ? runDelete(pendingDelete) : undefined)}
         />

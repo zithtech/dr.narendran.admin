@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MobileNavDrawer } from '../components/navigation/MobileNavDrawer';
@@ -7,6 +7,7 @@ import {
   filterNavigationByPermissions,
   findActiveNavigation,
   NAVIGATION_CATEGORIES,
+  navPages,
   removeHiddenModules,
 } from '../components/navigation/navigationConfig';
 import { SubNavbar } from '../components/navigation/SubNavbar';
@@ -29,84 +30,61 @@ describe('Top Navigation Restructuring', () => {
     expect(dashboardCat.name).toBe('Dashboard');
     expect(dashboardCat.modules.map((m) => m.name)).toEqual(['Dashboard']);
 
-    // 2. Clinical: Doctors, Availability & Slots, Patients, Appointments, Today's Schedule, Ratings & Reviews
+    // 2. Clinical: the Doctors Hub, Patients, Appointments and Admission groups
     const clinicalCat = NAVIGATION_CATEGORIES.find((c) => c.key === 'clinical')!;
     expect(clinicalCat.name).toBe('Clinical');
-    expect(clinicalCat.modules.map((m) => m.name)).toEqual([
-      'Doctors',
-      'Availability & Slots',
+    expect(clinicalCat.modules.filter((m) => !m.hiddenFromMenu).map((m) => m.name)).toEqual([
+      'Doctors Hub',
       'Patients',
-      'Patient Timelines',
-      'Medical Records',
-      'Location Management',
       'Appointments',
-      "Today's Schedule",
-      'Ratings & Reviews',
+      'Admission',
     ]);
 
-    // 3. Network: Hospitals, Branches, Linked Labs, Linked Medicals
+    // 3. Network: the Facilities, Partners and Referrals & Alliances groups
     const networkCat = NAVIGATION_CATEGORIES.find((c) => c.key === 'network')!;
     expect(networkCat.name).toBe('Network');
     expect(networkCat.modules.map((m) => m.name)).toEqual([
-      'Hospitals',
-      'Branches',
-      'Linked Labs',
-      'Linked Medicals',
+      'Facilities',
+      'Partners',
+      'Referrals & Alliances',
     ]);
 
-    // 4. Operations: Pharmacy, Medicine Inventory, Medicine Package, Prescription, Orders, Lab Services
+    // 4. Operations: the Pharmacy group, Prescription, and Orders (hidden from the menu)
     const operationsCat = NAVIGATION_CATEGORIES.find((c) => c.key === 'operations')!;
     expect(operationsCat.name).toBe('Operations');
-    expect(operationsCat.modules.map((m) => m.name)).toEqual([
-      'Pharmacy',
-      'Medicine Inventory',
-      'Reduce Medicine',
-      'Medicine Package',
-      'Prescription',
-      'Orders',
-      'Lab Services',
-    ]);
+    expect(operationsCat.modules.map((m) => m.name)).toEqual(['Pharmacy', 'Prescription', 'Orders']);
 
-    // 5. Administration: Client Portals, User Accounts, Staff Management, Roles & Permissions, Settings
+    // 5. Administration: the Users & Access and Workforce groups, and Settings
     const adminCat = NAVIGATION_CATEGORIES.find((c) => c.key === 'administration')!;
     expect(adminCat.name).toBe('Administration');
-    expect(adminCat.modules.map((m) => m.name)).toEqual([
-      'Client Portals',
-      'User Accounts',
-      'Staff Management',
-      'Roles & Permissions',
-      'Settings',
-    ]);
+    expect(adminCat.modules.map((m) => m.name)).toEqual(['Users & Access', 'Workforce', 'Settings']);
 
-    // 6. Support: Patient Support, Doctor Support
+    // 6. Support: the Help Desk group and Chat
     const supportCat = NAVIGATION_CATEGORIES.find((c) => c.key === 'support')!;
     expect(supportCat.name).toBe('Support');
-    expect(supportCat.modules.map((m) => m.name)).toEqual([
-      'Patient Support',
-      'Doctor Support',
-    ]);
+    expect(supportCat.modules.map((m) => m.name)).toEqual(['Help Desk', 'Chat']);
   });
 
   it('correctly detects active category and module from URL pathname', () => {
     // Clinical: /appointments/today
     const resToday = findActiveNavigation('/appointments/today', NAVIGATION_CATEGORIES);
     expect(resToday.activeCategory?.name).toBe('Clinical');
-    expect(resToday.activeModule?.name).toBe("Today's Schedule");
+    expect(resToday.activeModule?.name).toBe('Appointments');
 
     // Network: /hospitals
     const resHosp = findActiveNavigation('/hospitals', NAVIGATION_CATEGORIES);
     expect(resHosp.activeCategory?.name).toBe('Network');
-    expect(resHosp.activeModule?.name).toBe('Hospitals');
+    expect(resHosp.activeModule?.name).toBe('Facilities');
 
     // Operations: /inventory
     const resInv = findActiveNavigation('/inventory', NAVIGATION_CATEGORIES);
     expect(resInv.activeCategory?.name).toBe('Operations');
-    expect(resInv.activeModule?.name).toBe('Medicine Inventory');
+    expect(resInv.activeModule?.name).toBe('Pharmacy');
 
     // Operations: /medicine-packages (Medicine Package)
     const resMedPkg = findActiveNavigation('/medicine-packages', NAVIGATION_CATEGORIES);
     expect(resMedPkg.activeCategory?.name).toBe('Operations');
-    expect(resMedPkg.activeModule?.name).toBe('Medicine Package');
+    expect(resMedPkg.activeModule?.name).toBe('Pharmacy');
 
     // Operations: /prescriptions (Prescription)
     const resRx = findActiveNavigation('/prescriptions', NAVIGATION_CATEGORIES);
@@ -116,22 +94,22 @@ describe('Top Navigation Restructuring', () => {
     // Clinical: /availability (Availability & Slots)
     const resAvail = findActiveNavigation('/availability', NAVIGATION_CATEGORIES);
     expect(resAvail.activeCategory?.name).toBe('Clinical');
-    expect(resAvail.activeModule?.name).toBe('Availability & Slots');
+    expect(resAvail.activeModule?.name).toBe('Doctors Hub');
 
     // Administration: /client-portals (Client Portals)
     const resPortals = findActiveNavigation('/client-portals', NAVIGATION_CATEGORIES);
     expect(resPortals.activeCategory?.name).toBe('Administration');
-    expect(resPortals.activeModule?.name).toBe('Client Portals');
+    expect(resPortals.activeModule?.name).toBe('Users & Access');
 
     // Administration: /roles
     const resRoles = findActiveNavigation('/roles', NAVIGATION_CATEGORIES);
     expect(resRoles.activeCategory?.name).toBe('Administration');
-    expect(resRoles.activeModule?.name).toBe('Roles & Permissions');
+    expect(resRoles.activeModule?.name).toBe('Users & Access');
 
     // Support: /doctor-support
     const resDocSup = findActiveNavigation('/doctor-support', NAVIGATION_CATEGORIES);
     expect(resDocSup.activeCategory?.name).toBe('Support');
-    expect(resDocSup.activeModule?.name).toBe('Doctor Support');
+    expect(resDocSup.activeModule?.name).toBe('Help Desk');
   });
 
   it('renders all main categories in the Top Navbar and highlights the active category', () => {
@@ -210,19 +188,22 @@ describe('Top Navigation Restructuring', () => {
     expect(screen.getByText('Clinical')).toBeInTheDocument();
 
     // Respective submodules
-    expect(screen.getByRole('button', { name: /Doctors/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Patients/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Appointments/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Today's Schedule/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Ratings & Reviews/i })).toBeInTheDocument();
+    // Every group, and the pages of the open one (Appointments, which holds the current page).
+    for (const name of ['Doctors Hub', 'Patients', 'Appointments', 'Admission', "Today's Schedule"]) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+    // Other groups start folded; their pages show once opened.
+    expect(screen.queryByRole('button', { name: 'Ratings & Reviews' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Doctors Hub submenu' }));
+    expect(screen.getByRole('button', { name: 'Ratings & Reviews' })).toBeInTheDocument();
 
     // Appointments is active
-    const apptBtn = screen.getByRole('button', { name: /Appointments/i });
+    const apptBtn = screen.getByRole('button', { name: 'Appointments' });
     expect(apptBtn).toHaveAttribute('aria-current', 'page');
     expect(apptBtn.className).toContain('is-active');
 
     // Clicking module calls onSelectModule
-    const patientsBtn = screen.getByRole('button', { name: /Patients/i });
+    const patientsBtn = screen.getByRole('button', { name: 'Patients' });
     fireEvent.click(patientsBtn);
     expect(onSelectModule).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Patients', path: '/patients' }),
@@ -231,7 +212,7 @@ describe('Top Navigation Restructuring', () => {
 
   it('renders mobile navigation drawer with categories and submodules', () => {
     const operationsCat = NAVIGATION_CATEGORIES.find((c) => c.key === 'operations')!;
-    const inventoryMod = operationsCat.modules.find((m) => m.name === 'Medicine Inventory')!;
+    const inventoryMod = operationsCat.modules.find((m) => m.name === 'Pharmacy')!;
     const onClose = vi.fn();
     const onSelectModule = vi.fn();
 
@@ -284,16 +265,18 @@ describe('Top Navigation Restructuring', () => {
 
     const clinical = filtered.find((c) => c.key === 'clinical')!;
     const modNames = clinical.modules.map((m) => m.name);
-    expect(modNames).toContain('Doctors');
-    expect(modNames).toContain('Appointments');
-    expect(modNames).not.toContain('Patients');
-    expect(modNames).not.toContain('Availability & Slots');
+    expect(modNames).toEqual(['Doctors Hub', 'Appointments']);
+    const doctorsHub = clinical.modules.find((m) => m.name === 'Doctors Hub')!;
+    // Only the pages allowed: Doctors, not Availability & Slots or Ratings & Reviews.
+    expect(doctorsHub.children?.map((c) => c.name)).toEqual(['Doctors']);
 
     const admin = filtered.find((c) => c.key === 'administration')!;
-    const adminModNames = admin.modules.map((m) => m.name);
-    expect(adminModNames).toContain('Client Portals');
-    expect(adminModNames).toContain('User Accounts');
-    expect(adminModNames).not.toContain('Roles & Permissions');
+    expect(admin.modules.map((m) => m.name)).toEqual(['Users & Access']);
+    // Only the pages allowed: User Accounts and Client Portals, not Roles & Permissions.
+    expect(admin.modules[0]?.children?.map((c) => c.name)).toEqual([
+      'User Accounts',
+      'Client Portals',
+    ]);
   });
 
   it('leaves Doctor Attendance and Orders out of the menus but keeps their pages recognised', () => {
@@ -302,7 +285,11 @@ describe('Top Navigation Restructuring', () => {
     expect(menu).toEqual(
       modules(NAVIGATION_CATEGORIES).filter((name) => !['Doctor Attendance', 'Orders'].includes(name)),
     );
-    expect(menu).toContain('Attendance & Shifts');
+    // The staff Attendance & Shifts page (now under Workforce) stays in the menu.
+    const menuPages = removeHiddenModules(NAVIGATION_CATEGORIES).flatMap((c) =>
+      navPages(c.modules).map((m) => m.name),
+    );
+    expect(menuPages).toContain('Attendance & Shifts');
 
     const active = findActiveNavigation('/doctor/attendance', NAVIGATION_CATEGORIES);
     expect(active.activeCategory?.name).toBe('Clinical');
@@ -315,4 +302,55 @@ describe('Top Navigation Restructuring', () => {
     expect(only.map((c) => c.key)).toEqual(['dashboard', 'clinical']);
     expect(removeHiddenModules(only).map((c) => c.key)).toEqual(['dashboard']);
   });
+
+  it('lists sub-pages in the page dropdown so Existing Patients is reachable without the sidebar', () => {
+    const clinicalCat = NAVIGATION_CATEGORIES.find((c) => c.key === 'clinical')!;
+    const patientsMod = clinicalCat.modules.find((m) => m.slug === 'PATIENTS')!;
+    const onSelectCategory = vi.fn();
+
+    render(
+      <MemoryRouter initialEntries={['/patients']}>
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <>
+                <TopNavbar
+                  categories={NAVIGATION_CATEGORIES}
+                  activeCategory={clinicalCat}
+                  activeModule={patientsMod}
+                  onSelectCategory={onSelectCategory}
+                />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const trigger = screen.getByTestId('mobile-nav-dropdown-trigger');
+    expect(trigger).toHaveTextContent('All Patients');
+    fireEvent.click(trigger);
+
+    const menu = screen.getByTestId('mobile-nav-dropdown-menu');
+    const allPatients = within(menu).getByRole('option', { name: 'All Patients' });
+    const existing = within(menu).getByRole('option', { name: 'Existing Patients' });
+    expect(allPatients).toHaveAttribute('aria-selected', 'true');
+    expect(existing).toHaveAttribute('aria-selected', 'false');
+    // The parent row is not ticked as well as its active sub-page
+    expect(within(menu).getByRole('option', { name: 'Patients' })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+
+    fireEvent.click(existing);
+    expect(screen.getByTestId('location')).toHaveTextContent('/existing-patients');
+    expect(screen.queryByTestId('mobile-nav-dropdown-menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveTextContent('Existing Patients');
+  });
 });
+
+function LocationProbe() {
+  return <span data-testid="location">{useLocation().pathname}</span>;
+}

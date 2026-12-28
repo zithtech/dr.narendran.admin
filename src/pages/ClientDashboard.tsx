@@ -8,14 +8,17 @@ import {
   MapPin,
   MoreHorizontal,
   Phone,
+  RefreshCw,
   ShieldCheck,
   Stethoscope,
   TrendingUp,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 
 import type { ClientPortalContextType } from '../components/ClientPortalLayout';
+import { HeartbeatLoader } from '../components/ui/HeartbeatLoader';
+import { usePageRefresh } from '../hooks/usePageRefresh';
 import api from '../utils/api';
 import { getClientPortalLoginUrl } from '../utils/appUrl';
 
@@ -51,24 +54,26 @@ export default function ClientDashboard() {
   const [services, setServices] = useState<LabServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let mounted = true;
-
-    void Promise.all([
+  // The first load starts with `loading` on; a Refresh keeps the page shown, as its
+  // skeleton under the heartbeat loader (as on the Web App dashboard).
+  const fetchDashboard = useCallback(async () => {
+    const [labsRes, servicesRes] = await Promise.all([
       api.get<LabItem[]>('labs').catch(() => ({ data: [] })),
       api.get<LabServiceItem[]>('lab-services').catch(() => ({ data: [] })),
-    ]).then(([labsRes, servicesRes]) => {
-      if (mounted) {
-        setLabs(Array.isArray(labsRes.data) ? labsRes.data : []);
-        setServices(Array.isArray(servicesRes.data) ? servicesRes.data : []);
-        setLoading(false);
-      }
-    });
-
-    return () => {
-      mounted = false;
-    };
+    ]);
+    setLabs(Array.isArray(labsRes.data) ? labsRes.data : []);
+    setServices(Array.isArray(servicesRes.data) ? servicesRes.data : []);
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchDashboard();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchDashboard]);
+
+  const { refreshing, refresh: refreshPage } = usePageRefresh(fetchDashboard);
 
   const portalLoginUrl = getClientPortalLoginUrl(portalKey || undefined);
 
@@ -78,9 +83,13 @@ export default function ClientDashboard() {
   };
 
   return (
-    <div className="ui-page ui-dashboard-page no-scrollbar space-y-3 pb-8">
+    <div
+      className={`ui-page ui-dashboard-page no-scrollbar space-y-3 pb-8 ui-busy-host${refreshing ? ' is-busy' : ''}`}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing dashboard…" />
       {/* ── 1. Executive Welcome Header (Matching Admin Web App Dashboard) ── */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 py-0.5 px-0.5">
+      <header className="ui-busy-keep flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 py-0.5 px-0.5">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <FlaskConical size={16} strokeWidth={2.2} />
@@ -105,6 +114,19 @@ export default function ClientDashboard() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              void refreshPage();
+            }}
+            disabled={loading || refreshing}
+            aria-busy={refreshing}
+            aria-label="Refresh"
+            title="Refresh dashboard"
+            className="inline-flex items-center justify-center w-7.5 h-7.5 shrink-0 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700 hover:bg-blue-50 transition-colors shadow-2xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCw size={13} className={loading || refreshing ? 'animate-spin' : ''} />
+          </button>
           <button
             type="button"
             onClick={copyUrl}

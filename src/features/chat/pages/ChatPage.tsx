@@ -17,7 +17,9 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { HeartbeatLoader } from '../../../components/ui/HeartbeatLoader';
 import { usePermission } from '../../../context/PermissionContext';
+import { usePageRefresh } from '../../../hooks/usePageRefresh';
 import { chatApi } from '../api/chatApi';
 import { ChatConversationView } from '../components/ChatConversationView';
 import { ChatEmptyState } from '../components/ChatEmptyState';
@@ -344,6 +346,15 @@ export function ChatPage() {
     chatSocket.connect();
   }, [loadDirectory, loadConversations]);
 
+  // The conversation list's Refresh: only that panel shows its skeleton, so an open
+  // conversation stays readable and usable meanwhile.
+  const { refreshing, refresh: refreshList } = usePageRefresh(
+    useCallback(
+      () => Promise.all([loadDirectory(), loadConversations()]),
+      [loadDirectory, loadConversations],
+    ),
+  );
+
   // Global socket listener for real-time conversation reordering
   useEffect(() => {
     const handleIncomingMessage = (msg: any) => {
@@ -669,10 +680,12 @@ export function ChatPage() {
       {/* ======================================================== */}
       <div
         className={`w-full md:w-80 lg:w-96 bg-white border-r border-slate-200 flex flex-col shrink-0 h-full overflow-hidden transition-all duration-200 ${selectedRecipient ? 'hidden md:flex' : 'flex'
-          }`}
+          } ui-busy-host${refreshing ? ' is-busy' : ''}`}
+        aria-busy={refreshing}
       >
+        <HeartbeatLoader active={refreshing} label="Refreshing conversations…" />
         {/* Sidebar Header: App Title & Action Icons */}
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-white shrink-0">
+        <div className="ui-busy-keep px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-white shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-blue-600 text-white grid place-items-center shadow-2xs">
               <MessageSquare size={16} />
@@ -704,13 +717,17 @@ export function ChatPage() {
             <button
               type="button"
               onClick={() => {
-                void loadDirectory();
-                void loadConversations();
+                void refreshList();
               }}
+              disabled={refreshing}
+              aria-busy={refreshing}
               title="Refresh"
               className="p-1.5 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
             >
-              <RefreshCw size={14} className={loadingConversations ? 'animate-spin' : ''} />
+              <RefreshCw
+                size={14}
+                className={loadingConversations || refreshing ? 'animate-spin' : ''}
+              />
             </button>
           </div>
         </div>

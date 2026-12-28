@@ -3,6 +3,7 @@ import { STANDARD_PRESCRIPTION_TEMPLATE_HTML } from '../../prescriptions/templat
 import { PERFORMANCE_SCALE_GUIDELINES } from '../../patient_journey/components/PlanOfManagementStep';
 import type { PatientMedicalHistoryRecord } from '../types/medicalHistory.types';
 import type { Prescription } from '../../prescriptions/api/prescriptionsApi';
+import { temperatureText } from '../../prescriptions/utils/vitalUnits';
 
 export interface PatientSummaryPdfParams {
   patient: Patient;
@@ -909,7 +910,7 @@ export function generatePatientSummaryHtml({
                         <div class="pdf-grid-cell" style="width: 11%;">
                           <div class="pdf-metric-box">
                             <span class="pdf-label">Body Temp</span>
-                            <div class="pdf-val-metric">${escapeHtml(patient.body_temperature || (currentInfo?.temperature ? `${currentInfo.temperature} °F` : '—'))}</div>
+                            <div class="pdf-val-metric">${escapeHtml(temperatureText(patient.body_temperature || currentInfo?.temperature) || '—')}</div>
                           </div>
                         </div>
                         <div class="pdf-grid-cell" style="width: 12%;">

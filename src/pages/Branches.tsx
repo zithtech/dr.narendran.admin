@@ -13,9 +13,10 @@ import {
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { StatusDot } from '../components/ui/primitives';
+import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatExportDate, tenure } from '../lib/format';
 import api from '../utils/api';
@@ -53,10 +54,10 @@ const COLUMN_GROUPS = [
 ];
 
 export default function Branches() {
-  const resource = useResource<Branch>('branches', 'branches');
+  const resource = usePagedResource<Branch>('branches', 'branches');
   const stats = useMemo(
-    () => branchStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => branchStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
   const { canCreate, canUpdate } = usePermission();
@@ -82,12 +83,12 @@ export default function Branches() {
         { header: 'Branch Name', value: (b) => b.name },
         { header: 'Branch Code', value: (b) => b.branch_code },
       ],
-      cell: (b) => (
+      cell: (b, openView) => (
         <NetworkNameCell
           name={b.name}
           code={b.branch_code}
           codeLabel="branch code"
-          onOpen={isUpdatable ? () => openEditor(b) : undefined}
+          onOpen={openView}
         />
       ),
     },
@@ -122,6 +123,7 @@ export default function Branches() {
       sort: (b) => (b.city ?? '').toLowerCase(),
       exportValue: (b) => addressLines(b).full,
       cell: (b) => <AddressCell place={b} />,
+      viewAs: (b) => [addressRow(b)],
     },
     {
       id: 'tenure',
@@ -172,17 +174,6 @@ export default function Branches() {
         nounPlural="branches"
         resource={resource}
         searchPlaceholder="Search branch, code, hospital…"
-        searchFields={(b) => [
-          b.name,
-          b.branch_code,
-          b.hospital_name,
-          b.phone,
-          b.address,
-          b.address_line_1,
-          b.city,
-          b.state,
-          b.pincode,
-        ]}
         facets={FACETS}
         dateOf={(b) => b.created_at}
         columns={columns}
@@ -191,6 +182,12 @@ export default function Branches() {
         onEdit={openEditor}
         onDelete={(b) => api.delete(`branches/${b.id}`)}
         nameOf={(b) => b.name}
+        viewProfile={(b) => ({
+          name: b.name,
+          sub: b.branch_code,
+          status: activeStatus(b.status === 'ACTIVE'),
+        })}
+        rowOpensView
         minTableWidth={720}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -209,7 +206,7 @@ export default function Branches() {
             ]}
             phone={b.phone}
             helpers={helpers}
-            onOpen={isUpdatable ? () => openEditor(b) : undefined}
+            onOpen={helpers.onView}
           />
         )}
       />

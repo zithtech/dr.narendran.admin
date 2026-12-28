@@ -1,4 +1,4 @@
-import { ChevronRight, History } from 'lucide-react';
+import { ChevronRight, Eye, History } from 'lucide-react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -207,13 +207,13 @@ export default function PatientTimelinesPage() {
         avatarSrc: p.profile_image_url,
         status: activeStatus(isActive(p)),
       })}
-      view="drawer"
+      view="own"
       viewOpenLabel="Open timeline"
       onRowClick={openTimeline}
       minTableWidth={720}
       enableDesktopCardView
       desktopViewModePlacement="header"
-      renderMobileCard={(p) => (
+      renderMobileCard={(p, h) => (
         <PatientCard
           key={p.id}
           patient={{ ...p, status: p.status.toUpperCase() }}
@@ -231,7 +231,7 @@ export default function PatientTimelinesPage() {
             onClick: () => openTimeline(p),
           }}
           onOpen={() => openTimeline(p)}
-          showViewButton={false}
+          onView={h.onView}
         />
       )}
       {...(canReadTimelines
@@ -247,6 +247,7 @@ export default function PatientTimelinesPage() {
                 title="View clinical timeline"
                 aria-label={`View timeline for ${p.name}`}
               >
+                <Eye size={13} aria-hidden="true" />
                 <span className="hidden sm:inline">View Timeline</span>
                 <span className="sm:hidden">View</span>
                 <ChevronRight size={13} aria-hidden="true" />

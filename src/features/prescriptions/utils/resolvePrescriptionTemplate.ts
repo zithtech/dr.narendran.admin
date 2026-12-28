@@ -8,6 +8,7 @@ import type {
   MedicineItem,
   TemplateResolutionResult,
 } from '../types/template';
+import { fillVitalsWithOwnUnit } from './vitalUnits';
 
 export interface MedicinesTableRenderOptions {
   showDosage?: boolean;
@@ -436,6 +437,8 @@ export function resolvePrescriptionTemplate(
       return '';
     });
   }
+
+  rendered = fillVitalsWithOwnUnit(rendered, values);
 
   // Direct replacement
   rendered = rendered.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (match, key) => {

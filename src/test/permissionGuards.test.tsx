@@ -33,22 +33,25 @@ const assignment = {
   assigned_by_name: 'Admin', created_at: '2026-12-01T00:00:00Z',
 };
 
-vi.mock('../utils/api', () => ({
+vi.mock('../utils/api', async () => {
+  const { withPaging } = await import('./paged');
+  return {
   default: {
-    get: vi.fn((url: string) => {
+    get: vi.fn(withPaging((url: string) => {
       if (url.startsWith('shifts/assignments')) return Promise.resolve({ data: { data: [assignment] } });
       if (url.startsWith('shifts/users')) return Promise.resolve({ data: { data: { users: [] } } });
       if (url.startsWith('shifts')) return Promise.resolve({ data: { data: [] } });
       return Promise.resolve({
         data: { firstName: 'Annaamalai', lastName: 'Cancer Center', logoUrl: 'https://example.test/logo.png' },
       });
-    }),
+    })),
     post: vi.fn(),
     put: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn(),
   },
-}));
+  };
+});
 
 describe('Settings: read-only users cannot change the logo', () => {
   beforeEach(() => {

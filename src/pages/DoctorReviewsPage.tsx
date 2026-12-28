@@ -33,6 +33,8 @@ import {
   Star,
 } from 'lucide-react';
 
+import { HeartbeatLoader } from '../components/ui/HeartbeatLoader';
+import { usePageRefresh } from '../hooks/usePageRefresh';
 import api from '../utils/api';
 
 const { Title, Text, Paragraph } = Typography;
@@ -158,6 +160,10 @@ export default function DoctorReviewsPage() {
   useEffect(() => {
     void fetchReviews();
   }, [fetchReviews]);
+
+  const { refreshing, refresh: refreshPage } = usePageRefresh(() =>
+    Promise.all([fetchReviews(), fetchDoctorSummaries()])
+  );
 
   // Open details & moderation modal
   const openModerationModal = async (review: DoctorReviewItem, defaultAction?: 'FLAG' | 'HIDE' | 'RESTORE') => {
@@ -416,9 +422,13 @@ export default function DoctorReviewsPage() {
   ];
 
   return (
-    <div className="flex-1 min-h-0 h-full w-full overflow-y-auto p-6 pb-12 max-w-7xl mx-auto space-y-6">
+    <div
+      className={`flex-1 min-h-0 h-full w-full overflow-y-auto p-6 pb-12 max-w-7xl mx-auto space-y-6 ui-busy-host${refreshing ? ' is-busy' : ''}`}
+      aria-busy={refreshing}
+    >
+      <HeartbeatLoader active={refreshing} label="Refreshing doctor reviews…" />
       {/* Page Title & Actions */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="ui-busy-keep flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <Title level={3} className="!mb-1 text-gray-900 flex items-center gap-2">
             <Star className="w-6 h-6 text-amber-500 fill-amber-400" />
@@ -430,11 +440,12 @@ export default function DoctorReviewsPage() {
         </div>
 
         <Button
-          icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
+          icon={<RefreshCw className={`w-4 h-4 ${loading || refreshing ? 'animate-spin' : ''}`} />}
           onClick={() => {
-            void fetchReviews();
-            void fetchDoctorSummaries();
+            void refreshPage();
           }}
+          disabled={refreshing}
+          aria-busy={refreshing}
         >
           Refresh Data
         </Button>

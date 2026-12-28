@@ -15,30 +15,39 @@ import {
 } from 'lucide-react';
 
 import type { StatItem } from '../components/ui/StatStrip';
-import type { FacetCounts } from '../hooks/useServerResource';
-import { type AddressFields, addressLines } from '../lib/address';
+import type { FacetCounts, ListFigures } from '../hooks/useServerResource';
 import { monthKey } from '../lib/format';
 
 /** The six figures above each Network list. They cover every record, whatever is filtered. */
-
-interface Entry {
-  status: string;
-  created_at: string;
-}
-
-type Text = string | null | undefined;
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const percent = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
 
-/** Different non-empty values, ignoring case: "Chennai" and "chennai " count once. */
-export function distinct(values: Text[]): number {
-  return new Set(values.map((v) => v?.trim().toLowerCase()).filter(Boolean)).size;
+/** The counts and sums the API sends with each page, over every row of the list. */
+export function readFigures({ overall, facetCounts, stats, texts }: ListFigures) {
+  const months: Record<string, number | null> = facetCounts?.added ?? {};
+  return {
+    total: overall,
+    /** Rows per month they were added in: "2026-09" -> 4. */
+    months,
+    /** Rows with this value of a filter. */
+    count: (facet: string, value: string) => facetCounts?.[facet]?.[value] ?? 0,
+    /** Rows with any value of a filter. */
+    countAll: (facet: string) =>
+      Object.values(facetCounts?.[facet] ?? {}).reduce<number>((sum, n) => sum + (n ?? 0), 0),
+    stat: (name: string) => stats?.[name] ?? 0,
+    text: (name: string) => texts?.[name] ?? null,
+  };
 }
 
-function sinceMonths(now: Date, months: number): string | null {
-  return monthKey(new Date(now.getFullYear(), now.getMonth() - months, 1).toISOString());
+/** How many rows were added this month and the month before. */
+export function addedLately(months: Record<string, number | null>, now: Date) {
+  const addedIn = (monthsAgo: number) => {
+    const key = monthKey(new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1).toISOString());
+    return (key && months[key]) || 0;
+  };
+  return { thisMonth: addedIn(0), lastMonth: addedIn(1) };
 }
 
 /** The three figures every Network list starts with. */
@@ -52,7 +61,7 @@ function baseStats(
   icon: LucideIcon,
   now: Date,
 ): StatItem[] {
-  const addedIn = (key: string | null) => (key ? (months[key] ?? 0) : 0);
+  const { thisMonth, lastMonth } = addedLately(months, now);
   const thisYear = Object.entries(months)
     .filter(([key]) => key.startsWith(`${now.getFullYear()}-`))
     .reduce((sum, [, n]) => sum + (n ?? 0), 0);
@@ -74,46 +83,46 @@ function baseStats(
     {
       id: 'new',
       label: 'New this month',
-      value: addedIn(sinceMonths(now, 0)),
-      note: `${addedIn(sinceMonths(now, 1))} last month`,
+      value: thisMonth,
+      note: `${lastMonth} last month`,
       icon: CalendarPlus,
     },
   ];
 }
 
-export function entryStats(entries: Entry[], nounPlural: string, icon: LucideIcon, now: Date) {
-  const months: Record<string, number> = {};
-  for (const e of entries) {
-    const key = monthKey(e.created_at);
-    if (key) months[key] = (months[key] ?? 0) + 1;
-  }
-  const active = entries.filter((e) => e.status === 'ACTIVE').length;
-  return baseStats({ total: entries.length, active, months }, nounPlural, icon, now);
+export function entryStats(
+  list: ListFigures,
+  nounPlural: string,
+  icon: LucideIcon,
+  now: Date,
+  activeStatus = 'ACTIVE',
+) {
+  const { total, months, count } = readFigures(list);
+  const active = count('status', activeStatus);
+  return baseStats({ total, active, months }, nounPlural, icon, now);
 }
 
-function citiesStat(places: { city?: Text; state?: Text }[]): StatItem {
+function citiesStat(list: ListFigures): StatItem {
+  const { stat } = readFigures(list);
   return {
     id: 'cities',
     label: 'Cities covered',
-    value: distinct(places.map((p) => p.city)),
-    note: plural(distinct(places.map((p) => p.state)), 'state'),
+    value: stat('cities'),
+    note: plural(stat('states'), 'state'),
     icon: MapPin,
   };
 }
 
-function missingStat<T>(entries: T[], isMissing: (e: T) => boolean, note: string): StatItem {
+function missingStat(list: ListFigures, note: string): StatItem {
   return {
     id: 'missing',
     label: 'Missing details',
-    value: entries.filter(isMissing).length,
+    value: readFigures(list).stat('missing'),
     note,
     icon: ClipboardList,
     tone: 'attention',
   };
 }
-
-const hasNoPhoneOrAddress = (e: AddressFields & { phone?: Text }) =>
-  !e.phone?.trim() || !addressLines(e).full;
 
 /** Hospitals are paged by the API, which sends these counts over all of them with each page. */
 export function hospitalStats(total: number, counts: FacetCounts, now: Date): StatItem[] {
@@ -151,119 +160,95 @@ export function hospitalStats(total: number, counts: FacetCounts, now: Date): St
   ];
 }
 
-export function branchStats(
-  branches: (Entry & AddressFields & { hospital_id: string; phone: Text })[],
-  now: Date,
-): StatItem[] {
-  const hospitals = distinct(branches.map((b) => b.hospital_id));
+export function branchStats(list: ListFigures, now: Date): StatItem[] {
+  const { total, stat } = readFigures(list);
+  const hospitals = stat('hospitals');
   return [
-    ...entryStats(branches, 'branches', Building2, now),
+    ...entryStats(list, 'branches', Building2, now),
     {
       id: 'hospitals',
       label: 'Hospitals',
       value: hospitals,
-      note: `${hospitals ? (branches.length / hospitals).toFixed(1) : 0} branches each`,
+      note: `${hospitals ? (total / hospitals).toFixed(1) : 0} branches each`,
       icon: Stethoscope,
     },
-    citiesStat(branches),
-    missingStat(branches, hasNoPhoneOrAddress, 'No phone or address'),
+    citiesStat(list),
+    missingStat(list, 'No phone or address'),
   ];
 }
 
-export function labStats(
-  labs: (Entry &
-    AddressFields & {
-      phone: Text;
-      services?: { name: string }[];
-      portal_account?: object | null | undefined;
-    })[],
-  now: Date,
-): StatItem[] {
-  const withPortal = labs.filter((l) => l.portal_account).length;
-  const withoutServices = labs.filter((l) => !l.services?.length).length;
+export function labStats(list: ListFigures, now: Date): StatItem[] {
+  const { total, stat } = readFigures(list);
   return [
-    ...entryStats(labs, 'labs', FlaskConical, now),
+    ...entryStats(list, 'labs', FlaskConical, now),
     {
       id: 'portal',
       label: 'Client portals',
-      value: withPortal,
-      note: `${labs.length - withPortal} without a portal`,
+      value: stat('withPortal'),
+      note: `${total - stat('withPortal')} without a portal`,
       icon: Globe,
     },
     {
       id: 'services',
       label: 'Services offered',
-      value: distinct(labs.flatMap((l) => (l.services ?? []).map((s) => s.name))),
-      note: `${plural(withoutServices, 'lab')} list none`,
+      value: stat('services'),
+      note: `${plural(stat('withoutServices'), 'lab')} list none`,
       icon: Stethoscope,
     },
-    missingStat(labs, hasNoPhoneOrAddress, 'No phone or address'),
+    missingStat(list, 'No phone or address'),
   ];
 }
 
-export function medicalStats(
-  medicals: (Entry & AddressFields & { phone: Text; start_time: Text; end_time: Text })[],
-  now: Date,
-): StatItem[] {
-  const withHours = medicals.filter((m) => m.start_time && m.end_time).length;
+export function medicalStats(list: ListFigures, now: Date): StatItem[] {
+  const { total, stat } = readFigures(list);
   return [
-    ...entryStats(medicals, 'medicals', Stethoscope, now),
-    citiesStat(medicals),
+    ...entryStats(list, 'medicals', Stethoscope, now),
+    citiesStat(list),
     {
       id: 'hours',
       label: 'Opening hours set',
-      value: withHours,
-      note: `${medicals.length - withHours} without hours`,
+      value: stat('withHours'),
+      note: `${total - stat('withHours')} without hours`,
       icon: Clock,
     },
-    missingStat(medicals, hasNoPhoneOrAddress, 'No phone or address'),
+    missingStat(list, 'No phone or address'),
   ];
 }
 
-export function referralStats(
-  referrals: (Entry & AddressFields & { phone: Text; occupation: Text })[],
-  now: Date,
-): StatItem[] {
+export function referralStats(list: ListFigures, now: Date): StatItem[] {
+  const { stat } = readFigures(list);
   return [
-    ...entryStats(referrals, 'referrals', UserRound, now),
+    ...entryStats(list, 'referrals', UserRound, now),
     {
       id: 'occupations',
       label: 'Occupations',
-      value: distinct(referrals.map((r) => r.occupation)),
-      note: `${referrals.filter((r) => !r.occupation?.trim()).length} not given`,
+      value: stat('occupations'),
+      note: `${stat('withoutOccupation')} not given`,
       icon: Stethoscope,
     },
-    citiesStat(referrals),
-    missingStat(referrals, hasNoPhoneOrAddress, 'No phone or address'),
+    citiesStat(list),
+    missingStat(list, 'No phone or address'),
   ];
 }
 
-export function allianceStats(
-  doctors: (Entry & {
-    category?: Text;
-    specialization?: Text;
-    hospital_clinic_name?: Text;
-    mobile_number?: Text;
-    email?: Text;
-  })[],
-  now: Date,
-): StatItem[] {
+export function allianceStats(list: ListFigures, now: Date): StatItem[] {
+  const { stat } = readFigures(list);
   return [
-    ...entryStats(doctors, 'doctors', UserRound, now),
+    ...entryStats(list, 'doctors', UserRound, now),
     {
       id: 'specializations',
       label: 'Specializations',
-      value: distinct(doctors.map((d) => d.specialization)),
-      note: plural(distinct(doctors.map((d) => d.category)), 'category', 'categories'),
+      value: stat('specializations'),
+      note: plural(stat('categories'), 'category', 'categories'),
       icon: Stethoscope,
     },
     {
       id: 'hospitals',
       label: 'Hospitals & clinics',
-      value: distinct(doctors.map((d) => d.hospital_clinic_name)),
-      note: `${doctors.filter((d) => !d.hospital_clinic_name?.trim()).length} without one`,
+      value: stat('hospitals'),
+      note: `${stat('withoutHospital')} without one`,
       icon: Building2,
     },
-    missingStat(doctors, (d) => !d.mobile_number?.trim() || !d.email?.trim(), 'No phone or email'),
+    missingStat(list, 'No phone or email'),
   ];
 }

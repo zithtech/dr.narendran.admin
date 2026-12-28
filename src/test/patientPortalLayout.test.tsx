@@ -95,8 +95,16 @@ describe('patient portal navigation', () => {
     expect(tabs()).toEqual(['Dashboard', 'Clinical', 'Operations']);
     fireEvent.click(clinical);
     expect(await screen.findByText('Doctors page')).toBeInTheDocument();
+    // The patient's groups: Doctors & Appointments is open (it holds the current page).
+    expect(screen.getByRole('button', { name: 'Doctors & Appointments' })).toHaveClass('is-active');
+    expect(screen.getByRole('button', { name: 'Doctors & Booking' })).toHaveClass('is-active');
     expect(screen.getByRole('button', { name: 'My Appointments' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Medical Records' })).toBeInTheDocument();
+    // My Health starts folded; its pages show once opened.
+    expect(screen.queryByRole('button', { name: 'Medical Records' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'My Health submenu' }));
+    expect(screen.getByRole('button', { name: 'My Admission' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Medical Records' }));
+    expect(await screen.findByText('Medical Records page')).toBeInTheDocument();
   });
 
   it('still hides menus the patient has no permission for', async () => {
@@ -211,11 +219,14 @@ describe('patient portal navigation', () => {
 
     // Default package patient pages stay tailored while extra modules appear in their categories
     fireEvent.click(screen.getByRole('button', { name: 'Clinical' }));
+    // Doctors & Appointments (open: it holds the current page) gathers the patient's and the staff pages.
     expect(await screen.findByRole('button', { name: 'Doctors & Booking' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Availability & Slots' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Doctors & Appointments' })).toHaveClass('is-active');
     expect(screen.getByRole('button', { name: 'My Appointments' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Medical Records' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Availability & Slots' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ratings & Reviews' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'My Health submenu' }));
+    expect(screen.getByRole('button', { name: 'Medical Records' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Location Management' })).not.toBeInTheDocument();
 
     // Navigating to an RBAC-assigned Administration module renders cleanly inside SidebarLayout with Patient nav
@@ -230,6 +241,8 @@ describe('patient portal navigation', () => {
       'Support',
     ]);
     expect(screen.getByRole('button', { name: 'User Accounts' })).toBeInTheDocument();
+    // Workforce holds Staff Management for this patient; it starts folded.
+    fireEvent.click(screen.getByRole('button', { name: 'Workforce submenu' }));
     expect(screen.getByRole('button', { name: 'Staff Management' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Roles & Permissions' })).toBeInTheDocument();
     // USERS / ROLES / STAFF must NOT unlock Settings, Attendance & Shifts, or Client Portals

@@ -6,7 +6,11 @@ import { NAVIGATION_CATEGORIES } from '../components/navigation/navigationConfig
 import { SidebarNavList } from '../components/navigation/SidebarNavList';
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 
-const modules = NAVIGATION_CATEGORIES.find((c) => c.key === 'clinical')!.modules;
+// Clinical (all menu groups) plus one plain page, Prescription.
+const prescription = NAVIGATION_CATEGORIES.find((c) => c.key === 'operations')!.modules.find(
+  (m) => m.name === 'Prescription',
+)!;
+const modules = [...NAVIGATION_CATEGORIES.find((c) => c.key === 'clinical')!.modules, prescription];
 const patients = modules.find((m) => m.name === 'Patients')!;
 
 const renderList = (path = '/existing-patients', iconsOnly = false) => {
@@ -56,7 +60,7 @@ describe('SidebarNavList', () => {
 
   it('icons only: opens pages directly and sub pages from a menu', async () => {
     const { onSelectModule, onNavigate } = renderList('/existing-patients', true);
-    fireEvent.click(screen.getByRole('button', { name: 'Appointments' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Prescription' }));
     expect(onSelectModule).toHaveBeenCalledOnce();
 
     expect(screen.queryByText('All Patients')).not.toBeInTheDocument();

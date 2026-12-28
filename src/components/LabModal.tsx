@@ -98,6 +98,79 @@ export function validateLabAddressLine(val: string, label = 'Address line'): str
   return undefined;
 }
 
+const GOOGLE_HOST = /^(?:www\.|maps\.)?google\.(?:com|[a-z]{2}|com?\.[a-z]{2})$/;
+
+/**
+ * A Google Maps address: a google.* page under /maps, maps.google.*, or one of
+ * Google's "Share" short links (maps.app.goo.gl, goo.gl/maps). The server holds the same rule.
+ */
+export function isGoogleMapsUrl(value: string): boolean {
+  if (!/^https?:\/\/\S+$/i.test(value)) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password || url.port) return false;
+  const host = url.hostname.toLowerCase();
+  if (host === 'maps.app.goo.gl') return true;
+  if (host === 'goo.gl') return url.pathname.startsWith('/maps');
+  if (!GOOGLE_HOST.test(host)) return false;
+  return host.startsWith('maps.') || url.pathname === '/maps' || url.pathname.startsWith('/maps/');
+}
+
+export function validateLabMapLink(val: string): string | undefined {
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > 2048) return 'Google Maps link cannot exceed 2048 characters.';
+  if (!isGoogleMapsUrl(trimmed)) {
+    return 'Enter a valid Google Maps link (https://maps.google.com/… or https://maps.app.goo.gl/…).';
+  }
+  return undefined;
+}
+
+const TIME_24H = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * A stored opening or closing time as a time picker's value (HH:MM).
+ * Older profiles hold "07:30 AM"; those are read as 24-hour times. Anything
+ * else is kept as it is, so the validator can point at it.
+ */
+export function toTimeInputValue(val: string | null | undefined): string {
+  const text = (val ?? '').trim();
+  if (!text) return '';
+  const h24 = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/.exec(text);
+  if (h24 && Number(h24[1]) < 24) return `${h24[1]!.padStart(2, '0')}:${h24[2]}`;
+  const h12 = /^(\d{1,2}):([0-5]\d)\s*([AaPp])\.?[Mm]\.?$/.exec(text);
+  if (h12) {
+    let hour = Number(h12[1]);
+    if (hour >= 1 && hour <= 12) {
+      if (hour === 12) hour = 0;
+      if (/p/i.test(h12[3]!)) hour += 12;
+      return `${String(hour).padStart(2, '0')}:${h12[2]}`;
+    }
+  }
+  return text;
+}
+
+/** Opening and closing times: each a valid HH:MM, both or neither, and closing after opening. */
+export function validateLabHours(
+  start: string,
+  end: string,
+): { startTime?: string; endTime?: string } {
+  const s = start.trim();
+  const e = end.trim();
+  const bad: { startTime?: string; endTime?: string } = {};
+  if (s && !TIME_24H.test(s)) bad.startTime = 'Enter a valid opening time.';
+  if (e && !TIME_24H.test(e)) bad.endTime = 'Enter a valid closing time.';
+  if (bad.startTime || bad.endTime) return bad;
+  if (s && !e) return { endTime: 'Set a closing time as well.' };
+  if (e && !s) return { startTime: 'Set an opening time as well.' };
+  if (s && e && e <= s) return { endTime: 'Closing time must be later than opening time.' };
+  return {};
+}
+
 export function validateLabCity(val: string): string | undefined {
   const trimmed = val.trim();
   if (!trimmed) return undefined;
@@ -306,6 +379,7 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
     const cityErr = validateLabCity(city);
     const stateErr = validateLabState(state);
     const pincodeErr = validateLabPincode(pincode);
+    const mapLinkErr = validateLabMapLink(mapLink);
 
     const newErrors: Record<string, string | undefined> = {
       name: nameErr,
@@ -316,6 +390,7 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
       city: cityErr,
       state: stateErr,
       pincode: pincodeErr,
+      mapLink: mapLinkErr,
     };
 
     setTouched({
@@ -327,10 +402,21 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
       city: true,
       state: true,
       pincode: true,
+      mapLink: true,
     });
     setErrors(newErrors);
 
-    if (nameErr || phoneErr || emailErr || addr1Err || addr2Err || cityErr || stateErr || pincodeErr) {
+    if (
+      nameErr ||
+      phoneErr ||
+      emailErr ||
+      addr1Err ||
+      addr2Err ||
+      cityErr ||
+      stateErr ||
+      pincodeErr ||
+      mapLinkErr
+    ) {
       setError('Please correct the highlighted fields before saving.');
       bodyRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
       return;
@@ -897,19 +983,42 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-800">
+                <label htmlFor="lab-map-link-input" className="mb-1.5 block text-xs font-semibold text-slate-800">
                   Google Maps Navigation Link
                 </label>
                 <input
+                  id="lab-map-link-input"
                   className="ui-input w-full"
                   type="url"
                   value={mapLink}
-                  onChange={(e) => setMapLink(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 2048);
+                    setMapLink(val);
+                    if (touched.mapLink) {
+                      setErrors((prev) => ({ ...prev, mapLink: validateLabMapLink(val) }));
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, mapLink: true }));
+                    setErrors((prev) => ({ ...prev, mapLink: validateLabMapLink(mapLink) }));
+                  }}
                   placeholder="https://maps.google.com/?q=..."
+                  aria-invalid={Boolean(errors.mapLink)}
+                  style={{
+                    borderColor: errors.mapLink ? '#ef4444' : undefined,
+                    boxShadow: errors.mapLink ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+                  }}
                 />
-                <span className="mt-1 block text-[11px] text-slate-500">
-                  Direct navigation URL embedded in patient digital referral slips
-                </span>
+                {errors.mapLink ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, color: '#dc2626', fontSize: 11 }}>
+                    <AlertCircle size={12} style={{ flexShrink: 0 }} />
+                    <span>{errors.mapLink}</span>
+                  </div>
+                ) : (
+                  <span className="mt-1 block text-[11px] text-slate-500">
+                    Direct navigation URL embedded in patient digital referral slips
+                  </span>
+                )}
               </div>
             </div>
           </div>

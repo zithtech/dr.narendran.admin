@@ -1,4 +1,4 @@
-import { Download, FileText, type LucideIcon, Pencil, Settings } from 'lucide-react';
+import { Download, Eye, FileText, type LucideIcon, Pencil, Settings } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { RecordAction, RecordCard, TwoLineCell } from '../../../components/RecordCard';
@@ -246,7 +246,17 @@ export function PrescriptionCard({
         { label: 'Follow-up', value: followUpOf(p) ?? 'None' },
       ]}
       footer={`Prescribed ${formatDate(prescribedOn(p))}`}
-      actions={<PrescriptionRowActions prescription={p} actions={actions} />}
+      actions={
+        <>
+          <PrescriptionRowActions prescription={p} actions={actions} />
+          {/* The table's rows get View from the list; a card needs its own. */}
+          <RecordAction
+            icon={Eye}
+            label={`View prescription for ${patientOf(p)}`}
+            onClick={() => actions.onOpen(p)}
+          />
+        </>
+      }
       onOpen={() => actions.onOpen(p)}
     />
   );

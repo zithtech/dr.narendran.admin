@@ -2,7 +2,8 @@ import { App } from 'antd';
 import {
   Activity,
   AlertCircle,
-  Building2,
+  Award,
+  Briefcase,
   Calendar,
   CalendarCheck,
   CalendarClock,
@@ -12,21 +13,25 @@ import {
   Clock,
   Clock3,
   ExternalLink,
-  Flame,
+  GitBranch,
+  GraduationCap,
+  Hospital,
+  IdCard,
   Loader2,
   Mail,
   MapPin,
+  MapPinned,
   Pencil,
   Phone,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
-  Stethoscope,
   Trash2,
   UserCheck,
   Users,
-  Video,
   X,
   XCircle,
 } from 'lucide-react';
@@ -36,6 +41,7 @@ import { useNavigate } from 'react-router';
 import SearchableSelect, { type SearchableSelectOption } from '../components/ui/SearchableSelect';
 import { getDoctorDefaultAvatar, resolveImageUrl } from '../utils/doctorAvatar';
 import { DoctorQualificationView } from '../components/DoctorQualificationBadge';
+import { DoctorProfileStyles } from '../components/profile/DoctorProfileStyles';
 import { ProfilePageStyles } from '../components/profile/ProfilePageStyles';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
@@ -473,7 +479,7 @@ export default function DoctorProfilePage() {
     return (
       <div className="doctor-profile-wrapper">
         <div className="doctor-profile-loading">
-          <Activity size={32} className="animate-spin text-blue-600" />
+          <Activity size={32} className="animate-spin text-teal-700" />
           <span style={{ fontSize: 14, color: '#64748b', fontWeight: 500 }}>
             Loading doctor profile & clinical workspace…
           </span>
@@ -517,889 +523,702 @@ export default function DoctorProfilePage() {
     );
   }
 
+  const addressText =
+    [doctor.address_line_1, doctor.address_line_2, doctor.city, doctor.state, doctor.pincode]
+      .filter(Boolean)
+      .join(', ') ||
+    doctor.clinic_address ||
+    'Main Health Complex, Anna Nagar, Chennai';
+
+  const stats = [
+    { label: 'Total Patients', value: summary.patientsCount, Icon: Users, tint: '#f0fdfa', ink: '#0f766e' },
+    { label: 'Total Appointments', value: summary.total, Icon: CalendarCheck, tint: '#ecfeff', ink: '#0e7490' },
+    { label: 'Completed Consultations', value: summary.completed, Icon: CheckCircle2, tint: '#f0fdf4', ink: '#15803d' },
+    { label: 'Upcoming Scheduled', value: summary.upcoming, Icon: Clock3, tint: '#eff6ff', ink: '#1d4ed8' },
+    { label: 'Cancelled / No-show', value: summary.cancelled, Icon: XCircle, tint: '#fff1f2', ink: '#be123c' },
+    { label: 'Follow-up Patients', value: summary.followupCount, Icon: RotateCcw, tint: '#fffbeb', ink: '#b45309' },
+  ];
+
+  const openAddSlot = (day?: string) => {
+    if (day) setNewSlotDay(day);
+    setShowAddSlot(true);
+    setSlotError(null);
+  };
+
   return (
-    <div className="doctor-profile-container">
-      {/* ── Top Header Bar ── */}
-      <div className="doctor-profile-topbar">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h1 className="doctor-profile-title">Doctor Profile</h1>
-            <span className="doctor-card-status-pill">
-              <span className={`doctor-status-dot ${isActive ? 'is-active' : ''}`} />
-              <span>{isActive ? 'Active Doctor' : 'Inactive'}</span>
-            </span>
-            {doctor.user_account_id ? (
-              <span className="doctor-card-account-pill">
-                <UserCheck size={11} style={{ color: '#16a34a' }} />
-                <span>Account Linked</span>
-              </span>
-            ) : null}
-          </div>
-          <p className="doctor-profile-subtitle">
-            Verified practitioner credentials, clinical practice records, and weekly consulting schedule.
-          </p>
-        </div>
-
-        {/* Topbar Quick Navigation */}
-        <div className="doctor-topbar-actions">
-          <button
-            type="button"
-            onClick={() => navigate('/appointments/today')}
-            className="doctor-topbar-secondary-btn"
-          >
-            <CalendarClock size={14} style={{ color: '#2563eb' }} />
-            <span>Today's Schedule</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/availability')}
-            className="doctor-topbar-secondary-btn"
-          >
-            <Clock size={14} style={{ color: '#16a34a' }} />
-            <span>Consulting Hours</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Two-Column Split Layout matching Doctor Drawer ── */}
-      <div className="doctor-drawer-split">
-        {/* ══════════════════════════════════════════════════════════════════════
-            LEFT SIDE: Doctor Profile Card (Matching Doctor View Reference Layout)
-            ══════════════════════════════════════════════════════════════════════ */}
-        <aside className="doctor-drawer-left">
-          <div className="doctor-ref-card">
-            {/* Hidden File Input for Direct Inline Photo Upload */}
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handlePhotoFileChange}
-              accept="image/png,image/jpeg,image/webp,image/jpg"
-              style={{ display: 'none' }}
-              aria-label="Upload Profile Photo File"
-            />
-
-            {/* Doctor Photo Header with Enhanced Upload Controls */}
-            <div className="doctor-card-photo-hero">
+    <div className="dpd">
+        {/* ── Hero band: photo, name, status, contact and quick links ── */}
+        <section className="dpd-hero" aria-label="Doctor">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handlePhotoFileChange}
+            accept="image/png,image/jpeg,image/webp,image/jpg"
+            style={{ display: 'none' }}
+            aria-label="Upload Profile Photo File"
+          />
+          <div className="dpd-photo-wrap">
+            <div className="dpd-photo-ring">
               <img
                 src={displayPhotoSrc}
                 alt={doctor.name || 'Doctor'}
-                className={`doctor-card-photo ${!hasCustomPhoto ? 'doctor-card-photo-default' : ''}`}
+                className={`dpd-photo ${!hasCustomPhoto ? 'is-default' : ''}`}
                 onError={onImageError}
               />
+            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploadingPhoto}
+              className="dpd-photo-btn"
+              title={isUploadingPhoto ? 'Uploading…' : hasCustomPhoto ? 'Change Photo' : 'Upload Photo'}
+              aria-label="Change Profile Photo"
+            >
+              {isUploadingPhoto ? <Loader2 size={17} className="animate-spin" /> : <Camera size={17} />}
+            </button>
+            {hasCustomPhoto && (
+              <button
+                type="button"
+                onClick={handleRemovePhoto}
+                disabled={isUploadingPhoto}
+                className="dpd-photo-remove"
+                title="Remove custom photo"
+                aria-label="Remove Profile Photo"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
 
-              {/* Inline Photo Overlay Controls */}
-              <div className="doctor-photo-actions-overlay">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploadingPhoto}
-                  className="doctor-photo-btn"
-                  title="Upload / Change Photo"
-                  aria-label="Change Profile Photo"
-                >
-                  {isUploadingPhoto ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    <Camera size={12} />
-                  )}
-                  <span>{isUploadingPhoto ? 'Uploading…' : hasCustomPhoto ? 'Change Photo' : 'Upload Photo'}</span>
-                </button>
+          <div className="dpd-identity">
+            <h1 className="dpd-eyebrow">Doctor Profile</h1>
+            <span className="dpd-verified">
+              <ShieldCheck size={15} />
+              <span>Verified Practicing Doctor</span>
+            </span>
 
-                {hasCustomPhoto && (
+            {editingField === 'name' ? (
+              <div className="doctor-inline-editor dpd-name-editor">
+                <label htmlFor="inline-doc-name" className="doctor-field-micro-label">
+                  Doctor Name
+                </label>
+                <div className="doctor-inline-input-row">
+                  <input
+                    id="inline-doc-name"
+                    aria-label="Doctor Name"
+                    type="text"
+                    value={tempName}
+                    onChange={(e) => setTempName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void saveInlineField('name');
+                      if (e.key === 'Escape') cancelEditing();
+                    }}
+                    className={`doctor-inline-input ${fieldErrors.name ? 'is-invalid' : ''}`}
+                    placeholder="Enter full name"
+                    autoFocus
+                  />
                   <button
                     type="button"
-                    onClick={handleRemovePhoto}
-                    disabled={isUploadingPhoto}
-                    className="doctor-photo-remove-btn"
-                    title="Remove custom photo"
-                    aria-label="Remove Profile Photo"
+                    onClick={() => void saveInlineField('name')}
+                    disabled={savingField === 'name'}
+                    className="doctor-inline-save-btn"
+                    title="Save name"
+                    aria-label="Save Name"
                   >
-                    <Trash2 size={12} />
+                    {savingField === 'name' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
                   </button>
+                  <button
+                    type="button"
+                    onClick={cancelEditing}
+                    disabled={savingField === 'name'}
+                    className="doctor-inline-cancel-btn"
+                    title="Cancel"
+                    aria-label="Cancel Name"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+                {fieldErrors.name && <span className="doctor-inline-error">{fieldErrors.name}</span>}
+              </div>
+            ) : (
+              <div className="dpd-name-row">
+                <h2 className="dpd-name">{doctor.name}</h2>
+                <button
+                  type="button"
+                  onClick={() => startEditing('name')}
+                  className="dpd-icon-btn"
+                  title="Edit doctor name"
+                  aria-label="Edit Name"
+                >
+                  <Pencil size={15} />
+                </button>
+              </div>
+            )}
+
+            <p className="dpd-specialization">{doctor.specialization || 'General Practitioner'}</p>
+
+            <div className="dpd-pills">
+              <span className={`dpd-pill dpd-pill-status ${isActive ? '' : 'is-inactive'}`}>
+                <span className="dpd-pill-dot" />
+                <span>{isActive ? 'Active Doctor' : 'Inactive'}</span>
+              </span>
+              {doctor.user_account_id ? (
+                <span className="dpd-pill dpd-pill-linked">
+                  <UserCheck size={13} />
+                  <span>Account Linked</span>
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="dpd-contact">
+            {/* Support (Email), editable in place */}
+            <div className="dpd-contact-row">
+              <span className="dpd-contact-icon">
+                <Mail size={19} />
+              </span>
+              <div className="dpd-contact-body">
+                <div className="dpd-contact-label">Support (Email)</div>
+                {editingField === 'email' ? (
+                  <div className="doctor-inline-input-row" style={{ marginTop: 4 }}>
+                    <input
+                      type="email"
+                      aria-label="Doctor Email"
+                      value={tempEmail}
+                      onPaste={(e) => handleEmailPaste(e, setTempEmail)}
+                      onChange={(e) => setTempEmail(stripEmailSpaces(e.target.value))}
+                      onKeyDown={(e) => {
+                        preventEmailSpaceKeyDown(e);
+                        if (e.key === 'Enter') void saveInlineField('email');
+                        if (e.key === 'Escape') cancelEditing();
+                      }}
+                      className="doctor-inline-input"
+                      placeholder="e.g. doctor@hospital.com"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void saveInlineField('email')}
+                      disabled={savingField === 'email'}
+                      className="doctor-inline-save-btn"
+                      title="Save email"
+                      aria-label="Save Email"
+                    >
+                      {savingField === 'email' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelEditing}
+                      disabled={savingField === 'email'}
+                      className="doctor-inline-cancel-btn"
+                      title="Cancel"
+                      aria-label="Cancel Email"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ) : doctor.email ? (
+                  <a href={`mailto:${doctor.email}`} className="dpd-contact-value">
+                    {doctor.email}
+                  </a>
+                ) : (
+                  <span className="dpd-contact-value dpd-contact-empty">No email recorded</span>
                 )}
               </div>
-
-              <div className="doctor-card-photo-badge">
-                <Stethoscope size={13} />
-                <span>Verified Practicing Doctor</span>
-              </div>
+              {editingField !== 'email' && (
+                <button
+                  type="button"
+                  onClick={() => startEditing('email')}
+                  className="dpd-icon-btn"
+                  title="Edit email address"
+                  aria-label="Edit Email"
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
             </div>
 
-            {/* Doctor Details Body */}
-            <div className="doctor-card-body">
-              {/* Doctor Name with Inline Edit */}
-              <div className="doctor-card-name-block">
-                {editingField === 'name' ? (
-                  <div className="doctor-inline-editor">
-                    <label htmlFor="inline-doc-name" className="doctor-field-micro-label">
-                      Doctor Name
-                    </label>
-                    <div className="doctor-inline-input-row">
-                      <input
-                        id="inline-doc-name"
-                        aria-label="Doctor Name"
-                        type="text"
-                        value={tempName}
-                        onChange={(e) => setTempName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') void saveInlineField('name');
-                          if (e.key === 'Escape') cancelEditing();
-                        }}
-                        className={`doctor-inline-input ${fieldErrors.name ? 'is-invalid' : ''}`}
-                        placeholder="Enter full name"
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void saveInlineField('name')}
-                        disabled={savingField === 'name'}
-                        className="doctor-inline-save-btn"
-                        title="Save name"
-                        aria-label="Save Name"
-                      >
-                        {savingField === 'name' ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Check size={12} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={cancelEditing}
-                        disabled={savingField === 'name'}
-                        className="doctor-inline-cancel-btn"
-                        title="Cancel"
-                        aria-label="Cancel Name"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                    {fieldErrors.name && (
-                      <span className="doctor-inline-error">{fieldErrors.name}</span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="doctor-name-display-group">
-                    <h2 className="doctor-card-name">{doctor.name}</h2>
-                    <button
-                      type="button"
-                      onClick={() => startEditing('name')}
-                      className="doctor-inline-edit-btn"
-                      title="Edit doctor name"
-                      aria-label="Edit Name"
-                    >
-                      <Pencil size={12} />
-                    </button>
-                  </div>
-                )}
-
-                <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span className="doctor-card-status-pill">
-                    <span className={`doctor-status-dot ${isActive ? 'is-active' : ''}`} />
-                    <span>{isActive ? 'Active Doctor' : 'Inactive'}</span>
-                  </span>
-                  {doctor.user_account_id ? (
-                    <span className="doctor-card-account-pill">
-                      <UserCheck size={11} style={{ color: '#16a34a' }} />
-                      <span>Account Linked</span>
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="doctor-card-divider" />
-
-              {/* Section 1: Professional & Clinical Credentials */}
-              <div className="doctor-card-section">
-                <div className="doctor-card-section-head">
-                  <span className="doctor-section-icon-badge" style={{ background: '#eff6ff', color: '#2563eb' }}>
-                    <Stethoscope size={13} />
-                  </span>
-                  <span className="doctor-card-section-title">Professional & Clinical Credentials</span>
-                </div>
-
-                <div className="doctor-card-cred-list">
-                  <div className="doctor-card-cred-row">
-                    <span className="doctor-card-cred-label">Specialization</span>
-                    <span className="doctor-card-cred-val" style={{ color: '#1d4ed8', fontWeight: 700 }}>
-                      {doctor.specialization || 'General Practitioner'}
-                    </span>
-                  </div>
-
-                  <div className="doctor-card-cred-row" style={{ alignItems: 'flex-start' }}>
-                    <span className="doctor-card-cred-label" style={{ paddingTop: 3 }}>Qualification</span>
-                    <DoctorQualificationView qualification={doctor.qualification} maxVisible={3} />
-                  </div>
-
-                  <div className="doctor-card-cred-row">
-                    <span className="doctor-card-cred-label">Registration No.</span>
-                    {doctor.medical_registration_number ? (
-                      <span className="doctor-card-reg-pill">
-                        {doctor.medical_registration_number}
-                      </span>
-                    ) : (
-                      <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: 11.5 }}>Not recorded</span>
-                    )}
-                  </div>
-
-                  <div className="doctor-card-cred-row">
-                    <span className="doctor-card-cred-label">Clinical Experience</span>
-                    <span className="doctor-card-cred-val" style={{ fontWeight: 600 }}>
-                      {doctor.years_of_experience !== null && doctor.years_of_experience !== undefined ? (
-                        <>
-                          <span>{doctor.years_of_experience} Years</span> in Practice
-                        </>
-                      ) : (
-                        'Not specified'
-                      )}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="doctor-card-divider" />
-
-              {/* Section 2: Support / Email with Inline Edit */}
-              <div className="doctor-card-section">
-                <div className="doctor-card-section-head">
-                  <span className="doctor-section-icon-badge" style={{ background: '#ecfdf5', color: '#059669' }}>
-                    <Mail size={13} />
-                  </span>
-                  <span className="doctor-card-section-title">Support (Email)</span>
-                  {editingField !== 'email' && (
-                    <button
-                      type="button"
-                      onClick={() => startEditing('email')}
-                      className="doctor-inline-field-edit-btn"
-                      title="Edit email address"
-                      aria-label="Edit Email"
-                    >
-                      <Pencil size={11} />
-                    </button>
-                  )}
-                </div>
-
-                {editingField === 'email' ? (
-                  <div className="doctor-inline-editor" style={{ paddingLeft: 30, marginTop: 4 }}>
-                    <div className="doctor-inline-input-row">
-                      <input
-                        type="email"
-                        aria-label="Doctor Email"
-                        value={tempEmail}
-                        onPaste={(e) => handleEmailPaste(e, setTempEmail)}
-                        onChange={(e) => setTempEmail(stripEmailSpaces(e.target.value))}
-                        onKeyDown={(e) => {
-                          preventEmailSpaceKeyDown(e);
-                          if (e.key === 'Enter') void saveInlineField('email');
-                          if (e.key === 'Escape') cancelEditing();
-                        }}
-                        className="doctor-inline-input"
-                        placeholder="e.g. doctor@hospital.com"
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void saveInlineField('email')}
-                        disabled={savingField === 'email'}
-                        className="doctor-inline-save-btn"
-                        title="Save email"
-                        aria-label="Save Email"
-                      >
-                        {savingField === 'email' ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Check size={12} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={cancelEditing}
-                        disabled={savingField === 'email'}
-                        className="doctor-inline-cancel-btn"
-                        title="Cancel"
-                        aria-label="Cancel Email"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="doctor-card-section-text" style={{ paddingLeft: 30 }}>
-                    {doctor.email ? (
-                      <a href={`mailto:${doctor.email}`} className="doctor-card-link">
-                        {doctor.email}
-                      </a>
-                    ) : (
-                      <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>
-                        No email recorded
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="doctor-card-divider" />
-
-              {/* Section 3: Call Me / Phone with Inline Edit */}
-              <div className="doctor-card-section">
-                <div className="doctor-card-section-head">
-                  <span className="doctor-section-icon-badge" style={{ background: '#f5f3ff', color: '#7c3aed' }}>
-                    <Phone size={13} />
-                  </span>
-                  <span className="doctor-card-section-title">Call Me (Phone)</span>
-                  {editingField !== 'phone' && (
-                    <button
-                      type="button"
-                      onClick={() => startEditing('phone')}
-                      className="doctor-inline-field-edit-btn"
-                      title="Edit phone number"
-                      aria-label="Edit Phone"
-                    >
-                      <Pencil size={11} />
-                    </button>
-                  )}
-                </div>
-
+            {/* Call Me (Phone), editable in place */}
+            <div className="dpd-contact-row">
+              <span className="dpd-contact-icon">
+                <Phone size={19} />
+              </span>
+              <div className="dpd-contact-body">
+                <div className="dpd-contact-label">Call Me (Phone)</div>
                 {editingField === 'phone' ? (
-                  <div className="doctor-inline-editor" style={{ paddingLeft: 30, marginTop: 4 }}>
-                    <div className="doctor-inline-input-row">
-                      <input
-                        type="tel"
-                        aria-label="Doctor Phone"
-                        value={tempPhone}
-                        onChange={(e) => setTempPhone(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') void saveInlineField('phone');
-                          if (e.key === 'Escape') cancelEditing();
-                        }}
-                        className="doctor-inline-input"
-                        placeholder="e.g. 9876543210"
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void saveInlineField('phone')}
-                        disabled={savingField === 'phone'}
-                        className="doctor-inline-save-btn"
-                        title="Save phone"
-                        aria-label="Save Phone"
-                      >
-                        {savingField === 'phone' ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Check size={12} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={cancelEditing}
-                        disabled={savingField === 'phone'}
-                        className="doctor-inline-cancel-btn"
-                        title="Cancel"
-                        aria-label="Cancel Phone"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
+                  <div className="doctor-inline-input-row" style={{ marginTop: 4 }}>
+                    <input
+                      type="tel"
+                      aria-label="Doctor Phone"
+                      value={tempPhone}
+                      onChange={(e) => setTempPhone(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void saveInlineField('phone');
+                        if (e.key === 'Escape') cancelEditing();
+                      }}
+                      className="doctor-inline-input"
+                      placeholder="e.g. 9876543210"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void saveInlineField('phone')}
+                      disabled={savingField === 'phone'}
+                      className="doctor-inline-save-btn"
+                      title="Save phone"
+                      aria-label="Save Phone"
+                    >
+                      {savingField === 'phone' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelEditing}
+                      disabled={savingField === 'phone'}
+                      className="doctor-inline-cancel-btn"
+                      title="Cancel"
+                      aria-label="Cancel Phone"
+                    >
+                      <X size={12} />
+                    </button>
                   </div>
+                ) : doctor.phone ? (
+                  <a href={`tel:${doctor.phone}`} className="dpd-contact-value">
+                    {doctor.phone}
+                  </a>
                 ) : (
-                  <div className="doctor-card-section-text" style={{ paddingLeft: 30 }}>
-                    {doctor.phone ? (
-                      <a href={`tel:${doctor.phone}`} className="doctor-card-link">
-                        {doctor.phone}
-                      </a>
-                    ) : (
-                      <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>
-                        No phone recorded
-                      </span>
-                    )}
-                  </div>
+                  <span className="dpd-contact-value dpd-contact-empty">No phone recorded</span>
                 )}
               </div>
-
-              <div className="doctor-card-divider" />
-
-              {/* Navigation Action Buttons (No Edit Profile Button) */}
-              <div className="doctor-card-actions">
+              {editingField !== 'phone' && (
                 <button
                   type="button"
-                  onClick={() => navigate('/appointments/today')}
-                  className="doctor-card-secondary-btn"
+                  onClick={() => startEditing('phone')}
+                  className="dpd-icon-btn"
+                  title="Edit phone number"
+                  aria-label="Edit Phone"
                 >
-                  <CalendarClock size={13} />
-                  <span>Today's Schedule</span>
+                  <Pencil size={14} />
                 </button>
+              )}
+            </div>
+          </div>
 
-                <button
-                  type="button"
-                  onClick={() => navigate('/availability')}
-                  className="doctor-card-secondary-btn"
-                >
-                  <Clock size={13} />
-                  <span>Consulting Hours</span>
-                </button>
+          <div className="dpd-hero-actions">
+            <button type="button" onClick={() => navigate('/appointments/today')} className="dpd-btn dpd-btn-light">
+              <CalendarClock size={15} />
+              <span>Today's Schedule</span>
+            </button>
+            <button type="button" onClick={() => navigate('/availability')} className="dpd-btn dpd-btn-ghost">
+              <Clock size={15} />
+              <span>Consulting Hours</span>
+            </button>
+          </div>
+        </section>
+
+        {/* ── Professional & Clinical Credentials strip ── */}
+        <section className="dpd-creds" aria-label="Professional & Clinical Credentials">
+          <div className="dpd-cred">
+            <span className="dpd-cred-icon">
+              <Award size={20} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div className="dpd-cred-label">Specialization</div>
+              <div className="dpd-cred-value">{doctor.specialization || 'General Practitioner'}</div>
+            </div>
+          </div>
+          <div className="dpd-cred">
+            <span className="dpd-cred-icon">
+              <GraduationCap size={20} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div className="dpd-cred-label">Qualification</div>
+              <div className="dpd-cred-value">
+                <DoctorQualificationView qualification={doctor.qualification} maxVisible={3} />
               </div>
             </div>
           </div>
-        </aside>
+          <div className="dpd-cred">
+            <span className="dpd-cred-icon">
+              <IdCard size={20} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div className="dpd-cred-label">Registration No.</div>
+              <div className="dpd-cred-value">
+                {doctor.medical_registration_number ? (
+                  <span>{doctor.medical_registration_number}</span>
+                ) : (
+                  <span className="dpd-cred-muted">Not recorded</span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="dpd-cred">
+            <span className="dpd-cred-icon">
+              <Briefcase size={20} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div className="dpd-cred-label">Clinical Experience</div>
+              <div className="dpd-cred-value">
+                {doctor.years_of_experience !== null && doctor.years_of_experience !== undefined ? (
+                  <>
+                    <span>{doctor.years_of_experience} Years</span> in Practice
+                  </>
+                ) : (
+                  <span className="dpd-cred-muted">Not specified</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
 
-        {/* ══════════════════════════════════════════════════════════════════════
-            RIGHT SIDE: Clinical Counts, Weekly Schedule & Practice Details
-            ══════════════════════════════════════════════════════════════════════ */}
-        <main className="doctor-drawer-right">
-          {/* ══════════════════════════════════════════════════════════════════
-              TOP SECTION: Patient & Appointment Counts (Left) + Weekly Schedule (Right)
-              ══════════════════════════════════════════════════════════════════ */}
-          <div className="doctor-right-top-split">
-            {/* Left Side: Clinical Patient & Appointment Counts */}
-            <div className="doctor-view-card doctor-counts-card">
-              <div className="doctor-view-header">
-                <div className="doctor-view-badge" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}>
-                  <Activity size={16} />
+        <div className="dpd-body">
+        {/* ── Patient & Consultation Summary ── */}
+        <section className="dpd-section" aria-label="Patient & Consultation Summary">
+          <div className="dpd-summary">
+            <div className="dpd-summary-intro">
+              <h2 className="dpd-h2">Patient & Consultation Summary</h2>
+              <p className="dpd-lead">Live practice metrics and workload</p>
+              <div className="dpd-today">
+                <div className="dpd-today-ring">
+                  <div className="dpd-today-inner">{summary.todayCount}</div>
                 </div>
                 <div>
-                  <div className="doctor-view-title">Patient & Consultation Summary</div>
-                  <div className="doctor-view-subtitle">Live practice metrics and workload</div>
-                </div>
-              </div>
-
-              <div className="doctor-counts-list">
-                <div className="doctor-count-row is-active-row">
-                  <div className="doctor-count-row-left">
-                    <span className="doctor-count-icon-badge" style={{ background: '#eff6ff', color: '#2563eb' }}>
-                      <Users size={12} />
-                    </span>
-                    <span className="doctor-count-label">Total Patients</span>
-                  </div>
-                  <span className="doctor-count-pill" style={{ background: '#dbeafe', color: '#1e40af' }}>
-                    {summary.patientsCount}
-                  </span>
-                </div>
-
-                <div className="doctor-count-row">
-                  <div className="doctor-count-row-left">
-                    <span className="doctor-count-icon-badge" style={{ background: '#ecfdf5', color: '#059669' }}>
-                      <Flame size={12} />
-                    </span>
-                    <span className="doctor-count-label">Today's Patients</span>
-                  </div>
-                  <span className="doctor-count-pill" style={{ background: '#d1fae5', color: '#065f46' }}>
-                    {summary.todayCount}
-                  </span>
-                </div>
-
-                <div className="doctor-count-row">
-                  <div className="doctor-count-row-left">
-                    <span className="doctor-count-icon-badge" style={{ background: '#eef2ff', color: '#4f46e5' }}>
-                      <CalendarCheck size={12} />
-                    </span>
-                    <span className="doctor-count-label">Total Appointments</span>
-                  </div>
-                  <span className="doctor-count-pill" style={{ background: '#e0e7ff', color: '#3730a3' }}>
-                    {summary.total}
-                  </span>
-                </div>
-
-                <div className="doctor-count-row">
-                  <div className="doctor-count-row-left">
-                    <span className="doctor-count-icon-badge" style={{ background: '#f0fdf4', color: '#16a34a' }}>
-                      <CheckCircle2 size={12} />
-                    </span>
-                    <span className="doctor-count-label">Completed Consultations</span>
-                  </div>
-                  <span className="doctor-count-pill" style={{ background: '#dcfce7', color: '#15803d' }}>
-                    {summary.completed}
-                  </span>
-                </div>
-
-                <div className="doctor-count-row">
-                  <div className="doctor-count-row-left">
-                    <span className="doctor-count-icon-badge" style={{ background: '#fffbeb', color: '#d97706' }}>
-                      <Clock3 size={12} />
-                    </span>
-                    <span className="doctor-count-label">Upcoming Scheduled</span>
-                  </div>
-                  <span className="doctor-count-pill" style={{ background: '#fef3c7', color: '#92400e' }}>
-                    {summary.upcoming}
-                  </span>
-                </div>
-
-                <div className="doctor-count-row">
-                  <div className="doctor-count-row-left">
-                    <span className="doctor-count-icon-badge" style={{ background: '#fef2f2', color: '#dc2626' }}>
-                      <XCircle size={12} />
-                    </span>
-                    <span className="doctor-count-label">Cancelled / No-show</span>
-                  </div>
-                  <span className="doctor-count-pill" style={{ background: '#fee2e2', color: '#991b1b' }}>
-                    {summary.cancelled}
-                  </span>
-                </div>
-
-                <div className="doctor-count-row">
-                  <div className="doctor-count-row-left">
-                    <span className="doctor-count-icon-badge" style={{ background: '#faf5ff', color: '#7c3aed' }}>
-                      <RotateCcw size={12} />
-                    </span>
-                    <span className="doctor-count-label">Follow-up Patients</span>
-                  </div>
-                  <span className="doctor-count-pill" style={{ background: '#f3e8ff', color: '#6b21a8' }}>
-                    {summary.followupCount}
-                  </span>
+                  <div className="dpd-today-label">Today's Patients</div>
+                  <div className="dpd-today-note">Appointments dated today</div>
                 </div>
               </div>
             </div>
-
-            {/* Right Side: Weekly Availability Schedule with Enhanced Dropdowns */}
-            <div className="doctor-view-card doctor-schedule-card">
-              <div className="doctor-view-header">
-                <div className="doctor-view-badge" style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#16a34a' }}>
-                  <Calendar size={16} />
+            <div className="dpd-stats">
+              {stats.map(({ label, value, Icon, tint, ink }) => (
+                <div key={label} className="dpd-stat">
+                  <span className="dpd-stat-icon" style={{ background: tint, color: ink }}>
+                    <Icon size={19} />
+                  </span>
+                  <div>
+                    <div className="dpd-stat-value">{value}</div>
+                    <div className="dpd-stat-label">{label}</div>
+                  </div>
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="doctor-view-title">Weekly Schedule & Availability</div>
-                  <div className="doctor-view-subtitle">Regular consultation timing by day</div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ── Weekly Schedule & Availability ── */}
+        <section className="dpd-section" aria-label="Weekly Schedule & Availability">
+          <div className="dpd-section-head">
+            <div>
+              <h2 className="dpd-h2">Weekly Schedule & Availability</h2>
+              <p className="dpd-lead">Regular consultation timing by day</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddSlot(!showAddSlot);
+                setSlotError(null);
+              }}
+              className={`dpd-btn ${showAddSlot ? 'dpd-btn-outline' : 'dpd-btn-solid'}`}
+              aria-label="Add Weekly Schedule"
+            >
+              {showAddSlot ? <X size={15} /> : <Plus size={15} />}
+              <span>{showAddSlot ? 'Cancel' : 'Add Schedule'}</span>
+            </button>
+          </div>
+
+          {showAddSlot && (
+            <form onSubmit={handleAddWeeklySlot} className="doctor-slot-inline-form">
+              <div className="doctor-slot-form-title">
+                <Sparkles size={13} style={{ color: '#0f766e' }} />
+                <span>New Consultation Slot</span>
+              </div>
+
+              <div className="doctor-slot-form-grid">
+                <div className="doctor-form-field">
+                  <label htmlFor="slot-day-select" className="doctor-field-micro-label">
+                    Day of Week
+                  </label>
+                  <SearchableSelect
+                    id="slot-day-select"
+                    aria-label="Day of Week"
+                    value={newSlotDay}
+                    onChange={(val) => setNewSlotDay(val)}
+                    options={DAY_OPTIONS}
+                    searchable={false}
+                    placeholder="Select Day"
+                  />
                 </div>
 
-                {/* Enhanced Add Schedule Button */}
+                <div className="doctor-form-field">
+                  <label htmlFor="slot-start-time" className="doctor-field-micro-label">
+                    Start Time
+                  </label>
+                  <div className="doctor-time-input-wrapper">
+                    <input
+                      id="slot-start-time"
+                      aria-label="Start Time"
+                      type="time"
+                      value={newSlotStartTime}
+                      onChange={(e) => setNewSlotStartTime(e.target.value)}
+                      className="doctor-custom-time-input"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="doctor-form-field">
+                  <label htmlFor="slot-end-time" className="doctor-field-micro-label">
+                    End Time
+                  </label>
+                  <div className="doctor-time-input-wrapper">
+                    <input
+                      id="slot-end-time"
+                      aria-label="End Time"
+                      type="time"
+                      value={newSlotEndTime}
+                      onChange={(e) => setNewSlotEndTime(e.target.value)}
+                      className="doctor-custom-time-input"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="doctor-form-field">
+                  <label htmlFor="slot-duration-select" className="doctor-field-micro-label">
+                    Slot Duration
+                  </label>
+                  <SearchableSelect
+                    id="slot-duration-select"
+                    aria-label="Slot Duration"
+                    value={String(newSlotDuration)}
+                    onChange={(val) => setNewSlotDuration(Number(val))}
+                    options={DURATION_OPTIONS}
+                    searchable={false}
+                    placeholder="Select Duration"
+                  />
+                </div>
+
+                {branches.length > 1 && (
+                  <div className="doctor-form-field" style={{ gridColumn: '1 / -1' }}>
+                    <label htmlFor="slot-branch-select" className="doctor-field-micro-label">
+                      Consulting Branch / Clinic Location
+                    </label>
+                    <SearchableSelect
+                      id="slot-branch-select"
+                      aria-label="Branch Location"
+                      value={newSlotBranchId || doctor?.branch_id || (branches[0]?.id || '')}
+                      onChange={(val) => setNewSlotBranchId(val)}
+                      options={branchOptions}
+                      searchable={branches.length > 5}
+                      placeholder="Select Branch"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {slotError && (
+                <div className="doctor-inline-error" style={{ marginTop: 4 }}>
+                  {slotError}
+                </div>
+              )}
+
+              <div className="doctor-slot-form-actions">
                 <button
                   type="button"
                   onClick={() => {
-                    setShowAddSlot(!showAddSlot);
+                    setShowAddSlot(false);
                     setSlotError(null);
                   }}
-                  className="doctor-add-slot-btn"
-                  aria-label="Add Weekly Schedule"
+                  disabled={isSubmittingSlot}
+                  className="doctor-slot-cancel-btn"
                 >
-                  {showAddSlot ? <X size={13} /> : <Plus size={13} />}
-                  <span>{showAddSlot ? 'Cancel' : 'Add Schedule'}</span>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingSlot}
+                  className="doctor-slot-save-btn"
+                  aria-label="Save Schedule Slot"
+                >
+                  {isSubmittingSlot ? (
+                    <>
+                      <Loader2 size={12} className="animate-spin" />
+                      <span>Saving…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check size={13} />
+                      <span>Save Schedule Slot</span>
+                    </>
+                  )}
                 </button>
               </div>
+            </form>
+          )}
 
-              {/* Enhanced Inline Add Schedule Form with Polished Dropdown UI */}
-              {showAddSlot && (
-                <form onSubmit={handleAddWeeklySlot} className="doctor-slot-inline-form">
-                  <div className="doctor-slot-form-title">
-                    <Sparkles size={13} style={{ color: '#16a34a' }} />
-                    <span>New Consultation Slot</span>
-                  </div>
-
-                  <div className="doctor-slot-form-grid">
-                    {/* Day of Week Dropdown (SearchableSelect) */}
-                    <div className="doctor-form-field">
-                      <label htmlFor="slot-day-select" className="doctor-field-micro-label">
-                        Day of Week
-                      </label>
-                      <SearchableSelect
-                        id="slot-day-select"
-                        aria-label="Day of Week"
-                        value={newSlotDay}
-                        onChange={(val) => setNewSlotDay(val)}
-                        options={DAY_OPTIONS}
-                        searchable={false}
-                        placeholder="Select Day"
-                      />
+          {slotsLoading ? (
+            <div className="dpd-empty">
+              <Activity size={18} className="animate-spin text-teal-700" />
+              <span>Loading weekly consultation slots…</span>
+            </div>
+          ) : slots.length === 0 ? (
+            <div className="dpd-empty">
+              <Calendar size={28} style={{ color: '#94a3b8' }} />
+              <span style={{ fontWeight: 600, color: '#334155' }}>No Regular Slots Configured</span>
+              <span style={{ fontSize: 12, color: '#64748b', maxWidth: 260 }}>
+                Consulting hours have not been registered for this doctor.
+              </span>
+              <button type="button" onClick={() => openAddSlot()} className="dpd-btn dpd-btn-outline">
+                <Plus size={14} />
+                <span>Add Schedule Slot</span>
+              </button>
+            </div>
+          ) : (
+            <div className="dpd-week">
+              {DAYS_ORDER.map((day) => {
+                const daySlots = slotsByDay.get(day) || [];
+                const hasSlots = daySlots.length > 0;
+                return (
+                  <div key={day} className={`dpd-day ${hasSlots ? 'has-slots' : 'is-off'}`}>
+                    <div className="dpd-day-head">
+                      <span className="dpd-day-name">{day}</span>
                     </div>
-
-                    {/* Start Time Input */}
-                    <div className="doctor-form-field">
-                      <label htmlFor="slot-start-time" className="doctor-field-micro-label">
-                        Start Time
-                      </label>
-                      <div className="doctor-time-input-wrapper">
-                        <input
-                          id="slot-start-time"
-                          aria-label="Start Time"
-                          type="time"
-                          value={newSlotStartTime}
-                          onChange={(e) => setNewSlotStartTime(e.target.value)}
-                          className="doctor-custom-time-input"
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    {/* End Time Input */}
-                    <div className="doctor-form-field">
-                      <label htmlFor="slot-end-time" className="doctor-field-micro-label">
-                        End Time
-                      </label>
-                      <div className="doctor-time-input-wrapper">
-                        <input
-                          id="slot-end-time"
-                          aria-label="End Time"
-                          type="time"
-                          value={newSlotEndTime}
-                          onChange={(e) => setNewSlotEndTime(e.target.value)}
-                          className="doctor-custom-time-input"
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    {/* Slot Duration Dropdown (SearchableSelect) */}
-                    <div className="doctor-form-field">
-                      <label htmlFor="slot-duration-select" className="doctor-field-micro-label">
-                        Slot Duration
-                      </label>
-                      <SearchableSelect
-                        id="slot-duration-select"
-                        aria-label="Slot Duration"
-                        value={String(newSlotDuration)}
-                        onChange={(val) => setNewSlotDuration(Number(val))}
-                        options={DURATION_OPTIONS}
-                        searchable={false}
-                        placeholder="Select Duration"
-                      />
-                    </div>
-
-                    {/* Branch Location Dropdown (SearchableSelect) */}
-                    {branches.length > 1 && (
-                      <div className="doctor-form-field" style={{ gridColumn: '1 / -1' }}>
-                        <label htmlFor="slot-branch-select" className="doctor-field-micro-label">
-                          Consulting Branch / Clinic Location
-                        </label>
-                        <SearchableSelect
-                          id="slot-branch-select"
-                          aria-label="Branch Location"
-                          value={newSlotBranchId || doctor?.branch_id || (branches[0]?.id || '')}
-                          onChange={(val) => setNewSlotBranchId(val)}
-                          options={branchOptions}
-                          searchable={branches.length > 5}
-                          placeholder="Select Branch"
-                        />
-                      </div>
+                    {hasSlots ? (
+                      daySlots.map((s) => (
+                        <div
+                          key={s.id}
+                          className="dpd-slot"
+                          title={`${s.start_time} - ${s.end_time}${s.branch_name ? ` (${s.branch_name})` : ''}`}
+                        >
+                          <span className="dpd-slot-time">
+                            {s.start_time} - {s.end_time}
+                          </span>
+                          {s.branch_name && <span className="dpd-slot-branch">({s.branch_name})</span>}
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteSlot(s.id, day)}
+                            disabled={deletingSlotId === s.id}
+                            className="dpd-slot-delete"
+                            title="Delete this slot"
+                            aria-label={`Delete ${day} slot ${s.start_time} - ${s.end_time}`}
+                          >
+                            {deletingSlotId === s.id ? (
+                              <Loader2 size={11} className="animate-spin" />
+                            ) : (
+                              <X size={11} />
+                            )}
+                          </button>
+                        </div>
+                      ))
+                    ) : (
+                      <span className="dpd-day-off">Day Off</span>
                     )}
-                  </div>
-
-                  {slotError && (
-                    <div className="doctor-inline-error" style={{ marginTop: 4 }}>
-                      {slotError}
-                    </div>
-                  )}
-
-                  <div className="doctor-slot-form-actions">
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowAddSlot(false);
-                        setSlotError(null);
-                      }}
-                      disabled={isSubmittingSlot}
-                      className="doctor-slot-cancel-btn"
+                      onClick={() => openAddSlot(day)}
+                      className="dpd-day-add"
+                      aria-label={`Add slot for ${day}`}
                     >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmittingSlot}
-                      className="doctor-slot-save-btn"
-                      aria-label="Save Schedule Slot"
-                    >
-                      {isSubmittingSlot ? (
-                        <>
-                          <Loader2 size={12} className="animate-spin" />
-                          <span>Saving…</span>
-                        </>
-                      ) : (
-                        <>
-                          <Check size={13} />
-                          <span>Save Schedule Slot</span>
-                        </>
-                      )}
+                      + Add
                     </button>
                   </div>
-                </form>
-              )}
-
-              {slotsLoading ? (
-                <div className="doctor-schedule-empty" style={{ minHeight: 180 }}>
-                  <Activity size={18} className="animate-spin text-blue-500" />
-                  <span>Loading weekly consultation slots…</span>
-                </div>
-              ) : slots.length === 0 ? (
-                <div className="doctor-schedule-empty" style={{ minHeight: 180 }}>
-                  <Calendar size={28} style={{ color: '#94a3b8' }} />
-                  <span style={{ fontWeight: 600, color: '#475569' }}>No Regular Slots Configured</span>
-                  <span style={{ fontSize: 11.5, color: '#94a3b8', textAlign: 'center', maxWidth: 220 }}>
-                    Consulting hours have not been registered for this doctor.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAddSlot(true);
-                      setSlotError(null);
-                    }}
-                    className="doctor-card-secondary-btn"
-                    style={{ width: 'auto', padding: '0 16px', height: 32, fontSize: 12, marginTop: 4 }}
-                  >
-                    <Plus size={13} />
-                    <span>Add Schedule Slot</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="doctor-week-grid">
-                  {DAYS_ORDER.map((day) => {
-                    const daySlots = slotsByDay.get(day) || [];
-                    const hasSlots = daySlots.length > 0;
-                    return (
-                      <div
-                        key={day}
-                        className={`doctor-day-row ${hasSlots ? 'has-slots' : 'is-off'}`}
-                      >
-                        <div className="doctor-day-name">{day}</div>
-                        <div className="doctor-day-slots">
-                          {hasSlots ? (
-                            daySlots.map((s) => (
-                              <span key={s.id} className="doctor-slot-pill">
-                                <Clock size={11} style={{ color: '#16a34a' }} />
-                                <span>
-                                  {s.start_time} - {s.end_time}
-                                </span>
-                                {s.branch_name && (
-                                  <span className="doctor-slot-branch">({s.branch_name})</span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteSlot(s.id, day)}
-                                  disabled={deletingSlotId === s.id}
-                                  className="doctor-slot-delete-btn"
-                                  title="Delete this slot"
-                                  aria-label={`Delete ${day} slot ${s.start_time} - ${s.end_time}`}
-                                >
-                                  {deletingSlotId === s.id ? (
-                                    <Loader2 size={10} className="animate-spin" />
-                                  ) : (
-                                    <X size={10} />
-                                  )}
-                                </button>
-                              </span>
-                            ))
-                          ) : (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span className="doctor-day-off">Day Off</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNewSlotDay(day);
-                                  setShowAddSlot(true);
-                                  setSlotError(null);
-                                }}
-                                className="doctor-day-add-slot-btn"
-                                aria-label={`Add slot for ${day}`}
-                              >
-                                + Add
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                );
+              })}
             </div>
-          </div>
+          )}
+        </section>
+        </div>
 
-          {/* ══════════════════════════════════════════════════════════════════
-              CARD 2: Hospital & Clinic Assignment
-              ══════════════════════════════════════════════════════════════════ */}
-          <div className="doctor-view-card">
-            <div className="doctor-view-header">
-              <div className="doctor-view-badge" style={{ background: '#fef3c7', borderColor: '#fde68a', color: '#b45309' }}>
-                <Building2 size={16} />
-              </div>
+        {/* ── Hospital & Clinic Assignment, Media & External Channels ── */}
+        <div className="dpd-bottom">
+          <section className="dpd-hospital" aria-label="Hospital & Clinic Assignment">
+            <div className="dpd-place-head">
+              <span className="dpd-place-badge">
+                <Hospital size={18} />
+              </span>
               <div>
-                <div className="doctor-view-title">Hospital & Clinic Assignment</div>
-                <div className="doctor-view-subtitle">Physical consultation base and branch linkage</div>
+                <h2 className="dpd-h3">Hospital & Clinic Assignment</h2>
+                <p className="dpd-lead">Physical consultation base and branch linkage</p>
               </div>
             </div>
-
-            <div className="doctor-grid-2col">
-              <div className="doctor-info-field">
-                <div className="doctor-info-label">Affiliated Hospital / Practice</div>
-                <div className="doctor-info-value" style={{ fontWeight: 650, color: '#0f172a' }}>
-                  {doctor.hospital_name || doctor.clinic_address || 'Dr. Narendran Care Center'}
+            <dl className="dpd-places">
+              <div className="dpd-place">
+                <span className="dpd-place-icon">
+                  <Hospital size={16} />
+                </span>
+                <div className="dpd-place-body">
+                  <dt className="dpd-fact-label">Affiliated Hospital / Practice</dt>
+                  <dd className="dpd-place-value">
+                    {doctor.hospital_name || doctor.clinic_address || 'Dr. Narendran Care Center'}
+                  </dd>
                 </div>
               </div>
-
-              <div className="doctor-info-field">
-                <div className="doctor-info-label">Assigned Branch / Clinic</div>
-                <div className="doctor-info-value">
-                  {doctor.branch_name || 'Main Medical Campus'}
+              <div className="dpd-place">
+                <span className="dpd-place-icon">
+                  <GitBranch size={16} />
+                </span>
+                <div className="dpd-place-body">
+                  <dt className="dpd-fact-label">Assigned Branch / Clinic</dt>
+                  <dd className="dpd-place-value">{doctor.branch_name || 'Main Medical Campus'}</dd>
                 </div>
               </div>
-
-              <div className="doctor-info-field" style={{ gridColumn: '1 / -1' }}>
-                <div className="doctor-info-label">Physical Practice Address</div>
-                <div className="doctor-info-value doctor-address-box">
-                  <MapPin size={14} style={{ color: '#ef4444', flexShrink: 0, marginTop: 2 }} />
-                  <span>
-                    {[
-                      doctor.address_line_1,
-                      doctor.address_line_2,
-                      doctor.city,
-                      doctor.state,
-                      doctor.pincode,
-                    ]
-                      .filter(Boolean)
-                      .join(', ') ||
-                      doctor.clinic_address ||
-                      'Main Health Complex, Anna Nagar, Chennai'}
-                  </span>
+              <div className="dpd-place dpd-place-address">
+                <span className="dpd-place-icon">
+                  <MapPin size={16} />
+                </span>
+                <div className="dpd-place-body">
+                  <dt className="dpd-fact-label">Physical Practice Address</dt>
+                  <dd className="dpd-place-value">
+                    <span>{addressText}</span>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="dpd-place-map"
+                    >
+                      <MapPinned size={12} />
+                      <span>View on map</span>
+                    </a>
+                  </dd>
                 </div>
               </div>
-            </div>
-          </div>
+            </dl>
+          </section>
 
-          {/* ══════════════════════════════════════════════════════════════════
-              CARD 3: Media & External Channels
-              ══════════════════════════════════════════════════════════════════ */}
           {doctor.podcast_url ? (
-            <div className="doctor-view-card">
-              <div className="doctor-view-header">
-                <div className="doctor-view-badge" style={{ background: '#ffe4e6', borderColor: '#fecdd3', color: '#e11d48' }}>
-                  <Video size={16} />
-                </div>
-                <div>
-                  <div className="doctor-view-title">Media & External Channels</div>
-                  <div className="doctor-view-subtitle">Clinical discussions, podcasts, and video links</div>
-                </div>
+            <section className="dpd-media" aria-label="Media & External Channels">
+              <h2 className="dpd-h3">Media & External Channels</h2>
+              <p className="dpd-lead">Clinical discussions, podcasts, and video links</p>
+              <div className="dpd-fact-label" style={{ marginTop: 8 }}>
+                Podcast / Video URL
               </div>
-
-              <div className="doctor-grid-1col">
-                <div className="doctor-info-field">
-                  <div className="doctor-info-label">Podcast / Video URL</div>
-                  <div className="doctor-info-value" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <a
-                      href={doctor.podcast_url || undefined}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="doctor-card-link"
-                      style={{ fontSize: 13 }}
-                    >
-                      {doctor.podcast_url}
-                    </a>
-                    <a
-                      href={doctor.podcast_url || undefined}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="doctor-card-secondary-btn"
-                      style={{ width: 'auto', padding: '0 12px', height: 28, fontSize: 11.5, flexShrink: 0 }}
-                    >
-                      <span>Open</span>
-                      <ExternalLink size={12} />
-                    </a>
-                  </div>
-                </div>
+              <div className="dpd-media-row">
+                <span className="dpd-media-play">
+                  <Play size={15} fill="currentColor" />
+                </span>
+                <a
+                  href={doctor.podcast_url || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="dpd-media-link"
+                >
+                  {doctor.podcast_url}
+                </a>
+                <a
+                  href={doctor.podcast_url || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="dpd-media-open"
+                >
+                  <span>Open</span>
+                  <ExternalLink size={13} />
+                </a>
               </div>
-            </div>
+            </section>
           ) : null}
-        </main>
-      </div>
+        </div>
 
-      {/* ── CSS Styles Scoped to Doctor Profile Page ── */}
       <ProfilePageStyles />
+      <DoctorProfileStyles />
     </div>
   );
 }

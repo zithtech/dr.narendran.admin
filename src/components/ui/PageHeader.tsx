@@ -41,7 +41,8 @@ export function PageHeader({
   return (
     <header
       className={cx(
-        'flex w-full min-w-0 flex-col flex-wrap gap-3 py-1 md:flex-row md:items-start md:justify-between md:gap-x-6',
+        // ui-busy-keep: the title and Refresh stay readable while the page shows its skeleton.
+        'ui-busy-keep flex w-full min-w-0 flex-col flex-wrap gap-3 py-1 md:flex-row md:items-start md:justify-between md:gap-x-6',
         className,
       )}
     >

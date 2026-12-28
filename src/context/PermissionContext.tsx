@@ -13,6 +13,7 @@ import { Navigate, useNavigate } from 'react-router';
 import {
   buildPatientNavCategories,
   NAVIGATION_CATEGORIES,
+  navPages,
 } from '../components/navigation/navigationConfig';
 import { chatSocket } from '../features/chat/services/chatSocket';
 import { ACCESS_CHANGED_EVENT, PERMISSION_DENIED_EVENT } from '../lib/permissionEvents';
@@ -642,7 +643,9 @@ export function useFirstAccessibleModule() {
     const categories = isPatientRole(roleName)
       ? buildPatientNavCategories({ showAvailabilityPage: explicitSlugs.includes('AVAILABILITY') })
       : NAVIGATION_CATEGORIES;
-    const allowed = categories.flatMap((c) => c.modules).filter((item) => canView(item.slug));
+    const allowed = categories
+      .flatMap((c) => navPages(c.modules))
+      .filter((item) => canView(item.slug));
     return allowed.find((item) => !item.hiddenFromMenu) ?? allowed[0];
   }, [canView, explicitSlugs, roleName]);
 }
@@ -801,20 +804,19 @@ export function HomeRoute({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The signed-in user's own attendance. Same rule as the attendance API: the
- * Doctor Attendance or Attendance & Shifts module, Read to see it, Create to punch.
+ * The signed-in user's own attendance, for any role. Same rule as the attendance
+ * API (attendance.routes.ts): Attendance & Shifts in Roles & Permissions, Read to
+ * see it, Create to clock in, take breaks, clock out and send requests. Doctor
+ * Attendance is no longer in the role editor, but roles saved before that still hold
+ * it: it opens a user's own attendance while the role has nothing on ATTENDANCE.
  */
 export function useOwnAttendanceAccess() {
   const { canWithFallback } = usePermission();
   return {
-    canViewAttendance: canWithFallback('DOCTOR_ATTENDANCE', 'can_read', OWN_ATTENDANCE_FALLBACK),
-    canPunch: canWithFallback('DOCTOR_ATTENDANCE', 'can_create', OWN_ATTENDANCE_FALLBACK),
+    canViewAttendance: canWithFallback('ATTENDANCE', 'can_read', OWN_ATTENDANCE_FALLBACK),
+    canPunch: canWithFallback('ATTENDANCE', 'can_create', OWN_ATTENDANCE_FALLBACK),
   };
 }
 
-/**
- * As in the backend's attendance.routes.ts: an all-off Doctor Attendance row does
- * not close it (no respectDenial), since older role saves wrote one for every
- * module nobody ticked.
- */
-const OWN_ATTENDANCE_FALLBACK = ['ATTENDANCE'];
+/** For a user's own attendance only, never for the Attendance & Shifts admin page. */
+export const OWN_ATTENDANCE_FALLBACK = ['DOCTOR_ATTENDANCE'];

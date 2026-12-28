@@ -162,4 +162,50 @@ describe('useTableViewPrefs', () => {
     await settle();
     expect(api.get).not.toHaveBeenCalled();
   });
+
+  describe('on a client portal page', () => {
+    // The Web App login of this browser is still stored (user-1); it must not be used.
+    afterEach(() => window.history.pushState({}, '', '/'));
+
+    it.each([
+      [
+        'lab client',
+        '/client/reports',
+        'labClientUser',
+        JSON.stringify({ id: 'lab-7' }),
+        'lab:lab-7',
+      ],
+      [
+        'partner',
+        '/portal/patients',
+        'clientPortalUser',
+        'partner@example.com',
+        'partner:partner@example.com',
+      ],
+    ])(
+      'keeps the %s portal choices in this browser and never calls the server',
+      async (_name, path, userKey, user, owner) => {
+        window.history.pushState({}, '', path);
+        localStorage.setItem(userKey, user);
+        const { result, unmount } = open();
+        await settle();
+        act(() => result.current[1](compact));
+        await settle(1000);
+        unmount();
+        await settle();
+        // The lab token is refused by /table-preferences ("Invalid authentication token").
+        expect(api.get).not.toHaveBeenCalled();
+        expect(api.put).not.toHaveBeenCalled();
+        expect(api.delete).not.toHaveBeenCalled();
+        const portalKey = `dataview:${owner}:EXISTING_PATIENTS`;
+        expect(JSON.parse(localStorage.getItem(portalKey) ?? 'null')).toEqual({
+          ...compact,
+          unsaved: false,
+        });
+        // Not mixed with the Web App user's copy, and back the next time.
+        expect(stored()).toBeNull();
+        expect(open().result.current[0]).toEqual(compact);
+      },
+    );
+  });
 });

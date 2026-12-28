@@ -1,5 +1,5 @@
-import { ConfigProvider } from 'antd';
-import { CalendarDays, ClipboardList, History } from 'lucide-react';
+import { App, ConfigProvider } from 'antd';
+import { BedDouble, CalendarDays, ClipboardList, History } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { type ExistingPatientListingItem, existingPatientsApi } from '../api/existingPatientsApi';
@@ -17,7 +17,9 @@ import { addedFacet, bloodFacet, genderFacet, statusFacet } from '../components/
 import { StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useExistingPatients } from '../hooks/useExistingPatients';
+import BedBookingModal from '../features/wards/components/BedBookingModal';
+import { RowAction } from '../features/wards/components/WardUi';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { ageFrom, formatDate, formatPatientDisplayName } from '../lib/format';
 import { existingPatientStats } from './patientStats';
 
@@ -58,15 +60,22 @@ interface OpenRecord {
 
 export default function ExistingPatientsPage() {
   const { canCreate, canUpdate, canDelete } = usePermission();
-  const resource = useExistingPatients();
+  const resource = usePagedResource<ExistingPatientListingItem>(
+    'patients/existing',
+    'existing patients',
+  );
   const [isAddOpen, setIsAddOpen] = useState(false);
   // Kept while the drawer closes; `isRecordOpen` is what shows it.
   const [record, setRecord] = useState<OpenRecord | null>(null);
   const [isRecordOpen, setIsRecordOpen] = useState(false);
+  const { message } = App.useApp();
+  // Bed Booking, as in All Patients: the Admission wizard, with this patient chosen.
+  const [bookingFor, setBookingFor] = useState<ExistingPatientListingItem | null>(null);
+  const mayBookBed = canCreate('BED_BOOKINGS');
 
   const stats = useMemo(
-    () => existingPatientStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => existingPatientStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
 
   const openRecord = (
@@ -189,9 +198,6 @@ export default function ExistingPatientsPage() {
         nounPlural="existing patients"
         resource={resource}
         searchPlaceholder="Search name, phone, doctor…"
-        searchFields={(p) => [p.name, p.patient_id, p.phone, p.email]}
-        onSearchChange={resource.setSearch}
-        searchMatchIds={resource.searchMatchIds}
         facets={FACETS}
         dateOf={(p) => p.created_at}
         dateLabel="Registered"
@@ -201,6 +207,22 @@ export default function ExistingPatientsPage() {
         onEdit={(p) => openRecord(p, 'edit')}
         onDelete={(p) => existingPatientsApi.delete(p.id)}
         nameOf={(p) => formatPatientDisplayName(p.name, p.patient_id)}
+        {...(mayBookBed
+          ? {
+              keepDefaultActions: true,
+              rowActions: (p: ExistingPatientListingItem) =>
+                // Only active patients can be admitted.
+                p.status === 'ACTIVE' ? (
+                  <RowAction
+                    label={`Book bed for ${p.name}`}
+                    title="Book Bed"
+                    icon={BedDouble}
+                    tone="green"
+                    onClick={() => setBookingFor(p)}
+                  />
+                ) : null,
+            }
+          : {})}
         onRowClick={(p) => openRecord(p)}
         activeId={isRecordOpen && record ? record.id : null}
         enableDesktopCardView
@@ -227,6 +249,23 @@ export default function ExistingPatientsPage() {
           />
         )}
       />
+
+      {bookingFor && (
+        <BedBookingModal
+          booking={null}
+          patient={{
+            id: bookingFor.id,
+            name: bookingFor.name,
+            hospitalId: bookingFor.hospital_id ?? '',
+            branchId: bookingFor.branch_id ?? null,
+          }}
+          onClose={() => setBookingFor(null)}
+          onSaved={(text) => {
+            void message.success(`${text}: ${bookingFor.name}`);
+            setBookingFor(null);
+          }}
+        />
+      )}
 
       <ConfigProvider theme={TEAL_THEME}>
         <AddExistingPatientDrawer

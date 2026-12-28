@@ -1,25 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
 import { appointmentStats } from '../pages/appointmentStats';
-import type { AppointmentStatus } from '../types/appointment';
-
-const at = (scheduledStart: string, status: AppointmentStatus) => ({ scheduledStart, status });
+import { figures } from './paged';
 
 describe('appointmentStats', () => {
-  it('counts by the clinic day, and separates upcoming from appointments nobody closed', () => {
-    // 12:30 in the clinic (UTC+5:30) on 10 December.
-    const now = new Date('2026-12-10T07:00:00Z');
+  it('shows the figures of the whole list', () => {
     const stats = appointmentStats(
-      [
-        at('2026-12-10T04:00:00Z', 'completed'), // today, done
-        at('2026-12-09T20:00:00Z', 'scheduled'), // 01:30 today in the clinic, passed and open
-        at('2026-12-10T10:00:00Z', 'confirmed'), // today, ahead
-        at('2026-12-10T11:00:00Z', 'cancelled'), // today, but cancelled
-        at('2026-12-14T04:00:00Z', 'rescheduled'), // within 7 days
-        at('2027-01-20T04:00:00Z', 'scheduled'), // later
-        at('2026-11-02T04:00:00Z', 'no_show'),
-      ],
-      now,
+      figures(
+        7,
+        { status: { completed: 1, cancelled: 1, no_show: 1, scheduled: 4 } },
+        {
+          thisMonth: 5,
+          today: 3,
+          todayAhead: 1,
+          upcoming: 3,
+          nextWeek: 2,
+          completedThisMonth: 1,
+          overdue: 1,
+        },
+      ),
     );
     expect(Object.fromEntries(stats.map((s) => [s.id, [s.value, s.note]]))).toEqual({
       total: [7, '5 this month'],

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LabServices from '../pages/LabServices';
 import api from '../utils/api';
+import { withPaging } from './paged';
 import { renderWithProviders } from './renderWithProviders';
 
 vi.mock('../utils/api', () => {
@@ -59,7 +60,9 @@ const mockLabServices = [
 describe('Lab Services Search and Filter UI Responsiveness & Alignment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(api.get).mockResolvedValue({ data: mockLabServices });
+    vi.mocked(api.get).mockImplementation(
+      withPaging(() => Promise.resolve({ data: mockLabServices })),
+    );
   });
 
   it('renders search field with suitable responsive width classes and proper alignment', async () => {
@@ -100,7 +103,9 @@ describe('Lab Services Search and Filter UI Responsiveness & Alignment', () => {
 
     // Only Lipid Profile Screen should be visible
     expect(screen.getByText('Lipid Profile Screen')).toBeInTheDocument();
-    expect(screen.queryByText('Complete Blood Count (CBC)')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText('Complete Blood Count (CBC)')).not.toBeInTheDocument(),
+    );
 
     // Clear button appears and ⌘K is hidden
     const clearBtn = screen.getByTestId('clear-search-button');
@@ -110,7 +115,7 @@ describe('Lab Services Search and Filter UI Responsiveness & Alignment', () => {
     // Clicking clear resets search
     fireEvent.click(clearBtn);
     expect(searchInput).toHaveValue('');
-    expect(screen.getByText('Complete Blood Count (CBC)')).toBeInTheDocument();
+    expect(await screen.findByText('Complete Blood Count (CBC)')).toBeInTheDocument();
     expect(screen.getByText('⌘K')).toBeInTheDocument();
   });
 

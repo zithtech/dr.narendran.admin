@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { App } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type ExistingPatientListingItem, existingPatientsApi } from '../api/existingPatientsApi';
+import type { ExistingPatientListingItem } from '../api/existingPatientsApi';
 import ExistingPatientsPage from '../pages/ExistingPatientsPage';
 import { existingPatientStats } from '../pages/patientStats';
+import api from '../utils/api';
+import { figures, withPaging } from './paged';
 
 vi.mock('../context/PermissionContext', () => ({
   usePermission: () => ({
@@ -57,22 +59,17 @@ function row(
 }
 
 const ROWS = Array.from({ length: 120 }, (_, i) => row(i));
+const FOUND = [{ ...row(7), visit_doctor: 'Dr. Menon' }];
 
 describe('ExistingPatientsPage', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.spyOn(existingPatientsApi, 'list').mockImplementation((params) => {
-      // "menon" stands for a doctor's name: only the API can find it.
-      const all = params?.search === 'menon' ? [row(7)] : params?.search ? [] : ROWS;
-      const page = params?.page ?? 1;
-      return Promise.resolve({
-        items: all.slice((page - 1) * 100, page * 100),
-        total: all.length,
-        page,
-        limit: 100,
-        totalPages: Math.ceil(all.length / 100) || 1,
-      });
-    });
+    vi.spyOn(api, 'get').mockImplementation(
+      withPaging((_url, config) =>
+        // "menon" stands for a doctor's name: only the API can find it.
+        Promise.resolve({ data: config?.params?.search === 'menon' ? FOUND : ROWS }),
+      ),
+    );
     render(
       <App>
         <ExistingPatientsPage />
@@ -80,7 +77,7 @@ describe('ExistingPatientsPage', () => {
     );
   });
 
-  it('loads every page of the list', async () => {
+  it('shows one page of the whole list', async () => {
     await screen.findByRole('button', { name: 'Person 0' });
     expect(document.body).toHaveTextContent('of 120 existing patients');
   });
@@ -100,7 +97,10 @@ describe('ExistingPatientsPage', () => {
       target: { value: 'menon' },
     });
     expect(await screen.findByRole('button', { name: 'Person 7' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Person 0' })).not.toBeInTheDocument();
+    await waitFor(
+      () => expect(screen.queryByRole('button', { name: 'Person 0' })).not.toBeInTheDocument(),
+      { timeout: 4000 },
+    );
   });
 
   it('opens the record from the name and the editor from the edit button', async () => {
@@ -116,23 +116,17 @@ describe('ExistingPatientsPage', () => {
 
 describe('existingPatientStats', () => {
   const NOW = new Date(2026, 11, 15, 12);
-  const figures = (rows: ExistingPatientListingItem[]) =>
-    Object.fromEntries(existingPatientStats(rows, NOW).map((s) => [s.id, [s.value, s.note]]));
+  const values = (...list: Parameters<typeof figures>) =>
+    Object.fromEntries(
+      existingPatientStats(figures(...list), NOW).map((s) => [s.id, [s.value, s.note]]),
+    );
 
   it('counts patients, visits and missing details', () => {
-    const result = figures([
-      row(1, {
-        created_at: '2026-12-10T10:00:00Z',
-        last_visit_date: '2026-12-01',
-        total_previous_visits: 4,
-        phone: '9876543210',
-        email: 'a@example.com',
-        date_of_birth: '1990-01-01',
-        blood_group: 'O+',
-      }),
-      row(2, { created_at: '2026-11-10T10:00:00Z', last_visit_date: '2025-12-05' }),
-      row(3, { status: 'INACTIVE', total_previous_visits: 0, last_visit_date: null }),
-    ]);
+    const result = values(
+      3,
+      { status: { ACTIVE: 2, INACTIVE: 1 }, added: { '2026-12': 1, '2026-11': 1, '2026-01': 1 } },
+      { visits: 5, withoutVisits: 1, visitedThisMonth: 1, incomplete: 2 },
+    );
     expect(result).toMatchObject({
       total: [3, '1 without a visit'],
       active: [2, '1 inactive'],
@@ -144,6 +138,6 @@ describe('existingPatientStats', () => {
   });
 
   it('copes with an empty list', () => {
-    expect(figures([]).visits).toEqual([0, '0 per patient']);
+    expect(values(0).visits).toEqual([0, '0 per patient']);
   });
 });

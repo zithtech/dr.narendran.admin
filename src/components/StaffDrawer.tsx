@@ -1,37 +1,33 @@
 import { App } from 'antd';
-import {
-  AlertCircle,
-  Building2,
-  Calendar,
-  Download,
-  ExternalLink,
-  FileText,
-  Loader2,
-  Pencil,
-  Power,
-  Trash2,
-  Upload,
-  User,
-} from 'lucide-react';
+import { AlertCircle, Download, ExternalLink, Loader2, Trash2, Upload } from 'lucide-react';
 import React, { useState } from 'react';
 
+import { usePermission } from '../context/PermissionContext';
+import { formatDate, titleCase } from '../lib/format';
+import type { Resolution } from '../pages/shifts/shiftTypes';
+import { ResolutionChip } from '../pages/shifts/shiftUi';
 import {
-  DEFAULT_WORK_DAYS,
   formatWorkDays,
-  WORK_DAY_OPTIONS,
   type StaffDocument,
   type StaffMember,
   type StaffStatus,
 } from '../types/staff';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
-import { usePermission } from '../context/PermissionContext';
-import type { Resolution } from '../pages/shifts/shiftTypes';
-import { ResolutionChip } from '../pages/shifts/shiftUi';
-import { Drawer } from './ui/Drawer';
-import { Modal } from './ui/Modal';
-import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
 import { getUploadSizeError } from '../utils/uploadLimits';
+import { CopyableCode } from './ui/CopyableCode';
+import { Modal } from './ui/Modal';
+import { StatusDot } from './ui/primitives';
+import {
+  activeStatus,
+  addressRow,
+  emailRow,
+  phoneRow,
+  ProfileDrawer,
+  type ProfileRowData,
+  ProfileSection,
+} from './ui/ProfileDrawer';
+import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
 
 const DRAWER_DOC_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: 'ID_PROOF', label: 'ID Proof', badge: 'ID' },
@@ -241,602 +237,159 @@ export default function StaffDrawer({
     }
   };
 
-  const hero = (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'space-between',
-        width: '100%',
-        flexWrap: 'wrap',
-        gap: 12,
-      }}
-    >
-      <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-        <div
-          style={{
-            width: 50,
-            height: 50,
-            borderRadius: '50%',
-            background: 'var(--color-blue-600)',
-            color: '#ffffff',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 700,
-            fontSize: 17,
-            boxShadow: '0 1px 3px rgba(15, 118, 110, 0.24)',
-            border: '2px solid #ffffff',
-            flexShrink: 0,
+  const days = staff.workDays ?? staff.work_days;
+  const documents = staff.documents ?? [];
+
+  const documentRow = (doc: StaffDocument): ProfileRowData => ({
+    label: titleCase(doc.documentType.replace(/_/g, ' ')),
+    value: doc.name,
+    sub: [formatBytes(doc.fileSize), doc.uploadedAt && formatDate(doc.uploadedAt)]
+      .filter(Boolean)
+      .join(' · '),
+    extra: (
+      <span className="flex shrink-0 items-center gap-1.5">
+        <a
+          href={doc.fileUrl || `/api/staff/${staff.id}/documents/${doc.id}/view`}
+          target="_blank"
+          rel="noreferrer"
+          className="ui-icon-btn"
+          title="View / Open Document"
+          aria-label={`Open ${doc.name}`}
+          onClick={(e) => {
+            e.preventDefault();
+            void handleViewDocument(doc);
           }}
         >
-          {staff.name.slice(0, 2).toUpperCase()}
-        </div>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h2
-              style={{
-                margin: 0,
-                fontSize: 18,
-                fontWeight: 700,
-                color: '#0f172a',
-                letterSpacing: '-0.01em',
-              }}
-            >
-              {staff.name}
-            </h2>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: 'var(--color-blue-700)',
-                background: 'var(--color-blue-50)',
-                border: '1px solid var(--color-blue-200)',
-                padding: '2px 8px',
-                borderRadius: 6,
-              }}
-            >
-              {staff.staffCode}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 5, flexWrap: 'wrap' }}>
-            <span
-              style={{
-                fontSize: 11.5,
-                fontWeight: 650,
-                color: 'var(--color-blue-700)',
-                background: 'var(--color-blue-50)',
-                border: '1px solid var(--color-blue-100)',
-                padding: '2px 9px',
-                borderRadius: 6,
-              }}
-            >
-              {staff.role}
-            </span>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 11.5,
-                fontWeight: 600,
-                padding: '2px 8px',
-                borderRadius: 6,
-                background: isActive ? '#f0fdf4' : '#f8fafc',
-                border: isActive ? '1px solid #dcfce7' : '1px solid #e2e8f0',
-                color: isActive ? '#15803d' : '#64748b',
-              }}
-            >
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: '50%',
-                  background: isActive ? '#22c55e' : '#94a3b8',
-                }}
-              />
-              {isActive ? 'Active Profile' : 'Inactive'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {isUpdatable && (
+          {viewingDocId === doc.id ? (
+            <Loader2 size={14} className="is-spinning" />
+          ) : (
+            <ExternalLink size={14} />
+          )}
+        </a>
+        <a
+          href={`/api/staff/${staff.id}/documents/${doc.id}/download`}
+          download={doc.fileName || `${doc.name}.pdf`}
+          className="ui-icon-btn"
+          title="Download Document"
+          aria-label={`Download ${doc.name}`}
+          onClick={(e) => {
+            e.preventDefault();
+            void handleDownloadDocument(doc);
+          }}
+        >
+          {downloadingDocId === doc.id ? (
+            <Loader2 size={14} className="is-spinning" />
+          ) : (
+            <Download size={14} />
+          )}
+        </a>
+        {isDeletable && (
           <button
             type="button"
-            className="ui-btn ui-btn-neutral"
-            onClick={() => onEdit(staff)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12.5,
-              height: 32,
-              padding: '0 11px',
-              color: 'var(--color-blue-700)',
-              borderColor: 'var(--color-blue-200)',
-              background: 'var(--color-blue-50)',
-            }}
+            className="ui-icon-btn ui-icon-btn-danger"
+            title="Delete Document"
+            aria-label={`Delete ${doc.name}`}
+            disabled={isDeletingDocId === doc.id}
+            onClick={() => handleDeleteDocument(doc.id, doc.name)}
           >
-            <Pencil size={13.5} />
-            <span>Edit</span>
-          </button>
-        )}
-
-        {isUpdatable && (
-          <button
-            type="button"
-            className="ui-btn ui-btn-neutral"
-            onClick={handleToggleStatus}
-            disabled={isUpdatingStatus}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12.5,
-              height: 32,
-              padding: '0 11px',
-              color: isActive ? '#991b1b' : '#166534',
-              border: '1px solid #e2e8f0',
-              background: '#ffffff',
-            }}
-          >
-            {isUpdatingStatus ? (
-              <Loader2 size={13.5} className="is-spinning" />
+            {isDeletingDocId === doc.id ? (
+              <Loader2 size={14} className="is-spinning" />
             ) : (
-              <Power size={13.5} />
+              <Trash2 size={14} />
             )}
-            <span>{isActive ? 'Deactivate' : 'Activate'}</span>
           </button>
         )}
-
-        {onDelete && isDeletable && (
-          <button
-            type="button"
-            className="ui-btn ui-btn-neutral"
-            onClick={() => onDelete(staff)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12.5,
-              height: 32,
-              padding: '0 11px',
-              color: '#dc2626',
-              border: '1px solid #fee2e2',
-              background: '#fef2f2',
-            }}
-            title="Delete Staff Profile"
-          >
-            <Trash2 size={13.5} />
-            <span>Delete</span>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-
-  const stats = [
-    {
-      label: 'Staff Role',
-      value: (
-        <span style={{ fontWeight: 700, color: 'var(--color-blue-700)', fontSize: 13 }}>
-          {staff.role}
-        </span>
-      ),
-    },
-    ...(todayShift ? [{ label: "Today's Shift", value: <ResolutionChip r={todayShift} /> }] : []),
-    {
-      label: 'Joining Date',
-      value: (
-        <span
-          style={{
-            fontWeight: 600,
-            color: '#334155',
-            fontSize: 13,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-          }}
-        >
-          <Calendar size={13} style={{ color: 'var(--color-blue-600)', flexShrink: 0 }} />
-          <span>{staff.joiningDate}</span>
-        </span>
-      ),
-    },
-  ];
-
-  const footer = (
-    <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%', gap: 10 }}>
-      <button
-        type="button"
-        className="ui-btn ui-btn-neutral"
-        onClick={onClose}
-        style={{ fontSize: 12.5, height: 35, padding: '0 14px' }}
-      >
-        Close
-      </button>
-      {isUpdatable && (
-        <button
-          type="button"
-          className="ui-btn"
-          onClick={() => onEdit(staff)}
-          style={{
-            fontSize: 12.5,
-            background: 'var(--color-blue-600)',
-            color: '#ffffff',
-            border: 'none',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            borderRadius: 8,
-            padding: '0 16px',
-            height: 35,
-            cursor: 'pointer',
-            fontWeight: 600,
-            boxShadow: '0 1px 3px rgba(15, 118, 110, 0.24)',
-          }}
-        >
-          <Pencil size={14} />
-          <span>Edit Staff Details</span>
-        </button>
-      )}
-    </div>
-  );
+      </span>
+    ),
+  });
 
   return (
     <>
-      <Drawer
-        open={Boolean(staff)}
+      <ProfileDrawer
+        open
         onClose={onClose}
-        label="Staff Member Profile"
-        hero={hero}
-        stats={stats}
-        footer={footer}
-        size="lg"
-        className="staff-view-drawer ui-theme-teal has-soft-hero"
-        width="min(740px, 100vw)"
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Hospital & Branch Placement */}
-          <div className="staff-view-card">
-            <div className="staff-view-header">
-              <div className="staff-view-badge">
-                <Building2 size={15} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
-              </div>
-              <div>
-                <div className="staff-view-title">Hospital & Branch Assignment</div>
-                <div className="staff-view-subtitle">Operational location, branch unit, and work days</div>
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
-              <div className="staff-view-item">
-                <span className="staff-view-label">Assigned Hospital</span>
-                <span className="staff-view-val" style={{ fontWeight: 600 }}>
-                  {staff.hospitalName || 'Main Hospital System'}
-                </span>
-              </div>
-
-              <div className="staff-view-item">
-                <span className="staff-view-label">Hospital Branch</span>
-                <span className="staff-view-val" style={{ fontWeight: 600 }}>
-                  {staff.branchName || 'Central Campus'}
-                </span>
-              </div>
-
-              <div className="staff-view-item">
-                <span className="staff-view-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Calendar size={11.5} style={{ color: 'var(--color-blue-600)' }} />
-                  <span>Work Days</span>
-                </span>
-                <span className="staff-view-val" style={{ fontWeight: 600, color: '#0f172a' }}>
-                  {formatWorkDays(staff.workDays || staff.work_days)}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 3.5, flexWrap: 'wrap', marginTop: 4 }}>
-                  {WORK_DAY_OPTIONS.map((day) => {
-                    const rawDays = staff.workDays || staff.work_days;
-                    const daysList: string[] = Array.isArray(rawDays)
-                      ? rawDays
-                      : typeof rawDays === 'string'
-                        ? rawDays.split(',').map((s) => s.trim()).filter(Boolean)
-                        : DEFAULT_WORK_DAYS;
-                    const isWorking = daysList.includes(day.id);
-                    return (
-                      <span
-                        key={day.id}
-                        style={{
-                          fontSize: 10,
-                          fontWeight: isWorking ? 700 : 500,
-                          padding: '1px 5px',
-                          borderRadius: 4,
-                          background: isWorking ? 'var(--color-blue-50)' : '#f8fafc',
-                          border: isWorking ? '1px solid var(--color-blue-200)' : '1px solid #e2e8f0',
-                          color: isWorking ? 'var(--color-blue-700)' : '#94a3b8',
-                        }}
-                      >
-                        {day.label}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="staff-view-item">
-                <span className="staff-view-label">Date of Joining</span>
-                <span className="staff-view-val" style={{ fontWeight: 600 }}>
-                  {staff.joiningDate}
-                </span>
-              </div>
-            </div>
-          </div>
-
-        {/* Contact Information */}
-        <div className="staff-view-card">
-          <div className="staff-view-header">
-            <div className="staff-view-badge">
-              <User size={15} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
-            </div>
-            <div>
-              <div className="staff-view-title">Contact Information</div>
-              <div className="staff-view-subtitle">Direct communication channels and physical address</div>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-            <div className="staff-view-item">
-              <span className="staff-view-label">Phone Number</span>
-              <a
-                href={`tel:${staff.phone}`}
-                className="staff-view-val"
-                style={{ fontWeight: 600, color: 'var(--color-blue-600)', textDecoration: 'none' }}
+        label="Staff member details"
+        profile={{
+          name: staff.name,
+          sub: staff.staffCode,
+          status: activeStatus(isActive),
+        }}
+        footer={
+          <>
+            {onDelete && isDeletable && (
+              <button
+                type="button"
+                className="ui-btn ui-btn-danger"
+                onClick={() => onDelete(staff)}
               >
-                {staff.phone}
-              </a>
-            </div>
-
-            <div className="staff-view-item">
-              <span className="staff-view-label">Email Address</span>
-              {staff.email ? (
-                <a
-                  href={`mailto:${staff.email}`}
-                  className="staff-view-val"
-                  style={{ color: 'var(--color-blue-600)', textDecoration: 'none', fontWeight: 500 }}
-                >
-                  {staff.email}
-                </a>
-              ) : (
-                <span className="staff-view-val" style={{ color: '#94a3b8' }}>
-                  Not provided
-                </span>
-              )}
-            </div>
-
-            {(staff.address_line_1 || staff.address) && (
-              <div className="staff-view-item" style={{ gridColumn: '1 / -1' }}>
-                <span className="staff-view-label">Residential Address</span>
-                <span className="staff-view-val" style={{ lineHeight: 1.5 }}>
-                  {staff.address_line_1 ? (
-                    <div>
-                      <div>{[staff.address_line_1, staff.address_line_2].filter(Boolean).join(', ')}</div>
-                      {Boolean(staff.city || staff.state || staff.pincode) && (
-                        <div style={{ color: '#64748b', fontSize: 12, marginTop: 2 }}>
-                          {[staff.city, staff.state, staff.pincode].filter(Boolean).join(', ')}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    staff.address
-                  )}
-                </span>
-              </div>
+                Delete
+              </button>
             )}
-          </div>
-        </div>
-
-        {/* Staff Documents (Stored in R2 / S3) */}
-        <div className="staff-view-card">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingBottom: 8,
-              borderBottom: '1px solid #f1f5f9',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-              <div className="staff-view-badge">
-                <FileText size={15} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
-              </div>
-              <div>
-                <div className="staff-view-title">Staff Documents & Certifications</div>
-                <div className="staff-view-subtitle">Verified attachments stored</div>
-              </div>
-            </div>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: 'var(--color-blue-700)',
-                background: 'var(--color-blue-50)',
-                border: '1px solid var(--color-blue-200)',
-                padding: '2px 8px',
-                borderRadius: 9999,
-              }}
-            >
-              {staff.documents?.length || 0} Files
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {/* List existing documents */}
-            {staff.documents && staff.documents.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {staff.documents.map((doc) => {
-                  const isDeleting = isDeletingDocId === doc.id;
-
-                  return (
-                    <div
-                      key={doc.id}
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: 9,
-                        border: '1px solid #e2e8f0',
-                        background: '#f8fafc',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, overflow: 'hidden' }}>
-                        <div
-                          style={{
-                            width: 32,
-                            height: 32,
-                            borderRadius: 6,
-                            background: 'var(--color-blue-50)',
-                            color: 'var(--color-blue-600)',
-                            border: '1px solid var(--color-blue-200)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            flexShrink: 0,
-                          }}
-                        >
-                          <FileText size={16} />
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div
-                            style={{
-                              fontSize: 13,
-                              fontWeight: 600,
-                              color: '#0f172a',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {doc.name}
-                          </div>
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              fontSize: 11,
-                              color: '#64748b',
-                              marginTop: 2,
-                            }}
-                          >
-                            <span style={{ textTransform: 'capitalize' }}>
-                              {doc.documentType.replace('_', ' ').toLowerCase()}
-                            </span>
-                            <span>·</span>
-                            <span>{formatBytes(doc.fileSize)}</span>
-                            {doc.uploadedAt && (
-                              <>
-                                <span>·</span>
-                                <span>{new Date(doc.uploadedAt).toLocaleDateString()}</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Document Actions */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                        <a
-                          href={doc.fileUrl || `/api/staff/${staff.id}/documents/${doc.id}/view`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ui-icon-btn"
-                          title="View / Open Document"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            void handleViewDocument(doc);
-                          }}
-                          style={{ width: 28, height: 28, color: 'var(--color-blue-700)', background: 'var(--color-blue-50)', borderColor: 'var(--color-blue-200)' }}
-                        >
-                          {viewingDocId === doc.id ? (
-                            <Loader2 size={13} className="is-spinning" />
-                          ) : (
-                            <ExternalLink size={13.5} />
-                          )}
-                        </a>
-
-                        <a
-                          href={`/api/staff/${staff.id}/documents/${doc.id}/download`}
-                          download={doc.fileName || `${doc.name}.pdf`}
-                          className="ui-icon-btn"
-                          title="Download Document"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            void handleDownloadDocument(doc);
-                          }}
-                          style={{ width: 28, height: 28, color: 'var(--color-blue-700)', background: 'var(--color-blue-50)', borderColor: 'var(--color-blue-200)' }}
-                        >
-                          {downloadingDocId === doc.id ? (
-                            <Loader2 size={13} className="is-spinning" />
-                          ) : (
-                            <Download size={13.5} />
-                          )}
-                        </a>
-
-                        {isDeletable && (
-                          <button
-                            type="button"
-                            className="ui-icon-btn ui-icon-btn-danger"
-                            title="Delete Document"
-                            disabled={isDeleting}
-                            onClick={() => handleDeleteDocument(doc.id, doc.name)}
-                            style={{ width: 28, height: 28 }}
-                          >
-                            {isDeleting ? <Loader2 size={13} className="is-spinning" /> : <Trash2 size={13} />}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
+            {isUpdatable && (
+              <button
+                type="button"
+                className="ui-btn ui-btn-neutral"
+                onClick={() => void handleToggleStatus()}
+                disabled={isUpdatingStatus}
+              >
+                {isActive ? 'Deactivate' : 'Activate'}
+              </button>
+            )}
+            <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
+              Close
+            </button>
+            {isUpdatable && (
+              <button type="button" className="ui-btn ui-btn-primary" onClick={() => onEdit(staff)}>
+                Edit Staff
+              </button>
+            )}
+          </>
+        }
+      >
+        <ProfileSection
+          title="Reach out"
+          rows={[phoneRow(staff.phone), emailRow(staff.email), addressRow(staff)]}
+        />
+        <ProfileSection
+          title="Work details"
+          rows={[
+            { label: 'Staff role', value: staff.role },
+            ...(todayShift
+              ? [{ label: "Today's shift", mark: 'Sh', value: <ResolutionChip r={todayShift} /> }]
+              : []),
+            {
+              label: 'Hospital & branch',
+              value: staff.hospitalName,
+              empty: 'No hospital',
+              sub: staff.branchName ?? 'No specific branch',
+            },
+            { label: 'Work days', value: formatWorkDays(days) },
+            { label: 'Joined on', value: staff.joiningDate && formatDate(staff.joiningDate) },
+            ...(staff.notes
+              ? [
+                  {
+                    label: 'Internal notes',
+                    value: <span className="profile-row-note">{staff.notes}</span>,
+                  },
+                ]
+              : []),
+          ]}
+        />
+        <ProfileSection title={`Documents (${documents.length})`} rows={documents.map(documentRow)}>
+          {documents.length === 0 && (
+            <p className="m-0 text-sm text-slate-500">No documents uploaded yet.</p>
+          )}
+        </ProfileSection>
+        {isUpdatable && (
+          <ProfileSection title="Upload a document">
+            <form onSubmit={handleUploadDocument} className="flex flex-col gap-3">
               <div
                 style={{
-                  padding: '16px',
-                  borderRadius: 8,
-                  background: '#f8fafc',
-                  border: '1px dashed #cbd5e1',
-                  textAlign: 'center',
-                  fontSize: 12.5,
-                  color: '#64748b',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: 10,
                 }}
               >
-                No documents uploaded yet for this staff member.
-              </div>
-            )}
-
-            {/* Upload New Document Form */}
-            {isUpdatable && (
-              <form
-                onSubmit={handleUploadDocument}
-              style={{
-                marginTop: 4,
-                padding: '14px',
-                borderRadius: 10,
-                background: '#f8fafc',
-                border: '1px solid var(--color-blue-200)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-              }}
-            >
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--color-blue-700)' }}>
-                Upload New Document
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                 <div>
                   <label
                     htmlFor="staff-drawer-doc-title"
@@ -851,7 +404,9 @@ export default function StaffDrawer({
                     }}
                   >
                     <span>Document Title</span>
-                    <span style={{ fontSize: 10, fontWeight: 400, color: '#94a3b8' }}>Letters & numbers</span>
+                    <span style={{ fontSize: 10, fontWeight: 400, color: '#94a3b8' }}>
+                      Letters & numbers
+                    </span>
                   </label>
                   <input
                     id="staff-drawer-doc-title"
@@ -915,7 +470,13 @@ export default function StaffDrawer({
                 <div>
                   <label
                     htmlFor="staff-drawer-doc-type"
-                    style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: '#475569',
+                      display: 'block',
+                      marginBottom: 4,
+                    }}
                   >
                     Category
                   </label>
@@ -936,7 +497,13 @@ export default function StaffDrawer({
               <div>
                 <label
                   htmlFor="staff-drawer-file-input"
-                  style={{ fontSize: 11.5, fontWeight: 600, color: '#475569', display: 'block', marginBottom: 4 }}
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: '#475569',
+                    display: 'block',
+                    marginBottom: 4,
+                  }}
                 >
                   File (PDF, PNG, JPG, DOCX)
                 </label>
@@ -990,126 +557,23 @@ export default function StaffDrawer({
                 </button>
               </div>
             </form>
-            )}
-          </div>
-        </div>
-
-        {/* Administrative Notes */}
-        {staff.notes && (
-          <div className="staff-view-card">
-            <div className="staff-view-header">
-              <div className="staff-view-badge">
-                <FileText size={15} style={{ color: 'var(--color-blue-600)', display: 'block', margin: 'auto' }} />
-              </div>
-              <div>
-                <div className="staff-view-title">Internal Administrative Remarks</div>
-                <div className="staff-view-subtitle">Staff management records and internal notes</div>
-              </div>
-            </div>
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                fontSize: 12.5,
-                color: '#334155',
-                lineHeight: 1.5,
-              }}
-            >
-              {staff.notes}
-            </div>
-          </div>
+          </ProfileSection>
         )}
-
-        {/* Metadata */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: 11,
-            color: '#94a3b8',
-            borderTop: '1px solid #e2e8f0',
-            paddingTop: 8,
-          }}
-        >
-          <span>Created: {new Date(staff.createdAt).toLocaleString()}</span>
-          <span>ID: {staff.id}</span>
-        </div>
-      </div>
+        <ProfileSection
+          title="Status & changes"
+          rows={[
+            { label: 'Status', value: <StatusDot active={isActive} /> },
+            { label: 'Added on', value: formatDate(staff.createdAt) },
+            {
+              label: 'Staff ID',
+              mark: 'Id',
+              value: <CopyableCode code={staff.id} label="staff ID" />,
+            },
+          ]}
+        />
+      </ProfileDrawer>
 
       <style>{`
-        .staff-view-drawer {
-          width: min(740px, 100vw) !important;
-          max-width: 740px !important;
-          box-shadow: -12px 0 36px rgba(15, 23, 42, 0.14) !important;
-        }
-        .staff-view-drawer .ui-drawer-stat-value {
-          white-space: normal !important;
-          overflow: visible !important;
-          text-overflow: clip !important;
-          font-size: 12.5px !important;
-          line-height: 1.4 !important;
-        }
-        .staff-view-card {
-          background: #ffffff;
-          border: 1px solid #e2e8f0;
-          border-radius: 12px;
-          padding: 16px 18px;
-          box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-          display: flex;
-          flex-direction: column;
-          gap: 14px;
-        }
-        .staff-view-header {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          padding-bottom: 10px;
-          border-bottom: 1px solid #f1f5f9;
-        }
-        .staff-view-badge {
-          width: 32px;
-          height: 32px;
-          border-radius: 8px;
-          background: var(--color-blue-50);
-          border: 1px solid var(--color-blue-100);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-          margin: 0;
-        }
-        .staff-view-title {
-          font-size: 13.5px;
-          font-weight: 700;
-          color: #0f172a;
-          line-height: 1.25;
-        }
-        .staff-view-subtitle {
-          font-size: 11.5px;
-          color: #64748b;
-          margin-top: 2px;
-        }
-        .staff-view-item {
-          display: flex;
-          flex-direction: column;
-          gap: 3px;
-          padding: 9px 12px;
-          background: #f8fafc;
-          border-radius: 8px;
-          border: 1px solid #f1f5f9;
-        }
-        .staff-view-label {
-          font-size: 11px;
-          color: #64748b;
-        }
-        .staff-view-val {
-          color: #0f172a;
-          font-size: 13px;
-          overflow-wrap: anywhere;
-        }
         .delete-doc-modal {
           max-width: 480px !important;
           border-radius: 14px !important;
@@ -1129,125 +593,123 @@ export default function StaffDrawer({
           border-top: 1px solid #f1f5f9;
         }
       `}</style>
-    </Drawer>
 
-    {/* Delete Document Confirmation Modal */}
-    <Modal
-      open={docToDelete !== null}
-      onClose={isDeletingDocId !== null ? () => undefined : () => setDocToDelete(null)}
-      size="sm"
-      className="delete-doc-modal"
-      title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {/* Delete Document Confirmation Modal */}
+      <Modal
+        open={docToDelete !== null}
+        onClose={isDeletingDocId !== null ? () => undefined : () => setDocToDelete(null)}
+        size="sm"
+        className="delete-doc-modal"
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 9,
+                background: '#fef2f2',
+                color: '#dc2626',
+                border: '1px solid #fee2e2',
+                display: 'grid',
+                placeItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Trash2 size={16} />
+            </div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Delete Document</div>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                Permanently remove staff credential document
+              </div>
+            </div>
+          </div>
+        }
+      >
+        <div
+          className="ui-modal-body"
+          style={{
+            padding: '22px 24px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+            background: '#ffffff',
+          }}
+        >
+          <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
+            Are you sure you want to permanently delete{' '}
+            <strong style={{ color: '#0f172a' }}>"{docToDelete?.name}"</strong>? This will remove
+            the file from storage and cannot be undone.
+          </div>
+
           <div
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: 9,
+              padding: '10px 14px',
+              borderRadius: 8,
               background: '#fef2f2',
-              color: '#dc2626',
               border: '1px solid #fee2e2',
-              display: 'grid',
-              placeItems: 'center',
-              flexShrink: 0,
+              fontSize: 12,
+              color: '#b91c1c',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
             }}
           >
-            <Trash2 size={16} />
+            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+            <span>This action cannot be undone.</span>
           </div>
-          <div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
-              Delete Document
-            </div>
-            <div style={{ fontSize: 11.5, color: '#64748b' }}>
-              Permanently remove staff credential document
-            </div>
-          </div>
-        </div>
-      }
-    >
-      <div
-        className="ui-modal-body"
-        style={{
-          padding: '22px 24px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-          background: '#ffffff',
-        }}
-      >
-        <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>
-          Are you sure you want to permanently delete{' '}
-          <strong style={{ color: '#0f172a' }}>"{docToDelete?.name}"</strong>? This will remove the file from storage and cannot be undone.
         </div>
 
         <div
+          className="ui-modal-foot"
           style={{
-            padding: '10px 14px',
-            borderRadius: 8,
-            background: '#fef2f2',
-            border: '1px solid #fee2e2',
-            fontSize: 12,
-            color: '#b91c1c',
+            padding: '14px 24px',
             display: 'flex',
             alignItems: 'center',
-            gap: 8,
+            justifyContent: 'flex-end',
+            gap: 10,
+            background: '#f8fafc',
+            borderTop: '1px solid #f1f5f9',
           }}
         >
-          <AlertCircle size={15} style={{ flexShrink: 0 }} />
-          <span>This action cannot be undone.</span>
+          <button
+            type="button"
+            className="ui-btn ui-btn-neutral"
+            onClick={() => setDocToDelete(null)}
+            disabled={isDeletingDocId !== null}
+            style={{ height: 36, padding: '0 16px', fontSize: 12.5 }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn-danger"
+            disabled={isDeletingDocId !== null}
+            onClick={handleConfirmDeleteDocument}
+            style={{
+              height: 36,
+              padding: '0 16px',
+              fontSize: 12.5,
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+            }}
+          >
+            {isDeletingDocId !== null ? (
+              <>
+                <Loader2 size={13} className="is-spinning" />
+                <span>Deleting...</span>
+              </>
+            ) : (
+              <>
+                <Trash2 size={13} />
+                <span>Delete Permanently</span>
+              </>
+            )}
+          </button>
         </div>
-      </div>
-
-      <div
-        className="ui-modal-foot"
-        style={{
-          padding: '14px 24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-          gap: 10,
-          background: '#f8fafc',
-          borderTop: '1px solid #f1f5f9',
-        }}
-      >
-        <button
-          type="button"
-          className="ui-btn ui-btn-neutral"
-          onClick={() => setDocToDelete(null)}
-          disabled={isDeletingDocId !== null}
-          style={{ height: 36, padding: '0 16px', fontSize: 12.5 }}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="ui-btn ui-btn-danger"
-          disabled={isDeletingDocId !== null}
-          onClick={handleConfirmDeleteDocument}
-          style={{
-            height: 36,
-            padding: '0 16px',
-            fontSize: 12.5,
-            fontWeight: 600,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 7,
-          }}
-        >
-          {isDeletingDocId !== null ? (
-            <>
-              <Loader2 size={13} className="is-spinning" />
-              <span>Deleting...</span>
-            </>
-          ) : (
-            <>
-              <Trash2 size={13} />
-              <span>Delete Permanently</span>
-            </>
-          )}
-        </button>
-      </div>
-    </Modal>
-  </>
+      </Modal>
+    </>
   );
 }

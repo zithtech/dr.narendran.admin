@@ -8,7 +8,7 @@ import { type Column, DataView, type Facet } from '../../../components/ui/DataVi
 import { addedFacet } from '../../../components/ui/facets';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
-import { useResource } from '../../../hooks/useResource';
+import { usePagedResource } from '../../../hooks/usePagedResource';
 import { useSummary } from '../../../hooks/useSummary';
 import {
   filled,
@@ -174,8 +174,8 @@ const columnsFor = (openDetails: (id: string) => void): Column<OrderListItem>[] 
 export const OrdersPage: React.FC = () => {
   const { canUpdate } = usePermission();
   const isOrderUpdatable = canUpdate('ORDERS');
-  const resource = useResource<OrderListItem>('orders?limit=250', 'orders');
-  const summary = useSummary<OrderSummary>('orders/summary', resource.syncedAt);
+  const resource = usePagedResource<OrderListItem>('orders', 'orders');
+  const summary = useSummary<OrderSummary>('orders/summary', resource.server.refreshes);
 
   // Drawer & Modal State
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -229,13 +229,6 @@ export const OrdersPage: React.FC = () => {
         moduleSlug="ORDERS"
         resource={resource}
         searchPlaceholder="Search order #, patient, phone…"
-        searchFields={(o) => [
-          o.order_number,
-          o.patient?.name,
-          o.patient?.phone,
-          o.medicines_preview,
-          o.delivery_address,
-        ]}
         facets={FACETS}
         dateOf={(o) => o.created_at}
         dateLabel="Ordered"

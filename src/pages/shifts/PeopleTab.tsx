@@ -1,15 +1,15 @@
-import { CalendarPlus, Users } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarPlus, Eye, UserRound, Users } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
 
+import { RecordAction, RecordCard } from '../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { StatusDot } from '../../components/ui/primitives';
 import { activeStatus } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
-import api from '../../utils/api';
-import { getErrorMessage } from '../../utils/errors';
+import { usePagedResource, withRows } from '../../hooks/usePagedResource';
 import type { AssignPreset } from './AssignShiftDrawer';
-import { inScope, type PeopleScope, peopleStats } from './shiftStats';
+import { type PeopleScope, peopleStats } from './shiftStats';
 import { type PersonWithShift, type ShiftMeta, SHORT_TYPE_LABEL } from './shiftTypes';
 import { controlClass, ResolutionChip } from './shiftUi';
 
@@ -115,54 +115,6 @@ const COLUMNS: Column<Row>[] = [
   },
 ];
 
-interface Loaded {
-  items: Row[];
-  error: string;
-  syncedAt: number | null;
-}
-
-/** Everyone with the shift they work on one date. */
-function usePeople(date: string, reloadKey: number) {
-  const [loaded, setLoaded] = useState<Loaded>({ items: [], error: '', syncedAt: null });
-  const [loading, setLoading] = useState(false);
-  // Stepping quickly through dates: only the answer to the last request counts.
-  const lastRequest = useRef(0);
-
-  const load = useMemo(
-    () => async () => {
-      if (!date) return;
-      lastRequest.current += 1;
-      const request = lastRequest.current;
-      setLoading(true);
-      let next: (prev: Loaded) => Loaded;
-      try {
-        const res = await api.get<{ data: { users: PersonWithShift[] } }>('shifts/users', {
-          params: { date },
-        });
-        const items = res.data.data.users.map((p) => ({ ...p, id: p.user_id }));
-        next = () => ({ items, error: '', syncedAt: Date.now() });
-      } catch (err) {
-        // The people of another date must not stand under this one.
-        next = () => ({
-          items: [],
-          error: getErrorMessage(err, 'Could not load people.'),
-          syncedAt: null,
-        });
-      }
-      if (request !== lastRequest.current) return;
-      setLoaded(next);
-      setLoading(false);
-    },
-    [date],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load, reloadKey]);
-
-  return { ...loaded, loading, refresh: load };
-}
-
 export default function PeopleTab({
   tabs,
   meta,
@@ -179,7 +131,11 @@ export default function PeopleTab({
   const [pickedDate, setDate] = useState('');
   const date = pickedDate || (meta?.today ?? '');
   const [scope, setScope] = useState<PeopleScope>('ACTIVE');
-  const resource = usePeople(date, reloadKey);
+  const list = usePagedResource<PersonWithShift>('shifts/users', 'people', {
+    ...(date && { date }),
+    _: String(reloadKey),
+  });
+  const resource = useMemo(() => withRows(list, (p): Row => ({ ...p, id: p.user_id })), [list]);
 
   return (
     <DataView
@@ -200,7 +156,7 @@ export default function PeopleTab({
         resource.error ? null : (
           <StatStrip
             label="Shift assignments summary"
-            items={peopleStats(resource.items, scope, setScope)}
+            items={peopleStats(resource.server, scope, setScope)}
             loading={!resource.syncedAt}
           />
         )
@@ -209,14 +165,47 @@ export default function PeopleTab({
       resource={resource}
       scope={date}
       activeTab={scope}
-      tabFilter={inScope}
       searchPlaceholder="Search name, email, role…"
-      searchFields={(p) => [p.name, p.email, p.role, p.department, p.branch_name, shiftText(p)]}
       facets={FACETS}
       columns={COLUMNS}
       nameOf={(p) => p.name}
+      rowOpensView
       viewProfile={(p) => ({ name: p.name, sub: p.role, status: activeStatus(p.active) })}
       minTableWidth={720}
+      enableDesktopCardView
+      desktopViewModePlacement="header"
+      renderMobileCard={(p, h) => (
+        <RecordCard
+          key={p.id}
+          testId={`shift-person-card-${p.id}`}
+          icon={UserRound}
+          name={p.name}
+          sub={p.email ?? 'No email'}
+          badge={<StatusDot active={p.active} />}
+          details={[
+            { label: 'Role', value: p.role ?? '—' },
+            { label: 'Department', value: p.department ?? '—' },
+            { label: 'Branch', value: p.branch_name ?? '—' },
+            { label: 'Shift', value: <ResolutionChip r={p.today} /> },
+          ]}
+          footer={date ? `Shift on ${date}` : 'Shift today'}
+          selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
+          onOpen={h.onView}
+          actions={
+            <>
+              {canAssign && p.active && (
+                <RecordAction
+                  icon={CalendarPlus}
+                  text="Assign"
+                  label={`Assign shift to ${p.name}`}
+                  onClick={() => onAssign({ userIds: [p.user_id], date })}
+                />
+              )}
+              {h.onView && <RecordAction icon={Eye} label={`View ${p.name}`} onClick={h.onView} />}
+            </>
+          }
+        />
+      )}
       emptyTitle="No people yet"
       emptyHint="Doctors and staff appear here once they are added."
       extraActions={

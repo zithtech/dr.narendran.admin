@@ -15,11 +15,12 @@ import {
 import { PatientContactCell } from '../components/PatientListParts';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
+import { ConfirmDialog } from '../components/ui/Modal';
 import { headerButtonClass } from '../components/ui/PageHeader';
 import { StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { useResource } from '../hooks/useResource';
+import { usePagedResource } from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatExportDate } from '../lib/format';
 import { useIsBelow } from '../shared/layout/breakpoints';
@@ -64,13 +65,14 @@ const placeOf = (d: AllianceDoctor) =>
   addressLines({ city: d.city, district: d.district, state: d.state }).full;
 
 export default function AllianceDoctorsPage() {
-  const resource = useResource<AllianceDoctor>('alliances/doctors', 'alliance doctors');
+  const resource = usePagedResource<AllianceDoctor>('alliances/doctors', 'alliance doctors');
   const stats = useMemo(
-    () => allianceStats(resource.items, new Date(resource.syncedAt ?? 0)),
-    [resource.items, resource.syncedAt],
+    () => allianceStats(resource.server, new Date(resource.syncedAt ?? 0)),
+    [resource.server, resource.syncedAt],
   );
   const isPhone = useIsBelow('md');
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
+  const [doctorToDelete, setDoctorToDelete] = useState<AllianceDoctor | null>(null);
   const { canCreate, canUpdate, canDelete, canManage } = usePermission();
 
   const isCreatable = canCreate('ALLIANCE_DOCTORS', ['DOCTORS', 'HOSPITALS']);
@@ -96,6 +98,9 @@ export default function AllianceDoctorsPage() {
 
   const openEditor = (d: AllianceDoctor | null) => {
     if (d ? !isUpdatable : !isCreatable) return;
+    // Closed first, or it would show again behind the form when that closes.
+    setViewingId(null);
+    setSelectedDoctor(null);
     setEditingDoctor(d);
     setIsModalOpen(true);
   };
@@ -109,27 +114,17 @@ export default function AllianceDoctorsPage() {
     return res;
   };
 
-  const handleDelete = (d: AllianceDoctor): Promise<void> => {
-    return new Promise((resolve) => {
-      modal.confirm({
-        title: `Delete Alliance Doctor ${d.name}?`,
-        content: `Are you sure you want to remove Dr. ${d.name} from alliances? This action cannot be undone.`,
-        okText: 'Delete',
-        okType: 'danger',
-        onOk: async () => {
-          try {
-            await performDelete(d);
-            void message.success('Alliance doctor deleted successfully');
-            void resource.refresh();
-            resolve();
-          } catch (err: unknown) {
-            void message.error(getErrorMessage(err, 'Failed to delete alliance doctor'));
-            resolve();
-          }
-        },
-        onCancel: () => resolve(),
-      });
-    });
+  const confirmDelete = async () => {
+    if (!doctorToDelete) return;
+    try {
+      await performDelete(doctorToDelete);
+      void message.success('Alliance doctor deleted successfully');
+      void resource.refresh();
+    } catch (err: unknown) {
+      void message.error(getErrorMessage(err, 'Failed to delete alliance doctor'));
+    } finally {
+      setDoctorToDelete(null);
+    }
   };
 
   const columns: Column<AllianceDoctor>[] = [
@@ -235,20 +230,6 @@ export default function AllianceDoctorsPage() {
         nounPlural="alliance doctors"
         resource={resource}
         searchPlaceholder="Search name, hospital, city…"
-        searchFields={(d) => [
-          d.name,
-          d.category,
-          d.specialization,
-          d.qualification,
-          d.hospital_clinic_name,
-          d.mobile_number,
-          d.alternate_mobile_number,
-          d.email,
-          d.city,
-          d.district,
-          d.state,
-          d.registration_number,
-        ]}
         facets={FACETS}
         dateOf={(d) => d.created_at}
         columns={columns}
@@ -340,11 +321,23 @@ export default function AllianceDoctorsPage() {
           setSelectedDoctor(null);
         }}
         onEdit={openEditor}
-        onDelete={(d) => {
-          void handleDelete(d);
-        }}
+        onDelete={setDoctorToDelete}
         isEditable={isUpdatable}
         isDeletable={isDeletable}
+      />
+
+      {/* After the drawer: Esc then closes only this popup. */}
+      <ConfirmDialog
+        open={doctorToDelete !== null}
+        title="Delete alliance doctor?"
+        message={
+          <>
+            <strong>{doctorToDelete?.name}</strong> will be removed from alliances.
+          </>
+        }
+        warning="This cannot be undone."
+        onConfirm={confirmDelete}
+        onClose={() => setDoctorToDelete(null)}
       />
 
       <AllianceSettingsDrawer

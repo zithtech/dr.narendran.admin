@@ -1,6 +1,8 @@
 import { Building2, Layers, MapPinCheck, MapPinOff, Stethoscope, Trophy } from 'lucide-react';
 
 import type { StatItem } from '../../../components/ui/StatStrip';
+import type { ListFigures } from '../../../hooks/useServerResource';
+import { readFigures } from '../../../pages/networkStats';
 import type { DoctorSummaryWithLocations } from '../types/locations';
 
 export const isActiveStatus = (status: string | null | undefined): boolean =>
@@ -14,15 +16,11 @@ export const doctorTitle = (name: string): string =>
   name.startsWith('Dr.') ? name : `Dr. ${name}`;
 
 /** The six figures above the doctors list. They cover every doctor, whatever is filtered. */
-export function locationStats(doctors: DoctorSummaryWithLocations[]): StatItem[] {
-  const total = doctors.length;
-  const locations = doctors.reduce((sum, d) => sum + locationCount(d), 0);
-  const withLocation = doctors.filter((d) => locationCount(d) > 0).length;
-  const several = doctors.filter((d) => locationCount(d) > 1).length;
-  const most = doctors.reduce<DoctorSummaryWithLocations | null>(
-    (top, d) => (locationCount(d) > (top ? locationCount(top) : 0) ? d : top),
-    null,
-  );
+export function locationStats(list: ListFigures): StatItem[] {
+  const { total, stat, text } = readFigures(list);
+  const locations = stat('locations');
+  const withLocation = stat('withLocation');
+  const most = text('most');
   const share = (n: number) => `${total ? Math.round((n / total) * 100) : 0}% of doctors`;
 
   return [
@@ -30,7 +28,7 @@ export function locationStats(doctors: DoctorSummaryWithLocations[]): StatItem[]
       id: 'doctors',
       label: 'Total doctors',
       value: total,
-      note: `${doctors.filter((d) => isActiveStatus(d.status)).length} active`,
+      note: `${stat('active')} active`,
       icon: Stethoscope,
     },
     {
@@ -50,15 +48,15 @@ export function locationStats(doctors: DoctorSummaryWithLocations[]): StatItem[]
     {
       id: 'several',
       label: 'Several locations',
-      value: several,
+      value: stat('several'),
       note: 'Doctors with 2 or more',
       icon: Layers,
     },
     {
       id: 'most',
       label: 'Most locations',
-      value: most ? locationCount(most) : 0,
-      note: most ? doctorTitle(most.name) : 'No locations yet',
+      value: stat('most'),
+      note: most ? doctorTitle(most) : 'No locations yet',
       icon: Trophy,
     },
     {
