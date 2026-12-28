@@ -32,6 +32,7 @@ import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useResource } from '../hooks/useResource';
 import { useSummary } from '../hooks/useSummary';
+import { loadRecent } from '../lib/recentLoads';
 import type {
   DispensePayload,
   MedicineStrength,
@@ -220,13 +221,17 @@ export default function ReduceMedicineManagement() {
   const loadAllVariants = useCallback(async () => {
     setVariantsLoading(true);
     try {
-      const res = await api.get<{
-        success?: boolean;
-        items?: MedicineStrength[];
-        data?: MedicineStrength[];
-      }>('medicine-strengths', {
-        params: { limit: 500, status: 'ALL' },
-      });
+      // Loaded on opening the page and reused by the forms opened soon after; a
+      // dispense is a save, so the next form gets the new stock (lib/recentLoads).
+      const res = await loadRecent('reduce-medicine:variants', () =>
+        api.get<{
+          success?: boolean;
+          items?: MedicineStrength[];
+          data?: MedicineStrength[];
+        }>('medicine-strengths', {
+          params: { limit: 500, status: 'ALL' },
+        }),
+      );
       const data = res.data;
       let list: MedicineStrength[] = [];
       if (Array.isArray(data)) {
@@ -260,9 +265,11 @@ export default function ReduceMedicineManagement() {
   const loadPatients = useCallback(async (query?: string) => {
     setPatientsLoading(true);
     try {
-      const res = await api.get<PatientOption[]>('patients', {
-        params: query ? { search: query } : { limit: 200 },
-      });
+      const res = query
+        ? await api.get<PatientOption[]>('patients', { params: { search: query } })
+        : await loadRecent('reduce-medicine:patients', () =>
+            api.get<PatientOption[]>('patients', { params: { limit: 200 } }),
+          );
       const list = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
       setPatients(list);
     } catch (err) {
@@ -447,9 +454,11 @@ export default function ReduceMedicineManagement() {
   const loadAllPrescriptions = useCallback(async (searchQuery?: string) => {
     setRxLoading(true);
     try {
-      const res = await api.get<{ data?: PrescriptionSummary[] } | PrescriptionSummary[]>('prescriptions', {
-        params: { limit: 150, search: searchQuery || undefined },
-      });
+      const request = () =>
+        api.get<{ data?: PrescriptionSummary[] } | PrescriptionSummary[]>('prescriptions', {
+          params: { limit: 150, search: searchQuery || undefined },
+        });
+      const res = searchQuery ? await request() : await loadRecent('reduce-medicine:prescriptions', request);
       const rawList = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
       setAllPrescriptions(rawList);
     } catch (err) {

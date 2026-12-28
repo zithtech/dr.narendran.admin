@@ -1,3 +1,4 @@
+import { Loader2, ShieldAlert } from 'lucide-react';
 import React, {
   createContext,
   useCallback,
@@ -8,13 +9,14 @@ import React, {
   useState,
 } from 'react';
 import { Navigate, useNavigate } from 'react-router';
-import { Loader2, ShieldAlert } from 'lucide-react';
 
-import api from '../utils/api';
 import {
   buildPatientNavCategories,
   NAVIGATION_CATEGORIES,
 } from '../components/navigation/navigationConfig';
+import { chatSocket } from '../features/chat/services/chatSocket';
+import { ACCESS_CHANGED_EVENT, PERMISSION_DENIED_EVENT } from '../lib/permissionEvents';
+import api from '../utils/api';
 
 export interface PermissionRecord {
   module_slug: string;
@@ -69,9 +71,7 @@ const PermissionContext = createContext<PermissionContextValue | null>(null);
 
 const CACHE_KEY = 'adminCachedPermissions';
 const ROLE_KEY = 'adminRole';
-/** How often an open, visible tab re-checks the role's permissions. */
-const PERMISSION_RECHECK_INTERVAL_MS = 60_000;
-/** Focus/visibility re-checks closer together than this are skipped. */
+/** 403-triggered re-checks closer together than this are skipped. */
 const PERMISSION_RECHECK_MIN_GAP_MS = 10_000;
 
 function isSystemAdminRole(roleName?: string | null): boolean {
@@ -214,51 +214,6 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     let roleExplicitSlugs: string[] = [];
     let roleDeniedSlugs: string[] = [];
     let roleIsSystem: boolean | null = null;
-    try {
-      const res = await api.get(`rbac/roles/${encodeURIComponent(currentRole)}`);
-      const rawData = res.data;
-      const roleData =
-        rawData &&
-        typeof rawData === 'object' &&
-        'data' in rawData &&
-        rawData.data &&
-        !Array.isArray(rawData.data)
-          ? (rawData.data as any)
-          : rawData;
-
-      roleIsSystem =
-        Boolean(roleData?.is_system_role) || isSystemAdminRole(roleData?.name || currentRole);
-
-      const permsList: any[] = Array.isArray(roleData?.permissions)
-        ? roleData.permissions
-        : Array.isArray(rawData?.permissions)
-          ? rawData.permissions
-          : Array.isArray(rawData?.data)
-            ? rawData.data
-            : [];
-
-      const permMap = toPermissionMap(permsList);
-      roleExplicitSlugs = Object.keys(permMap).filter((slug) => {
-        const rec = permMap[slug];
-        return Boolean(
-          rec &&
-          (rec.can_read ||
-            rec.can_create ||
-            rec.can_update ||
-            rec.can_write ||
-            rec.can_delete ||
-            rec.can_manage),
-        );
-      });
-
-      rolePermMap = permMap;
-      roleDeniedSlugs = Object.keys(permMap).filter(
-        (slug) => !roleExplicitSlugs.includes(slug),
-      );
-    } catch (err) {
-      console.error('Failed to load role permissions for:', currentRole, err);
-    }
-
     // The authenticated endpoint returns the EFFECTIVE permissions the backend enforces
     // (enabled Default Modules merged additively with explicit RBAC grants, or full
     // access for system roles). When available it is authoritative, so the UI shows
@@ -305,6 +260,59 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       // Non-blocking: fall back to the role's own permissions below.
     }
 
+    // The role's own permissions are needed only when the effective answer is missing:
+    // the request failed, or it lacks the per-module lists (an older backend, or a role
+    // it could not find). Asking for both every time was one extra request per check.
+    const answerComplete =
+      effective !== null &&
+      (fullAccess || (portalExplicitSlugs !== null && portalDeniedSlugs !== null));
+    if (!answerComplete) {
+      try {
+        const res = await api.get(`rbac/roles/${encodeURIComponent(currentRole)}`);
+        const rawData = res.data;
+        const roleData =
+          rawData &&
+          typeof rawData === 'object' &&
+          'data' in rawData &&
+          rawData.data &&
+          !Array.isArray(rawData.data)
+            ? (rawData.data as any)
+            : rawData;
+
+        roleIsSystem =
+          Boolean(roleData?.is_system_role) || isSystemAdminRole(roleData?.name || currentRole);
+
+        const permsList: any[] = Array.isArray(roleData?.permissions)
+          ? roleData.permissions
+          : Array.isArray(rawData?.permissions)
+            ? rawData.permissions
+            : Array.isArray(rawData?.data)
+              ? rawData.data
+              : [];
+
+        const permMap = toPermissionMap(permsList);
+        roleExplicitSlugs = Object.keys(permMap).filter((slug) => {
+          const rec = permMap[slug];
+          return Boolean(
+            rec &&
+            (rec.can_read ||
+              rec.can_create ||
+              rec.can_update ||
+              rec.can_write ||
+              rec.can_delete ||
+              rec.can_manage),
+          );
+        });
+
+        rolePermMap = permMap;
+        roleDeniedSlugs = Object.keys(permMap).filter(
+          (slug) => !roleExplicitSlugs.includes(slug),
+        );
+      } catch (err) {
+        console.error('Failed to load role permissions for:', currentRole, err);
+      }
+    }
+
     // A newer fetch, or a sign-in as another role, has started since: its result wins.
     if (!isCurrent()) return;
 
@@ -344,38 +352,41 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
       void fetchRolePermissions(updatedRole);
     };
 
-    // An admin can change this role's permissions while the user is signed in.
-    // Re-check in the background so buttons and pages follow the change without
-    // a re-login: when a role is saved in this tab, when the tab regains focus,
-    // and once a minute while it stays visible.
-    let lastSilentRefresh = Date.now();
-    const silentRefresh = (force = false) => {
-      if (!force && Date.now() - lastSilentRefresh < PERMISSION_RECHECK_MIN_GAP_MS) return;
-      lastSilentRefresh = Date.now();
+    // The backend checks every request, so this copy only decides what the UI shows.
+    // It is loaded again when it may have changed, instead of on a timer: a role saved in
+    // this tab, the server's `rbac:changed` notice (a role or this account changed
+    // anywhere), a socket reconnect (notices may have been missed), or a 403 from the API.
+    let lastDeniedRefresh = 0;
+    const silentRefresh = () => {
       void fetchRolePermissions(localStorage.getItem(ROLE_KEY), true);
     };
-    const handleRolesChanged = () => silentRefresh(true);
-    const handleFocus = () => silentRefresh();
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') silentRefresh();
+    const handleDenied = () => {
+      // A page can fail several requests at once; one re-check covers them.
+      if (Date.now() - lastDeniedRefresh < PERMISSION_RECHECK_MIN_GAP_MS) return;
+      lastDeniedRefresh = Date.now();
+      silentRefresh();
     };
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') silentRefresh();
-    }, PERMISSION_RECHECK_INTERVAL_MS);
+    // The first connect is the page load, which already loaded permissions above.
+    let connectedBefore = chatSocket.isConnected();
+    const handleConnect = () => {
+      if (connectedBefore) silentRefresh();
+      connectedBefore = true;
+    };
 
     window.addEventListener('admin-auth-changed', handleAuthChange);
     window.addEventListener('storage', handleAuthChange);
-    window.addEventListener('rbac-roles-changed', handleRolesChanged);
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('rbac-roles-changed', silentRefresh);
+    window.addEventListener(PERMISSION_DENIED_EVENT, handleDenied);
+    chatSocket.on(ACCESS_CHANGED_EVENT, silentRefresh);
+    chatSocket.on('connect', handleConnect);
 
     return () => {
       window.removeEventListener('admin-auth-changed', handleAuthChange);
       window.removeEventListener('storage', handleAuthChange);
-      window.removeEventListener('rbac-roles-changed', handleRolesChanged);
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.clearInterval(interval);
+      window.removeEventListener('rbac-roles-changed', silentRefresh);
+      window.removeEventListener(PERMISSION_DENIED_EVENT, handleDenied);
+      chatSocket.off(ACCESS_CHANGED_EVENT, silentRefresh);
+      chatSocket.off('connect', handleConnect);
     };
   }, [fetchRolePermissions]);
 

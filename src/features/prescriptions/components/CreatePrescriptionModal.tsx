@@ -27,6 +27,7 @@ import { medicinePackagesApi } from '../../../api/medicinePackagesApi';
 import MedicineModal from '../../../components/MedicineModal';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import { isDoctorRole, usePermission } from '../../../context/PermissionContext';
+import { loadRecent } from '../../../lib/recentLoads';
 import type { Medicine, MedicinePackage } from '../../../types/pharmacy';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
@@ -345,9 +346,12 @@ export default function CreatePrescriptionModal({
   const fetchPatients = useCallback(async (query?: string) => {
     setPatientSearchLoading(true);
     try {
-      const res = await api.get<PatientOption[]>('patients', {
-        params: query?.trim() ? { search: query.trim() } : undefined,
-      });
+      // A search always asks the server; the full list is reused for a moment.
+      const res = query?.trim()
+        ? await api.get<PatientOption[]>('patients', { params: { search: query.trim() } })
+        : await loadRecent('prescription-form:patients', () =>
+            api.get<PatientOption[]>('patients', { params: undefined }),
+          );
       const rawPatients = Array.isArray(res.data)
         ? res.data
         : (res.data as any)?.data || [];
@@ -404,11 +408,22 @@ export default function CreatePrescriptionModal({
       setPackagesLoading(true);
       try {
         const [docsRes, labsRes, servicesRes, packagesRes, meRes] = await Promise.all([
-          api.get('doctors', { params: { status: 'ACTIVE' } }),
-          api.get('labs').catch(() => ({ data: [] })),
-          api.get('lab-services').catch(() => ({ data: [] })),
-          medicinePackagesApi.getAll().catch(() => []),
-          isDoctorUser ? api.get<{ id?: string }>('doctors/me').catch(() => null) : null,
+          // Reused when the form was opened a moment ago (lib/recentLoads).
+          loadRecent('prescription-form:doctors', () =>
+            api.get('doctors', { params: { status: 'ACTIVE' } }),
+          ),
+          loadRecent('prescription-form:labs', () => api.get('labs')).catch(() => ({ data: [] })),
+          loadRecent('prescription-form:lab-services', () => api.get('lab-services')).catch(
+            () => ({ data: [] }),
+          ),
+          loadRecent('prescription-form:packages', () => medicinePackagesApi.getAll()).catch(
+            () => [],
+          ),
+          isDoctorUser
+            ? loadRecent('prescription-form:doctor-me', () =>
+                api.get<{ id?: string }>('doctors/me'),
+              ).catch(() => null)
+            : null,
         ]);
 
         setAvailablePackages(packagesRes);
@@ -949,7 +964,9 @@ export default function CreatePrescriptionModal({
       if (query && query.trim()) {
         params.search = query.trim();
       }
-      const res = await api.get('/medicines', { params });
+      const res = params.search
+        ? await api.get('/medicines', { params })
+        : await loadRecent('prescription-form:medicines', () => api.get('/medicines', { params }));
 
       // Discard results if a newer search was initiated
       if (latestSearchQueryRef.current !== query) {
