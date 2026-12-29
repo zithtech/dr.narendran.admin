@@ -33,6 +33,23 @@ describe('client LabChangePasswordPage', () => {
     expect(screen.getByText('After You Save')).toBeTruthy();
   });
 
+  // BUG-0322: the header stays at the top while the page scrolls.
+  it('keeps its header at the top while the page scrolls', async () => {
+    renderWithProviders(
+      <main className="ui-main">
+        <LabChangePasswordPage />
+      </main>,
+    );
+    const header = screen.getByRole('heading', { name: 'Change Password' }).closest('header')!;
+    const area = header.closest('main')!;
+    expect(header).toHaveClass('ui-page-head-sticky');
+    expect(header).not.toHaveClass('is-scrolled');
+
+    area.scrollTop = 120;
+    fireEvent.scroll(area);
+    await waitFor(() => expect(header).toHaveClass('is-scrolled'));
+  });
+
   it('blocks a mismatched confirmation and saves a valid change', async () => {
     renderWithProviders(<LabChangePasswordPage />);
     fireEvent.change(screen.getByLabelText(/Current Password/), { target: { value: 'old123' } });

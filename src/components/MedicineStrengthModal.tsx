@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { loadRecent } from '../lib/recentLoads';
 import type { MedicineStrength } from '../types/inventory';
 import type { Medicine } from '../types/pharmacy';
 import api from '../utils/api';
@@ -75,6 +76,8 @@ interface MedicineStrengthModalProps {
   variant?: MedicineStrength | null;
   medicinesList?: Medicine[];
   onSave: () => void;
+  /** Sends an edit instead of a plain PUT, e.g. so a list can show it without reloading. */
+  saveUpdate?: ((id: string, body: object) => Promise<unknown>) | undefined;
 }
 
 const COMMON_DOSAGE_FORMS = [
@@ -114,6 +117,7 @@ export default function MedicineStrengthModal({
   variant,
   medicinesList = [],
   onSave,
+  saveUpdate,
 }: MedicineStrengthModalProps) {
   const [selectedMedicineId, setSelectedMedicineId] = useState('');
   const [strength, setStrength] = useState('');
@@ -138,30 +142,29 @@ export default function MedicineStrengthModal({
   const [internalMedicines, setInternalMedicines] = useState<Medicine[]>([]);
   const effectiveMedicinesList = medicinesList.length > 0 ? medicinesList : internalMedicines;
 
-  // Fallback fetching if parent did not supply medicinesList
+  // Medicines to choose from, loaded when a new variant is added without one given (an edit
+  // shows its own medicine and offers no choice). Reopening within a minute reuses them; a
+  // save anywhere clears them (lib/recentLoads).
   useEffect(() => {
-    if (isOpen && !medicine && !variant && medicinesList.length === 0) {
-      void (async () => {
-        try {
-          const res = await api.get<{ medicines?: Medicine[]; data?: Medicine[] } | Medicine[]>(
-            'medicines',
-            {
-              params: { limit: 500, status: 'Active' },
-            },
-          );
-          const data = res.data;
-          if (Array.isArray(data)) {
-            setInternalMedicines(data);
-          } else if (Array.isArray(data?.medicines)) {
-            setInternalMedicines(data.medicines);
-          } else if (Array.isArray(data?.data)) {
-            setInternalMedicines(data.data);
-          }
-        } catch {
-          // Ignored
-        }
-      })();
-    }
+    if (!isOpen || medicine || variant || medicinesList.length > 0) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await loadRecent('variant-form:medicines', () =>
+          api.get<{ medicines?: Medicine[]; data?: Medicine[] } | Medicine[]>('medicines', {
+            params: { limit: 500, status: 'Active' },
+          }),
+        );
+        const data = res.data;
+        const list = Array.isArray(data) ? data : (data?.medicines ?? data?.data);
+        if (!cancelled && Array.isArray(list)) setInternalMedicines(list);
+      } catch {
+        // The form then offers no medicines to choose from.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, medicine, variant, medicinesList.length]);
 
   useEffect(() => {
@@ -447,7 +450,9 @@ export default function MedicineStrengthModal({
 
     try {
       if (variant) {
-        await api.put(`medicine-strengths/${variant.id}`, payload);
+        await (saveUpdate
+          ? saveUpdate(variant.id, payload)
+          : api.put(`medicine-strengths/${variant.id}`, payload));
       } else {
         await api.post('medicine-strengths', payload);
       }

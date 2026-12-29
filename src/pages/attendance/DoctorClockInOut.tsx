@@ -435,7 +435,14 @@ export function DoctorClockInOut({
         icon={Timer}
         noun="day"
         nounPlural="days"
-        resource={{ ...resource, items: rows }}
+        resource={{
+          // Rows are rebuilt from the records, so they are only read here.
+          items: rows,
+          loading: resource.loading,
+          error: resource.error,
+          syncedAt: resource.syncedAt,
+          refresh: resource.refresh,
+        }}
         summary={
           <>
             <AttendanceTabs active="check-in" onChange={onTabChange} tabs={tabs} />

@@ -63,7 +63,7 @@ describe('Support ticket drawer', () => {
     const box = screen.getByRole('textbox', { name: 'Reply to patient' });
     fireEvent.change(box, { target: { value: ' Done ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
-    await waitFor(() => expect(mocked.replyToTicket).toHaveBeenCalledWith('t1', 'Done', undefined));
+    await waitFor(() => expect(mocked.replyToTicket).toHaveBeenCalledWith('t1', 'Done', undefined, undefined));
     await waitFor(() => expect(box).toHaveValue(''));
     expect(mocked.addInternalNote).not.toHaveBeenCalled();
     expect(onTicketUpdated).toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe('Support ticket drawer', () => {
     expect(note).toHaveValue('');
     fireEvent.change(note, { target: { value: 'Call back' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
-    await waitFor(() => expect(mocked.addInternalNote).toHaveBeenCalledWith('t1', 'Call back'));
+    await waitFor(() => expect(mocked.addInternalNote).toHaveBeenCalledWith('t1', 'Call back', undefined));
     expect(mocked.replyToTicket).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('radio', { name: 'Reply to patient' }));
     expect(screen.getByRole('textbox')).toHaveValue('draft');
@@ -93,10 +93,11 @@ describe('Support ticket drawer', () => {
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Moved' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Resolve ticket' }));
     await waitFor(() =>
-      expect(mocked.updateTicket).toHaveBeenCalledWith('t1', {
-        status: 'RESOLVED',
-        resolutionNotes: 'Moved',
-      }),
+      expect(mocked.updateTicket).toHaveBeenCalledWith(
+        't1',
+        { status: 'RESOLVED', resolutionNotes: 'Moved' },
+        undefined,
+      ),
     );
   });
 

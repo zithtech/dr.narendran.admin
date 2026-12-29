@@ -65,6 +65,36 @@ export function DoctorLocationCardsView({
   const [locationToDelete, setLocationToDelete] = useState<DoctorLocation | null>(null);
   const [savingPrimaryId, setSavingPrimaryId] = useState<string | null>(null);
 
+  /**
+   * Saves answer with the location as the list shows it, so the list changes in the browser
+   * instead of loading again: one primary location, primary first, then oldest first.
+   */
+  const showRows = (change: (rows: DoctorLocation[]) => DoctorLocation[]) => {
+    if (!resource.updateRows) {
+      void resource.refresh();
+      return;
+    }
+    resource.updateRows((rows) =>
+      change(rows).sort(
+        (a, b) =>
+          Number(b.is_primary) - Number(a.is_primary) ||
+          String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')),
+      ),
+    );
+  };
+  const showSaved = (saved: DoctorLocation) => {
+    if (!saved?.id) {
+      void resource.refresh();
+      return;
+    }
+    showRows((rows) => [
+      ...rows
+        .filter((r) => r.id !== saved.id)
+        .map((r) => (saved.is_primary && r.is_primary ? { ...r, is_primary: false } : r)),
+      saved,
+    ]);
+  };
+
   const openEditor = (location: DoctorLocation | null) => {
     setEditingLocation(location);
     setIsModalOpen(true);
@@ -75,7 +105,7 @@ export function DoctorLocationCardsView({
     try {
       await locationsApi.setPrimaryLocation(location.id, doctorId);
       void message.success(`"${location.location_name}" set as primary practice location`);
-      await resource.refresh();
+      showRows((rows) => rows.map((r) => ({ ...r, is_primary: r.id === location.id })));
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to update primary location'));
     } finally {
@@ -89,7 +119,8 @@ export function DoctorLocationCardsView({
       await locationsApi.deleteLocation(locationToDelete.id, doctorId);
       void message.success(`Location "${locationToDelete.location_name}" deleted successfully`);
       setLocationToDelete(null);
-      await resource.refresh();
+      if (resource.removeRow) resource.removeRow(locationToDelete.id);
+      else await resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to delete location'));
     }
@@ -234,9 +265,7 @@ export function DoctorLocationCardsView({
       <LocationModal
         open={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={() => {
-          void resource.refresh();
-        }}
+        onSuccess={showSaved}
         editingLocation={editingLocation}
         doctorId={doctorId}
         doctorName={doctorName}

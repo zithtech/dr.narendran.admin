@@ -21,6 +21,10 @@ export interface OnboardingStatusState {
   send: (entityId: string) => Promise<OnboardingStatusItem>;
   /** Reload every row's status, e.g. after Send All Pending Emails. */
   refresh: () => void;
+  /** Show a row's status the server sent with another answer (e.g. a save), without a reload. */
+  put: (item: OnboardingStatusItem) => void;
+  /** Forget a deleted row's status, without a reload. */
+  drop: (entityId: string) => void;
 }
 
 /**
@@ -97,6 +101,17 @@ export function useOnboardingEmailStatus(scope: OnboardingScope, refreshKey: unk
   );
 
   const refresh = useCallback(() => setPollTick((n) => n + 1), []);
+  const put = useCallback((item: OnboardingStatusItem) => {
+    setById((prev) => new Map(prev).set(item.entityId, item));
+  }, []);
+  const drop = useCallback((entityId: string) => {
+    setById((prev) => {
+      if (!prev.has(entityId)) return prev;
+      const next = new Map(prev);
+      next.delete(entityId);
+      return next;
+    });
+  }, []);
 
-  return { statusOf, counts, loaded, send, refresh };
+  return { statusOf, counts, loaded, send, refresh, put, drop };
 }

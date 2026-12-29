@@ -18,6 +18,7 @@ import type { Appointment, AppointmentSlot, DateSlotSummary } from '../types/app
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { istDateKey, isPastSlot, PAST_SLOT_MESSAGE } from '../utils/slotTime';
+import { type AppointmentSend, sendAppointment } from './appointmentSend';
 import { Field, Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
 
@@ -26,6 +27,7 @@ interface RescheduleAppointmentModalProps {
   onClose: () => void;
   appointment: Appointment | null;
   onSuccess: () => void;
+  send?: AppointmentSend;
 }
 
 export default function RescheduleAppointmentModal({
@@ -33,6 +35,7 @@ export default function RescheduleAppointmentModal({
   onClose,
   appointment,
   onSuccess,
+  send = sendAppointment,
 }: RescheduleAppointmentModalProps) {
   const { message } = App.useApp();
 
@@ -138,7 +141,7 @@ export default function RescheduleAppointmentModal({
     setError('');
 
     try {
-      await api.post(`appointments/${appointment.id}/reschedule`, {
+      await send(appointment.id, 'post', `appointments/${appointment.id}/reschedule`, {
         newSlotId: selectedSlotId,
         reason: reason.trim() || undefined,
       });

@@ -80,6 +80,8 @@ export interface StockHistoryItem {
 }
 
 export interface InventorySummary {
+  /** Every variant, active or not; missing from servers before it was added. */
+  total_variants?: number;
   total_active_variants: number;
   in_stock_count: number;
   low_stock_count: number;

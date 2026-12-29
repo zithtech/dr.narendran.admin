@@ -44,6 +44,8 @@ interface StaffDrawerProps {
   onClose: () => void;
   onEdit: (staff: StaffMember) => void;
   onStatusChange: (staff: StaffMember, newStatus: StaffStatus) => void;
+  /** Sends the status change (in place of a plain PATCH), e.g. with the table's view. */
+  saveStatus?: ((staff: StaffMember, status: StaffStatus) => Promise<unknown>) | undefined;
   onRefresh: () => void;
   onDelete?: (staff: StaffMember) => void;
 }
@@ -81,6 +83,7 @@ export default function StaffDrawer({
   onClose,
   onEdit,
   onStatusChange,
+  saveStatus,
   onRefresh,
   onDelete,
 }: StaffDrawerProps) {
@@ -227,7 +230,8 @@ export default function StaffDrawer({
     const nextStatus: StaffStatus = isActive ? 'INACTIVE' : 'ACTIVE';
     setIsUpdatingStatus(true);
     try {
-      await api.patch(`staff/${staff.id}/status`, { status: nextStatus });
+      if (saveStatus) await saveStatus(staff, nextStatus);
+      else await api.patch(`staff/${staff.id}/status`, { status: nextStatus });
       message?.success?.(`Staff profile ${nextStatus === 'ACTIVE' ? 'activated' : 'deactivated'}.`);
       onStatusChange(staff, nextStatus);
     } catch (err: unknown) {

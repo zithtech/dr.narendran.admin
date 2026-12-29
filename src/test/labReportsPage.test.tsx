@@ -251,4 +251,90 @@ describe('Lab client reports page', () => {
     await waitFor(() => expect(screen.queryByText('Lipid Profile')).not.toBeInTheDocument());
     expect(screen.getByText('Complete Blood Count')).toBeInTheDocument();
   });
+
+  it('offers a card view next to the list, with the upload on each card', async () => {
+    renderWithProviders(<LabReportsPage />, {
+      initialEntries: ['/client/reports?patientId=pat-1'],
+    });
+    await screen.findByText('Complete Blood Count');
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+
+    const pending = await screen.findByTestId('lab-report-card-plt-1');
+    expect(within(pending).getByText('Fasting not required')).toBeInTheDocument();
+    expect(within(pending).getByText('Not yet uploaded')).toBeInTheDocument();
+    expect(
+      within(pending).getByRole('button', { name: 'Upload report for Complete Blood Count' }),
+    ).toBeInTheDocument();
+    const uploaded = screen.getByTestId('lab-report-card-plt-2');
+    expect(within(uploaded).getByText('lipid.pdf')).toBeInTheDocument();
+
+    // The figure cards still filter the cards.
+    fireEvent.click(screen.getByRole('button', { name: 'Show pending upload' }));
+    await waitFor(() => expect(screen.queryByTestId('lab-report-card-plt-2')).toBeNull());
+
+    fireEvent.click(within(pending).getByRole('button', { name: 'View Complete Blood Count' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('filters by report files, this month and doctor from the other figure cards', async () => {
+    const [cbc, lipid] = response.requiredTests as Record<string, unknown>[];
+    const olderReport = {
+      ...(lipid?.reports as Record<string, unknown>[])[0],
+      id: 'rep-2',
+      fileName: 'thyroid.pdf',
+      testName: 'Thyroid Panel',
+      createdAt: '2026-10-05T10:00:00.000Z',
+    };
+    const tests = [
+      cbc,
+      lipid,
+      {
+        ...lipid,
+        id: 'plt-3',
+        testName: 'Thyroid Panel',
+        doctorName: 'Dr. Arun',
+        reports: [olderReport],
+      },
+    ];
+    vi.mocked(api.get).mockResolvedValue({ data: { ...response, requiredTests: tests } });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-21T06:00:00.000Z'));
+      renderWithProviders(<LabReportsPage />, {
+        initialEntries: ['/client/reports?patientId=pat-1'],
+      });
+      await screen.findByText('Thyroid Panel');
+      const shown = (name: string) => screen.queryByText(name) !== null;
+
+      // Report files: the tests with a file, so not the pending blood count.
+      fireEvent.click(screen.getByRole('button', { name: 'Show report files' }));
+      await waitFor(() => expect(shown('Complete Blood Count')).toBe(false));
+      expect(shown('Lipid Profile')).toBe(true);
+      expect(shown('Thyroid Panel')).toBe(true);
+      expect(screen.getByRole('button', { name: /With Report Files/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      // Uploaded this month: the thyroid file is from October.
+      fireEvent.click(screen.getByRole('button', { name: 'Show uploaded this month' }));
+      await waitFor(() => expect(shown('Thyroid Panel')).toBe(false));
+      expect(shown('Lipid Profile')).toBe(true);
+
+      // Prescribing doctors: every test, under a heading per doctor.
+      fireEvent.click(screen.getByRole('button', { name: 'Show prescribing doctors' }));
+      const arun = await screen.findByRole('button', { name: 'Hide 1 row of Dr. Arun' });
+      expect(screen.getByRole('button', { name: 'Hide 2 rows of Dr. Meera' })).toBeInTheDocument();
+      expect(shown('Complete Blood Count')).toBe(true);
+      fireEvent.click(arun);
+      await waitFor(() => expect(shown('Thyroid Panel')).toBe(false));
+
+      // Back to all tests, without the headings.
+      fireEvent.click(screen.getByRole('button', { name: 'Show prescribed tests' }));
+      await waitFor(() => expect(shown('Thyroid Panel')).toBe(true));
+      expect(screen.queryByRole('button', { name: /rows? of Dr\./ })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

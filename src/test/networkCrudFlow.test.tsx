@@ -323,7 +323,10 @@ describe('Network Module CRUD Flows (Single Create, Working Edit & Delete)', () 
 
     await waitFor(() => {
       expect(api.delete).toHaveBeenCalledTimes(1);
-      expect(api.delete).toHaveBeenCalledWith('linked-medicals/med-1');
+      // With the table's view, so the answer can bring the page as it is now.
+      expect(api.delete).toHaveBeenCalledWith('linked-medicals/med-1', {
+        params: expect.objectContaining({ paged: 'true', page: 1 }),
+      });
     });
   });
 

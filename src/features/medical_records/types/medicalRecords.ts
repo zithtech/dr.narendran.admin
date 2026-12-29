@@ -65,6 +65,18 @@ export interface MedicalRecordsListResponse {
   };
 }
 
+/** Query parameters a save sends so its answer brings the list's page and figures. */
+export type RecordListParams = Record<string, string | number>;
+
+/**
+ * What a save from the Medical Records list answers next to its record, when it sent
+ * RecordListParams: the page that list shows now and its figures (see recordStats).
+ */
+export interface RecordListChange {
+  list?: MedicalRecordsListResponse;
+  counts?: Record<string, number>;
+}
+
 export interface MedicalRecordsFilterParams {
   page?: number;
   limit?: number;

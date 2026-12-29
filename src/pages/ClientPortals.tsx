@@ -11,7 +11,7 @@ import { ActivityCell, StatusDot } from '../components/ui/primitives';
 import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { usePagedResource } from '../hooks/usePagedResource';
+import { deleteWithView, saveWithView, usePagedResource } from '../hooks/usePagedResource';
 import { readEmailDelivery, resendNotice } from '../lib/emailDelivery';
 import { filled, formatDate, formatExportDate, timeAgo } from '../lib/format';
 import api from '../utils/api';
@@ -214,7 +214,12 @@ export default function ClientPortals() {
         createLabel="Create Client Portal"
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
-        onDelete={(u) => api.delete(`client-portals/${u.id}`)}
+        // The answer brings the page as it is after the delete: no second request.
+        onDelete={(u) =>
+          deleteWithView(resource, (view) =>
+            api.delete(`client-portals/${u.id}`, view ? { params: view } : undefined),
+          )
+        }
         deleteWarning="The lab will no longer be able to sign in to its Client Portal. The Linked Lab itself is kept, and a new portal can be created for it later."
         resource={resource}
         searchPlaceholder="Search lab, username, email…"
@@ -293,8 +298,16 @@ export default function ClientPortals() {
         isOpen={editorOpen}
         onClose={() => setEditorOpen(false)}
         user={activeEditing}
-        onSave={() => {
-          void resource.refresh();
+        // An edit answers with its row and the list's figures: shown in place, no reload.
+        saveUpdate={(id, body) =>
+          saveWithView(resource, id, (view) =>
+            api.put<ClientPortalUser>(`client-portals/${id}`, body, view ? { params: view } : undefined),
+          )
+        }
+        onSave={(change) => {
+          // A new portal has to be placed in the list's order, and a password reset is shown
+          // by the page (it waits for the first login again): load the page.
+          if (change !== 'updated') void resource.refresh();
         }}
       />
     </>

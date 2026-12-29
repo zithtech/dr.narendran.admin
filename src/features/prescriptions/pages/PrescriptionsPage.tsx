@@ -9,9 +9,13 @@ import { WorkspaceHeader } from '../../../components/ui/DataViewWorkspace';
 import { QuickSelect } from '../../../components/ui/QuickSelect';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { isDoctorRole, usePermission } from '../../../context/PermissionContext';
-import { usePagedResource } from '../../../hooks/usePagedResource';
+import { saveWithView, usePagedResource } from '../../../hooks/usePagedResource';
 import { getErrorMessage } from '../../../utils/errors';
-import { type Prescription, prescriptionsApi } from '../api/prescriptionsApi';
+import {
+  type Prescription,
+  prescriptionsApi,
+  type UpdatePrescriptionPayload,
+} from '../api/prescriptionsApi';
 import CreatePrescriptionModal from '../components/CreatePrescriptionModal';
 import {
   prescribedOn,
@@ -96,6 +100,13 @@ export default function PrescriptionsPage() {
   const refreshList = () => {
     void resource.refresh();
   };
+  // An edit answers with its row and the list's figures: shown in place, no reload.
+  const saveUpdate = async (id: string, payload: UpdatePrescriptionPayload) => {
+    const res = await saveWithView(resource, id, (view) =>
+      prescriptionsApi.updateInView(id, payload, view),
+    );
+    return res.data.data;
+  };
 
   return (
     <>
@@ -176,11 +187,9 @@ export default function PrescriptionsPage() {
         <CreatePrescriptionModal
           open
           editingPrescription={editing}
+          saveUpdate={saveUpdate}
           onClose={() => setEditing(null)}
-          onSuccess={() => {
-            setEditing(null);
-            refreshList();
-          }}
+          onSuccess={() => setEditing(null)}
         />
       )}
       <ViewPrescriptionModal

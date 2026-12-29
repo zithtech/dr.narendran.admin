@@ -20,7 +20,12 @@ import { StatusDot } from '../components/ui/primitives';
 import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { fetchPagedRow, usePagedResource } from '../hooks/usePagedResource';
+import {
+  deleteWithView,
+  fetchPagedRow,
+  saveWithView,
+  usePagedResource,
+} from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatExportDate, tenure } from '../lib/format';
 import api from '../utils/api';
@@ -320,7 +325,12 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
         createLabel="Add Linked Lab"
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
-        onDelete={(l) => api.delete(`labs/${l.id}`)}
+        // The answer brings the page as it is after the delete: no second request.
+        onDelete={(l) =>
+          deleteWithView(resource, (view) =>
+            api.delete(`labs/${l.id}`, view ? { params: view } : undefined),
+          )
+        }
         nameOf={(l) => l.name}
         rowOpensView
         minTableWidth={820}
@@ -359,10 +369,17 @@ export default function Labs({ inClientPortal = false }: { inClientPortal?: bool
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         lab={editingLab}
+        // An edit answers with its row and the list's figures: shown in place, no reload.
+        saveUpdate={(id, body) =>
+          saveWithView(resource, id, (view) =>
+            api.put<Lab>(`labs/${id}`, body, view ? { params: view } : undefined),
+          )
+        }
         onSave={() => {
           setIsModalOpen(false);
           void message.success(editingLab ? 'Lab updated' : 'Lab created');
-          void resource.refresh();
+          // A new lab has to be placed in the list's order: load the page.
+          if (!editingLab) void resource.refresh();
         }}
       />
 

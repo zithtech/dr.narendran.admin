@@ -16,6 +16,7 @@ import { AdmissionLocationBar, inBranch, useAdmissionLocation } from '../admissi
 import RoomModal from '../components/RoomModal';
 import { RoomDrawer } from '../components/WardDrawers';
 import { CardActions, OccupancyCell, RowAction } from '../components/WardUi';
+import { deleteShown, showSaved } from '../savedRows';
 import { type Room, ROOM_TYPE_TONE, ROOM_TYPES, wardLabel } from '../types';
 import { roomStats } from '../wardStats';
 
@@ -247,7 +248,7 @@ export default function RoomsPage() {
         createLabel="Add Room"
         onCreate={() => setEditing({ room: null })}
         onEdit={(room) => setEditing({ room })}
-        onDelete={(r) => api.delete(`rooms/${r.id}`)}
+        onDelete={(r) => deleteShown(resource, r.id, () => api.delete(`rooms/${r.id}`))}
         nameOf={(r) => `room ${r.room_number}`}
         deleteWarning="A room with beds cannot be deleted. Delete or move its beds first, or mark it Inactive."
         view="own"
@@ -317,11 +318,14 @@ export default function RoomsPage() {
       {editing && (
         <RoomModal
           room={editing.room}
+          // The page lists every room of the Admission branch: the form checks numbers against it.
+          {...(location && resource.syncedAt !== null ? { branchRooms: resource.items } : {})}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
             void message.success(editing.room ? 'Room updated' : 'Room created');
             setEditing(null);
-            void resource.refresh();
+            // The answer is the list's row: no reload.
+            showSaved(resource, saved, location);
           }}
         />
       )}

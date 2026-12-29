@@ -175,8 +175,13 @@ export default function DoctorAvailabilityPage() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }, []);
 
-  // Load doctors and branches
+  // What the page opened with, for the loader below: it runs once, so choosing a doctor does not
+  // load every doctor and branch again.
+  const selectionForLoad = useRef({ searchParams, selectedDoctorId });
+
+  // Load doctors and branches, once
   const fetchDoctorsAndBranches = useCallback(async () => {
+    const { searchParams, selectedDoctorId } = selectionForLoad.current;
     setLoadingDoctors(true);
     try {
       const [docsRes, branchesRes] = await Promise.all([
@@ -222,7 +227,7 @@ export default function DoctorAvailabilityPage() {
     } finally {
       setLoadingDoctors(false);
     }
-  }, [searchParams, selectedDoctorId]);
+  }, []);
 
   // Load availability configured strictly in the selected doctor's profile
   const fetchDoctorAvailability = useCallback(
@@ -429,7 +434,9 @@ export default function DoctorAvailabilityPage() {
       message.success(
         `Configured ${duration}-minute slot duration for ${currentDoctor?.name || 'doctor'} (${res.count} schedule${res.count === 1 ? '' : 's'} updated)!`,
       );
-      void fetchDoctorAvailability(selectedDoctorId);
+      // Every schedule of the doctor now has this length: shown without loading them again.
+      setSlots((prev) => prev.map((slot) => ({ ...slot, slot_length: duration })));
+      setSlotsSyncedAt(Date.now());
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to update slot duration'));
     } finally {
@@ -527,26 +534,36 @@ export default function DoctorAvailabilityPage() {
         reason: blockFormReason.trim() || undefined,
       };
 
+      let saved: DoctorBlockedDate | null;
       if (editingBlock) {
-        await doctorAvailabilityApi.updateBlockedDate(selectedDoctorId, editingBlock.id, payload);
+        saved = await doctorAvailabilityApi.updateBlockedDate(
+          selectedDoctorId,
+          editingBlock.id,
+          payload,
+        );
         message.success('Blocked date updated successfully! Appointment slots updated.');
       } else {
-        const created = await doctorAvailabilityApi.createBlockedDate(selectedDoctorId, payload);
+        saved = await doctorAvailabilityApi.createBlockedDate(selectedDoctorId, payload);
         message.success('Date and time blocked successfully! Appointment slots updated.');
         setBlockStatus('');
         // Hours still being edited stay on screen.
         if (!scheduleDirty) setActiveMainSection('blocked');
-        if (created?.id) {
-          setBlockedDates((prev) => {
-            const exists = prev.some((item) => item.id === created.id);
-            return exists ? prev : [...prev, created];
-          });
-        }
       }
 
       setIsBlockModalOpen(false);
-      await fetchBlockedDates(selectedDoctorId);
-      void fetchDoctorAvailability(selectedDoctorId);
+      // The answer is the blocked date as the list has it: put in place, nothing loads again
+      // (the weekly hours do not change with a blocked date).
+      if (saved?.id) {
+        const row = { ...saved, blocked_date: saved.blocked_date.split('T')[0] ?? saved.blocked_date };
+        setBlockedDates((prev) =>
+          prev.some((item) => item.id === row.id)
+            ? prev.map((item) => (item.id === row.id ? row : item))
+            : [...prev, row],
+        );
+        setBlocksSyncedAt(Date.now());
+      } else {
+        await fetchBlockedDates(selectedDoctorId);
+      }
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to save blocked date'));
     } finally {
@@ -788,7 +805,12 @@ export default function DoctorAvailabilityPage() {
           columns={blockColumns}
           nameOf={blockDateLabel}
           onEdit={(b) => handleOpenBlockModal(b)}
-          onDelete={(b) => doctorAvailabilityApi.deleteBlockedDate(selectedDoctorId, b.id)}
+          onDelete={async (b) => {
+            await doctorAvailabilityApi.deleteBlockedDate(selectedDoctorId, b.id);
+            // Taken out here, so the list need not load again (nor the weekly hours).
+            setBlockedDates((prev) => prev.filter((item) => item.id !== b.id));
+            return { listUpdated: true };
+          }}
           deleteWarning="The doctor becomes bookable again on this date, following the weekly hours."
           createLabel="Block Date / Time"
           onCreate={() => handleOpenBlockModal(null)}

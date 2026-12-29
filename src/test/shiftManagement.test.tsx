@@ -262,6 +262,8 @@ describe('Shift Management', () => {
           endTime: '06:00',
           isActive: false,
         }),
+        // With paged=true the answer brings the roles and departments too.
+        { params: { paged: 'true' } },
       ),
     );
   });

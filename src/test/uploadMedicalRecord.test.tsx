@@ -87,6 +87,7 @@ describe('Upload medical record', () => {
         isExternal: false,
         allowDuplicate: false,
       }),
+      undefined,
     );
   });
 

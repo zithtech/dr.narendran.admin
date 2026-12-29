@@ -149,6 +149,23 @@ describe('permission checks', () => {
     expect(screen.getByTestId('loading')).toHaveTextContent('false');
   });
 
+  it("checks once for a role saved in this tab: the server's notice right after adds nothing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(api.get).mockResolvedValue(reply(true));
+    await renderLoaded();
+    act(() => {
+      window.dispatchEvent(new Event('rbac-roles-changed'));
+    });
+    await waitFor(() => expect(meCalls()).toBe(2));
+    vi.advanceTimersByTime(300);
+    fire(ACCESS_CHANGED_EVENT, { scope: 'roles' });
+    expect(meCalls()).toBe(2);
+    // A later notice is another change, made elsewhere: it is checked.
+    vi.advanceTimersByTime(2_000);
+    fire(ACCESS_CHANGED_EVENT, { scope: 'roles' });
+    await waitFor(() => expect(meCalls()).toBe(3));
+  });
+
   it('loads again after the socket reconnects, but not on its first connect', async () => {
     vi.mocked(api.get).mockResolvedValue(reply(true));
     await renderLoaded();

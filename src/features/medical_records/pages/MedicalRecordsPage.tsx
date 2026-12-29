@@ -26,13 +26,21 @@ import { MedicalRecordPreviewDrawer } from '../components/MedicalRecordPreviewDr
 import { PatientDossierView } from '../components/PatientDossierView';
 import { UploadMedicalRecordModal } from '../components/UploadMedicalRecordModal';
 import { useDownloadMedicalRecord } from '../hooks/useDownloadMedicalRecord';
-import { loadRecordCounts, recordFacetCounts, recordStats } from '../lib/recordStats';
+import {
+  countDays,
+  loadRecordCounts,
+  type RecordCounts,
+  recordFacetCounts,
+  recordStats,
+} from '../lib/recordStats';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type {
   MedicalRecord,
   MedicalRecordsFilterParams,
+  MedicalRecordsListResponse,
   PatientDossier,
   PrescribedPendingTest,
+  RecordListChange,
 } from '../types/medicalRecords';
 
 /** Same teal as `.ui-theme-teal`, for the antd fields and buttons inside the drawers. */
@@ -68,8 +76,9 @@ const COLUMN_GROUPS = [
   { id: 'people', label: 'People', description: 'Whose record it is and who added it.' },
 ];
 
-async function fetchRecordPage(q: ServerListQuery): Promise<ServerPage<MedicalRecord>> {
-  const res = await medicalRecordsApi.getMedicalRecords({
+/** The list request's parameters for a view. */
+const recordParams = (q: ServerListQuery) =>
+  ({
     page: q.page,
     limit: q.perPage,
     ...(q.search ? { search: q.search } : {}),
@@ -78,9 +87,15 @@ async function fetchRecordPage(q: ServerListQuery): Promise<ServerPage<MedicalRe
     // The API takes plain days.
     ...(q.from ? { fromDate: formatExportDate(q.from) } : {}),
     ...(q.to ? { toDate: formatExportDate(q.to) } : {}),
-  } satisfies MedicalRecordsFilterParams);
+  }) satisfies MedicalRecordsFilterParams;
+
+const pageOf = (res: MedicalRecordsListResponse): ServerPage<MedicalRecord> => {
   const total = res.pagination.total;
   return { items: res.records, total, overall: total };
+};
+
+async function fetchRecordPage(q: ServerListQuery): Promise<ServerPage<MedicalRecord>> {
+  return pageOf(await medicalRecordsApi.getMedicalRecords(recordParams(q)));
 }
 
 /** The doctor of the prescription a lab test belongs to; external records have none. */
@@ -103,7 +118,7 @@ export default function MedicalRecordsPage() {
   const [listOpened, setListOpened] = useState(patientId === null);
   if (patientId === null && !listOpened) setListOpened(true);
 
-  const { resource, counts } = useCountedServerResource(
+  const { resource, counts, showCounts } = useCountedServerResource(
     fetchRecordPage,
     'medical records',
     loadRecordCounts,
@@ -162,10 +177,27 @@ export default function MedicalRecordsPage() {
     }
   };
 
-  /** After an upload, edit or delete: reload whatever shows the record. */
-  const refreshAll = () => {
+  // Sent with an upload, edit or delete: its answer then brings the list's page and figures.
+  const listQuery = listOpened ? (resource.server.query ?? null) : null;
+  const listParams = listQuery
+    ? { with: 'list', ...recordParams(listQuery), ...countDays(new Date()) }
+    : undefined;
+
+  /**
+   * After an upload, edit or delete: the dossier on screen loads again; the list shows the
+   * page and figures from the answer, and loads them itself only when they did not come.
+   */
+  const refreshAll = (answer?: RecordListChange) => {
     void refreshDossier();
-    if (listOpened) void resource.refresh();
+    if (!listOpened) return;
+    const shown =
+      listQuery !== null &&
+      answer?.list !== undefined &&
+      answer.counts !== undefined &&
+      (resource.server.applyPage?.(listQuery, pageOf(answer.list), { countsAsReload: false }) ??
+        false);
+    if (shown) showCounts(answer.counts as RecordCounts);
+    else void resource.refresh();
   };
 
   const [patientOptions, setPatientOptions] = useState<{ value: string; label: string }[]>([]);
@@ -196,10 +228,10 @@ export default function MedicalRecordsPage() {
   const handleConfirmDelete = async () => {
     if (!recordToDelete) return;
     try {
-      await medicalRecordsApi.deleteMedicalRecord(recordToDelete.id);
+      const answer = await medicalRecordsApi.deleteMedicalRecord(recordToDelete.id, listParams);
       void message.success(`Medical record "${recordToDelete.testName}" deleted`);
       setRecordToDelete(null);
-      refreshAll();
+      refreshAll(answer);
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to delete record'));
     }
@@ -435,6 +467,7 @@ export default function MedicalRecordsPage() {
             setUploadTest(null);
           }}
           onSuccess={refreshAll}
+          listParams={listParams}
           defaultPatient={uploadPatient}
           defaultPrescribedTest={uploadTest}
         />
@@ -452,6 +485,7 @@ export default function MedicalRecordsPage() {
           open={Boolean(editingRecord)}
           onClose={() => setEditingRecord(null)}
           onSuccess={refreshAll}
+          listParams={listParams}
         />
       </ConfigProvider>
 

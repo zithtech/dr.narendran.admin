@@ -347,7 +347,10 @@ describe('Administration lists', () => {
 
     fireEvent.click((await askToDelete()).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Role deleted')).toBeInTheDocument();
-    expect(api.delete).toHaveBeenCalledExactlyOnceWith('rbac/roles/RECEPTION');
+    // With the table's view: the answer brings the page, so the table need not reload.
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith('rbac/roles/RECEPTION', {
+      params: expect.objectContaining({ paged: 'true', page: 1 }),
+    });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

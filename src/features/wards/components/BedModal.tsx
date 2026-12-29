@@ -24,15 +24,20 @@ import { ChoiceCards, type FieldErrors, WardFormDrawer, WardSelect } from './War
 /** Create or edit a bed. Mount it only while open, so it always starts from `bed`. */
 export default function BedModal({
   bed,
+  branchBeds,
   onClose,
   onSaved,
 }: {
   bed: Bed | null;
+  /** Every bed of the Admission branch, as the page already lists them: not loaded again. */
+  branchBeds?: Bed[];
   onClose: () => void;
-  onSaved: () => void;
+  /** With the bed as the server sent it back (the list's row), or nothing on an older backend. */
+  onSaved: (saved?: Bed) => void;
 }) {
   // In the Admission pages, only rooms of the branch chosen there.
-  const rooms = useOptions<Room>(inBranch('rooms?status=Active', useAdmissionLocation()));
+  const location = useAdmissionLocation();
+  const rooms = useOptions<Room>(inBranch('rooms?status=Active', location));
   const types = useOptions<CatalogEntry>('bed-types');
   const tags = useOptions<CatalogEntry>('bed-tags');
   const [form, setForm] = useState({
@@ -50,7 +55,14 @@ export default function BedModal({
   const set = (change: Partial<typeof form>) => setForm((prev) => ({ ...prev, ...change }));
   const occupied = bed?.occupancy === 'Occupied';
 
-  const roomBeds = useOptions<Bed>(form.room_id ? `beds?room_id=${form.room_id}` : null);
+  // Every room offered is in the Admission branch, so the page's beds include the room's.
+  const listed = location && branchBeds ? branchBeds : null;
+  const loadedBeds = useOptions<Bed>(
+    form.room_id && !listed ? `beds?room_id=${form.room_id}` : null,
+  );
+  const roomBeds = listed
+    ? { items: listed.filter((b) => b.room_id === form.room_id), loading: false, error: '' }
+    : loadedBeds;
   const roomOptions = rooms.items.map((r) => ({
     value: r.id,
     label: roomLabel(r),
@@ -211,9 +223,10 @@ export default function BedModal({
           description: form.description,
           status: form.status,
         };
-        if (bed) await api.put(`beds/${bed.id}`, body);
-        else await api.post('beds', body);
-        onSaved();
+        const res = bed
+          ? await api.put<Bed>(`beds/${bed.id}`, body)
+          : await api.post<Bed>('beds', body);
+        onSaved(res.data);
       }}
       onClose={onClose}
     >

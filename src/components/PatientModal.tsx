@@ -893,6 +893,8 @@ export default function PatientModal({
       if (!trimmed) return true;
       const formatErr = validatePhone(trimmed);
       if (formatErr) return false;
+      // The patient's own number, unchanged: the check leaves this patient out, so it is free.
+      if (trimmed === storedPhone && (activePatient || patient)) return true;
 
       try {
         const currentPat = activePatient || patient;
@@ -928,7 +930,7 @@ export default function PatientModal({
         return true;
       }
     },
-    [activePatient, patient, validatePhone],
+    [activePatient, patient, validatePhone, storedPhone],
   );
 
   useEffect(() => {

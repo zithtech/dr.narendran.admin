@@ -17,10 +17,11 @@ import { headerButtonClass } from '../components/ui/PageHeader';
 import { ActivityCell, StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
+import type { OnboardingStatusItem } from '../features/onboarding/onboardingEmailApi';
 import { onboardingEmailColumns } from '../features/onboarding/onboardingEmailColumn';
 import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendingEmailsButton';
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
-import { usePagedResource } from '../hooks/usePagedResource';
+import { deleteWithView, saveWithView, usePagedResource } from '../hooks/usePagedResource';
 import { timeAgo } from '../lib/format';
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
 import api from '../utils/api';
@@ -76,6 +77,32 @@ export default function Doctors() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const resource = usePagedResource<Doctor>('doctors', 'doctors');
   const onboardingStatus = useOnboardingEmailStatus('doctors', resource.server.refreshes);
+
+  // An edit answers with the table's row and that row's email status: no reloads after it.
+  const saveUpdate = async (id: string, body: Record<string, unknown>) => {
+    const response = await saveWithView(resource, id, (view) =>
+      api.put<{ list?: unknown; onboarding?: OnboardingStatusItem }>(
+        `doctors/${id}`,
+        body,
+        view ? { params: view } : undefined,
+      ),
+    );
+    // Without a list in the answer the table reloads, and the statuses with it.
+    if (response.data.onboarding) onboardingStatus.put(response.data.onboarding);
+    else if (response.data.list) onboardingStatus.refresh();
+    return response;
+  };
+
+  // A delete answers with the page as it is now; the deleted row's status is just forgotten.
+  const deleteDoctor = async (d: Doctor) => {
+    const result = await deleteWithView(
+      resource,
+      (view) => api.delete(`doctors/${d.id}`, view ? { params: view } : undefined),
+      { countsAsReload: false },
+    );
+    if (result.listUpdated) onboardingStatus.drop(d.id);
+    return result;
+  };
   const { counts: emailCounts } = onboardingStatus;
   const stats = useMemo(
     () =>
@@ -280,7 +307,7 @@ export default function Doctors() {
         createLabel="New doctor"
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
-        onDelete={(d) => api.delete(`doctors/${d.id}`)}
+        onDelete={deleteDoctor}
         nameOf={(d) => d.name}
         onRowClick={openDetails}
         activeId={viewingId}
@@ -377,11 +404,14 @@ export default function Doctors() {
         }}
         doctor={editingDoctor}
         initialUserAccountId={editingDoctor ? undefined : preselectedUserAccountId || undefined}
+        saveUpdate={saveUpdate}
         onSave={() => {
           setIsDoctorModalOpen(false);
           setPreselectedUserAccountId('');
           void message.success(editingDoctor ? 'Doctor updated' : 'Doctor created');
-          void resource.refresh();
+          // The edit's answer already updated the row (see saveUpdate); a new doctor has to be
+          // placed in the list's order.
+          if (!editingDoctor) void resource.refresh();
         }}
       />
 

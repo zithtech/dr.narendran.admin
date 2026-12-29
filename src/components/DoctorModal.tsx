@@ -267,6 +267,11 @@ interface DoctorModalProps {
   doctor: Doctor | null;
   onSave: () => void;
   initialUserAccountId?: string | undefined;
+  /**
+   * Sends an edit in place of a plain PUT: the Doctors page passes one whose answer brings the
+   * table's row, so the table need not load again.
+   */
+  saveUpdate?: ((id: string, body: Record<string, unknown>) => Promise<unknown>) | undefined;
 }
 
 export default function DoctorModal({
@@ -275,6 +280,7 @@ export default function DoctorModal({
   doctor,
   onSave,
   initialUserAccountId,
+  saveUpdate,
 }: DoctorModalProps) {
   const [name, setName] = useState('');
   const [hospitalId, setHospitalId] = useState<string>('');
@@ -555,35 +561,33 @@ export default function DoctorModal({
       const url = doctor ? `doctors/${doctor.id}` : `doctors`;
       const method = doctor ? 'PUT' : 'POST';
 
-      await api({
-        method,
-        url,
-        data: {
-          hospital_id: hospitalId,
-          branch_id: branchId === '' ? null : branchId,
-          user_account_id: userAccountId === '' ? null : userAccountId,
-          name: name.trim(),
-          phone: phone.trim() || null,
-          email: email.trim() || null,
-          specialization: specialization.trim() || null,
-          status,
-          qualification: qualification.trim() || null,
-          medical_registration_number: medicalRegistrationNumber.trim() || null,
-          address_line_1: addressLine1.trim() || null,
-          address_line_2: addressLine2.trim() || null,
-          city: city.trim() || null,
-          state: state.trim() || null,
-          pincode: pincode.trim() || null,
-          clinic_address:
-            [addressLine1.trim(), addressLine2.trim(), city.trim(), state.trim(), pincode.trim()]
-              .filter(Boolean)
-              .join(', ') || null,
-          years_of_experience: yearsOfExperience ? parseInt(yearsOfExperience, 10) : null,
-          profile_image_url: normalizeUrl(profileImageUrl),
-          podcast_url: normalizeUrl(podcastUrl),
-          gender: gender || null,
-        },
-      });
+      const body = {
+        hospital_id: hospitalId,
+        branch_id: branchId === '' ? null : branchId,
+        user_account_id: userAccountId === '' ? null : userAccountId,
+        name: name.trim(),
+        phone: phone.trim() || null,
+        email: email.trim() || null,
+        specialization: specialization.trim() || null,
+        status,
+        qualification: qualification.trim() || null,
+        medical_registration_number: medicalRegistrationNumber.trim() || null,
+        address_line_1: addressLine1.trim() || null,
+        address_line_2: addressLine2.trim() || null,
+        city: city.trim() || null,
+        state: state.trim() || null,
+        pincode: pincode.trim() || null,
+        clinic_address:
+          [addressLine1.trim(), addressLine2.trim(), city.trim(), state.trim(), pincode.trim()]
+            .filter(Boolean)
+            .join(', ') || null,
+        years_of_experience: yearsOfExperience ? parseInt(yearsOfExperience, 10) : null,
+        profile_image_url: normalizeUrl(profileImageUrl),
+        podcast_url: normalizeUrl(podcastUrl),
+        gender: gender || null,
+      };
+      if (doctor && saveUpdate) await saveUpdate(doctor.id, body);
+      else await api({ method, url, data: body });
 
       onSave();
     } catch (err: unknown) {

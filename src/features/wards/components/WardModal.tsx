@@ -20,12 +20,16 @@ import { ChoiceCards, type FieldErrors, WardFormDrawer, WardSelect } from './War
 /** Create or edit a ward. Mount it only while open, so it always starts from `ward`. */
 export default function WardModal({
   ward,
+  branchWards: listedWards,
   onClose,
   onSaved,
 }: {
   ward: Ward | null;
+  /** Every ward of the Admission branch, as the page already lists them: not loaded again. */
+  branchWards?: Ward[];
   onClose: () => void;
-  onSaved: () => void;
+  /** With the ward as the server sent it back (the list's row), or nothing on an older backend. */
+  onSaved: (saved?: Ward) => void;
 }) {
   // In the Admission pages the hospital and branch are the ones chosen there, and fixed.
   const location = useAdmissionLocation();
@@ -34,12 +38,15 @@ export default function WardModal({
     hospital: ward?.hospital_id ?? location?.hospitalId ?? '',
     branch: ward?.branch_id ?? location?.branchId ?? '',
   });
-  const hospitals = useOptions<WardHospital>('rooms/hospitals');
-  const hospitalOptions = hospitals.items.map((h) => ({
-    value: h.id,
-    label: h.name,
-    sublabel: h.hospital_code ?? undefined,
-  }));
+  // A fixed hospital and branch are shown from the Admission choice, so neither list is loaded.
+  const hospitals = useOptions<WardHospital>(fixed ? null : 'rooms/hospitals');
+  const hospitalOptions = location
+    ? [{ value: location.hospitalId, label: location.hospitalName, sublabel: undefined }]
+    : hospitals.items.map((h) => ({
+        value: h.id,
+        label: h.name,
+        sublabel: h.hospital_code ?? undefined,
+      }));
   if (ward && !hospitalOptions.some((o) => o.value === ward.hospital_id)) {
     hospitalOptions.unshift({
       value: ward.hospital_id,
@@ -50,13 +57,21 @@ export default function WardModal({
   const hospitalId =
     chosen.hospital || (hospitalOptions.length === 1 ? hospitalOptions[0]!.value : '');
   const branches = useOptions<WardBranch>(
-    hospitalId ? `rooms/branches?hospital_id=${hospitalId}` : null,
+    hospitalId && !fixed ? `rooms/branches?hospital_id=${hospitalId}` : null,
   );
-  const branchOptions = branches.items.map((b) => ({
-    value: b.id,
-    label: b.name,
-    sublabel: b.branch_code ?? undefined,
-  }));
+  const branchOptions = location
+    ? [
+        {
+          value: location.branchId,
+          label: location.branchName,
+          sublabel: location.branchCode ?? undefined,
+        },
+      ]
+    : branches.items.map((b) => ({
+        value: b.id,
+        label: b.name,
+        sublabel: b.branch_code ?? undefined,
+      }));
   if (ward?.hospital_id === hospitalId && !branchOptions.some((o) => o.value === ward.branch_id)) {
     branchOptions.unshift({ value: ward.branch_id, label: ward.branch_name, sublabel: undefined });
   }
@@ -69,11 +84,12 @@ export default function WardModal({
   const set = (change: Partial<typeof form>) => setForm((prev) => ({ ...prev, ...change }));
 
   // A new ward's code follows its name, skipping the codes the branch already uses.
-  const branchWards = useOptions<Ward>(branchId ? `wards?branch_id=${branchId}` : null);
+  const listed = listedWards && location?.branchId === branchId ? listedWards : null;
+  const branchWards = useOptions<Ward>(branchId && !listed ? `wards?branch_id=${branchId}` : null);
   const auto = useAutoCode(
     ward?.ward_code ?? null,
     form.ward_name,
-    branchWards.items.filter((w) => w.id !== ward?.id).map((w) => w.ward_code),
+    (listed ?? branchWards.items).filter((w) => w.id !== ward?.id).map((w) => w.ward_code),
   );
   const wardCode = auto.code;
   const hasRooms = (ward?.room_count ?? 0) > 0;
@@ -118,9 +134,10 @@ export default function WardModal({
           hospital_id: hospitalId,
           branch_id: branchId,
         };
-        if (ward) await api.put(`wards/${ward.id}`, body);
-        else await api.post('wards', body);
-        onSaved();
+        const res = ward
+          ? await api.put<Ward>(`wards/${ward.id}`, body)
+          : await api.post<Ward>('wards', body);
+        onSaved(res.data);
       }}
       onClose={onClose}
     >

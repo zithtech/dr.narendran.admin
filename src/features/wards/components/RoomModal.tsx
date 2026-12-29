@@ -41,12 +41,16 @@ const layoutKey = (l: Layout) => `${l.rows}x${l.columns}`;
 /** Create or edit a room. Mount it only while open, so it always starts from `room`. */
 export default function RoomModal({
   room,
+  branchRooms: listedRooms,
   onClose,
   onSaved,
 }: {
   room: Room | null;
+  /** Every room of the Admission branch, as the page already lists them: not loaded again. */
+  branchRooms?: Room[];
   onClose: () => void;
-  onSaved: () => void;
+  /** With the room as the server sent it back (the list's row), or nothing on an older backend. */
+  onSaved: (saved?: Room) => void;
 }) {
   // In the Admission pages the hospital and branch are the ones chosen there, and fixed.
   const location = useAdmissionLocation();
@@ -56,13 +60,16 @@ export default function RoomModal({
     branch: room?.branch_id ?? location?.branchId ?? '',
     ward: room?.ward_id ?? '',
   });
-  const hospitals = useOptions<WardHospital>('rooms/hospitals');
+  // A fixed hospital and branch are shown from the Admission choice, so neither list is loaded.
+  const hospitals = useOptions<WardHospital>(locationFixed ? null : 'rooms/hospitals');
 
-  const hospitalOptions = hospitals.items.map((h) => ({
-    value: h.id,
-    label: h.name,
-    sublabel: h.hospital_code ?? undefined,
-  }));
+  const hospitalOptions = location
+    ? [{ value: location.hospitalId, label: location.hospitalName, sublabel: undefined }]
+    : hospitals.items.map((h) => ({
+        value: h.id,
+        label: h.name,
+        sublabel: h.hospital_code ?? undefined,
+      }));
   // The room's own hospital and branch stay visible even when no longer active.
   if (room && !hospitalOptions.some((o) => o.value === room.hospital_id)) {
     hospitalOptions.unshift({
@@ -74,7 +81,7 @@ export default function RoomModal({
   const hospitalId =
     chosen.hospital || (hospitalOptions.length === 1 ? hospitalOptions[0]!.value : '');
   const branches = useOptions<WardBranch>(
-    hospitalId ? `rooms/branches?hospital_id=${hospitalId}` : null,
+    hospitalId && !locationFixed ? `rooms/branches?hospital_id=${hospitalId}` : null,
   );
   const initialType: RoomType | '' = room?.room_type ?? '';
   const [form, setForm] = useState({
@@ -88,11 +95,19 @@ export default function RoomModal({
   /** The layout picked by hand; until then the saved one, or a suggested one, is used. */
   const [layoutChoice, setLayoutChoice] = useState<Layout | null>(null);
 
-  const branchOptions = branches.items.map((b) => ({
-    value: b.id,
-    label: b.name,
-    sublabel: b.branch_code ?? undefined,
-  }));
+  const branchOptions = location
+    ? [
+        {
+          value: location.branchId,
+          label: location.branchName,
+          sublabel: location.branchCode ?? undefined,
+        },
+      ]
+    : branches.items.map((b) => ({
+        value: b.id,
+        label: b.name,
+        sublabel: b.branch_code ?? undefined,
+      }));
   if (room?.hospital_id === hospitalId && !branchOptions.some((o) => o.value === room.branch_id)) {
     branchOptions.unshift({ value: room.branch_id, label: room.branch_name, sublabel: undefined });
   }
@@ -100,11 +115,12 @@ export default function RoomModal({
   const bedCount = room?.bed_count ?? 0;
 
   // A new room's number follows its name, skipping the numbers the branch already uses.
-  const branchRooms = useOptions<Room>(branchId ? `rooms?branch_id=${branchId}` : null);
+  const listed = listedRooms && location?.branchId === branchId ? listedRooms : null;
+  const branchRooms = useOptions<Room>(branchId && !listed ? `rooms?branch_id=${branchId}` : null);
   const auto = useAutoCode(
     room?.room_number ?? null,
     form.room_name,
-    branchRooms.items.filter((r) => r.id !== room?.id).map((r) => r.room_number),
+    (listed ?? branchRooms.items).filter((r) => r.id !== room?.id).map((r) => r.room_number),
   );
   const roomNumber = auto.code;
   const occupied = (room?.occupied_beds ?? 0) > 0;
@@ -248,9 +264,10 @@ export default function RoomModal({
           layout_rows: layout?.rows,
           layout_columns: layout?.columns,
         };
-        if (room) await api.put(`rooms/${room.id}`, body);
-        else await api.post('rooms', body);
-        onSaved();
+        const res = room
+          ? await api.put<Room>(`rooms/${room.id}`, body)
+          : await api.post<Room>('rooms', body);
+        onSaved(res.data);
       }}
       onClose={onClose}
     >

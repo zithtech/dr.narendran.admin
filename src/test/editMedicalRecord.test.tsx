@@ -43,11 +43,11 @@ describe('Edit medical record', () => {
     fireEvent.change(name, { target: { value: ' CT scan ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(update).toHaveBeenCalledWith('r1', {
-      testName: 'CT scan',
-      reportDate: '2026-12-15',
-      notes: '',
-    });
+    expect(update).toHaveBeenCalledWith(
+      'r1',
+      { testName: 'CT scan', reportDate: '2026-12-15', notes: '' },
+      undefined,
+    );
     expect(onSuccess).toHaveBeenCalledWith(record);
   });
 

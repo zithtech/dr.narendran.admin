@@ -74,6 +74,11 @@ const CACHE_KEY = 'adminCachedPermissions';
 const ROLE_KEY = 'adminRole';
 /** 403-triggered re-checks closer together than this are skipped. */
 const PERMISSION_RECHECK_MIN_GAP_MS = 10_000;
+/**
+ * A role saved in this tab is announced twice: by the tab itself, then by the server's
+ * notice a moment later. A notice this soon after the tab's own re-check adds nothing.
+ */
+const OWN_CHANGE_NOTICE_MS = 1_000;
 
 function isSystemAdminRole(roleName?: string | null): boolean {
   if (!roleName) return false;
@@ -361,6 +366,15 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
     const silentRefresh = () => {
       void fetchRolePermissions(localStorage.getItem(ROLE_KEY), true);
     };
+    let ownChangeAt = 0;
+    const handleOwnChange = () => {
+      ownChangeAt = Date.now();
+      silentRefresh();
+    };
+    const handleNotice = () => {
+      if (Date.now() - ownChangeAt < OWN_CHANGE_NOTICE_MS) return;
+      silentRefresh();
+    };
     const handleDenied = () => {
       // A page can fail several requests at once; one re-check covers them.
       if (Date.now() - lastDeniedRefresh < PERMISSION_RECHECK_MIN_GAP_MS) return;
@@ -376,17 +390,17 @@ export function PermissionProvider({ children }: { children: React.ReactNode }) 
 
     window.addEventListener('admin-auth-changed', handleAuthChange);
     window.addEventListener('storage', handleAuthChange);
-    window.addEventListener('rbac-roles-changed', silentRefresh);
+    window.addEventListener('rbac-roles-changed', handleOwnChange);
     window.addEventListener(PERMISSION_DENIED_EVENT, handleDenied);
-    chatSocket.on(ACCESS_CHANGED_EVENT, silentRefresh);
+    chatSocket.on(ACCESS_CHANGED_EVENT, handleNotice);
     chatSocket.on('connect', handleConnect);
 
     return () => {
       window.removeEventListener('admin-auth-changed', handleAuthChange);
       window.removeEventListener('storage', handleAuthChange);
-      window.removeEventListener('rbac-roles-changed', silentRefresh);
+      window.removeEventListener('rbac-roles-changed', handleOwnChange);
       window.removeEventListener(PERMISSION_DENIED_EVENT, handleDenied);
-      chatSocket.off(ACCESS_CHANGED_EVENT, silentRefresh);
+      chatSocket.off(ACCESS_CHANGED_EVENT, handleNotice);
       chatSocket.off('connect', handleConnect);
     };
   }, [fetchRolePermissions]);

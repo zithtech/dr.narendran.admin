@@ -15,7 +15,7 @@ import { Badge, StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useOpenRecord } from '../hooks/useOpenRecord';
-import { usePagedResource } from '../hooks/usePagedResource';
+import { saveWithView, usePagedResource } from '../hooks/usePagedResource';
 import { filled, formatExportDate, formatRupees, timeAgo } from '../lib/format';
 import { formatDosageStrengthSummary, type Medicine } from '../types/pharmacy';
 import api from '../utils/api';
@@ -107,13 +107,19 @@ export default function Pharmacy() {
     setIsModalOpen(true);
   };
 
+  // An edit answers with the row and the table's figures (cards, filter counts), so the
+  // table shows it without loading the page again.
+  const saveUpdate = (id: string, body: object) =>
+    saveWithView(resource, id, (view) =>
+      api.put<Medicine>(`medicines/${id}`, body, view ? { params: view } : undefined),
+    );
+
   const handleToggleStatus = async (medicine: Medicine) => {
     if (!isPharmUpdatable) return;
     const nextStatus = medicine.status === 'Active' ? 'Inactive' : 'Active';
     try {
-      await api.put(`medicines/${medicine.id}`, { status: nextStatus });
+      await saveUpdate(medicine.id, { status: nextStatus });
       void message.success(`Medicine "${medicine.medicine_name}" marked as ${nextStatus}.`);
-      void resource.refresh();
     } catch {
       void message.error('Failed to update medicine status.');
     }
@@ -355,13 +361,15 @@ export default function Pharmacy() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         medicine={editingMedicine}
+        saveUpdate={saveUpdate}
         onSave={() => {
           void message.success(
             editingMedicine
               ? 'Medicine record updated successfully.'
               : 'New medicine created successfully.',
           );
-          void resource.refresh();
+          // An edit is already on screen (saveUpdate); a new medicine changes the pages.
+          if (!editingMedicine) void resource.refresh();
         }}
       />
 
@@ -370,9 +378,7 @@ export default function Pharmacy() {
         onClose={() => setViewingId(null)}
         onEdit={openEditor}
         onAddVariant={(med) => setVariantMedicine(med)}
-        onStatusChange={() => {
-          void resource.refresh();
-        }}
+        saveUpdate={saveUpdate}
       />
 
       <MedicineStrengthModal
