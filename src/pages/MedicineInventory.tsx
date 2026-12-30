@@ -11,7 +11,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import MedicineInventoryDrawer from '../components/MedicineInventoryDrawer';
@@ -31,10 +31,10 @@ import { SearchableSelect } from '../components/ui/SearchableSelect';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useCountedServerResource } from '../hooks/useCountedServerResource';
+import { saveWithView } from '../hooks/usePagedResource';
 import type { FacetCounts, ServerListQuery, ServerPage } from '../hooks/useServerResource';
 import { filled, formatExportDate, formatRupees, timeAgo } from '../lib/format';
 import type { InventorySummary, MedicineStrength } from '../types/inventory';
-import type { Medicine } from '../types/pharmacy';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { downloadSampleTemplate } from '../utils/excelTemplate';
@@ -93,35 +93,28 @@ interface VariantListResponse {
   total?: number;
 }
 
+/** The `GET /medicine-strengths` parameters of a page of the table. */
+function variantParams(q: ServerListQuery): Record<string, string | number> {
+  return {
+    page: q.page,
+    limit: q.perPage,
+    status: q.filters.status ?? 'ACTIVE',
+    ...(q.search ? { search: q.search } : {}),
+    ...(q.filters.dosage_form ? { dosage_form: q.filters.dosage_form } : {}),
+    ...(q.tab ? { stock_status: q.tab } : {}),
+  };
+}
+
 /** One page of variants from `GET /medicine-strengths`, filtered by the API. */
 async function fetchVariantPage(q: ServerListQuery): Promise<ServerPage<MedicineStrength>> {
   const { data } = await api.get<VariantListResponse>('medicine-strengths', {
-    params: {
-      page: q.page,
-      limit: q.perPage,
-      status: q.filters.status ?? 'ACTIVE',
-      ...(q.search ? { search: q.search } : {}),
-      ...(q.filters.dosage_form ? { dosage_form: q.filters.dosage_form } : {}),
-      ...(q.tab ? { stock_status: q.tab } : {}),
-    },
+    params: variantParams(q),
   });
   return { items: data.items ?? [], total: data.total ?? 0, overall: data.total ?? 0 };
 }
 
-/** The figures of the stats cards; a request that fails leaves its figures unknown. */
-async function fetchInventoryCounts(): Promise<InventoryCounts> {
-  const [summary, all] = await Promise.all([
-    api.get<{ data?: InventorySummary }>('inventory/summary').then(
-      (res) => res.data.data,
-      () => undefined,
-    ),
-    api
-      .get<VariantListResponse>('medicine-strengths', { params: { status: 'ALL', limit: 1 } })
-      .then(
-        (res) => res.data.total,
-        () => undefined,
-      ),
-  ]);
+/** The cards' figures from the summary and the number of all variants. */
+function countsOf(summary: InventorySummary | undefined, all: number | undefined): InventoryCounts {
   return {
     total: all ?? null,
     active: summary?.total_active_variants ?? null,
@@ -130,6 +123,24 @@ async function fetchInventoryCounts(): Promise<InventoryCounts> {
     outOfStock: summary?.out_of_stock_count ?? null,
     value: summary?.total_valuation ?? null,
   };
+}
+
+/** The figures of the stats cards; a request that fails leaves its figures unknown. */
+async function fetchInventoryCounts(): Promise<InventoryCounts> {
+  const summary = await api.get<{ data?: InventorySummary }>('inventory/summary').then(
+    (res) => res.data.data,
+    () => undefined,
+  );
+  // The summary counts every variant too; an older server does not, so it is asked for.
+  const all =
+    summary?.total_variants ??
+    (await api
+      .get<VariantListResponse>('medicine-strengths', { params: { status: 'ALL', limit: 1 } })
+      .then(
+        (res) => res.data.total,
+        () => undefined,
+      ));
+  return countsOf(summary, all);
 }
 
 /** The API has no numbers per dosage form, so those filter options come without one. */
@@ -318,33 +329,18 @@ export default function MedicineInventory() {
   // The medicine drawer on the Pharmacy page links here with ?search=<medicine>.
   const linkedSearch = searchParams.get('search') ?? '';
 
-  const { resource, counts } = useCountedServerResource(
+  const { resource, counts, showCounts } = useCountedServerResource(
     fetchVariantPage,
     'medicine inventory',
     fetchInventoryCounts,
     facetCountsOf,
   );
   const [stockLevel, setStockLevel] = useState<StockLevel | ''>('');
-  const [medicinesList, setMedicinesList] = useState<Medicine[]>([]);
   const [form, setForm] = useState<OpenForm | null>(null);
   const [viewing, setViewing] = useState<MedicineStrength | null>(null);
   // The open drawer follows the list, so it shows the balance after a stock change.
   const viewingVariant = viewing && (resource.items.find((v) => v.id === viewing.id) ?? viewing);
 
-  // Medicines to choose from when adding a variant.
-  useEffect(() => {
-    api
-      .get<{ medicines?: Medicine[]; data?: Medicine[] } | Medicine[]>('medicines', {
-        params: { limit: 500, status: 'Active' },
-      })
-      .then(
-        ({ data }) =>
-          setMedicinesList(Array.isArray(data) ? data : (data.medicines ?? data.data ?? [])),
-        () => {
-          // The form then offers no medicines; the list itself still works.
-        },
-      );
-  }, []);
 
   const openForm = (kind: OpenForm['kind'], variant: MedicineStrength | null = null) =>
     setForm({ kind, variant });
@@ -353,6 +349,25 @@ export default function MedicineInventory() {
     onClose: () => setForm(null),
     variant: form?.variant ?? null,
   });
+  // An edit answers with the row and the cards' figures, so the table shows it without
+  // loading the page and the figures again.
+  const saveUpdate = async (id: string, body: object) => {
+    const response = await saveWithView(
+      resource,
+      id,
+      (view) =>
+        api.put<{ list?: { row?: unknown; counts?: { summary?: InventorySummary; all?: number } } }>(
+          `medicine-strengths/${id}`,
+          body,
+          view ? { params: { ...view, view: 'true' } } : undefined,
+        ),
+      variantParams,
+    );
+    const figures = response.data.list?.row !== undefined ? response.data.list.counts : undefined;
+    if (figures) showCounts(countsOf(figures.summary, figures.all));
+    return response;
+  };
+
   const saved = (text: string) => () => {
     void message.success(text);
     void resource.refresh();
@@ -592,12 +607,15 @@ export default function MedicineInventory() {
 
       <MedicineStrengthModal
         {...formProps('variant')}
-        medicinesList={medicinesList}
-        onSave={saved(
-          form?.variant
-            ? 'Strength variant updated successfully.'
-            : 'New strength variant added to catalog.',
-        )}
+        saveUpdate={saveUpdate}
+        onSave={() => {
+          if (form?.variant) {
+            // Already on screen (saveUpdate).
+            void message.success('Strength variant updated successfully.');
+          } else {
+            saved('New strength variant added to catalog.')();
+          }
+        }}
       />
       <StockInModal
         {...formProps('stock-in')}

@@ -3,6 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+import { forgetRecentLoads } from '../lib/recentLoads';
+
 /**
  * Runs before every test file (wired via `setupFiles` in vite.config.ts).
  */
@@ -14,6 +16,8 @@ import { afterEach, vi } from 'vitest';
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  // Lists a form kept must not carry into the next test's mocks.
+  forgetRecentLoads();
 });
 
 // jsdom implements neither of these, and both are touched by common UI code.

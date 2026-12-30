@@ -10,7 +10,19 @@ export interface Resource<T> {
   /** When the last successful fetch finished; drives "Last synced …". */
   syncedAt: number | null;
   refresh: () => Promise<void>;
+  /**
+   * Puts a row the server sent back (the answer of a create or an edit, in the list's own
+   * shape) into the list in place of the row with its id, or adds it: no reload is needed,
+   * as the list is searched, sorted and counted in the browser.
+   */
+  putRow?: (row: T) => void;
+  /** Takes the row with this id out, e.g. after it was deleted. */
+  removeRow?: (id: unknown) => void;
+  /** Changes the rows in the browser, for a save that changes other rows too. */
+  updateRows?: (change: (rows: T[]) => T[]) => void;
 }
+
+const idOf = (row: unknown) => (row as { id?: unknown } | null)?.id;
 
 interface ListResponse<T> {
   data?: T[];
@@ -83,5 +95,24 @@ export function useResource<T>(
     void refresh();
   }, [refresh]);
 
-  return { items, loading, error, syncedAt, refresh };
+  const putRow = useCallback((row: T) => {
+    const id = idOf(row);
+    setItems((prev) =>
+      prev.some((item) => idOf(item) === id)
+        ? prev.map((item) => (idOf(item) === id ? row : item))
+        : [row, ...prev],
+    );
+    setSyncedAt(Date.now());
+  }, []);
+  const removeRow = useCallback((id: unknown) => {
+    setItems((prev) => prev.filter((item) => idOf(item) !== id));
+    setSyncedAt(Date.now());
+  }, []);
+
+  const updateRows = useCallback((change: (rows: T[]) => T[]) => {
+    setItems(change);
+    setSyncedAt(Date.now());
+  }, []);
+
+  return { items, loading, error, syncedAt, refresh, putRow, removeRow, updateRows };
 }

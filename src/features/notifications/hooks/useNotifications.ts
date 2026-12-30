@@ -74,9 +74,8 @@ export function useUnreadCount(enabled = true) {
     queryKey: notificationKeys.unreadCount(),
     queryFn: ({ signal }) => fetchUnreadCount(signal),
     enabled,
-    // The socket keeps this current; the poll is only a safety net for a
-    // dropped connection.
-    refetchInterval: 120_000,
+    // No timer: the socket sends the count when it changes and on every (re)connect
+    // (useNotificationRealtime).
   });
 }
 

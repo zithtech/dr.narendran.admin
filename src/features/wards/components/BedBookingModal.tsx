@@ -469,7 +469,8 @@ function AdmissionWizard({
   booking: BedBooking | null;
   patient: PresetPatient | null;
   onClose: () => void;
-  onSaved: (msg: string) => void;
+  /** With the admission as the server sent it back (the list's row), or nothing on an older backend. */
+  onSaved: (msg: string, saved?: BedBooking) => void;
 }) {
   const uid = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -502,9 +503,11 @@ function AdmissionWizard({
   const [version, setVersion] = useState(0);
 
   // Hospital → its patients; then the branch they are admitted in.
-  const hospitals = useOptions<WardHospital>('rooms/hospitals');
-  const hospitalItems =
-    booking?.hospital_id && !hospitals.items.some((h) => h.id === booking.hospital_id)
+  // A fixed hospital and branch are shown from the Admission choice, so neither list is loaded.
+  const hospitals = useOptions<WardHospital>(fixed ? null : 'rooms/hospitals');
+  const hospitalItems: WardHospital[] = location
+    ? [{ id: location.hospitalId, name: location.hospitalName, hospital_code: null }]
+    : booking?.hospital_id && !hospitals.items.some((h) => h.id === booking.hospital_id)
       ? [
           {
             id: booking.hospital_id,
@@ -517,9 +520,18 @@ function AdmissionWizard({
   const hospitalId = chosen.hospital || (hospitalItems.length === 1 ? hospitalItems[0]!.id : '');
   const hospital = hospitalItems.find((h) => h.id === hospitalId);
 
-  const branches = useOptions<WardBranch>('rooms/branches');
-  const allBranches =
-    booking && !branches.items.some((b) => b.id === booking.branch_id)
+  const branches = useOptions<WardBranch>(fixed ? null : 'rooms/branches');
+  const allBranches: WardBranch[] = location
+    ? [
+        {
+          id: location.branchId,
+          name: location.branchName,
+          branch_code: location.branchCode,
+          hospital_id: location.hospitalId,
+          hospital_name: location.hospitalName,
+        },
+      ]
+    : booking && !branches.items.some((b) => b.id === booking.branch_id)
       ? [
           {
             id: booking.branch_id,
@@ -712,21 +724,21 @@ function AdmissionWizard({
     setError('');
     try {
       if (booking) {
-        await api.put(`bed-bookings/${booking.id}`, {
+        const res = await api.put<BedBooking>(`bed-bookings/${booking.id}`, {
           patient_id: chosen.patient,
           ...detailBody(details, booking),
           ...bedFields(),
         });
-        onSaved(waitingNow && !skipBed ? 'Patient admitted' : 'Admission updated');
+        onSaved(waitingNow && !skipBed ? 'Patient admitted' : 'Admission updated', res.data);
       } else {
-        await api.post('bed-bookings', {
+        const res = await api.post<BedBooking>('bed-bookings', {
           mode: skipBed ? 'request' : 'admit',
           branch_id: branchId,
           patient_id: chosen.patient,
           ...bedFields(),
           ...detailBody(details, null),
         });
-        onSaved(skipBed ? 'Added to the To Admit list' : 'Patient admitted');
+        onSaved(skipBed ? 'Added to the To Admit list' : 'Patient admitted', res.data);
       }
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Something went wrong. Please try again.'));
@@ -1134,7 +1146,7 @@ export default function BedBookingModal({
   /** A new booking only: starts with this patient (and their hospital and branch) chosen. */
   patient?: PresetPatient | null;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, saved?: BedBooking) => void;
 }) {
   return (
     <AdmissionWizard booking={booking} patient={patient} onClose={onClose} onSaved={onSaved} />

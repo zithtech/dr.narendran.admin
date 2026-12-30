@@ -8,7 +8,8 @@ import type { AdminPatientListItem } from '../features/timelines/types/patientTi
 import PatientTimelinesPage from '../pages/PatientTimelinesPage';
 
 vi.mock('../features/timelines/services/patientTimelinesApi', () => ({
-  patientTimelinesApi: { getPatients: vi.fn() },
+  // No getCounts: an older backend, whose figures are counted one by one.
+  patientTimelinesApi: { getPatients: vi.fn(), getCounts: undefined as unknown },
 }));
 vi.mock('../context/PermissionContext', () => ({
   usePermission: () => ({
@@ -119,5 +120,32 @@ describe('PatientTimelinesPage', () => {
     const drawer = await screen.findByRole('dialog');
     expect(drawer).toHaveClass('profile-drawer');
     expect(within(drawer).getByText('Demo Patient')).toBeInTheDocument();
+  });
+
+  // BUG-0288: the figures come in one request, not one per figure.
+  it('loads every figure in one request when the backend has it', async () => {
+    const getCounts = vi.fn().mockResolvedValue({
+      total: 40,
+      active: 30,
+      male: 10,
+      female: 15,
+      other: 15,
+      month: 2,
+      lastMonth: 1,
+      week: 1,
+    });
+    Object.assign(patientTimelinesApi, { getCounts });
+    try {
+      renderPage();
+      const summary = await screen.findByRole('list', { name: 'Patient timeline summary' });
+      await waitFor(() => expect(summary).toHaveTextContent('Total patients40'));
+      expect(within(summary).getByText('10 inactive')).toBeInTheDocument();
+      expect(getCounts).toHaveBeenCalledTimes(1);
+      expect(getCounts.mock.calls[0]![0]).toMatchObject({ monthFrom: expect.any(String) });
+      // Only the list itself: no one-row requests for the figures.
+      expect(getPatients.mock.calls.length).toBe(listCalls().length);
+    } finally {
+      Object.assign(patientTimelinesApi, { getCounts: undefined });
+    }
   });
 });

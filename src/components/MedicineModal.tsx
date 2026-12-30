@@ -170,6 +170,8 @@ interface MedicineModalProps {
   onClose: () => void;
   medicine: Medicine | null;
   onSave: (savedMedicine?: Medicine) => void;
+  /** Sends an edit instead of a plain PUT, e.g. so a list can show it without reloading. */
+  saveUpdate?: ((id: string, body: object) => Promise<{ data: Medicine }>) | undefined;
   initialMedicineName?: string | undefined;
   zIndex?: number | undefined;
 }
@@ -229,6 +231,7 @@ export default function MedicineModal({
   onClose,
   medicine,
   onSave,
+  saveUpdate,
   initialMedicineName,
   zIndex,
 }: MedicineModalProps) {
@@ -693,7 +696,9 @@ export default function MedicineModal({
     try {
       let savedMedicine: Medicine | undefined;
       if (medicine) {
-        const res = await api.put<Medicine>(`medicines/${medicine.id}`, payload);
+        const res = saveUpdate
+          ? await saveUpdate(medicine.id, payload)
+          : await api.put<Medicine>(`medicines/${medicine.id}`, payload);
         savedMedicine = res?.data;
       } else {
         const res = await api.post<Medicine>('medicines', payload);

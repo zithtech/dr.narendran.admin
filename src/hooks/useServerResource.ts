@@ -59,9 +59,36 @@ export interface ServerPaging<T> {
   reload: () => Promise<boolean>;
   /** Load the page for this query (a query equal to the current one is ignored). */
   setQuery: (query: ServerListQuery) => void;
+  /** The query on screen: the page, search, filters and sort asked for last. */
+  query?: ServerListQuery | null;
+  /**
+   * Shows a change to one row without loading the page again: puts `change.row` in place of
+   * the row with this id (or takes that row out when `row` is null, as it left the view) and
+   * takes the totals, filter counts and figures from `change`. `forQuery` is the view the
+   * server worked them out for; when the page on screen is another one by now, nothing
+   * changes and it returns false, and the caller should reload.
+   */
+  applyChange?: (forQuery: ServerListQuery, id: string, change: RowChange<T>) => boolean;
+  /**
+   * Shows `page`, the page for `forQuery` as the server sent it with a change (e.g. in the
+   * answer of a delete), as if it had been loaded again. Returns false, changing nothing,
+   * when the page on screen is another one by now: the caller should reload. It counts as a
+   * reload (`refreshes`) unless `countsAsReload` is false, for a page that keeps the data
+   * loaded next to the list up to date itself.
+   */
+  applyPage?: (
+    forQuery: ServerListQuery,
+    page: ServerPage<T>,
+    options?: { countsAsReload?: boolean },
+  ) => boolean;
   /** Every row matching the query, read page by page (used by Export). */
   fetchAll: (query: ServerListQuery) => Promise<T[]>;
 }
+
+/** One changed row as the list shows it (null when it left the view), and the list's figures. */
+export type RowChange<T> = Omit<ServerPage<T>, 'items'> & { row: T | null };
+
+const idOf = (item: unknown) => (item as { id?: unknown } | null)?.id;
 
 /** What the summary cards count from: figures over every row, whatever is filtered. */
 export type ListFigures = Pick<
@@ -180,6 +207,40 @@ export function useServerResource<T>(
   }, []);
   const refresh = useCallback(() => reload().then(() => undefined), [reload]);
 
+  const applyChange = useCallback(
+    (forQuery: ServerListQuery, id: string, change: RowChange<T>) => {
+      if (loadedFrom.current !== fetchPage || loadedQuery.current !== JSON.stringify(forQuery)) {
+        return false;
+      }
+      const { row, ...figures } = change;
+      setResult((prev) => ({
+        ...prev,
+        ...figures,
+        items: row
+          ? prev.items.map((item) => (idOf(item) === id ? row : item))
+          : prev.items.filter((item) => idOf(item) !== id),
+      }));
+      setSyncedAt(Date.now());
+      return true;
+    },
+    [fetchPage],
+  );
+
+  const applyPage = useCallback(
+    (forQuery: ServerListQuery, page: ServerPage<T>, options?: { countsAsReload?: boolean }) => {
+      if (loadedFrom.current !== fetchPage || loadedQuery.current !== JSON.stringify(forQuery)) {
+        return false;
+      }
+      setResult(page);
+      setError('');
+      setSyncedAt(Date.now());
+      // Counts as a reload for data loaded next to the list.
+      if (options?.countsAsReload !== false) setRefreshes((n) => n + 1);
+      return true;
+    },
+    [fetchPage],
+  );
+
   const fetchAll = useCallback(
     async (q: ServerListQuery) => {
       const rows: T[] = [];
@@ -204,9 +265,12 @@ export function useServerResource<T>(
       multiple,
       reload,
       setQuery,
+      query,
+      applyChange,
+      applyPage,
       fetchAll,
     }),
-    [result, refreshes, multiple, reload, setQuery, fetchAll],
+    [result, refreshes, multiple, reload, setQuery, query, applyChange, applyPage, fetchAll],
   );
 
   const loading =

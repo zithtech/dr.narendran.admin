@@ -11,8 +11,8 @@ import {
 import React, { useState } from 'react';
 
 import type { Appointment } from '../types/appointment';
-import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
+import { type AppointmentSend, sendAppointment } from './appointmentSend';
 import { Field, Modal } from './ui/Modal';
 import { Alert } from './ui/primitives';
 
@@ -21,6 +21,7 @@ interface CancelAppointmentModalProps {
   onClose: () => void;
   appointment: Appointment | null;
   onSuccess: () => void;
+  send?: AppointmentSend;
 }
 
 export default function CancelAppointmentModal({
@@ -28,6 +29,7 @@ export default function CancelAppointmentModal({
   onClose,
   appointment,
   onSuccess,
+  send = sendAppointment,
 }: CancelAppointmentModalProps) {
   const { message } = App.useApp();
   const [reason, setReason] = useState('');
@@ -45,7 +47,7 @@ export default function CancelAppointmentModal({
     setError('');
 
     try {
-      await api.post(`appointments/${appointment.id}/cancel`, {
+      await send(appointment.id, 'post', `appointments/${appointment.id}/cancel`, {
         reason: reason.trim() || undefined,
       });
       message?.success?.('Appointment cancelled successfully');

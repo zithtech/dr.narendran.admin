@@ -40,6 +40,8 @@ import {
   validateLabState,
 } from '../../components/LabModal';
 import { NetworkNameCell } from '../../components/NetworkListParts';
+import { RecordAction, RecordCard } from '../../components/RecordCard';
+import { CARD_SCROLL } from '../../components/ui/cardScrollLayout';
 import { CopyableCode } from '../../components/ui/CopyableCode';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import {
@@ -53,6 +55,7 @@ import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { Badge, cx, StatusDot } from '../../components/ui/primitives';
 import { activeStatus, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
+import { useMainScrolled } from '../../hooks/useMainScrolled';
 import { usePageRefresh } from '../../hooks/usePageRefresh';
 import type { Resource } from '../../hooks/useResource';
 import {
@@ -289,6 +292,8 @@ function profileFormErrors(form: ProfileForm): ProfileErrors {
 export default function LabProfilePage() {
   const { message } = App.useApp();
   const navigate = useNavigate();
+  // The header stays at the top while the page scrolls under it.
+  const [pageRef, scrolled] = useMainScrolled<HTMLDivElement>();
 
   const [profile, setProfile] = useState<LabProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -712,14 +717,18 @@ export default function LabProfilePage() {
 
   return (
     <div
+      ref={pageRef}
       className={cx(
-        'ui-page ui-theme-teal ui-busy-host w-full space-y-3 pb-12',
+        'ui-page ui-theme-teal ui-busy-host w-full space-y-3',
+        // The services list scrolls inside the page so its pagination stays put.
+        activeTab === 'services' ? CARD_SCROLL.page : 'pb-12',
         refreshing && 'is-busy',
       )}
       aria-busy={refreshing}
     >
       <HeartbeatLoader active={refreshing} label="Refreshing laboratory profile…" />
       <PageHeader
+        className={cx('ui-page-head-sticky', scrolled && 'is-scrolled')}
         icon={Building2}
         title={profile?.name ?? 'Laboratory Profile'}
         subtitle="Diagnostic facility operational profile, contact credentials, operating schedule, and laboratory services."
@@ -1004,7 +1013,11 @@ export default function LabProfilePage() {
 
       {/* ── TAB 2: Services & Test Catalog ── */}
       {activeTab === 'services' && (
-        <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs">
+        <div
+          data-testid="lab-profile-services-panel"
+          // Fills the rest of the page; never squeezed below a usable list height.
+          className="ui-fill-child overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs md:flex md:min-h-[420px] md:flex-1 md:flex-col"
+        >
           <DataView<LabServiceItem>
             layout="workspace"
             accent="teal"
@@ -1062,6 +1075,32 @@ export default function LabProfilePage() {
             nameOf={(s) => s.name}
             emptyTitle="No services are configured for this facility"
             emptyHint='Add diagnostic tests from "Edit Services in Catalog".'
+            enableDesktopCardView
+            desktopViewModePlacement="header"
+            renderMobileCard={(s, h) => (
+              <RecordCard
+                key={s.id}
+                testId={`lab-profile-service-card-${s.id}`}
+                icon={TestTube2}
+                name={s.name}
+                code={s.service_code}
+                codeLabel="service code"
+                badge={<StatusDot active={s.status === 'ACTIVE'} />}
+                details={[
+                  { label: 'Category', value: filled(s.category) ?? 'Uncategorized' },
+                  { label: 'Sample type', value: filled(s.sample_type) ?? 'Not specified' },
+                  { label: 'Price', value: formatRupees(servicePriceOf(s)) },
+                  { label: 'Added', value: tenure(s.created_at, 'New service') },
+                ]}
+                footer={`${s.updated_at && s.updated_at !== s.created_at ? 'Updated' : 'Added'} ${timeAgo(s.updated_at ?? s.created_at)}`}
+                actions={
+                  h.onView && (
+                    <RecordAction icon={Eye} label={`View ${s.name}`} onClick={h.onView} />
+                  )
+                }
+                onOpen={h.onView}
+              />
+            )}
           />
         </div>
       )}

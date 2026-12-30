@@ -11,6 +11,7 @@ import {
 import { HeartbeatLoader } from '../../components/ui/HeartbeatLoader';
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
 import { cx } from '../../components/ui/primitives';
+import { useMainScrolled } from '../../hooks/useMainScrolled';
 import { usePageRefresh } from '../../hooks/usePageRefresh';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
@@ -25,6 +26,8 @@ export default function LabSettingsPage() {
   const { message } = App.useApp();
   const [loading, setLoading] = useState(true);
   const [logo, setLogo] = useState<LabLogo>(NO_LAB_LOGO);
+  // The header stays at the top while the page scrolls under it.
+  const [pageRef, scrolled] = useMainScrolled<HTMLDivElement>();
 
   const fetchLogo = useCallback(async () => {
     try {
@@ -48,6 +51,7 @@ export default function LabSettingsPage() {
 
   return (
     <div
+      ref={pageRef}
       className={cx(
         'ui-page ui-theme-teal ui-busy-host w-full space-y-3 pb-12',
         refreshing && 'is-busy',
@@ -56,6 +60,7 @@ export default function LabSettingsPage() {
     >
       <HeartbeatLoader active={refreshing} label="Refreshing settings…" />
       <PageHeader
+        className={cx('ui-page-head-sticky', scrolled && 'is-scrolled')}
         icon={Settings}
         title="Settings"
         subtitle="Configure your Client Portal brand logo, its active version, and crop/zoom adjustments."

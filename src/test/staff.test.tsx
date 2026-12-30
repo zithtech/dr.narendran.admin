@@ -575,7 +575,9 @@ describe('Staff Management Feature', () => {
     fireEvent.click(confirmDeleteBtn);
 
     await waitFor(() => {
-      expect(api.delete).toHaveBeenCalledWith('staff/staff-1');
+      expect(api.delete).toHaveBeenCalledWith('staff/staff-1', {
+        params: expect.objectContaining({ paged: 'true', page: 1 }),
+      });
     });
 
     confirmSpy.mockRestore();

@@ -22,7 +22,12 @@ import {
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import { usePermission } from '../../../context/PermissionContext';
 import { getErrorMessage } from '../../../utils/errors';
-import { adminSupportApi, type TicketDetailsResponse } from '../api/adminSupportApi';
+import {
+  adminSupportApi,
+  type TicketDetailsResponse,
+  type TicketQueueAnswer,
+  type TicketQueueView,
+} from '../api/adminSupportApi';
 import { agentLabel } from '../lib/agentLabel';
 import { labelOf, STATUS_LABELS } from '../lib/supportLabels';
 import type { AdminAgent, SupportTicketMessage, TicketStatus } from '../types/support';
@@ -50,6 +55,17 @@ interface SupportTicketDrawerProps {
   onClose: () => void;
   onTicketUpdated: () => void;
   agents?: AdminAgent[];
+  /**
+   * The queue's view to send with a change, and how the queue shows the answer's page and
+   * figures (false: it could not, and `onTicketUpdated` reloads them).
+   */
+  withQueue?: (() => QueueLink | null) | undefined;
+}
+
+/** See SupportTicketDrawerProps.withQueue. */
+export interface QueueLink {
+  view: TicketQueueView;
+  show: (queue: TicketQueueAnswer | undefined) => boolean;
 }
 
 const dateTime = (value: string) =>
@@ -124,6 +140,7 @@ function TicketDrawer({
   onClose,
   onTicketUpdated,
   agents = [],
+  withQueue,
 }: Omit<SupportTicketDrawerProps, 'ticketId' | 'visible'> & { ticketId: string }) {
   const { canUpdate } = usePermission();
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -156,6 +173,25 @@ function TicketDrawer({
     }
   }, [ticketId]);
 
+  /**
+   * After a change: the ticket and the queue from its answer (sent with `link`'s view), so
+   * neither loads again; whatever the answer lacks is loaded as before.
+   */
+  const showChange = async (
+    answer: { queue?: TicketQueueAnswer | undefined } | null | undefined,
+    link: QueueLink | null,
+    loadDetails = true,
+  ) => {
+    const fresh = answer?.queue?.details;
+    if (fresh) {
+      setDetails(fresh);
+      setResolutionNotes(fresh.ticket.resolution_notes ?? '');
+    } else if (loadDetails) {
+      await fetchDetails();
+    }
+    if (!link?.show(answer?.queue)) onTicketUpdated();
+  };
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void fetchDetails();
@@ -179,12 +215,13 @@ function TicketDrawer({
 
   const handleAssignChange = async (agentId: string | null) => {
     try {
-      const updated = await adminSupportApi.assignTicket(ticketId, agentId);
+      const link = withQueue?.() ?? null;
+      const { queue, ...updated } = await adminSupportApi.assignTicket(ticketId, agentId, link?.view);
       message.success(agentId ? 'Ticket assigned to support agent' : 'Ticket unassigned');
-      if (details) {
+      if (details && !queue?.details) {
         setDetails({ ...details, ticket: { ...details.ticket, ...updated } });
       }
-      onTicketUpdated();
+      await showChange({ queue }, link, false);
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to assign ticket'));
     }
@@ -197,7 +234,13 @@ function TicketDrawer({
     }
     try {
       setSubmittingReply(true);
-      await adminSupportApi.replyToTicket(ticketId, replyText.trim(), replyStatusChange);
+      const link = withQueue?.() ?? null;
+      const answer = await adminSupportApi.replyToTicket(
+        ticketId,
+        replyText.trim(),
+        replyStatusChange,
+        link?.view,
+      );
       message.success(
         isDoctor
           ? 'Reply dispatched to doctor with in-app notification'
@@ -206,8 +249,7 @@ function TicketDrawer({
       setReplyText('');
       setReplyStatusChange(undefined);
       showLatest.current = true;
-      await fetchDetails();
-      onTicketUpdated();
+      await showChange(answer, link);
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to send reply'));
     } finally {
@@ -222,12 +264,12 @@ function TicketDrawer({
     }
     try {
       setSubmittingNote(true);
-      await adminSupportApi.addInternalNote(ticketId, noteText.trim());
+      const link = withQueue?.() ?? null;
+      const answer = await adminSupportApi.addInternalNote(ticketId, noteText.trim(), link?.view);
       message.success('Private staff note saved');
       setNoteText('');
       showLatest.current = true;
-      await fetchDetails();
-      onTicketUpdated();
+      await showChange(answer, link);
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to save internal note'));
     } finally {
@@ -251,16 +293,20 @@ function TicketDrawer({
   const handleMarkResolved = async () => {
     try {
       setChangingStatus(true);
-      await adminSupportApi.updateTicket(ticketId, {
-        status: 'RESOLVED',
-        resolutionNotes: resolutionNotes.trim()
-          ? resolutionNotes.trim()
-          : 'Resolved by support agent',
-      });
+      const link = withQueue?.() ?? null;
+      const answer = await adminSupportApi.updateTicket(
+        ticketId,
+        {
+          status: 'RESOLVED',
+          resolutionNotes: resolutionNotes.trim()
+            ? resolutionNotes.trim()
+            : 'Resolved by support agent',
+        },
+        link?.view,
+      );
       message.success('Ticket marked as Resolved');
       setResolutionModalVisible(false);
-      await fetchDetails();
-      onTicketUpdated();
+      await showChange(answer, link);
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to resolve ticket'));
     } finally {
@@ -271,10 +317,10 @@ function TicketDrawer({
   const handleCloseTicket = async () => {
     try {
       setChangingStatus(true);
-      await adminSupportApi.updateTicket(ticketId, { status: 'CLOSED' });
+      const link = withQueue?.() ?? null;
+      const answer = await adminSupportApi.updateTicket(ticketId, { status: 'CLOSED' }, link?.view);
       message.success('Ticket closed');
-      await fetchDetails();
-      onTicketUpdated();
+      await showChange(answer, link);
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to close ticket'));
     } finally {
@@ -285,10 +331,10 @@ function TicketDrawer({
   const handleReopenTicket = async () => {
     try {
       setChangingStatus(true);
-      await adminSupportApi.updateTicket(ticketId, { status: 'OPEN' });
+      const link = withQueue?.() ?? null;
+      const answer = await adminSupportApi.updateTicket(ticketId, { status: 'OPEN' }, link?.view);
       message.success('Ticket reopened');
-      await fetchDetails();
-      onTicketUpdated();
+      await showChange(answer, link);
     } catch (err: unknown) {
       message.error(getErrorMessage(err, 'Failed to reopen ticket'));
     } finally {

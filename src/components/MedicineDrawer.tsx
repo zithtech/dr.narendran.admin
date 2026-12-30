@@ -50,6 +50,8 @@ interface MedicineDrawerProps {
   onEdit: (medicine: Medicine) => void;
   onAddVariant?: (medicine: Medicine) => void;
   onStatusChange?: () => void;
+  /** Sends the status change instead of a plain PUT, e.g. so a list can show it without reloading. */
+  saveUpdate?: ((id: string, body: object) => Promise<unknown>) | undefined;
 }
 
 export default function MedicineDrawer({
@@ -58,6 +60,7 @@ export default function MedicineDrawer({
   onEdit,
   onAddVariant,
   onStatusChange,
+  saveUpdate,
 }: MedicineDrawerProps) {
   const navigate = useNavigate();
   const { canCreate, canUpdate, canView } = usePermission();
@@ -75,7 +78,10 @@ export default function MedicineDrawer({
     setTogglingStatus(true);
     try {
       const nextStatus = isActive ? 'Inactive' : 'Active';
-      await api.put(`medicines/${medicine.id}`, { status: nextStatus });
+      const body = { status: nextStatus };
+      await (saveUpdate
+        ? saveUpdate(medicine.id, body)
+        : api.put(`medicines/${medicine.id}`, body));
       onStatusChange?.();
       onClose();
     } catch {

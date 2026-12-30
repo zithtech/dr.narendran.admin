@@ -23,7 +23,7 @@ import { SendAllPendingEmailsButton } from '../features/onboarding/SendAllPendin
 import { useOnboardingEmailStatus } from '../features/onboarding/useOnboardingEmailStatus';
 import BedBookingModal from '../features/wards/components/BedBookingModal';
 import { RowAction } from '../features/wards/components/WardUi';
-import { usePagedResource } from '../hooks/usePagedResource';
+import { deleteWithView, usePagedResource } from '../hooks/usePagedResource';
 import { ageFrom, formatPatientDisplayName, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { patientStats } from './patientStats';
@@ -83,6 +83,18 @@ export default function Patients() {
     () => patientStats(resource.server, emailCounts, new Date(resource.syncedAt ?? 0)),
     [resource.server, resource.syncedAt, emailCounts],
   );
+
+  // The answer brings the page as it is after the delete: no second request for the list, and
+  // the onboarding emails of the patients on it are already known (only the deleted one goes).
+  const deletePatient = async (p: Patient) => {
+    const result = await deleteWithView(
+      resource,
+      (view) => api.delete(`patients/${p.id}`, view ? { params: view } : undefined),
+      { countsAsReload: false },
+    );
+    if (result.listUpdated) onboardingStatus.drop(p.id);
+    return result;
+  };
 
   const openDetails = (patient: Patient) => {
     navigate(`/patients/${patient.id}`);
@@ -235,7 +247,7 @@ export default function Patients() {
         }
         onCreate={() => openEditor(null)}
         onEdit={(p) => openEditor(p)}
-        onDelete={(p) => api.delete(`patients/${p.id}`)}
+        onDelete={deletePatient}
         nameOf={(p) => formatPatientDisplayName(p.name, p.patient_id)}
         {...(mayBookBed
           ? {

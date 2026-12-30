@@ -192,6 +192,22 @@ export const prescriptionsApi = {
     return res.data?.data;
   },
 
+  /**
+   * The same save sent with the Prescriptions table's view (`view`), so the answer also
+   * carries `list`: the row as the table shows it and the table's figures (saveWithView).
+   */
+  updateInView(
+    id: string,
+    payload: UpdatePrescriptionPayload,
+    view: Record<string, string | number | undefined> | undefined,
+  ) {
+    return api.put<{ data: Prescription; list?: unknown }>(
+      `/prescriptions/${id}`,
+      payload,
+      view ? { params: view } : undefined,
+    );
+  },
+
   async downloadPdf(id: string, filenameFallback?: string): Promise<void> {
     const res = await api.get<Blob>(`/prescriptions/${id}/pdf`, {
       responseType: 'blob',

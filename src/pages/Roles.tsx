@@ -9,7 +9,13 @@ import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { fetchPagedList, usePagedResource, withRows } from '../hooks/usePagedResource';
+import {
+  deleteWithView,
+  fetchPagedList,
+  saveWithView,
+  usePagedResource,
+  withRows,
+} from '../hooks/usePagedResource';
 import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
 import { accessOf, roleStats } from './adminStats';
@@ -127,10 +133,22 @@ export default function Roles() {
     setIsModalOpen(true);
   };
 
+  // Edits and deletes send the table's view; their answers bring the row or the page, so
+  // the table does not load it again. (Rows carry their name as `id`.)
+  const withView = (view: Record<string, string | number | undefined> | undefined) =>
+    view ? { params: view } : undefined;
+  const saveUpdate = (roleName: string, body: Record<string, unknown>) =>
+    saveWithView(rawResource, roleName, (view) =>
+      api.put(`rbac/roles/${encodeURIComponent(roleName)}`, body, withView(view)),
+    );
+
   // DataView asks first and reports the result.
   const deleteRole = async (r: Role) => {
-    await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
+    const result = await deleteWithView(rawResource, (view) =>
+      api.delete(`rbac/roles/${encodeURIComponent(r.name)}`, withView(view)),
+    );
     window.dispatchEvent(new Event('rbac-roles-changed'));
+    return result;
   };
 
   const columns: Column<RoleRow>[] = [
@@ -254,9 +272,12 @@ export default function Roles() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         role={editingRole}
+        saveUpdate={saveUpdate}
         onSave={(savedName) => {
           setIsModalOpen(false);
-          void confirmSaved(savedName, editingRole ? 'updated' : 'created');
+          // An edit's answer already updated the row (see saveUpdate).
+          if (editingRole) void message.success('Role updated');
+          else void confirmSaved(savedName, 'created');
         }}
       />
     </>

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 
+import { loadRecent } from '../lib/recentLoads';
 import api from '../utils/api';
 import { handleEmailPaste, preventEmailSpaceKeyDown, stripEmailSpaces } from '../utils/emailInput';
 import { getErrorMessage } from '../utils/errors';
@@ -218,9 +219,11 @@ interface LabModalProps {
   onClose: () => void;
   lab: Lab | null;
   onSave: () => void;
+  /** Saves an edit instead of a plain PUT, e.g. so the list shows it without reloading. */
+  saveUpdate?: ((id: string, body: Record<string, unknown>) => Promise<unknown>) | undefined;
 }
 
-export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps) {
+export default function LabModal({ isOpen, onClose, lab, onSave, saveUpdate }: LabModalProps) {
   const [name, setName] = useState('');
   const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
@@ -287,10 +290,12 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
     setTouched({});
     setErrors({});
 
-    // Fetch available diagnostic services
+    // Fetch available diagnostic services, only while the form is open (not as it closes).
+    if (!isOpen) return;
     void (async () => {
       try {
-        const res = await api.get('/lab-services');
+        // Reused when the form was opened a moment ago; forgotten after any save.
+        const res = await loadRecent('lab-form:lab-services', () => api.get('/lab-services'));
         const data = Array.isArray(res.data)
           ? res.data
           : Array.isArray((res.data as any)?.data)
@@ -430,25 +435,23 @@ export default function LabModal({ isOpen, onClose, lab, onSave }: LabModalProps
       const url = lab ? `labs/${lab.id}` : `labs`;
       const method = lab ? 'PUT' : 'POST';
 
-      await api({
-        method,
-        url,
-        data: {
-          name: name.trim(),
-          address_line_1: addressLine1.trim() || null,
-          address_line_2: addressLine2.trim() || null,
-          city: city.trim() || null,
-          state: state.trim() || null,
-          pincode: pincode.trim() || null,
-          phone: phone.trim() || null,
-          email: email.trim() || null,
-          map_link: mapLink.trim() || null,
-          start_time: startTime || null,
-          end_time: endTime || null,
-          services: selectedServices,
-          status,
-        },
-      });
+      const payload = {
+        name: name.trim(),
+        address_line_1: addressLine1.trim() || null,
+        address_line_2: addressLine2.trim() || null,
+        city: city.trim() || null,
+        state: state.trim() || null,
+        pincode: pincode.trim() || null,
+        phone: phone.trim() || null,
+        email: email.trim() || null,
+        map_link: mapLink.trim() || null,
+        start_time: startTime || null,
+        end_time: endTime || null,
+        services: selectedServices,
+        status,
+      };
+      if (lab && saveUpdate) await saveUpdate(lab.id, payload);
+      else await api({ method, url, data: payload });
 
       onSave();
       onClose();

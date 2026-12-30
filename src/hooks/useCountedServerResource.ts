@@ -44,7 +44,7 @@ export function useCountedServerResource<T, C extends Counts<'total'>>(
   errorLabel: string,
   fetchCounts: (now: Date) => Promise<C>,
   facetCountsOf: (counts: C) => FacetCounts,
-): { resource: ServerResource<T>; counts: C | null } {
+): { resource: ServerResource<T>; counts: C | null; showCounts: (counts: C) => void } {
   const list = useServerResource<T>(fetchPage, errorLabel);
   const [counts, setCounts] = useState<C | null>(null);
 
@@ -71,5 +71,6 @@ export function useCountedServerResource<T, C extends Counts<'total'>>(
     }),
     [list, refresh, server, counts, facetCountsOf],
   );
-  return { resource, counts };
+  // Figures that came with a save, in place of loading them again.
+  return { resource, counts, showCounts: setCounts };
 }

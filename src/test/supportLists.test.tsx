@@ -163,7 +163,14 @@ describe('support tickets', () => {
     await within(select).findByRole('option', { name: 'Demo Agent' });
     const before = mocked.getTickets.mock.calls.length;
     fireEvent.change(select, { target: { value: 'agent-1' } });
-    await waitFor(() => expect(mocked.assignTicket).toHaveBeenCalledWith('t1', 'agent-1'));
+    await waitFor(() =>
+      // With the queue's view: the answer can bring the page and figures.
+      expect(mocked.assignTicket).toHaveBeenCalledWith(
+        't1',
+        'agent-1',
+        expect.objectContaining({ with: 'queue' }),
+      ),
+    );
     await waitFor(() => expect(mocked.getTickets.mock.calls.length).toBeGreaterThan(before));
     // Choosing an agent must not open the ticket.
     expect(mocked.getTicketDetails).not.toHaveBeenCalled();
@@ -176,7 +183,14 @@ describe('support tickets', () => {
     fireEvent.click(trigger);
     const menu = await screen.findByRole('listbox');
     fireEvent.click(within(menu).getByRole('option', { name: /Demo Agent/ }));
-    await waitFor(() => expect(mocked.assignTicket).toHaveBeenCalledWith('t1', 'agent-1'));
+    await waitFor(() =>
+      // With the queue's view: the answer can bring the page and figures.
+      expect(mocked.assignTicket).toHaveBeenCalledWith(
+        't1',
+        'agent-1',
+        expect.objectContaining({ with: 'queue' }),
+      ),
+    );
     expect(mocked.getTicketDetails).not.toHaveBeenCalled();
   });
 
