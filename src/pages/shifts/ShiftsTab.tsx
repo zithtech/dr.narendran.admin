@@ -7,7 +7,6 @@ import { type Column, DataView, type Facet, PrimaryCell } from '../../components
 import { statusFacet } from '../../components/ui/facets';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Badge, StatusDot } from '../../components/ui/primitives';
-import { activeStatus } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
 import { usePermission } from '../../context/PermissionContext';
 import { deleteWithView, saveWithView, usePagedResource, withRows } from '../../hooks/usePagedResource';
@@ -15,6 +14,7 @@ import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { plural } from '../networkStats';
 import type { AssignPreset } from './AssignShiftDrawer';
+import { ShiftDrawer } from './ShiftDrawers';
 import ShiftFormDrawer from './ShiftFormDrawer';
 import { shiftStats } from './shiftStats';
 import { minutesLabel, type Shift, type ShiftMeta, shiftWindow, titleCase } from './shiftTypes';
@@ -37,6 +37,9 @@ const FACETS: Facet<Shift>[] = [
   },
   { ...statusFacet<Shift>(), quick: true },
 ];
+
+const DELETE_WARNING =
+  'A shift that has assignments or attendance records cannot be deleted; deactivate it instead.';
 
 const COLUMN_GROUPS = [
   { id: 'shift', label: 'Shift details', description: 'What the shift is and when it runs.' },
@@ -91,6 +94,9 @@ export default function ShiftsTab({
   const { canCreate, canUpdate, canDelete } = usePermission();
   const isCreatable = canCreate('SHIFT_MANAGEMENT');
   const isUpdatable = canUpdate('SHIFT_MANAGEMENT');
+  const isDeletable = canDelete('SHIFT_MANAGEMENT');
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((s) => s.id === viewingId) ?? null) : null;
   const [editing, setEditing] = useState<Shift | null>(null);
   const [open, setOpen] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
@@ -278,7 +284,7 @@ export default function ShiftsTab({
       <DataView
         moduleSlug="SHIFT_MANAGEMENT"
         fallbackSlugs={['SHIFT_ASSIGNMENTS']}
-        canDelete={canDelete('SHIFT_MANAGEMENT')}
+        canDelete={isDeletable}
         layout="workspace"
         accent="teal"
         columnGroups={COLUMN_GROUPS}
@@ -319,14 +325,10 @@ export default function ShiftsTab({
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={deleteShift}
-        deleteWarning="A shift that has assignments or attendance records cannot be deleted; deactivate it instead."
+        deleteWarning={DELETE_WARNING}
         nameOf={(s) => s.name}
-        rowOpensView
-        viewProfile={(s) => ({
-          name: s.name,
-          sub: s.code,
-          status: activeStatus(s.is_active),
-        })}
+        onRowClick={(s) => setViewingId(s.id)}
+        activeId={viewingId}
         minTableWidth={820}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -376,6 +378,40 @@ export default function ShiftsTab({
           />
         )}
       />
+      {viewing && (
+        <ShiftDrawer
+          shift={viewing}
+          onClose={() => setViewingId(null)}
+          // The form and the assign drawer open in place of the details.
+          onEdit={
+            isUpdatable
+              ? () => {
+                  setViewingId(null);
+                  openEditor(viewing);
+                }
+              : undefined
+          }
+          onAssign={
+            canAssign
+              ? () => {
+                  setViewingId(null);
+                  onAssign({ shiftId: viewing.id });
+                }
+              : undefined
+          }
+          onToggle={isUpdatable ? (active) => toggle(viewing, active) : undefined}
+          onDelete={
+            isDeletable
+              ? async () => {
+                  // Without the page in its answer the list loads again, as after a row's delete.
+                  const res = await deleteShift(viewing);
+                  if (!res.listUpdated) await resource.refresh();
+                }
+              : undefined
+          }
+          deleteWarning={DELETE_WARNING}
+        />
+      )}
       <ShiftFormDrawer
         open={open}
         shift={editing}

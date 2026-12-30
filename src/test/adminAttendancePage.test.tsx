@@ -243,6 +243,44 @@ describe('Attendance & Shifts', () => {
     expect(sessions.getByText('Break')).toBeInTheDocument();
     expect(sessions.getByText('Session 2')).toBeInTheDocument();
   });
+  it('lays a record out in the section drawer and edits it', async () => {
+    renderWithProviders(<AdminAttendancePage />, {
+      initialEntries: ['/attendance?tab=manage'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sessions of Lakshmi N' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Lakshmi N' });
+    expect(drawer).toHaveClass('sd-drawer');
+    const menu = within(drawer).getByRole('navigation', { name: 'Attendance record sections' });
+    expect(
+      within(menu)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Overview', 'Hours', 'Sessions3']);
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('1 item needs attention');
+    expect(bar).toHaveTextContent('No shift set');
+    expect(within(drawer).getByText('Web')).toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit record' }));
+    expect(await screen.findByText('Edit Attendance Record')).toBeInTheDocument();
+  });
+
+  it('deletes a record from the section drawer', async () => {
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+    renderWithProviders(<AdminAttendancePage />, {
+      initialEntries: ['/attendance?tab=manage'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sessions of Lakshmi N' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Lakshmi N' });
+    const before = recordCalls().length;
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Delete' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete attendance record?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: /delete/i }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('attendance/admin/records/r1'));
+    expect(await screen.findByText('Attendance record deleted')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Lakshmi N' })).toBeNull());
+    await waitFor(() => expect(recordCalls().length).toBeGreaterThan(before));
+  });
 });
 
 describe('attendance & shifts figures', () => {

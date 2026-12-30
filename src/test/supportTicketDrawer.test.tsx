@@ -109,6 +109,50 @@ describe('Support ticket drawer', () => {
     expect(screen.queryByRole('button', { name: 'Mark resolved' })).not.toBeInTheDocument();
   });
 
+  it('lays the ticket out in the section drawer and flags what needs doing', async () => {
+    mocked.getTicketDetails.mockResolvedValue({
+      ticket: ticket({ user_phone: null }),
+      messages: [
+        {
+          id: 'm1',
+          ticket_id: 't1',
+          sender_id: 'u1',
+          sender_type: 'PATIENT',
+          sender_name: 'Asha',
+          message: 'Can I come on Friday?',
+          message_type: 'MESSAGE',
+          created_at: '2026-12-14T10:05:00Z',
+        },
+      ],
+      auditLogs: [],
+    });
+    await open();
+    const drawer = screen.getByRole('dialog', { name: 'Asha' });
+    expect(drawer).toHaveClass('sd-drawer');
+    const menu = within(drawer).getByRole('navigation', { name: 'Patient ticket sections' });
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Reach out',
+      'AI summary',
+      'Conversation1',
+      'Record',
+    ]);
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('3 items need attention');
+    expect(bar).toHaveTextContent('The patient is waiting for a reply');
+    expect(bar).toHaveTextContent('No agent assigned');
+    expect(bar).toHaveTextContent('No phone or email for the patient');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Write a reply' }));
+    expect(within(menu).getByRole('button', { name: /Conversation/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    const actions = ['Write a reply', 'Mark resolved'];
+    for (const name of actions) {
+      expect(within(drawer).getAllByRole('button', { name }).length).toBeGreaterThan(0);
+    }
+  });
+
   it('shows a failed load with a retry', async () => {
     mocked.getTicketDetails.mockRejectedValueOnce(new Error('Server is down'));
     renderWithProviders(

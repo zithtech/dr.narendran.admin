@@ -2,13 +2,13 @@ import { App } from 'antd';
 import { Copy, ExternalLink, Eye, Globe, Mail, Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import ClientPortalDrawer from '../components/ClientPortalDrawer';
 import ClientPortalModal, { type ClientPortalUser } from '../components/ClientPortalModal';
 import { NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
 import { ActivityCell, StatusDot } from '../components/ui/primitives';
-import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { deleteWithView, saveWithView, usePagedResource } from '../hooks/usePagedResource';
@@ -27,6 +27,9 @@ const LOGIN_LABEL: Record<string, string> = {
 };
 const loginStateOf = (u: ClientPortalUser) =>
   u.last_login_at ? 'used' : u.legacy ? 'unknown' : 'never';
+
+const DELETE_WARNING =
+  'The lab will no longer be able to sign in to its Client Portal. The Linked Lab itself is kept, and a new portal can be created for it later.';
 
 const roleOf = (u: ClientPortalUser) => u.role || 'Lab Admin';
 const nameOf = (u: ClientPortalUser) => filled(u.lab_name) ?? u.email;
@@ -130,8 +133,12 @@ export default function ClientPortals() {
     [resource.server, resource.syncedAt],
   );
   const { message } = App.useApp();
-  const { canUpdate } = usePermission();
+  const { canUpdate, canDelete } = usePermission();
   const isUpdatable = canUpdate('CLIENT_PORTALS');
+  const isDeletable = canDelete('CLIENT_PORTALS');
+  // The portal in the view drawer, looked up in the list so it follows an edit.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((u) => u.id === viewingId) ?? null) : null;
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ClientPortalUser | null>(null);
 
@@ -165,6 +172,14 @@ export default function ClientPortals() {
     }
   };
 
+  // The answer brings the page as it is after the delete: no second request.
+  const deletePortal = (u: ClientPortalUser) =>
+    deleteWithView(resource, (view) =>
+      api.delete(`client-portals/${u.id}`, view ? { params: view } : undefined),
+    );
+  const openLogin = (u: ClientPortalUser) =>
+    window.open(portalUrlOf(u), '_blank', 'noopener,noreferrer');
+
   const actionsFor = (u: ClientPortalUser) => (
     <span className="inline-flex items-center gap-1">
       <RecordAction
@@ -188,7 +203,7 @@ export default function ClientPortals() {
       <RecordAction
         icon={ExternalLink}
         label={`Open the login page of ${nameOf(u)} in a new tab`}
-        onClick={() => window.open(portalUrlOf(u), '_blank', 'noopener,noreferrer')}
+        onClick={() => openLogin(u)}
       />
     </span>
   );
@@ -215,12 +230,8 @@ export default function ClientPortals() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         // The answer brings the page as it is after the delete: no second request.
-        onDelete={(u) =>
-          deleteWithView(resource, (view) =>
-            api.delete(`client-portals/${u.id}`, view ? { params: view } : undefined),
-          )
-        }
-        deleteWarning="The lab will no longer be able to sign in to its Client Portal. The Linked Lab itself is kept, and a new portal can be created for it later."
+        onDelete={deletePortal}
+        deleteWarning={DELETE_WARNING}
         resource={resource}
         searchPlaceholder="Search lab, username, email…"
         facets={FACETS}
@@ -228,16 +239,12 @@ export default function ClientPortals() {
         dateLabel="Created"
         columns={COLUMNS}
         nameOf={nameOf}
-        viewProfile={(u) => ({
-          name: nameOf(u),
-          sub: roleOf(u),
-          status: activeStatus(u.status === 'ACTIVE'),
-        })}
         minTableWidth={760}
         enableDesktopCardView
         desktopViewModePlacement="header"
         keepDefaultActions
-        rowOpensView
+        onRowClick={(u) => setViewingId(u.id)}
+        activeId={viewingId}
         rowActions={actionsFor}
         renderMobileCard={(u, helpers) => (
           <RecordCard
@@ -293,6 +300,39 @@ export default function ClientPortals() {
           />
         )}
       />
+
+      {viewing && (
+        <ClientPortalDrawer
+          portal={viewing}
+          name={nameOf(viewing)}
+          role={roleOf(viewing)}
+          loginUrl={portalUrlOf(viewing)}
+          loginLabel={LOGIN_LABEL[loginStateOf(viewing)] ?? ''}
+          onClose={() => setViewingId(null)}
+          onCopyLink={() => {
+            void copyPortalLink(viewing);
+          }}
+          onOpenLogin={() => openLogin(viewing)}
+          onResend={
+            isUpdatable
+              ? () => {
+                  void resendInvite(viewing);
+                }
+              : undefined
+          }
+          onEdit={isUpdatable ? () => openEditor(viewing) : undefined}
+          onDelete={
+            isDeletable
+              ? async () => {
+                  // Without the page in its answer the list loads again, as after a row's delete.
+                  const result = await deletePortal(viewing);
+                  if (!result.listUpdated) await resource.refresh();
+                }
+              : undefined
+          }
+          deleteWarning={DELETE_WARNING}
+        />
+      )}
 
       <ClientPortalModal
         isOpen={editorOpen}

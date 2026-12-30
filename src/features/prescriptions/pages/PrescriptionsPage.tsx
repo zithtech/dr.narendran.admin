@@ -17,6 +17,7 @@ import {
   type UpdatePrescriptionPayload,
 } from '../api/prescriptionsApi';
 import CreatePrescriptionModal from '../components/CreatePrescriptionModal';
+import { PrescriptionDrawer } from '../components/PrescriptionDrawer';
 import {
   prescribedOn,
   PRESCRIPTION_COLUMN_GROUPS,
@@ -28,7 +29,6 @@ import {
   type PrescriptionSection,
   PrescriptionsNav,
 } from '../components/PrescriptionListParts';
-import ViewPrescriptionModal from '../components/ViewPrescriptionModal';
 import {
   PRESCRIPTION_STATUS_LABELS,
   prescriptionStats,
@@ -192,19 +192,22 @@ export default function PrescriptionsPage() {
           onSuccess={() => setEditing(null)}
         />
       )}
-      <ViewPrescriptionModal
-        prescription={viewing}
-        open={Boolean(viewing)}
-        onClose={() => setViewing(null)}
-        {...(isRxUpdatable
-          ? {
-              onEdit: (p: Prescription) => {
-                setViewing(null);
-                setEditing(p);
-              },
-            }
-          : {})}
-      />
+      {viewing && (
+        <PrescriptionDrawer
+          key={viewing.id}
+          prescription={viewing}
+          onClose={() => setViewing(null)}
+          onEdit={
+            isRxUpdatable
+              ? (p) => {
+                  // The form opens in place of the details.
+                  setViewing(null);
+                  setEditing(p);
+                }
+              : undefined
+          }
+        />
+      )}
     </>
   );
 }

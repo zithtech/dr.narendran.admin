@@ -1,3 +1,4 @@
+import { ArrowDownUp, History, IndianRupee, LayoutGrid, Pill } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -8,12 +9,8 @@ import api from '../utils/api';
 import { isPercentageDiscount } from '../utils/pricing';
 import { CopyableCode } from './ui/CopyableCode';
 import { Badge, StatusDot } from './ui/primitives';
-import {
-  activeStatus,
-  ProfileDrawer,
-  type ProfileRowData,
-  ProfileSection,
-} from './ui/ProfileDrawer';
+import { activeStatus, type ProfileRowData } from './ui/ProfileDrawer';
+import { type AttentionItem, SectionDrawer } from './ui/SectionDrawer';
 
 const TRANSACTION_TONES: Partial<Record<TransactionType, 'green' | 'amber' | 'red' | 'blue'>> = {
   STOCK_IN: 'green',
@@ -145,94 +142,125 @@ export default function MedicineInventoryDrawer({
         { label: 'Adjust', title: 'Reconcile physical stock count', run: onAdjust },
       ].filter((a) => a.run)
     : [];
+  const name = filled(variant.medicine_name) ?? 'Medicine';
+  const strength = `${variant.strength} ${variant.strength_unit}`.trim();
+  const isActive = variant.status === 'ACTIVE';
+  const stockLabel = isOutOfStock ? 'Out of stock' : isLowStock ? 'Low stock' : 'In stock';
+  const canEdit = isInvUpdatable && Boolean(onEdit);
+  const edit = () => onEdit?.(variant);
+  const addStock = isInvUpdatable && onStockIn ? () => onStockIn(variant) : null;
+
+  const attention: AttentionItem[] = [];
+  if (isOutOfStock || isLowStock) {
+    attention.push({
+      label: isOutOfStock
+        ? 'Out of stock'
+        : `Low stock: ${quantity} of ${variant.reorder_level} units left`,
+      action: addStock ? { label: 'Add stock', onClick: addStock } : undefined,
+    });
+  }
+  if (cost === null) {
+    attention.push({
+      label: 'Purchase price not recorded',
+      action: canEdit ? { label: 'Add price', onClick: edit } : undefined,
+    });
+  }
+  if (!variant.barcode) {
+    attention.push({
+      label: 'Barcode not added',
+      action: canEdit ? { label: 'Add barcode', onClick: edit } : undefined,
+    });
+  }
 
   return (
-    <ProfileDrawer
-      open
+    <SectionDrawer
       onClose={onClose}
-      label="Medicine inventory details"
-      profile={{
-        name: filled(variant.medicine_name) ?? 'Medicine',
-        sub: `${variant.strength} ${variant.strength_unit} · ${variant.dosage_form}`,
-        status: activeStatus(variant.status === 'ACTIVE'),
+      label="Medicine inventory"
+      name={name}
+      status={activeStatus(isActive)}
+      facts={[
+        `${strength} · ${variant.dosage_form}`,
+        variant.variant_code && <CopyableCode code={variant.variant_code} label="SKU" />,
+        `${quantity} units`,
+      ].filter(Boolean)}
+      summary={{
+        title: name,
+        lines: [
+          `${strength} · ${variant.dosage_form}`,
+          `${stockLabel} · ${isActive ? 'Active' : 'Inactive'}`,
+        ],
       }}
-      footer={
+      attention={attention}
+      actions={
         <>
+          {canEdit && (
+            <button type="button" className="sd-btn is-primary" onClick={edit}>
+              Edit Variant
+            </button>
+          )}
+          {stockActions.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              className="sd-btn"
+              title={a.title}
+              onClick={() => a.run?.(variant)}
+            >
+              {a.label}
+            </button>
+          ))}
           {isInvDeletable && onDelete && (
             <button
               type="button"
-              className="ui-btn ui-btn-danger"
+              className="sd-btn is-danger"
               onClick={() => onDelete(variant)}
               title="Delete this strength variant"
             >
               Delete
             </button>
           )}
-          <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
-            Close
-          </button>
-          {isInvUpdatable && onEdit && (
-            <button type="button" className="ui-btn ui-btn-primary" onClick={() => onEdit(variant)}>
-              Edit Variant
-            </button>
-          )}
         </>
       }
-    >
-      <ProfileSection
-        title="Stock"
-        rows={[
-          {
-            label: 'Available stock',
-            value: (
-              <span className="inline-flex flex-wrap items-center gap-2">
-                <span>{quantity} units</span>
-                {isOutOfStock ? (
-                  <Badge tone="red">Out of stock</Badge>
-                ) : isLowStock ? (
-                  <Badge tone="amber">Low stock</Badge>
-                ) : (
-                  <Badge tone="green">In stock</Badge>
-                )}
-              </span>
-            ),
-            sub:
-              perStrip > 0 &&
-              `${variant.strip_count ?? Math.floor(quantity / perStrip)} full strips + ${
-                variant.loose_tablets ?? quantity % perStrip
-              } loose`,
-          },
-          {
-            label: 'Packaging',
-            value: perStrip > 0 ? `Pack of ${perStrip} units` : 'Single unit item',
-          },
-          { label: 'Reorder level', value: `${variant.reorder_level} units or fewer` },
-          { label: 'Stock valuation', mark: '₹', value: formatRupees(valuation) },
-        ]}
-      >
-        {stockActions.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {stockActions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                className="ui-btn ui-btn-neutral flex-1 justify-center"
-                title={a.title}
-                onClick={() => a.run?.(variant)}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </ProfileSection>
-      <ProfileSection
-        title="Medicine details"
-        extra={
-          isPharmViewable && (
+      sections={[
+        {
+          id: 'overview',
+          nav: 'Overview',
+          title: 'Stock',
+          icon: LayoutGrid,
+          rows: [
+            {
+              label: 'Available stock',
+              value: (
+                <>
+                  <span>{quantity} units</span>
+                  <Badge tone={isOutOfStock ? 'red' : isLowStock ? 'amber' : 'green'}>
+                    {stockLabel}
+                  </Badge>
+                </>
+              ),
+              sub:
+                perStrip > 0 &&
+                `${variant.strip_count ?? Math.floor(quantity / perStrip)} full strips + ${
+                  variant.loose_tablets ?? quantity % perStrip
+                } loose`,
+            },
+            {
+              label: 'Packaging',
+              value: perStrip > 0 ? `Pack of ${perStrip} units` : 'Single unit item',
+            },
+            { label: 'Reorder level', value: `${variant.reorder_level} units or fewer` },
+            { label: 'Stock valuation', value: formatRupees(valuation) },
+          ],
+        },
+        {
+          id: 'medicine',
+          nav: 'Medicine',
+          title: 'Medicine details',
+          icon: Pill,
+          extra: isPharmViewable && (
             <button
               type="button"
-              className="profile-row-action"
+              className="sd-link"
               title="Open this medicine in Pharmacy"
               onClick={() => {
                 onClose();
@@ -243,102 +271,99 @@ export default function MedicineInventoryDrawer({
             >
               Pharmacy <span aria-hidden="true">›</span>
             </button>
-          )
-        }
-        rows={[
-          { label: 'Generic name', value: filled(variant.generic_name) },
-          { label: 'Manufacturer', value: filled(variant.manufacturer), empty: 'Not recorded' },
-          {
-            label: 'Category',
-            value: filled(variant.therapeutic_category),
-            empty: 'General / Uncategorized',
-          },
-          ...(filled(variant.notes)
-            ? [
-                {
-                  label: 'Notes',
-                  value: <span className="profile-row-note">{variant.notes}</span>,
-                },
-              ]
-            : []),
-        ]}
-      />
-      <ProfileSection
-        title="Pricing"
-        rows={[
-          {
-            label: 'Selling price',
-            value: variant.final_price === null ? null : formatRupees(variant.final_price),
-          },
-          { label: 'MRP', value: variant.mrp === null ? null : formatRupees(variant.mrp) },
-          { label: 'Discount', value: discount, empty: 'No discount' },
-          {
-            label: 'Purchase price',
-            value: cost === null ? null : formatRupees(cost),
-            empty: 'Not recorded',
-          },
-          ...(margin === null
-            ? []
-            : [
-                {
-                  label: 'Margin per unit',
-                  value: formatRupees(margin),
-                  sub: cost ? `${((margin / cost) * 100).toFixed(1)}% of the purchase price` : '',
-                },
-              ]),
-        ]}
-      />
-      <ProfileSection
-        title="Recent stock movement"
-        extra={
-          onHistory && (
+          ),
+          rows: [
+            { label: 'Generic name', value: filled(variant.generic_name) },
+            { label: 'Manufacturer', value: filled(variant.manufacturer), empty: 'Not recorded' },
+            {
+              label: 'Category',
+              value: filled(variant.therapeutic_category),
+              empty: 'General / Uncategorized',
+            },
+            ...(filled(variant.notes) ? [{ label: 'Notes', value: variant.notes }] : []),
+          ],
+        },
+        {
+          id: 'pricing',
+          nav: 'Pricing',
+          icon: IndianRupee,
+          rows: [
+            {
+              label: 'Selling price',
+              value: variant.final_price === null ? null : formatRupees(variant.final_price),
+            },
+            { label: 'MRP', value: variant.mrp === null ? null : formatRupees(variant.mrp) },
+            { label: 'Discount', value: discount, empty: 'No discount' },
+            {
+              label: 'Purchase price',
+              value: cost === null ? null : formatRupees(cost),
+              empty: 'Not recorded',
+            },
+            ...(margin === null
+              ? []
+              : [
+                  {
+                    label: 'Margin per unit',
+                    value: formatRupees(margin),
+                    sub: cost ? `${((margin / cost) * 100).toFixed(1)}% of the purchase price` : '',
+                  },
+                ]),
+          ],
+        },
+        {
+          id: 'movement',
+          nav: 'Stock movement',
+          title: 'Recent stock movement',
+          icon: ArrowDownUp,
+          count: historyLoading ? undefined : historyTotal,
+          extra: onHistory && (
             <button
               type="button"
-              className="profile-row-action"
+              className="sd-link"
               onClick={() => onHistory(variant)}
               title="View full audit movement history"
             >
               Full ledger ({historyTotal}) <span aria-hidden="true">›</span>
             </button>
-          )
-        }
-        rows={historyLoading ? [] : recentHistory.map(movementRow)}
-      >
-        {(historyLoading || recentHistory.length === 0) && (
-          <p className="m-0 text-sm text-slate-500">
-            {historyLoading ? 'Loading stock movement…' : 'No stock movement yet.'}
-          </p>
-        )}
-      </ProfileSection>
-      <ProfileSection
-        title="Codes & changes"
-        rows={[
-          { label: 'Status', value: <StatusDot active={variant.status === 'ACTIVE'} /> },
-          {
-            label: 'SKU',
-            value: variant.variant_code && <CopyableCode code={variant.variant_code} label="SKU" />,
-            empty: 'Not added',
-          },
-          {
-            label: 'Barcode',
-            value: variant.barcode && <CopyableCode code={variant.barcode} label="barcode" />,
-            empty: 'Not added',
-          },
-          {
-            label: 'Variant ID',
-            mark: 'Id',
-            value: <CopyableCode code={variant.id} label="variant ID" />,
-          },
-          {
-            label: 'Medicine ID',
-            mark: 'Id',
-            value: <CopyableCode code={variant.medicine_id} label="medicine ID" />,
-          },
-          { label: 'Added on', value: variant.created_at && formatDate(variant.created_at) },
-          { label: 'Last activity', value: variant.updated_at && timeAgo(variant.updated_at) },
-        ]}
-      />
-    </ProfileDrawer>
+          ),
+          rows: historyLoading ? [] : recentHistory.map(movementRow),
+          children:
+            historyLoading || recentHistory.length === 0 ? (
+              <p className="m-0">
+                {historyLoading ? 'Loading stock movement…' : 'No stock movement yet.'}
+              </p>
+            ) : undefined,
+        },
+        {
+          id: 'record',
+          nav: 'Record',
+          title: 'Codes & changes',
+          icon: History,
+          rows: [
+            { label: 'Status', value: <StatusDot active={isActive} /> },
+            {
+              label: 'SKU',
+              value: variant.variant_code && (
+                <CopyableCode code={variant.variant_code} label="SKU" />
+              ),
+              empty: 'Not added',
+            },
+            {
+              label: 'Barcode',
+              value: variant.barcode && <CopyableCode code={variant.barcode} label="barcode" />,
+              empty: 'Not added',
+            },
+            { label: 'Variant ID', value: <CopyableCode code={variant.id} label="variant ID" /> },
+            {
+              label: 'Medicine ID',
+              value: <CopyableCode code={variant.medicine_id} label="medicine ID" />,
+            },
+            { label: 'Added on', value: variant.created_at && formatDate(variant.created_at) },
+            { label: 'Last activity', value: variant.updated_at && timeAgo(variant.updated_at) },
+          ],
+        },
+      ]}
+    />
   );
 }
 

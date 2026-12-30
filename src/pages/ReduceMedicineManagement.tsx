@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import DispenseDrawer from '../components/DispenseDrawer';
 import {
   DISPENSE_COLUMN_GROUPS,
   DISPENSE_FACETS,
@@ -183,6 +184,9 @@ export default function ReduceMedicineManagement() {
   const [isReduceDrawerOpen, setIsReduceDrawerOpen] = useState(false);
   const [isPrescriptionModalOpen, setIsPrescriptionModalOpen] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<StockHistoryItem | null>(null);
+  // The record in the view drawer, looked up in the list so it follows a refresh.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((m) => m.id === viewingId) ?? null) : null;
 
   // Quick form state for "Reduce Medicine / Give Tablet"
   const [allVariants, setAllVariants] = useState<MedicineStrength[]>([]);
@@ -673,9 +677,8 @@ export default function ReduceMedicineManagement() {
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
         canDelete={false}
-        viewProfile={(m) => ({ name: medicineName(m), sub: m.reference_number })}
-        rowOpensView
-        activeId={selectedReceipt?.id ?? null}
+        onRowClick={(m) => setViewingId(m.id)}
+        activeId={viewingId ?? selectedReceipt?.id ?? null}
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(m, helpers) => (
@@ -2017,6 +2020,29 @@ export default function ReduceMedicineManagement() {
           </div>
         )}
       </Drawer>
+
+      {viewing && (
+        <DispenseDrawer
+          item={viewing}
+          onClose={() => setViewingId(null)}
+          onSlip={() => {
+            setViewingId(null);
+            setSelectedReceipt(viewing);
+          }}
+          onGiveAgain={
+            isInvUpdatable
+              ? () => {
+                  setViewingId(null);
+                  handleOpenGiveTabletDrawer(viewing.medicine_strength_id);
+                }
+              : undefined
+          }
+          onInventory={() => {
+            setViewingId(null);
+            void navigate(`/inventory?search=${encodeURIComponent(medicineName(viewing))}`);
+          }}
+        />
+      )}
 
       {selectedReceipt && (
         <DispenseSlipDrawer item={selectedReceipt} onClose={() => setSelectedReceipt(null)} />

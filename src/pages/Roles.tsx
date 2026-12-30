@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 
 import { NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
+import RoleDrawer from '../components/RoleDrawer';
 import RoleModal, { type Role } from '../components/RoleModal';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { Badge } from '../components/ui/primitives';
@@ -87,9 +88,13 @@ export default function Roles() {
   );
 
   const { message } = App.useApp();
-  const { canCreate, canUpdate } = usePermission();
+  const { canCreate, canUpdate, canDelete } = usePermission();
   const isCreatable = canCreate('ROLES');
   const isUpdatable = canUpdate('ROLES');
+  const isDeletable = canDelete('ROLES');
+  // The role in the view drawer, looked up in the list so it follows an edit.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((r) => r.id === viewingId) ?? null) : null;
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
@@ -227,9 +232,9 @@ export default function Roles() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={deleteRole}
-        rowOpensView
+        onRowClick={(r) => setViewingId(r.id)}
+        activeId={viewingId}
         nameOf={(r) => r.name}
-        viewProfile={(r) => ({ name: r.name, sub: `${typeOf(r)} role` })}
         minTableWidth={680}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -267,6 +272,23 @@ export default function Roles() {
           );
         }}
       />
+
+      {viewing && (
+        <RoleDrawer
+          role={viewing}
+          onClose={() => setViewingId(null)}
+          onEdit={isUpdatable ? () => openEditor(viewing) : undefined}
+          onDelete={
+            isDeletable
+              ? async () => {
+                  // Without the page in its answer the list loads again, as after a row's delete.
+                  const result = await deleteRole(viewing);
+                  if (!result.listUpdated) await resource.refresh();
+                }
+              : undefined
+          }
+        />
+      )}
 
       <RoleModal
         isOpen={isModalOpen}

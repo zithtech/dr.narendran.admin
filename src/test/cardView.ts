@@ -13,6 +13,7 @@ export async function openViewFromCard(cardPrefix: string, name: string, viewLab
   expect(card, `card of ${name}`).toBeDefined();
   fireEvent.click(within(card!).getByRole('button', { name: `View ${viewLabel}` }));
   const drawer = await screen.findByRole('dialog');
-  expect(drawer).toHaveClass('profile-drawer');
+  // The profile drawer, or the section drawer of the pages that have one.
+  expect(drawer.className).toMatch(/\b(profile-drawer|sd-drawer)\b/);
   return within(drawer);
 }

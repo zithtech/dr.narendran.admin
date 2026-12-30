@@ -1,25 +1,32 @@
 import { message } from 'antd';
 import {
+  AlertCircle,
   Bot,
   CheckCircle2,
+  History,
   Loader2,
   Lock,
   MessageSquare,
+  MessagesSquare,
+  Phone,
   RefreshCw,
   Send,
+  Stethoscope,
+  Ticket,
   XCircle,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { CopyableCode } from '../../../components/ui/CopyableCode';
 import { Modal } from '../../../components/ui/Modal';
 import { cx } from '../../../components/ui/primitives';
-import {
-  emailRow,
-  phoneRow,
-  ProfileDrawer,
-  ProfileSection,
-} from '../../../components/ui/ProfileDrawer';
+import { emailRow, phoneRow } from '../../../components/ui/ProfileDrawer';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
+import {
+  type AttentionItem,
+  SectionDrawer,
+  type SectionDrawerSection,
+} from '../../../components/ui/SectionDrawer';
 import { usePermission } from '../../../context/PermissionContext';
 import { getErrorMessage } from '../../../utils/errors';
 import {
@@ -365,65 +372,52 @@ function TicketDrawer({
       ].filter(([, text]) => text)
     : [];
 
-  const closeButton = (
-    <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
-      Close
-    </button>
-  );
-  const footer =
+  const writeReply = () => {
+    setComposer('reply');
+    composerBox.current?.scrollIntoView?.({ block: 'center' });
+    composerBox.current?.focus({ preventScroll: true });
+  };
+  const actions =
     ticket && canModify ? (
       <>
-        {/* Next to "Close ticket" a plain "Close" would be easy to mix up. */}
-        {ticket.status === 'RESOLVED' ? (
-          <button
-            type="button"
-            className="ui-btn ui-btn-neutral"
-            disabled={changingStatus}
-            onClick={() => {
-              void handleCloseTicket();
-            }}
-          >
-            <XCircle size={14} aria-hidden="true" /> Close ticket
-          </button>
-        ) : (
-          closeButton
-        )}
+        <button type="button" className="sd-btn is-primary" onClick={writeReply}>
+          <MessageSquare size={15} aria-hidden="true" /> Write a reply
+        </button>
         {isDone ? (
           <button
             type="button"
-            className="ui-btn ui-btn-neutral"
+            className="sd-btn"
             disabled={changingStatus}
             onClick={() => {
               void handleReopenTicket();
             }}
           >
-            <RefreshCw size={14} aria-hidden="true" /> Reopen ticket
+            <RefreshCw size={15} aria-hidden="true" /> Reopen ticket
           </button>
         ) : (
           <button
             type="button"
-            className="ui-btn ui-btn-neutral"
+            className="sd-btn"
             disabled={changingStatus}
             onClick={() => setResolutionModalVisible(true)}
           >
-            <CheckCircle2 size={14} aria-hidden="true" /> Mark resolved
+            <CheckCircle2 size={15} aria-hidden="true" /> Mark resolved
           </button>
         )}
-        <button
-          type="button"
-          className="ui-btn ui-btn-primary"
-          onClick={() => {
-            setComposer('reply');
-            composerBox.current?.scrollIntoView?.({ block: 'center' });
-            composerBox.current?.focus({ preventScroll: true });
-          }}
-        >
-          <MessageSquare size={14} aria-hidden="true" /> Write a reply
-        </button>
+        {ticket.status === 'RESOLVED' && (
+          <button
+            type="button"
+            className="sd-btn is-danger"
+            disabled={changingStatus}
+            onClick={() => {
+              void handleCloseTicket();
+            }}
+          >
+            <XCircle size={15} aria-hidden="true" /> Close ticket
+          </button>
+        )}
       </>
-    ) : (
-      closeButton
-    );
+    ) : undefined;
 
   const isReply = composer === 'reply';
   const sending = isReply ? submittingReply : submittingNote;
@@ -509,72 +503,71 @@ function TicketDrawer({
     </form>
   );
 
-  return (
-    <>
-      <ProfileDrawer
-        open
-        onClose={onClose}
-        label={ticket ? (isDoctor ? 'Doctor ticket' : 'Patient ticket') : 'Support ticket'}
-        profile={
-          ticket
-            ? {
-                name: requesterOf(ticket),
-                sub: ticketNumberOf(ticket),
-                status: { label: labelOf(STATUS_LABELS, ticket.status), active: !isDone },
-              }
-            : { name: 'Support ticket' }
-        }
-        loading={!details && !loadError}
-        loadingText="Loading ticket…"
-        error={details ? null : loadError}
-        onRetry={() => {
-          setLoadError(null);
-          void fetchDetails();
-        }}
-        footer={footer}
-      >
-        {ticket && (
-          <>
-            <ProfileSection
-              title="Reach out"
-              rows={[phoneRow(phoneOf(ticket)), emailRow(emailOf(ticket))]}
-            />
+  /** The last message from the requester or staff, notes and events left out. */
+  const lastSpoken = [...messages]
+    .reverse()
+    .find((m) => m.message_type !== 'INTERNAL_NOTE' && m.sender_type !== 'SYSTEM');
+  const attention: AttentionItem[] = [];
+  if (ticket && !isDone) {
+    if (lastSpoken && (lastSpoken.sender_type === 'PATIENT' || lastSpoken.sender_type === 'DOCTOR'))
+      attention.push({
+        label: `The ${audience} is waiting for a reply`,
+        action: canModify ? { label: 'Write a reply', section: 'conversation' } : undefined,
+      });
+    if (!ticket.assigned_to)
+      attention.push({
+        label: 'No agent assigned',
+        action: canModify ? { label: 'Assign', section: 'overview' } : undefined,
+      });
+  }
+  if (ticket && !phoneOf(ticket)?.trim() && !emailOf(ticket)?.trim())
+    attention.push({ label: `No phone or email for the ${audience}` });
 
-            <ProfileSection
-              title="Ticket"
-              rows={[
-                { label: 'Subject', value: ticket.subject },
-                { label: 'Status', value: <TicketStatusPill ticket={ticket} /> },
-                { label: 'Priority', value: <PriorityBadge ticket={ticket} /> },
-                { label: 'Category', value: categoryOf(ticket) },
-                {
-                  label: 'Assigned agent',
-                  value: (
-                    <SearchableSelect
-                      aria-label="Assigned agent"
-                      size="sm"
-                      disabled={!canModify}
-                      value={ticket.assigned_to ?? ''}
-                      onChange={(v) => {
-                        void handleAssignChange(v || null);
-                      }}
-                      options={agentOptions}
-                      isSet={false}
-                    />
-                  ),
-                },
-                { label: 'Raised on', value: dateTime(ticket.created_at) },
-                { label: 'Last updated', mark: 'Up', value: dateTime(ticket.updated_at) },
-                ...(ticket.resolved_at
-                  ? [{ label: 'Resolved on', value: dateTime(ticket.resolved_at) }]
-                  : []),
-              ]}
-            />
-
-            {isDoctor && (
-              <ProfileSection
-                title="Doctor"
-                rows={[
+  const sections: SectionDrawerSection[] = ticket
+    ? [
+        {
+          id: 'overview',
+          nav: 'Overview',
+          title: 'Ticket',
+          icon: Ticket,
+          rows: [
+            { label: 'Subject', value: ticket.subject },
+            { label: 'Status', value: <TicketStatusPill ticket={ticket} /> },
+            { label: 'Priority', value: <PriorityBadge ticket={ticket} /> },
+            { label: 'Category', value: categoryOf(ticket) },
+            {
+              label: 'Assigned agent',
+              value: (
+                <SearchableSelect
+                  aria-label="Assigned agent"
+                  size="sm"
+                  disabled={!canModify}
+                  value={ticket.assigned_to ?? ''}
+                  onChange={(v) => {
+                    void handleAssignChange(v || null);
+                  }}
+                  options={agentOptions}
+                  isSet={false}
+                />
+              ),
+            },
+          ],
+        },
+        {
+          id: 'contact',
+          nav: 'Reach out',
+          title: 'Reach out',
+          icon: Phone,
+          rows: [phoneRow(phoneOf(ticket)), emailRow(emailOf(ticket))],
+        },
+        ...(isDoctor
+          ? [
+              {
+                id: 'doctor',
+                nav: 'Doctor',
+                title: 'Doctor',
+                icon: Stethoscope,
+                rows: [
                   { label: 'Specialization', value: ticket.doctor_specialization },
                   { label: 'Qualification', value: ticket.doctor_qualification },
                   {
@@ -582,65 +575,83 @@ function TicketDrawer({
                     value: ticket.doctor_hospital_name ?? ticket.doctor_branch_name,
                     sub: ticket.doctor_hospital_name && ticket.doctor_branch_name,
                   },
-                ]}
-              />
-            )}
-
-            <ProfileSection
-              title="AI summary"
-              extra={
-                <button
-                  type="button"
-                  className="ui-btn ticket-ai-btn"
-                  disabled={generatingSummary}
-                  onClick={() => {
-                    void handleGenerateSummary();
-                  }}
-                >
-                  {generatingSummary ? (
-                    <Loader2 size={13} className="is-spinning" aria-hidden="true" />
-                  ) : (
-                    <Bot size={13} aria-hidden="true" />
-                  )}
-                  {aiSummary ? 'Regenerate' : 'Generate summary'}
-                </button>
-              }
+                ],
+              },
+            ]
+          : []),
+        {
+          id: 'ai',
+          nav: 'AI summary',
+          title: 'AI summary',
+          icon: Bot,
+          extra: (
+            <button
+              type="button"
+              className="ui-btn ticket-ai-btn"
+              disabled={generatingSummary}
+              onClick={() => {
+                void handleGenerateSummary();
+              }}
             >
-              <div className="ticket-ai">
-                {summaryParts.length > 0 ? (
-                  summaryParts.map(([title, text]) => (
-                    <div key={title}>
-                      <strong>{title}</strong>
-                      <p>{text}</p>
-                    </div>
-                  ))
-                ) : (
-                  <p>
-                    A short briefing written by Gemini from the {audience}’s details and messages.
-                  </p>
-                )}
-              </div>
-            </ProfileSection>
-
-            {aiMessages.length > 0 && (
-              <ProfileSection title="AI chat before this ticket">
-                <ul className="ticket-timeline is-short">
-                  {aiMessages.map((m) => (
-                    <li
-                      key={m.id}
-                      className={cx('ticket-message', m.sender_type !== 'PATIENT' && 'is-ai')}
-                    >
-                      <div className="ticket-message-head">
-                        <span>{m.sender_type === 'PATIENT' ? 'Patient' : 'AI Assistant'}</span>
-                      </div>
-                      <p>{m.message}</p>
-                    </li>
-                  ))}
-                </ul>
-              </ProfileSection>
-            )}
-
-            <ProfileSection title="Conversation and history">
+              {generatingSummary ? (
+                <Loader2 size={13} className="is-spinning" aria-hidden="true" />
+              ) : (
+                <Bot size={13} aria-hidden="true" />
+              )}
+              {aiSummary ? 'Regenerate' : 'Generate summary'}
+            </button>
+          ),
+          children: (
+            <div className="ticket-ai">
+              {summaryParts.length > 0 ? (
+                summaryParts.map(([title, text]) => (
+                  <div key={title}>
+                    <strong>{title}</strong>
+                    <p>{text}</p>
+                  </div>
+                ))
+              ) : (
+                <p>
+                  A short briefing written by Gemini from the {audience}’s details and messages.
+                </p>
+              )}
+            </div>
+          ),
+        },
+        ...(aiMessages.length > 0
+          ? [
+              {
+                id: 'ai-chat',
+                nav: 'AI chat',
+                title: 'AI chat before this ticket',
+                icon: MessagesSquare,
+                count: aiMessages.length,
+                children: (
+                  <ul className="ticket-timeline is-short">
+                    {aiMessages.map((m) => (
+                      <li
+                        key={m.id}
+                        className={cx('ticket-message', m.sender_type !== 'PATIENT' && 'is-ai')}
+                      >
+                        <div className="ticket-message-head">
+                          <span>{m.sender_type === 'PATIENT' ? 'Patient' : 'AI Assistant'}</span>
+                        </div>
+                        <p>{m.message}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ),
+              },
+            ]
+          : []),
+        {
+          id: 'conversation',
+          nav: 'Conversation',
+          title: 'Conversation and history',
+          icon: MessageSquare,
+          count: messages.length,
+          children: (
+            <>
               {messages.length === 0 ? (
                 <p className="ticket-empty">No messages yet.</p>
               ) : (
@@ -655,14 +666,88 @@ function TicketDrawer({
                   ))}
                 </ul>
               )}
-            </ProfileSection>
+              {composerForm && <div className="mt-4">{composerForm}</div>}
+            </>
+          ),
+        },
+        {
+          id: 'record',
+          nav: 'Record',
+          title: 'Dates & resolution',
+          icon: History,
+          rows: [
+            { label: 'Raised on', value: dateTime(ticket.created_at) },
+            { label: 'Last updated', value: dateTime(ticket.updated_at) },
+            ...(ticket.resolved_at
+              ? [{ label: 'Resolved on', value: dateTime(ticket.resolved_at) }]
+              : []),
+            ...(ticket.resolution_notes
+              ? [{ label: 'Resolution notes', value: ticket.resolution_notes }]
+              : []),
+          ],
+        },
+      ]
+    : [];
 
-            {composerForm && (
-              <ProfileSection title={isReply ? 'Reply' : 'Internal note'}>{composerForm}</ProfileSection>
-            )}
-          </>
-        )}
-      </ProfileDrawer>
+  return (
+    <>
+      {ticket ? (
+        <SectionDrawer
+          onClose={onClose}
+          label={isDoctor ? 'Doctor ticket' : 'Patient ticket'}
+          name={requesterOf(ticket)}
+          status={{ label: labelOf(STATUS_LABELS, ticket.status), active: !isDone }}
+          facts={[
+            <CopyableCode key="number" code={ticketNumberOf(ticket)} label="ticket number" />,
+            categoryOf(ticket),
+            `Raised ${dateTime(ticket.created_at)}`,
+          ]}
+          actions={actions}
+          summary={{
+            title: requesterOf(ticket),
+            lines: [
+              `${ticketNumberOf(ticket)} · ${labelOf(STATUS_LABELS, ticket.status)}`,
+              categoryOf(ticket),
+            ],
+          }}
+          attention={attention}
+          sections={sections}
+        />
+      ) : (
+        <SectionDrawer
+          onClose={onClose}
+          label="Support ticket"
+          name="Support ticket"
+          sections={[
+            {
+              id: 'ticket',
+              nav: 'Ticket',
+              icon: Ticket,
+              children: loadError ? (
+                <div className="flex flex-col items-start gap-2 text-rose-800" role="alert">
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <AlertCircle size={16} aria-hidden="true" /> {loadError}
+                  </span>
+                  <button
+                    type="button"
+                    className="sd-btn is-primary"
+                    onClick={() => {
+                      setLoadError(null);
+                      void fetchDetails();
+                    }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <p className="m-0 inline-flex items-center gap-2">
+                  <Loader2 size={15} className="is-spinning" aria-hidden="true" /> Loading ticket…
+                </p>
+              ),
+            },
+          ]}
+        />
+      )}
 
       <Modal
         open={resolutionModalVisible}

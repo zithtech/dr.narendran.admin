@@ -208,14 +208,70 @@ describe('Administration lists', () => {
     serve({ 'user-accounts': [account('1', 'ADMIN')] });
     renderWithProviders(<Users />);
     const drawer = await openViewFromCard('user-card-', 'demo_1');
-    expect(drawer.getByText('demo_1', { selector: '.profile-name' })).toBeInTheDocument();
+    expect(drawer.getByText('demo_1', { selector: '.sd-name' })).toBeInTheDocument();
+  });
+
+  it('User Accounts: the section drawer flags gaps and sends the email and deletes from them', async () => {
+    const failed = {
+      entityId: '1',
+      status: 'FAILED',
+      detail: null,
+      failureReason: 'Mailbox not found',
+      recipientEmail: 'demo@example.com',
+      attempts: 2,
+      lastAttemptAt: created_at,
+      sentAt: null,
+      nextRetryAt: null,
+      canSend: true,
+    };
+    serve({
+      'user-accounts': [{ ...account('1', 'PATIENT'), status: 'INACTIVE' }],
+      'onboarding-emails/user-accounts': [failed],
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { ...failed, status: 'SENT' } });
+    renderWithProviders(<Users />);
+    fireEvent.click(await screen.findByRole('button', { name: 'demo_1' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'demo_1' }));
+
+    expect(drawer.getByText('Patient login', { selector: '.sd-fact' })).toBeInTheDocument();
+    const menu = within(drawer.getByRole('navigation', { name: 'User account sections' }));
+    expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Onboarding email',
+      'Access',
+      'Record',
+    ]);
+    const attention = within(drawer.getByRole('region', { name: 'Needs attention' }));
+    expect(attention.getByText('2 items need attention')).toBeInTheDocument();
+    expect(attention.getByText('Account is inactive')).toBeInTheDocument();
+    expect(drawer.getByText('Mailbox not found')).toBeInTheDocument();
+
+    fireEvent.click(attention.getByRole('button', { name: 'Retry' }));
+    const confirmSend = within(
+      await screen.findByRole('dialog', { name: 'Retry onboarding email?' }),
+    );
+    fireEvent.click(confirmSend.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('onboarding-emails/user-accounts/1/send'),
+    );
+
+    fireEvent.click(drawer.getByRole('button', { name: 'Delete' }));
+    const confirmDelete = within(
+      await screen.findByRole('dialog', { name: 'Delete user account?' }),
+    );
+    fireEvent.click(confirmDelete.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith('user-accounts/1', expect.anything()),
+    );
+    expect(await screen.findByText('User account deleted')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'demo_1' })).toBeNull());
   });
 
   it('Roles: the View button of a card opens the view drawer', async () => {
     serve({ 'rbac/roles': ROLES });
     renderWithProviders(<Roles />);
     const drawer = await openViewFromCard('role-card-', 'RECEPTION');
-    expect(drawer.getByText('RECEPTION', { selector: '.profile-name' })).toBeInTheDocument();
+    expect(drawer.getByText('RECEPTION', { selector: '.sd-name' })).toBeInTheDocument();
   });
 
   it('Client Portals: shows logins, resends the invitation and includes Edit and Delete buttons', async () => {
@@ -295,11 +351,11 @@ describe('Administration lists', () => {
   });
 
   it.each([
-    ['User Accounts', <Users key="p" />, 'demo_1'],
-    ['Roles', <Roles key="p" />, 'RECEPTION'],
+    ['User Accounts', <Users key="p" />, 'demo_1', 'sd-drawer'],
+    ['Roles', <Roles key="p" />, 'RECEPTION', 'sd-drawer'],
   ])(
     '%s: opens the details, not the form, from the row and the name',
-    async (_page, page, text) => {
+    async (_page, page, text, look) => {
       serve({ 'user-accounts': [account('1', 'ADMIN')], 'rbac/roles': ROLES });
       renderWithProviders(page);
       const name = await screen.findByRole('button', { name: text });
@@ -308,7 +364,7 @@ describe('Administration lists', () => {
       for (const target of [cell, name]) {
         fireEvent.click(target);
         const drawer = await screen.findByRole('dialog');
-        expect(drawer).toHaveClass('profile-drawer');
+        expect(drawer).toHaveClass(look);
         expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument();
         fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -326,6 +382,46 @@ describe('Administration lists', () => {
     expect(await screen.findByText('View Details & Documents')).toBeInTheDocument();
     expect(screen.queryByText('Edit Staff Profile')).not.toBeInTheDocument();
     expect(screen.queryByText('Delete Staff Member')).not.toBeInTheDocument();
+  });
+
+  it('Roles: the section drawer lists the modules and deletes the role', async () => {
+    serve({ 'rbac/roles': ROLES });
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+    renderWithProviders(<Roles />);
+    fireEvent.click(await screen.findByRole('button', { name: 'RECEPTION' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'RECEPTION' }));
+
+    expect(drawer.getByText('Custom role', { selector: '.sd-status' })).toBeInTheDocument();
+    expect(drawer.getByText('2 modules', { selector: '.sd-fact' })).toBeInTheDocument();
+    const menu = within(drawer.getByRole('navigation', { name: 'Role sections' }));
+    expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Access',
+      'Permissions2',
+      'Record',
+    ]);
+    const patients = drawer.getByText('Patients', { selector: 'dt' }).closest('.sd-row');
+    expect(patients).toHaveTextContent('ViewEdit');
+    expect(drawer.queryByRole('region', { name: 'Needs attention' })).toBeNull();
+
+    fireEvent.click(drawer.getByRole('button', { name: 'Delete' }));
+    const confirm = within(await screen.findByRole('dialog', { name: 'Delete role?' }));
+    fireEvent.click(confirm.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Role deleted')).toBeInTheDocument();
+    expect(api.delete).toHaveBeenCalledWith('rbac/roles/RECEPTION', expect.anything());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'RECEPTION' })).toBeNull());
+  });
+
+  it('Roles: the section drawer flags a role without access or description', async () => {
+    serve({ 'rbac/roles': [{ ...role('EMPTY', []), description: '' }] });
+    renderWithProviders(<Roles />);
+    fireEvent.click(await screen.findByRole('button', { name: 'EMPTY' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'EMPTY' }));
+    const attention = within(drawer.getByRole('region', { name: 'Needs attention' }));
+    expect(attention.getByText('No module access')).toBeInTheDocument();
+    expect(attention.getByText('No description')).toBeInTheDocument();
+    fireEvent.click(attention.getByRole('button', { name: 'Give access' }));
+    expect(await screen.findByDisplayValue('EMPTY')).toBeInTheDocument();
   });
 
   it('Roles: describes the access and asks once before deleting', async () => {

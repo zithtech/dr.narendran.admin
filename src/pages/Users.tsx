@@ -7,9 +7,9 @@ import { lastChangeOf, NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard } from '../components/RecordCard';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet, statusFacet } from '../components/ui/facets';
-import { ActivityCell, Badge, type BadgeTone, StatusDot } from '../components/ui/primitives';
-import { activeStatus } from '../components/ui/ProfileDrawer';
+import { ActivityCell, StatusDot } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
+import UserAccountDrawer, { RoleBadge } from '../components/UserAccountDrawer';
 import UserModal, { type UserAccount, type UserAccountBody } from '../components/UserModal';
 import { usePermission } from '../context/PermissionContext';
 import type { OnboardingStatusItem } from '../features/onboarding/onboardingEmailApi';
@@ -21,17 +21,6 @@ import { deleteWithView, saveWithView, usePagedResource } from '../hooks/usePage
 import { formatDate, formatExportDate, timeAgo, titleCase } from '../lib/format';
 import api from '../utils/api';
 import { userStats } from './adminStats';
-
-const ROLE_TONE: Record<string, BadgeTone> = {
-  ADMIN: 'violet',
-  SUPER_ADMIN: 'violet',
-  DOCTOR: 'blue',
-  PATIENT: 'green',
-};
-
-function RoleBadge({ role }: { role: string }) {
-  return <Badge tone={ROLE_TONE[role.toUpperCase()] ?? 'amber'}>{titleCase(role)}</Badge>;
-}
 
 const FACETS: Facet<UserAccount>[] = [
   {
@@ -67,6 +56,8 @@ const COLUMN_GROUPS = [
   { id: 'email', label: 'Onboarding email', description: 'Whether the welcome email went out.' },
 ];
 
+const DELETE_WARNING = 'Doctors or patients linked to it will lose app access.';
+
 const changeLabel = (u: UserAccount) =>
   lastChangeOf(u) === u.created_at ? 'Account created' : 'Account updated';
 
@@ -81,9 +72,13 @@ export default function Users() {
     [resource.server, resource.syncedAt, emailCounts],
   );
   const { message } = App.useApp();
-  const { canCreate, canUpdate } = usePermission();
+  const { canCreate, canUpdate, canDelete } = usePermission();
   const isCreatable = canCreate('USERS');
   const isUpdatable = canUpdate('USERS');
+  const isDeletable = canDelete('USERS');
+  // The account in the view drawer, looked up in the list so it follows an edit.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((u) => u.id === viewingId) ?? null) : null;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
 
@@ -254,14 +249,10 @@ export default function Users() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={deleteAccount}
-        rowOpensView
+        onRowClick={(u) => setViewingId(u.id)}
+        activeId={viewingId}
         nameOf={(u) => u.username}
-        deleteWarning="Doctors or patients linked to it will lose app access."
-        viewProfile={(u) => ({
-          name: u.username,
-          sub: `${titleCase(u.role)} login`,
-          status: activeStatus(u.status === 'ACTIVE'),
-        })}
+        deleteWarning={DELETE_WARNING}
         minTableWidth={720}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -301,6 +292,27 @@ export default function Users() {
           />
         )}
       />
+
+      {viewing && (
+        <UserAccountDrawer
+          account={viewing}
+          onboarding={statusOf(viewing.id)}
+          onboardingLoaded={onboardingStatus.loaded}
+          onClose={() => setViewingId(null)}
+          onEdit={isUpdatable ? () => openEditor(viewing) : undefined}
+          onDelete={
+            isDeletable
+              ? async () => {
+                  // Without the page in its answer the list loads again, as after a row's delete.
+                  const result = await deleteAccount(viewing);
+                  if (!result.listUpdated) await resource.refresh();
+                }
+              : undefined
+          }
+          onSendEmail={isUpdatable ? () => onboardingStatus.send(viewing.id) : undefined}
+          deleteWarning={DELETE_WARNING}
+        />
+      )}
 
       <UserModal
         isOpen={isModalOpen}
