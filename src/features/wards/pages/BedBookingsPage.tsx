@@ -31,6 +31,7 @@ import BedBookingModal from '../components/BedBookingModal';
 import { type BookingAction, BookingActionDrawer } from '../components/BookingParts';
 import { BookingDrawer, stayLength } from '../components/WardDrawers';
 import { CardActions, RowAction } from '../components/WardUi';
+import { showSaved } from '../savedRows';
 import {
   ADMISSION_TYPES,
   type Bed,
@@ -179,11 +180,25 @@ export default function BedBookingsPage() {
   ];
 
   const refresh = () => Promise.all([resource.refresh(), availableBeds.refresh()]);
-  const done = (text: string) => {
+  /**
+   * After a save the server sends the admission back as the list shows it, so that row is put
+   * in place of the old one instead of loading the whole list again. The free beds (only
+   * counted in the stats) load again only when the admission took, left or changed its bed.
+   */
+  const done = (text: string, saved?: BedBooking) => {
     void message.success(text);
     setEditing(null);
     setActing(null);
-    void refresh();
+    if (!saved?.id) {
+      void refresh();
+      return;
+    }
+    const before = resource.items.find((b) => b.id === saved.id);
+    const bedChanged = before
+      ? before.bed_id !== saved.bed_id || inBed(before) !== inBed(saved)
+      : Boolean(saved.bed_id) && inBed(saved);
+    showSaved(resource, saved, location);
+    if (bedChanged) void availableBeds.refresh();
   };
 
   const mayUpdate = canUpdate('BED_BOOKINGS');
@@ -199,8 +214,8 @@ export default function BedBookingsPage() {
       cancelText: 'Keep Request',
       onOk: async () => {
         try {
-          await api.delete(`bed-bookings/${b.id}/discharge-request`);
-          done('Discharge request withdrawn');
+          const res = await api.delete<BedBooking>(`bed-bookings/${b.id}/discharge-request`);
+          done('Discharge request withdrawn', res.data);
         } catch (err: unknown) {
           void message.error(getErrorMessage(err, 'Failed to withdraw the discharge request.'));
         }

@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import DispenseDrawer from '../components/DispenseDrawer';
 import {
   DISPENSE_COLUMN_GROUPS,
   DISPENSE_FACETS,
@@ -33,6 +34,7 @@ import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { usePagedResource } from '../hooks/usePagedResource';
 import { useSummary } from '../hooks/useSummary';
+import { loadRecent } from '../lib/recentLoads';
 import type {
   DispensePayload,
   MedicineStrength,
@@ -182,6 +184,9 @@ export default function ReduceMedicineManagement() {
   const [isReduceDrawerOpen, setIsReduceDrawerOpen] = useState(false);
   const [isPrescriptionModalOpen, setIsPrescriptionModalOpen] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<StockHistoryItem | null>(null);
+  // The record in the view drawer, looked up in the list so it follows a refresh.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((m) => m.id === viewingId) ?? null) : null;
 
   // Quick form state for "Reduce Medicine / Give Tablet"
   const [allVariants, setAllVariants] = useState<MedicineStrength[]>([]);
@@ -223,13 +228,17 @@ export default function ReduceMedicineManagement() {
   const loadAllVariants = useCallback(async () => {
     setVariantsLoading(true);
     try {
-      const res = await api.get<{
-        success?: boolean;
-        items?: MedicineStrength[];
-        data?: MedicineStrength[];
-      }>('medicine-strengths', {
-        params: { limit: 500, status: 'ALL' },
-      });
+      // Loaded on opening the page and reused by the forms opened soon after; a
+      // dispense is a save, so the next form gets the new stock (lib/recentLoads).
+      const res = await loadRecent('reduce-medicine:variants', () =>
+        api.get<{
+          success?: boolean;
+          items?: MedicineStrength[];
+          data?: MedicineStrength[];
+        }>('medicine-strengths', {
+          params: { limit: 500, status: 'ALL' },
+        }),
+      );
       const data = res.data;
       let list: MedicineStrength[] = [];
       if (Array.isArray(data)) {
@@ -263,9 +272,11 @@ export default function ReduceMedicineManagement() {
   const loadPatients = useCallback(async (query?: string) => {
     setPatientsLoading(true);
     try {
-      const res = await api.get<PatientOption[]>('patients', {
-        params: query ? { search: query } : { limit: 200 },
-      });
+      const res = query
+        ? await api.get<PatientOption[]>('patients', { params: { search: query } })
+        : await loadRecent('reduce-medicine:patients', () =>
+            api.get<PatientOption[]>('patients', { params: { limit: 200 } }),
+          );
       const list = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
       setPatients(list);
     } catch (err) {
@@ -450,12 +461,11 @@ export default function ReduceMedicineManagement() {
   const loadAllPrescriptions = useCallback(async (searchQuery?: string) => {
     setRxLoading(true);
     try {
-      const res = await api.get<{ data?: PrescriptionSummary[] } | PrescriptionSummary[]>(
-        'prescriptions',
-        {
+      const request = () =>
+        api.get<{ data?: PrescriptionSummary[] } | PrescriptionSummary[]>('prescriptions', {
           params: { limit: 150, search: searchQuery || undefined },
-        },
-      );
+        });
+      const res = searchQuery ? await request() : await loadRecent('reduce-medicine:prescriptions', request);
       const rawList = Array.isArray(res.data) ? res.data : (res.data as any)?.data || [];
       setAllPrescriptions(rawList);
     } catch (err) {
@@ -667,9 +677,8 @@ export default function ReduceMedicineManagement() {
         canCreate={isInvUpdatable}
         canUpdate={isInvUpdatable}
         canDelete={false}
-        viewProfile={(m) => ({ name: medicineName(m), sub: m.reference_number })}
-        rowOpensView
-        activeId={selectedReceipt?.id ?? null}
+        onRowClick={(m) => setViewingId(m.id)}
+        activeId={viewingId ?? selectedReceipt?.id ?? null}
         enableDesktopCardView
         desktopViewModePlacement="header"
         renderMobileCard={(m, helpers) => (
@@ -2011,6 +2020,29 @@ export default function ReduceMedicineManagement() {
           </div>
         )}
       </Drawer>
+
+      {viewing && (
+        <DispenseDrawer
+          item={viewing}
+          onClose={() => setViewingId(null)}
+          onSlip={() => {
+            setViewingId(null);
+            setSelectedReceipt(viewing);
+          }}
+          onGiveAgain={
+            isInvUpdatable
+              ? () => {
+                  setViewingId(null);
+                  handleOpenGiveTabletDrawer(viewing.medicine_strength_id);
+                }
+              : undefined
+          }
+          onInventory={() => {
+            setViewingId(null);
+            void navigate(`/inventory?search=${encodeURIComponent(medicineName(viewing))}`);
+          }}
+        />
+      )}
 
       {selectedReceipt && (
         <DispenseSlipDrawer item={selectedReceipt} onClose={() => setSelectedReceipt(null)} />

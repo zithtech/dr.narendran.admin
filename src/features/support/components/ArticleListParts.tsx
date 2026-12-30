@@ -15,12 +15,12 @@ type Article = SupportKnowledgeArticle;
 
 const STATUS_TONES = { PUBLISHED: 'green', DRAFT: 'amber', ARCHIVED: 'gray' } as const;
 
-const slugOf = (a: Article) =>
+export const slugOf = (a: Article) =>
   `/${filled(a.slug) ?? a.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
-const statusOf = (a: Article) => labelOf(ARTICLE_STATUS_LABELS, a.status);
+export const statusOf = (a: Article) => labelOf(ARTICLE_STATUS_LABELS, a.status);
 
-const ArticleStatusPill = ({ article: a }: { article: Article }) => (
+export const ArticleStatusPill = ({ article: a }: { article: Article }) => (
   <StatusPill label={statusOf(a)} tone={STATUS_TONES[a.status] ?? 'gray'} />
 );
 
@@ -44,7 +44,7 @@ function Keywords({ article: a }: { article: Article }) {
   );
 }
 
-function Feedback({ article: a }: { article: Article }) {
+export function Feedback({ article: a }: { article: Article }) {
   const helpful = a.helpful_count || 0;
   const notHelpful = a.unhelpful_count || 0;
   return (

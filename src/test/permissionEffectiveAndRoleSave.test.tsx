@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RoleModal from '../components/RoleModal';
@@ -147,6 +147,11 @@ describe('RoleModal surfaces a failed Default Modules save', () => {
     );
 
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('rbac/portal-modules'));
+    // Only a Default Package changed here is sent: switch Prescriptions off in it.
+    const slugCell = await screen.findByText('PRESCRIPTIONS');
+    // The slug sits under the module's name; the row holds its Mandatory and Enabled switches.
+    const pkgRow = slugCell.parentElement!.parentElement!;
+    fireEvent.click(within(pkgRow).getAllByRole('switch').at(-1)!);
     const submit = await screen.findByRole('button', { name: /Save Configuration/i });
 
     fireEvent.click(submit);

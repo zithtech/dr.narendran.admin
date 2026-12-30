@@ -34,6 +34,8 @@ interface OrderDeliveryManagerProps {
   orderStatus: string;
   delivery: OrderDeliveryInfo | null | undefined;
   onUpdated: () => void;
+  /** Inside a card that has the title: no frame or heading of its own. */
+  embedded?: boolean;
 }
 
 export function normalizeDeliveryMethod(method?: string | null): DeliveryMethodType | null {
@@ -69,6 +71,7 @@ export const OrderDeliveryManager: React.FC<OrderDeliveryManagerProps> = ({
   orderStatus,
   delivery,
   onUpdated,
+  embedded = false,
 }) => {
   const { message } = App.useApp();
   const { canUpdate } = usePermission();
@@ -285,13 +288,27 @@ export const OrderDeliveryManager: React.FC<OrderDeliveryManagerProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950 shadow-2xs space-y-4">
+    <div
+      className={
+        embedded
+          ? 'space-y-4'
+          : 'rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950 shadow-2xs space-y-4'
+      }
+    >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800/80">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <Truck size={15} className="text-teal-600" />
-          <span>Delivery & Fulfillment</span>
-        </div>
+      <div
+        className={
+          embedded
+            ? 'flex items-center justify-end empty:hidden'
+            : 'flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800/80'
+        }
+      >
+        {!embedded && (
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+            <Truck size={15} className="text-teal-600" />
+            <span>Delivery & Fulfillment</span>
+          </div>
+        )}
         {!isEditing && !isTerminalStatus && isOrderUpdatable && (
           <button
             type="button"

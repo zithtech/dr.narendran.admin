@@ -19,7 +19,7 @@ import { Alert } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
 import { useOpenRecord } from '../hooks/useOpenRecord';
-import { usePagedResource } from '../hooks/usePagedResource';
+import { deleteWithView, saveWithView, usePagedResource } from '../hooks/usePagedResource';
 import { filled } from '../lib/format';
 import type { StaffMember, StaffStatus } from '../types/staff';
 import api from '../utils/api';
@@ -123,12 +123,26 @@ export default function StaffManagement() {
     setStaffToDelete(staff);
   };
 
+  // Edits, status changes and deletes send the table's view; their answers bring the row or
+  // page, so neither the list nor today's shifts (unchanged by them) load again.
+  const withView = (view: Record<string, string | number | undefined> | undefined) =>
+    view ? { params: view } : undefined;
+  const saveUpdate = (id: string, payload: Record<string, unknown>) =>
+    saveWithView(resource, id, (view) => api.put(`staff/${id}`, payload, withView(view)));
+  const saveStatus = (staff: StaffMember, status: StaffStatus) =>
+    saveWithView(resource, staff.id, (view) =>
+      api.patch(`staff/${staff.id}/status`, { status }, withView(view)),
+    );
+  const deleteStaff = (staff: StaffMember) =>
+    deleteWithView(resource, (view) => api.delete(`staff/${staff.id}`, withView(view)), {
+      countsAsReload: false,
+    });
+
   const handleToggleStatus = async (staff: StaffMember) => {
     const nextStatus: StaffStatus = staff.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     try {
-      await api.patch(`staff/${staff.id}/status`, { status: nextStatus });
+      await saveStatus(staff, nextStatus);
       message?.success?.(`Staff profile ${nextStatus === 'ACTIVE' ? 'activated' : 'deactivated'}.`);
-      void resource.refresh();
     } catch (err: unknown) {
       message?.error?.(getErrorMessage(err, 'Failed to update staff status.'));
     }
@@ -139,13 +153,13 @@ export default function StaffManagement() {
     setIsDeletingStaff(true);
     setDeleteError('');
     try {
-      await api.delete(`staff/${staffToDelete.id}`);
+      const { listUpdated } = await deleteStaff(staffToDelete);
       message?.success?.(`${staffToDelete.name} deleted successfully.`);
       if (viewingStaffId === staffToDelete.id) {
         setViewingStaffId(null);
       }
       setStaffToDelete(null);
-      void resource.refresh();
+      if (!listUpdated) void resource.refresh();
     } catch (err: unknown) {
       const msg = getErrorMessage(err, 'Failed to delete staff member.');
       setDeleteError(msg);
@@ -196,7 +210,7 @@ export default function StaffManagement() {
           setEditingStaff(null);
           setIsModalOpen(true);
         }}
-        onDelete={(s) => api.delete(`staff/${s.id}`)}
+        onDelete={deleteStaff}
         nameOf={(s) => `${s.name} (${s.staffCode})`}
         onRowClick={openDetails}
         activeId={viewingStaffId}
@@ -225,7 +239,10 @@ export default function StaffManagement() {
           setEditingStaff(null);
         }}
         staff={editingStaff}
-        onSave={() => void resource.refresh()}
+        saveUpdate={saveUpdate}
+        onSave={(listShown) => {
+          if (!listShown) void resource.refresh();
+        }}
       />
 
       {/* Staff Details & Document Drawer */}
@@ -234,7 +251,8 @@ export default function StaffManagement() {
         todayShift={viewingStaff ? resolvedShifts.get(viewingStaff.id) : undefined}
         onClose={() => setViewingStaffId(null)}
         onEdit={(s) => openEdit(s)}
-        onStatusChange={() => void resource.refresh()}
+        saveStatus={saveStatus}
+        onStatusChange={() => undefined}
         onRefresh={() => void resource.refresh()}
         onDelete={(s) => handleOpenDeleteModal(s)}
       />

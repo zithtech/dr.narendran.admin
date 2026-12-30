@@ -1,3 +1,4 @@
+import { ClipboardList, History, IndianRupee, Layers, LayoutGrid } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -7,8 +8,9 @@ import type { LinkedMedicineVariant, Medicine } from '../types/pharmacy';
 import api from '../utils/api';
 import { isPercentageDiscount } from '../utils/pricing';
 import { CopyableCode } from './ui/CopyableCode';
-import { Badge, StatusDot } from './ui/primitives';
-import { ProfileDrawer, type ProfileRowData, ProfileSection } from './ui/ProfileDrawer';
+import { Badge, cx, StatusDot } from './ui/primitives';
+import type { ProfileRowData } from './ui/ProfileDrawer';
+import { type AttentionItem, SectionDrawer } from './ui/SectionDrawer';
 
 const price = (value: number | null | undefined) =>
   value === null || value === undefined ? null : formatRupees(value);
@@ -50,6 +52,8 @@ interface MedicineDrawerProps {
   onEdit: (medicine: Medicine) => void;
   onAddVariant?: (medicine: Medicine) => void;
   onStatusChange?: () => void;
+  /** Sends the status change instead of a plain PUT, e.g. so a list can show it without reloading. */
+  saveUpdate?: ((id: string, body: object) => Promise<unknown>) | undefined;
 }
 
 export default function MedicineDrawer({
@@ -58,6 +62,7 @@ export default function MedicineDrawer({
   onEdit,
   onAddVariant,
   onStatusChange,
+  saveUpdate,
 }: MedicineDrawerProps) {
   const navigate = useNavigate();
   const { canCreate, canUpdate, canView } = usePermission();
@@ -75,7 +80,10 @@ export default function MedicineDrawer({
     setTogglingStatus(true);
     try {
       const nextStatus = isActive ? 'Inactive' : 'Active';
-      await api.put(`medicines/${medicine.id}`, { status: nextStatus });
+      const body = { status: nextStatus };
+      await (saveUpdate
+        ? saveUpdate(medicine.id, body)
+        : api.put(`medicines/${medicine.id}`, body));
       onStatusChange?.();
       onClose();
     } catch {
@@ -93,22 +101,88 @@ export default function MedicineDrawer({
       : null;
   const variants = medicine.variants ?? [];
 
+  const outOfStock = variants.filter((v) => v.available_quantity <= 0).length;
+  const strength =
+    medicine.strength && `${medicine.strength} ${medicine.strength_unit ?? ''}`.trim();
+  const openInventory = () => {
+    onClose();
+    void navigate(`/inventory?search=${encodeURIComponent(medicine.medicine_name)}`);
+  };
+  const edit = () => {
+    onClose();
+    onEdit(medicine);
+  };
+  const canAddVariant = Boolean(onAddVariant) && isPharmCreatable;
+
+  const attention: AttentionItem[] = [];
+  if (variants.length === 0) {
+    attention.push({
+      label: 'No strength variants',
+      action: canAddVariant
+        ? { label: 'Add a variant', onClick: () => onAddVariant?.(medicine) }
+        : undefined,
+    });
+  }
+  if (outOfStock > 0) {
+    attention.push({
+      label: `${outOfStock} ${outOfStock === 1 ? 'variant' : 'variants'} out of stock`,
+      action: isInventoryViewable ? { label: 'Restock', onClick: openInventory } : undefined,
+    });
+  }
+  if (!medicine.barcode) {
+    attention.push({
+      label: 'Barcode not added',
+      action: isPharmUpdatable ? { label: 'Add barcode', onClick: edit } : undefined,
+    });
+  }
+
   return (
-    <ProfileDrawer
-      open
+    <SectionDrawer
       onClose={onClose}
-      label="Medicine details"
-      profile={{
-        name: medicine.medicine_name,
-        sub: medicine.medicine_code,
-        status: { label: medicine.status, active: isActive },
+      label="Medicine"
+      name={medicine.medicine_name}
+      status={{ label: medicine.status, active: isActive }}
+      facts={[
+        medicine.medicine_code && (
+          <CopyableCode code={medicine.medicine_code} label="medicine code" />
+        ),
+        filled(medicine.therapeutic_category),
+        `${variants.length} ${variants.length === 1 ? 'variant' : 'variants'}`,
+      ].filter(Boolean)}
+      summary={{
+        title: medicine.medicine_name,
+        lines: [
+          [medicine.medicine_code, medicine.status].filter(Boolean).join(' · '),
+          [medicine.dosage_form, strength].filter(Boolean).join(' · '),
+        ].filter(Boolean),
       }}
-      footer={
+      attention={attention}
+      actions={
         <>
+          {isPharmUpdatable && (
+            <button type="button" className="sd-btn is-primary" onClick={edit}>
+              Edit Medicine
+            </button>
+          )}
+          {canAddVariant && (
+            <button type="button" className="sd-btn" onClick={() => onAddVariant?.(medicine)}>
+              Add variant
+            </button>
+          )}
+          {isInventoryViewable && (
+            <button
+              type="button"
+              className="sd-btn"
+              title="Open in Medicine Inventory to manage stock and batches"
+              onClick={openInventory}
+            >
+              Inventory
+            </button>
+          )}
           {isPharmUpdatable && (
             <button
               type="button"
-              className="ui-btn ui-btn-neutral"
+              className={cx('sd-btn', isActive && 'is-danger')}
               onClick={() => {
                 void handleToggleStatus();
               }}
@@ -117,126 +191,91 @@ export default function MedicineDrawer({
               {togglingStatus ? 'Updating…' : isActive ? 'Deactivate' : 'Activate'}
             </button>
           )}
-          <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
-            Close
-          </button>
-          {isPharmUpdatable && (
-            <button
-              type="button"
-              className="ui-btn ui-btn-primary"
-              onClick={() => {
-                onClose();
-                onEdit(medicine);
-              }}
-            >
-              Edit Medicine
-            </button>
-          )}
         </>
       }
-    >
-      <ProfileSection
-        title="Medicine details"
-        rows={[
-          { label: 'Generic name', value: filled(medicine.generic_name) },
-          { label: 'Manufacturer', value: filled(medicine.manufacturer) },
-          {
-            label: 'Category',
-            value: filled(medicine.therapeutic_category),
-            sub: medicine.sub_category,
-          },
-          {
-            label: 'Dosage form',
-            value: filled(medicine.dosage_form),
-            sub: medicine.strength && `${medicine.strength} ${medicine.strength_unit ?? ''}`.trim(),
-          },
-          {
-            label: 'Prescription policy',
-            mark: 'Rx',
-            value: medicine.prescription_required ? (
-              <Badge tone="red">Prescription required</Badge>
-            ) : (
-              <Badge tone="green">Over the counter</Badge>
-            ),
-          },
-        ]}
-      />
-      <ProfileSection
-        title={`Strength variants (${variants.length})`}
-        extra={
-          <div className="flex items-center gap-4">
-            {onAddVariant && isPharmCreatable && (
-              <button
-                type="button"
-                className="profile-row-action"
-                onClick={() => onAddVariant(medicine)}
-              >
-                Add variant
-              </button>
-            )}
-            {isInventoryViewable && (
-              <button
-                type="button"
-                className="profile-row-action"
-                title="Open in Medicine Inventory to manage stock and batches"
-                onClick={() => {
-                  onClose();
-                  void navigate(`/inventory?search=${encodeURIComponent(medicine.medicine_name)}`);
-                }}
-              >
-                Inventory <span aria-hidden="true">›</span>
-              </button>
-            )}
-          </div>
-        }
-        rows={variants.map(variantRow)}
-      >
-        {variants.length === 0 && (
-          <p className="m-0 text-sm text-slate-500">No strength variants added yet.</p>
-        )}
-      </ProfileSection>
-      <ProfileSection
-        title="Pricing & codes"
-        rows={[
-          { label: 'MRP', mark: '₹', value: price(medicine.mrp) },
-          { label: 'Discount', value: discount, empty: 'No discount' },
-          {
-            label: 'Patient price',
-            value: price(medicine.final_price) ?? price(medicine.mrp),
-          },
-          {
-            label: 'Barcode',
-            value: medicine.barcode && <CopyableCode code={medicine.barcode} label="barcode" />,
-            empty: 'Not added',
-          },
-        ]}
-      />
-      <ProfileSection
-        title="Prescription suggestions"
-        rows={[
-          { label: 'Frequency', value: filled(medicine.frequency) },
-          { label: 'Duration', value: filled(medicine.duration) },
-          {
-            label: 'Instructions & notes',
-            value: filled(medicine.description) && (
-              <span className="profile-row-note">{medicine.description}</span>
-            ),
-          },
-        ]}
-      />
-      <ProfileSection
-        title="Status & changes"
-        rows={[
-          { label: 'Status', value: <StatusDot active={isActive} label={medicine.status} /> },
-          { label: 'Added on', value: medicine.created_at && formatDate(medicine.created_at) },
-          { label: 'Last activity', value: medicine.updated_at && timeAgo(medicine.updated_at) },
-          {
-            label: 'Medicine ID',
-            mark: 'Id',
-            value: <CopyableCode code={medicine.id} label="medicine ID" />,
-          },
-        ]}
-      />
-    </ProfileDrawer>
+      sections={[
+        {
+          id: 'overview',
+          nav: 'Overview',
+          title: 'Medicine details',
+          icon: LayoutGrid,
+          rows: [
+            { label: 'Generic name', value: filled(medicine.generic_name) },
+            { label: 'Manufacturer', value: filled(medicine.manufacturer) },
+            {
+              label: 'Category',
+              value: filled(medicine.therapeutic_category),
+              sub: medicine.sub_category,
+            },
+            { label: 'Dosage form', value: filled(medicine.dosage_form), sub: strength },
+            {
+              label: 'Prescription policy',
+              value: medicine.prescription_required ? (
+                <Badge tone="red">Prescription required</Badge>
+              ) : (
+                <Badge tone="green">Over the counter</Badge>
+              ),
+            },
+          ],
+        },
+        {
+          id: 'variants',
+          nav: 'Variants',
+          title: `Strength variants (${variants.length})`,
+          icon: Layers,
+          count: variants.length,
+          rows: variants.map(variantRow),
+          children:
+            variants.length === 0 ? (
+              <p className="m-0">No strength variants added yet.</p>
+            ) : undefined,
+        },
+        {
+          id: 'pricing',
+          nav: 'Pricing',
+          title: 'Pricing & codes',
+          icon: IndianRupee,
+          rows: [
+            { label: 'MRP', value: price(medicine.mrp) },
+            { label: 'Discount', value: discount, empty: 'No discount' },
+            { label: 'Patient price', value: price(medicine.final_price) ?? price(medicine.mrp) },
+            {
+              label: 'Barcode',
+              value: medicine.barcode && <CopyableCode code={medicine.barcode} label="barcode" />,
+              empty: 'Not added',
+            },
+          ],
+        },
+        {
+          id: 'prescribing',
+          nav: 'Prescribing',
+          title: 'Prescription suggestions',
+          icon: ClipboardList,
+          rows: [
+            { label: 'Frequency', value: filled(medicine.frequency) },
+            { label: 'Duration', value: filled(medicine.duration) },
+            { label: 'Instructions & notes', value: filled(medicine.description) },
+          ],
+        },
+        {
+          id: 'record',
+          nav: 'Record',
+          title: 'Status & changes',
+          icon: History,
+          rows: [
+            { label: 'Status', value: <StatusDot active={isActive} label={medicine.status} /> },
+            { label: 'Added on', value: medicine.created_at && formatDate(medicine.created_at) },
+            {
+              label: 'Last activity',
+              value: medicine.updated_at && timeAgo(medicine.updated_at),
+            },
+            {
+              label: 'Medicine ID',
+              value: <CopyableCode code={medicine.id} label="medicine ID" />,
+            },
+          ],
+        },
+      ]}
+    />
   );
 }

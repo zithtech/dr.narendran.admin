@@ -111,7 +111,7 @@ describe('Client Portals page RBAC', () => {
     fireEvent.click(labCellText);
 
     // A row click opens the view drawer, never the form.
-    expect(document.querySelector('.ui-drawer')).toHaveTextContent('City Diagnostics');
+    expect(document.querySelector('.sd-drawer')).toHaveTextContent('City Diagnostics');
     expect(screen.queryByText('Edit Client Portal')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
 
@@ -140,7 +140,49 @@ describe('Client Portals page RBAC', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'View City Diagnostics' }));
 
     const drawer = await screen.findByRole('dialog');
-    expect(drawer).toHaveClass('profile-drawer');
+    expect(drawer).toHaveClass('sd-drawer');
     expect(within(drawer).getAllByText('City Diagnostics').length).toBeGreaterThan(0);
+  });
+
+  it('shows the portal in the section drawer, with its gaps and its actions', async () => {
+    mockRole({ create: true, update: true, delete: true });
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+    renderPage();
+    const table = await screen.findByRole('table');
+    fireEvent.click(within(table).getByText('City Diagnostics'));
+    const drawer = within(await screen.findByRole('dialog', { name: 'City Diagnostics' }));
+
+    expect(drawer.getByText('city_lab', { selector: '.sd-fact' })).toBeInTheDocument();
+    const menu = within(drawer.getByRole('navigation', { name: 'Client portal sections' }));
+    expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Login',
+      'Record',
+    ]);
+    expect(drawer.getAllByText('https://app.example.com/client/login').length).toBeGreaterThan(0);
+    const attention = within(drawer.getByRole('region', { name: 'Needs attention' }));
+    expect(attention.getByText('1 item needs attention')).toBeInTheDocument();
+    expect(attention.getByText('Never logged in')).toBeInTheDocument();
+    for (const name of ['Edit portal', 'Copy login link', 'Open login page']) {
+      expect(drawer.getByRole('button', { name })).toBeInTheDocument();
+    }
+
+    fireEvent.click(drawer.getByRole('button', { name: 'Delete' }));
+    const confirm = within(await screen.findByRole('dialog', { name: 'Delete portal access?' }));
+    fireEvent.click(confirm.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Portal access deleted')).toBeInTheDocument();
+    expect(api.delete).toHaveBeenCalledWith('client-portals/portal-1', expect.anything());
+  });
+
+  it('leaves the edit, resend and delete buttons out of the drawer for view-only users', async () => {
+    mockRole({ create: false, update: false, delete: false });
+    renderPage();
+    const table = await screen.findByRole('table');
+    fireEvent.click(within(table).getByText('City Diagnostics'));
+    const drawer = within(await screen.findByRole('dialog', { name: 'City Diagnostics' }));
+    expect(drawer.getByRole('button', { name: 'Copy login link' })).toBeInTheDocument();
+    for (const name of ['Edit portal', 'Resend invitation', 'Delete']) {
+      expect(drawer.queryByRole('button', { name })).toBeNull();
+    }
   });
 });

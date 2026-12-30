@@ -140,6 +140,8 @@ interface LabServiceModalProps {
   onClose: () => void;
   service: LabService | null;
   onSave: () => void;
+  /** Saves an edit instead of a plain PUT, e.g. so the list shows it without reloading. */
+  saveUpdate?: ((id: string, body: Record<string, unknown>) => Promise<unknown>) | undefined;
 }
 
 export default function LabServiceModal({
@@ -147,6 +149,7 @@ export default function LabServiceModal({
   onClose,
   service,
   onSave,
+  saveUpdate,
 }: LabServiceModalProps) {
   const [name, setName] = useState('');
   const [serviceCode, setServiceCode] = useState('');
@@ -321,11 +324,8 @@ export default function LabServiceModal({
           : {}),
       };
 
-      await api({
-        method,
-        url,
-        data: payload,
-      });
+      if (service && saveUpdate) await saveUpdate(service.id, payload);
+      else await api({ method, url, data: payload });
 
       onSave();
       onClose();

@@ -28,13 +28,17 @@ import { medicalRecordsApi } from '../services/medicalRecordsApi';
 import type {
   MedicalRecord,
   PrescribedPendingTest,
+  RecordListChange,
+  RecordListParams,
   UploadMedicalRecordPayload,
 } from '../types/medicalRecords';
 
 export interface UploadMedicalRecordModalProps {
   open: boolean;
   onClose: () => void;
-  onSuccess: (newRecord: MedicalRecord) => void;
+  onSuccess: (newRecord: MedicalRecord & RecordListChange) => void;
+  /** Sent with the upload, so its answer brings the list's page and figures. */
+  listParams?: RecordListParams | undefined;
   defaultPatient?: { id: string; name: string } | null;
   defaultPrescribedTest?: PrescribedPendingTest | null;
   /** Kept for the callers: every form drawer is teal. */
@@ -104,6 +108,7 @@ export const UploadMedicalRecordModal: React.FC<UploadMedicalRecordModalProps> =
 function UploadMedicalRecordForm({
   onClose,
   onSuccess,
+  listParams,
   defaultPatient = null,
   defaultPrescribedTest = null,
 }: Omit<UploadMedicalRecordModalProps, 'open' | 'teal'>) {
@@ -243,7 +248,7 @@ function UploadMedicalRecordForm({
     setSaving(true);
     setError(null);
     try {
-      const created = await medicalRecordsApi.uploadMedicalRecord(payload);
+      const created = await medicalRecordsApi.uploadMedicalRecord(payload, listParams);
       void message.success(`Medical record for "${created.testName}" uploaded successfully`);
       onSuccess(created);
       onClose();

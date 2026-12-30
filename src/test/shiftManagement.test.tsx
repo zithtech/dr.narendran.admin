@@ -138,7 +138,7 @@ describe('Shift Management', () => {
       if (tabName) fireEvent.click(screen.getByRole('tab', { name: tabName }));
       expect(await screen.findByRole('button', { name: 'Table' })).toBeInTheDocument();
       const drawer = await openViewFromCard(prefix, name);
-      expect(drawer.getByText(name, { selector: '.profile-name' })).toBeInTheDocument();
+      expect(drawer.getByText(name, { selector: '.sd-name' })).toBeInTheDocument();
     },
   );
 
@@ -158,6 +158,82 @@ describe('Shift Management', () => {
     fireEvent.click(cell);
     drawer = within(await screen.findByRole('dialog'));
     expect(drawer.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
+  });
+
+  const rowCell = async (name: string) =>
+    waitFor(() => {
+      const found = screen.queryAllByText(name).find((el) => el.closest('tr'));
+      expect(found).toBeDefined();
+      return found!;
+    });
+  const menuOf = (drawer: HTMLElement, label: string) =>
+    within(within(drawer).getByRole('navigation', { name: `${label} sections` }))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+
+  it('lays a shift out in the section drawer, deactivates and deletes it', async () => {
+    vi.mocked(api.patch).mockResolvedValue({ data: { status: 'success' } });
+    vi.mocked(api.delete).mockResolvedValue({ data: { status: 'success' } });
+    renderWithProviders(<ShiftManagementPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Shift A' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Shift A' });
+    expect(drawer).toHaveClass('sd-drawer');
+    expect(menuOf(drawer, 'Shift')).toEqual(['Overview', 'Timing', 'Who & where0', 'Record']);
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('2 items need attention');
+    expect(bar).toHaveTextContent('Nobody works this shift yet');
+    expect(bar).toHaveTextContent('No description');
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Deactivate' }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        'shifts/A/status',
+        { isActive: false },
+        expect.anything(),
+      ),
+    );
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Delete' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete shift?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: /delete/i }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalled());
+    expect(vi.mocked(api.delete).mock.calls[0]?.[0]).toBe('shifts/A');
+    expect(await screen.findByText('Shift deleted')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Shift A' })).toBeNull());
+  });
+
+  it('shows a person without a shift in the section drawer and assigns one from it', async () => {
+    renderWithProviders(<ShiftManagementPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Assignments' }));
+    fireEvent.click(await rowCell('Asha'));
+    const drawer = await screen.findByRole('dialog', { name: 'Asha' });
+    expect(drawer).toHaveClass('sd-drawer');
+    expect(menuOf(drawer, 'Person')).toEqual(['Shift', 'Person']);
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent(/No shift on/);
+    expect(bar).toHaveTextContent('No email');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Assign shift' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Asha' })).toBeNull());
+  });
+
+  it('shows an assignment in the section drawer and cancels it from there', async () => {
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+    renderWithProviders(<ShiftManagementPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'History' }));
+    fireEvent.click(await rowCell('Dina'));
+    const drawer = await screen.findByRole('dialog', { name: 'Dina' });
+    expect(drawer).toHaveClass('sd-drawer');
+    expect(menuOf(drawer, 'Shift assignment')).toEqual(['Overview', 'Person', 'Record']);
+    // A single day has no end date to set.
+    expect(within(drawer).queryByRole('button', { name: 'Set end date' })).toBeNull();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel assignment' }));
+    const modal = await screen.findByRole('dialog', { name: 'Cancel assignment' });
+    fireEvent.click(within(modal).getByRole('button', { name: 'Cancel assignment' }));
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith('shifts/assignments/as-1', {
+        data: { reason: null },
+      }),
+    );
   });
 
   it('reports a failed load once', async () => {
@@ -262,6 +338,8 @@ describe('Shift Management', () => {
           endTime: '06:00',
           isActive: false,
         }),
+        // With paged=true the answer brings the roles and departments too.
+        { params: { paged: 'true' } },
       ),
     );
   });

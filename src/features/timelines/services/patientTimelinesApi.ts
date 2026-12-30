@@ -34,6 +34,14 @@ export const patientTimelinesApi = {
     return res.data;
   },
 
+  /** Every figure above the patients list (see timelineStats), in one request. */
+  async getCounts(days: Record<string, string>): Promise<Record<string, number>> {
+    const res = await api.get<Record<string, number>>('admin/patient-timelines/counts', {
+      params: days,
+    });
+    return res.data;
+  },
+
   /**
    * Fetch comprehensive medical timeline for a single patient
    */

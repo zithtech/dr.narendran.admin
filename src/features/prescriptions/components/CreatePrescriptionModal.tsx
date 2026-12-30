@@ -25,6 +25,7 @@ import { medicinePackagesApi } from '../../../api/medicinePackagesApi';
 import MedicineModal from '../../../components/MedicineModal';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import { isDoctorRole, usePermission } from '../../../context/PermissionContext';
+import { loadRecent } from '../../../lib/recentLoads';
 import type { Medicine, MedicinePackage } from '../../../types/pharmacy';
 import api from '../../../utils/api';
 import { getErrorMessage } from '../../../utils/errors';
@@ -32,6 +33,7 @@ import {
   type CreatePrescriptionPayload,
   type Prescription,
   prescriptionsApi,
+  type UpdatePrescriptionPayload,
 } from '../api/prescriptionsApi';
 import { prescriptionTemplatesApi } from '../services/prescriptionTemplatesApi';
 import type { LetterPadDataContext, PrescriptionTemplate } from '../types/template';
@@ -158,6 +160,8 @@ interface CreatePrescriptionModalProps {
   /** If editing an existing prescription */
   editingPrescription?: Prescription | null | undefined;
   zIndex?: number | undefined;
+  /** Saves an edit instead of a plain update, e.g. so the list shows it without reloading. */
+  saveUpdate?: ((id: string, payload: UpdatePrescriptionPayload) => Promise<Prescription>) | undefined;
 }
 
 const COMMON_DIAGNOSES = [
@@ -230,6 +234,7 @@ export default function CreatePrescriptionModal({
   appointmentDoctorId,
   editingPrescription,
   zIndex,
+  saveUpdate,
 }: CreatePrescriptionModalProps) {
   const { message } = App.useApp();
   const { canCreate, roleName } = usePermission();
@@ -348,9 +353,12 @@ export default function CreatePrescriptionModal({
   const fetchPatients = useCallback(async (query?: string) => {
     setPatientSearchLoading(true);
     try {
-      const res = await api.get<PatientOption[]>('patients', {
-        params: query?.trim() ? { search: query.trim() } : undefined,
-      });
+      // A search always asks the server; the full list is reused for a moment.
+      const res = query?.trim()
+        ? await api.get<PatientOption[]>('patients', { params: { search: query.trim() } })
+        : await loadRecent('prescription-form:patients', () =>
+            api.get<PatientOption[]>('patients', { params: undefined }),
+          );
       const rawPatients = Array.isArray(res.data)
         ? res.data
         : (res.data as any)?.data || [];
@@ -395,26 +403,103 @@ export default function CreatePrescriptionModal({
     });
   }, [patients]);
 
-  // Load doctors, linked labs, lab services, patients & medicine packages on modal open
+  // The patient list is for choosing one: not loaded when the patient is fixed (an edit, or
+  // a form opened for one patient), whose own record is loaded for the vitals below.
+  const patientIsFixed = Boolean(preselectedPatient) || Boolean(editingPrescription);
+  useEffect(() => {
+    if (open && !patientIsFixed) void fetchPatients();
+  }, [open, patientIsFixed, fetchPatients]);
+
+  // Linked labs and lab services, loaded once there is an investigation to fill in (one being
+  // edited, or the first one added), and at most once per opening.
+  const labsLoad = useRef<Promise<LinkedLabItem[]> | null>(null);
+  useEffect(() => {
+    if (!open) labsLoad.current = null;
+  }, [open]);
+  const loadLabs = useCallback((): Promise<LinkedLabItem[]> => {
+    labsLoad.current ??= (async () => {
+      setLabsLoading(true);
+      try {
+        const [labsRes, servicesRes] = await Promise.all([
+          // Reused when the form was opened a moment ago (lib/recentLoads).
+          loadRecent('prescription-form:labs', () => api.get('labs')).catch(() => ({ data: [] })),
+          loadRecent('prescription-form:lab-services', () => api.get('lab-services')).catch(
+            () => ({ data: [] }),
+          ),
+        ]);
+        const rawLabs = labsRes.data?.data || labsRes.data || [];
+        const labsList: LinkedLabItem[] = rawLabs.map((l: any) => ({
+          id: l.id,
+          name: l.name,
+          phone: l.phone,
+          email: l.email,
+          address_line_1: l.address_line_1,
+          address_line_2: l.address_line_2,
+          city: l.city,
+          state: l.state,
+          pincode: l.pincode,
+          start_time: l.start_time,
+          end_time: l.end_time,
+          map_link: l.map_link,
+          services: Array.isArray(l.services) ? l.services : [],
+          status: l.status || 'ACTIVE',
+        }));
+        setAvailableLabs(labsList);
+
+        const rawServices = servicesRes.data?.data || servicesRes.data || [];
+        setSystemLabServices(rawServices.map((s: any) => ({ id: s.id, name: s.name })));
+        return labsList;
+      } catch (err) {
+        console.error('Failed to load linked labs:', err);
+        labsLoad.current = null;
+        return [];
+      } finally {
+        setLabsLoading(false);
+      }
+    })();
+    return labsLoad.current;
+  }, []);
+
+  // Medicine packages, loaded when the package picker is first opened, at most once per opening.
+  const packagesLoad = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    if (!open) packagesLoad.current = null;
+  }, [open]);
+  const loadPackages = useCallback((): Promise<void> => {
+    packagesLoad.current ??= (async () => {
+      setPackagesLoading(true);
+      try {
+        // Reused when the form was opened a moment ago (lib/recentLoads).
+        setAvailablePackages(
+          await loadRecent('prescription-form:packages', () => medicinePackagesApi.getAll()),
+        );
+      } catch (err) {
+        console.error('Failed to load medicine packages:', err);
+        packagesLoad.current = null;
+      } finally {
+        setPackagesLoading(false);
+      }
+    })();
+    return packagesLoad.current;
+  }, []);
+
+  // Load the doctors on modal open: the doctor field is shown straight away.
   useEffect(() => {
     if (!open) return;
 
-    void fetchMedicines('');
-    void fetchPatients();
-
     void (async () => {
-      setLabsLoading(true);
-      setPackagesLoading(true);
       try {
-        const [docsRes, labsRes, servicesRes, packagesRes, meRes] = await Promise.all([
-          api.get('doctors', { params: { status: 'ACTIVE' } }),
-          api.get('labs').catch(() => ({ data: [] })),
-          api.get('lab-services').catch(() => ({ data: [] })),
-          medicinePackagesApi.getAll().catch(() => []),
-          isDoctorUser ? api.get<{ id?: string }>('doctors/me').catch(() => null) : null,
+        const [docsRes, meRes] = await Promise.all([
+          // Reused when the form was opened a moment ago (lib/recentLoads).
+          loadRecent('prescription-form:doctors', () =>
+            api.get('doctors', { params: { status: 'ACTIVE' } }),
+          ),
+          isDoctorUser
+            ? loadRecent('prescription-form:doctor-me', () =>
+                api.get<{ id?: string }>('doctors/me'),
+              ).catch(() => null)
+            : null,
         ]);
-
-        setAvailablePackages(packagesRes);
 
         const rawDocs = docsRes.data?.data || docsRes.data || [];
         const docsList = rawDocs
@@ -437,37 +522,11 @@ export default function CreatePrescriptionModal({
           // Keep a doctor already set, e.g. the one of the prescription being edited.
           setSelectedDoctorId((current) => current || (initial?.id ?? ''));
         }
-
-        const rawLabs = labsRes.data?.data || labsRes.data || [];
-        const labsList: LinkedLabItem[] = rawLabs.map((l: any) => ({
-          id: l.id,
-          name: l.name,
-          phone: l.phone,
-          email: l.email,
-          address_line_1: l.address_line_1,
-          address_line_2: l.address_line_2,
-          city: l.city,
-          state: l.state,
-          pincode: l.pincode,
-          start_time: l.start_time,
-          end_time: l.end_time,
-          map_link: l.map_link,
-          services: Array.isArray(l.services) ? l.services : [],
-          status: l.status || 'ACTIVE',
-        }));
-        setAvailableLabs(labsList);
-
-        const rawServices = servicesRes.data?.data || servicesRes.data || [];
-        const sList = rawServices.map((s: any) => ({ id: s.id, name: s.name }));
-        setSystemLabServices(sList);
       } catch (err) {
-        console.error('Failed to preload doctors/labs/packages:', err);
-      } finally {
-        setLabsLoading(false);
-        setPackagesLoading(false);
+        console.error('Failed to preload doctors:', err);
       }
     })();
-  }, [open, appointmentDoctorId, fetchPatients, isDoctorUser]);
+  }, [open, appointmentDoctorId, isDoctorUser]);
 
   // Set patient state
   useEffect(() => {
@@ -939,7 +998,9 @@ export default function CreatePrescriptionModal({
       if (query && query.trim()) {
         params.search = query.trim();
       }
-      const res = await api.get('/medicines', { params });
+      const res = params.search
+        ? await api.get('/medicines', { params })
+        : await loadRecent('prescription-form:medicines', () => api.get('/medicines', { params }));
 
       // Discard results if a newer search was initiated
       if (latestSearchQueryRef.current !== query) {
@@ -1236,10 +1297,16 @@ export default function CreatePrescriptionModal({
     setMedicines((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const hasLabTests = labTests.length > 0;
+  useEffect(() => {
+    if (open && hasLabTests) void loadLabs();
+  }, [open, hasLabTests, loadLabs]);
+
   // Linked Labs management
-  const handleAddLabTest = () => {
+  const handleAddLabTest = async () => {
     // If previous lab was assigned, carry it over as friendly default
-    const lastLab = labTests.length > 0 ? labTests[labTests.length - 1]?.selectedLab : availableLabs[0];
+    const labs = availableLabs.length > 0 ? availableLabs : await loadLabs();
+    const lastLab = labTests.length > 0 ? labTests[labTests.length - 1]?.selectedLab : labs[0];
     setLabTests((prev) => [
       ...prev,
       {
@@ -1326,7 +1393,7 @@ export default function CreatePrescriptionModal({
           labTests: validLabs,
           vitals: vitalsPayload,
         };
-        const updated = await prescriptionsApi.update(editingPrescription.id, payload);
+        const updated = await (saveUpdate ?? prescriptionsApi.update)(editingPrescription.id, payload);
         message.success('Prescription updated successfully!');
         onSuccess(updated);
         onClose();
@@ -2166,6 +2233,9 @@ export default function CreatePrescriptionModal({
                 }}
                 trigger={['click']}
                 placement="bottomRight"
+                onOpenChange={(isOpen) => {
+                  if (isOpen) void loadPackages();
+                }}
               >
                 <button
                   type="button"
@@ -2723,7 +2793,7 @@ export default function CreatePrescriptionModal({
             </div>
             <button
               type="button"
-              onClick={handleAddLabTest}
+              onClick={() => void handleAddLabTest()}
               style={{
                 fontSize: 12,
                 fontWeight: 600,

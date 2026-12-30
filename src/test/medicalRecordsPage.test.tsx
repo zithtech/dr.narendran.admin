@@ -13,6 +13,7 @@ vi.mock('../features/medical_records/services/medicalRecordsApi', () => ({
     getPatientDossier: vi.fn(),
     getAllPatients: vi.fn(),
     deleteMedicalRecord: vi.fn(),
+    getCounts: vi.fn(),
   },
 }));
 vi.mock('../context/PermissionContext', () => ({
@@ -81,6 +82,8 @@ describe('MedicalRecordsPage', () => {
       }),
     );
     vi.mocked(medicalRecordsApi.getAllPatients).mockResolvedValue([]);
+    // An older backend: the figures are counted one by one.
+    vi.mocked(medicalRecordsApi.getCounts).mockRejectedValue(new Error('Not found'));
     vi.mocked(medicalRecordsApi.deleteMedicalRecord).mockResolvedValue({
       success: true,
       message: '',
@@ -181,10 +184,67 @@ describe('MedicalRecordsPage', () => {
     const before = listCalls().length;
     fireEvent.click(await screen.findByRole('button', { name: 'Delete Record' }));
     await waitFor(() => {
-      expect(medicalRecordsApi.deleteMedicalRecord).toHaveBeenCalledWith('r1');
+      expect(medicalRecordsApi.deleteMedicalRecord).toHaveBeenCalledWith(
+        'r1',
+        expect.objectContaining({ with: 'list', page: 1 }),
+      );
     });
     await waitFor(() => {
       expect(listCalls().length).toBe(before + 1);
+    });
+  });
+
+  // BUG-0289: a save sends only its own request; its answer brings the page and figures.
+  describe('saves without loading again', () => {
+    const counts = {
+      total: 39,
+      prescribed: 29,
+      admin: 9,
+      doctor: 10,
+      lab: 10,
+      patient: 10,
+      month: 3,
+      lastMonth: 2,
+    };
+    beforeEach(() => {
+      vi.mocked(medicalRecordsApi.getCounts).mockResolvedValue({ ...counts, total: 40 });
+    });
+
+    it('loads every figure in one request', async () => {
+      renderPage('/medical-records');
+      const summary = await screen.findByRole('list', { name: 'Medical records summary' });
+      await waitFor(() => expect(summary).toHaveTextContent('Total records40'));
+      expect(medicalRecordsApi.getCounts).toHaveBeenCalledTimes(1);
+      // Only the list itself: no one-row requests for the figures.
+      expect(list.mock.calls.length).toBe(listCalls().length);
+    });
+
+    it('a delete shows the page and figures from its answer', async () => {
+      vi.mocked(medicalRecordsApi.deleteMedicalRecord).mockResolvedValue({
+        success: true,
+        message: '',
+        list: {
+          records: [{ ...record, id: 'r9', testName: 'Thyroid panel' }],
+          pagination: { page: 1, limit: 10, total: 39, totalPages: 4 },
+        },
+        counts,
+      });
+      renderPage('/medical-records');
+      const summary = await screen.findByRole('list', { name: 'Medical records summary' });
+      await waitFor(() => expect(summary).toHaveTextContent('Total records40'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete Blood count' }));
+      const before = list.mock.calls.length;
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete Record' }));
+      expect((await screen.findAllByText('Thyroid panel')).length).toBeGreaterThan(0);
+      await waitFor(() => expect(summary).toHaveTextContent('Total records39'));
+      expect(list.mock.calls.length).toBe(before);
+      expect(medicalRecordsApi.getCounts).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(medicalRecordsApi.deleteMedicalRecord).mock.calls[0]![1]).toMatchObject({
+        with: 'list',
+        page: 1,
+        limit: 25,
+        monthFrom: expect.stringMatching(/^\d{4}-\d{2}-01$/),
+      });
     });
   });
 });

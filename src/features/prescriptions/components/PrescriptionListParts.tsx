@@ -24,7 +24,7 @@ export const prescriptionStatusOf = (p: Prescription) =>
   filled(p.status) ??
   'Unknown';
 
-const PrescriptionStatusPill = ({ prescription: p }: { prescription: Prescription }) => (
+export const PrescriptionStatusPill = ({ prescription: p }: { prescription: Prescription }) => (
   <StatusPill label={prescriptionStatusOf(p)} tone={STATUS_TONES[statusKey(p)] ?? 'gray'} />
 );
 

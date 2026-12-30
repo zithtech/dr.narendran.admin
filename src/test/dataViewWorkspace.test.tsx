@@ -70,6 +70,17 @@ describe('DataView workspace layout', () => {
     expect(screen.getByTestId('workspace-count')).toHaveTextContent('3');
   });
 
+  it('marks its header and pagination for phones, where they stay put as the list scrolls', () => {
+    const { container } = renderView();
+    const page = container.querySelector('.ui-page--workspace')!;
+    // The phone styles pin the header and pagination that sit right inside the list panel.
+    const panel = page.querySelector(':scope > .ui-dv-panel')!;
+    const header = screen.getByRole('heading', { level: 1, name: 'All Items' }).closest('header')!;
+    expect(header.parentElement).toBe(panel);
+    const footer = panel.querySelector(':scope > .ui-dv-foot')!;
+    expect(footer).toHaveTextContent(/Showing/);
+  });
+
   it('hides a column, remembers it, and restores it on reset', () => {
     const { unmount } = renderView();
     fireEvent.click(within(openPanel(/^Columns/)).getByRole('checkbox', { name: 'City' }));

@@ -163,7 +163,14 @@ describe('support tickets', () => {
     await within(select).findByRole('option', { name: 'Demo Agent' });
     const before = mocked.getTickets.mock.calls.length;
     fireEvent.change(select, { target: { value: 'agent-1' } });
-    await waitFor(() => expect(mocked.assignTicket).toHaveBeenCalledWith('t1', 'agent-1'));
+    await waitFor(() =>
+      // With the queue's view: the answer can bring the page and figures.
+      expect(mocked.assignTicket).toHaveBeenCalledWith(
+        't1',
+        'agent-1',
+        expect.objectContaining({ with: 'queue' }),
+      ),
+    );
     await waitFor(() => expect(mocked.getTickets.mock.calls.length).toBeGreaterThan(before));
     // Choosing an agent must not open the ticket.
     expect(mocked.getTicketDetails).not.toHaveBeenCalled();
@@ -176,7 +183,14 @@ describe('support tickets', () => {
     fireEvent.click(trigger);
     const menu = await screen.findByRole('listbox');
     fireEvent.click(within(menu).getByRole('option', { name: /Demo Agent/ }));
-    await waitFor(() => expect(mocked.assignTicket).toHaveBeenCalledWith('t1', 'agent-1'));
+    await waitFor(() =>
+      // With the queue's view: the answer can bring the page and figures.
+      expect(mocked.assignTicket).toHaveBeenCalledWith(
+        't1',
+        'agent-1',
+        expect.objectContaining({ with: 'queue' }),
+      ),
+    );
     expect(mocked.getTicketDetails).not.toHaveBeenCalled();
   });
 
@@ -234,7 +248,7 @@ describe('knowledge base', () => {
     await openArticles();
     fireEvent.click(screen.getByText('Article a'));
     let drawer = await screen.findByRole('dialog');
-    expect(drawer).toHaveClass('profile-drawer');
+    expect(drawer).toHaveClass('sd-drawer');
     expect(within(drawer).getByText('Text')).toBeInTheDocument();
     expect(within(drawer).getByText('slots')).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Edit article' }));
@@ -255,6 +269,33 @@ describe('knowledge base', () => {
       ),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('lays an article out in the section drawer and deletes it from there', async () => {
+    await openArticles();
+    fireEvent.click(screen.getByText('Article b'));
+    const drawer = await screen.findByRole('dialog', { name: 'Article b' });
+    const menu = within(drawer).getByRole('navigation', { name: 'Knowledge article sections' });
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Article text',
+      'Keywords0',
+      'Feedback',
+      'Record',
+    ]);
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('2 items need attention');
+    expect(bar).toHaveTextContent('Draft: not shown to users yet');
+    expect(bar).toHaveTextContent('No keywords');
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Delete' }));
+    const confirm = await screen.findByRole('button', { name: 'Delete Article' });
+    await act(async () => {
+      fireEvent.click(confirm);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(mocked.deleteArticle).toHaveBeenCalledWith('b'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Article b' })).toBeNull());
   });
 
   it('deletes an article after confirming, and reloads the list', async () => {

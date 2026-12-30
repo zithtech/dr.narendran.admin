@@ -1315,7 +1315,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
 
         {/* Action icons right */}
         <div className="flex items-center gap-1">
-          <button
+          {/* <button
             type="button"
             title="Audio call"
             className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
@@ -1328,7 +1328,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
             className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
           >
             <Video size={17} />
-          </button>
+          </button> */}
           <button
             type="button"
             onClick={() => setIsSearchOpen((prev) => !prev)}
@@ -1465,121 +1465,121 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
           </div>
         ) : (
           <>
-          {older.hasMore && (
-            <div className="flex flex-col items-center gap-1.5">
-              {olderError && (
-                <p role="alert" className="m-0 flex items-center gap-1.5 text-xs text-rose-600">
-                  <AlertCircle size={13} aria-hidden="true" />
-                  Couldn&apos;t load previous messages.
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={() => void handleLoadOlder()}
-                disabled={loadingOlder}
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 text-xs font-semibold text-blue-700 shadow-2xs transition-colors hover:bg-blue-50 disabled:cursor-wait disabled:opacity-70"
-              >
-                {loadingOlder ? (
-                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <ChevronUp size={13} aria-hidden="true" />
+            {older.hasMore && (
+              <div className="flex flex-col items-center gap-1.5">
+                {olderError && (
+                  <p role="alert" className="m-0 flex items-center gap-1.5 text-xs text-rose-600">
+                    <AlertCircle size={13} aria-hidden="true" />
+                    Couldn&apos;t load previous messages.
+                  </p>
                 )}
-                {loadingOlder
-                  ? 'Loading previous messages…'
-                  : olderError
-                    ? 'Try again'
-                    : 'Load Previous Messages'}
-              </button>
-            </div>
-          )}
-          {groupedMessages.map((group) => (
-            <div key={group.dateLabel} className="space-y-3">
-              {/* Date Header Pill */}
-              <div className="flex items-center justify-center my-3">
-                <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-slate-200/80 text-slate-600 shadow-2xs">
-                  {group.dateLabel}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleLoadOlder()}
+                  disabled={loadingOlder}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3.5 text-xs font-semibold text-blue-700 shadow-2xs transition-colors hover:bg-blue-50 disabled:cursor-wait disabled:opacity-70"
+                >
+                  {loadingOlder ? (
+                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ChevronUp size={13} aria-hidden="true" />
+                  )}
+                  {loadingOlder
+                    ? 'Loading previous messages…'
+                    : olderError
+                      ? 'Try again'
+                      : 'Load Previous Messages'}
+                </button>
               </div>
+            )}
+            {groupedMessages.map((group) => (
+              <div key={group.dateLabel} className="space-y-3">
+                {/* Date Header Pill */}
+                <div className="flex items-center justify-center my-3">
+                  <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-slate-200/80 text-slate-600 shadow-2xs">
+                    {group.dateLabel}
+                  </span>
+                </div>
 
-              {group.items.map((m) => {
-                const mine = isMe(m);
-                const text = m.message || m.content || '';
-                const time = formatMessageTime(m.sent_at || m.sentAt || m.created_at || m.createdAt);
-                const isDeleted = Boolean(m.is_deleted);
-                const hasAttachment = !isDeleted && Boolean(m.attachment_url || m.attachmentUrl || m.message_type === 'VOICE' || m.messageType === 'VOICE');
-                const attachmentName = m.attachment_name || m.attachmentName;
-                const isVoice = m.message_type === 'VOICE' || m.messageType === 'VOICE';
-                const isOnlyAttachmentName = Boolean(
-                  hasAttachment && (text === attachmentName || (isVoice && text === 'Voice message')),
-                );
+                {group.items.map((m) => {
+                  const mine = isMe(m);
+                  const text = m.message || m.content || '';
+                  const time = formatMessageTime(m.sent_at || m.sentAt || m.created_at || m.createdAt);
+                  const isDeleted = Boolean(m.is_deleted);
+                  const hasAttachment = !isDeleted && Boolean(m.attachment_url || m.attachmentUrl || m.message_type === 'VOICE' || m.messageType === 'VOICE');
+                  const attachmentName = m.attachment_name || m.attachmentName;
+                  const isVoice = m.message_type === 'VOICE' || m.messageType === 'VOICE';
+                  const isOnlyAttachmentName = Boolean(
+                    hasAttachment && (text === attachmentName || (isVoice && text === 'Voice message')),
+                  );
 
-                return (
-                  <div
-                    key={m.id}
-                    id={`chat-msg-${m.id}`}
-                    className={`group flex items-center gap-1.5 ${mine ? 'flex-row-reverse' : ''} transition-all duration-300 ${highlightedMessageId === m.id
-                      ? 'p-1.5 -m-1.5 rounded-2xl bg-amber-100/70 ring-2 ring-amber-400 ring-offset-2'
-                      : ''
-                      }`}
-                  >
+                  return (
                     <div
-                      className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs break-words ${mine
-                        ? 'bg-blue-600 text-white rounded-br-xs'
-                        : 'bg-white border border-slate-200/90 text-slate-800 rounded-bl-xs'
+                      key={m.id}
+                      id={`chat-msg-${m.id}`}
+                      className={`group flex items-center gap-1.5 ${mine ? 'flex-row-reverse' : ''} transition-all duration-300 ${highlightedMessageId === m.id
+                        ? 'p-1.5 -m-1.5 rounded-2xl bg-amber-100/70 ring-2 ring-amber-400 ring-offset-2'
+                        : ''
                         }`}
                     >
-                      {!mine && (
-                        <span className="block text-[11px] font-semibold text-blue-600 mb-0.5">
-                          {recipient.name}
-                        </span>
-                      )}
-
-                      {/* Attachment render if present */}
-                      {hasAttachment && (
-                        <ChatMessageAttachment
-                          message={m}
-                          mine={mine}
-                          onOpenImage={(url, name) => setLightboxImage({ url, name })}
-                        />
-                      )}
-
-                      {/* Text content / caption */}
-                      {isDeleted && (
-                        <span className={`flex items-center gap-1.5 italic ${mine ? 'text-blue-100' : 'text-slate-500'}`}>
-                          <Ban size={13} aria-hidden="true" />
-                          This message was deleted
-                        </span>
-                      )}
-                      {!isDeleted && text && !isOnlyAttachmentName && (
-                        <div className={`whitespace-pre-wrap leading-relaxed ${hasAttachment ? 'mt-1' : ''}`}>
-                          <ChatMessageContent content={text} />
-                        </div>
-                      )}
-
                       <div
-                        className={`flex items-center justify-end gap-1 text-[10px] mt-1 ${mine ? 'text-blue-100' : 'text-slate-400'
+                        className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs break-words ${mine
+                          ? 'bg-blue-600 text-white rounded-br-xs'
+                          : 'bg-white border border-slate-200/90 text-slate-800 rounded-bl-xs'
                           }`}
                       >
-                        <span>{time}</span>
-                        {mine && !isDeleted && renderStatusIcon(m.status)}
+                        {!mine && (
+                          <span className="block text-[11px] font-semibold text-blue-600 mb-0.5">
+                            {recipient.name}
+                          </span>
+                        )}
+
+                        {/* Attachment render if present */}
+                        {hasAttachment && (
+                          <ChatMessageAttachment
+                            message={m}
+                            mine={mine}
+                            onOpenImage={(url, name) => setLightboxImage({ url, name })}
+                          />
+                        )}
+
+                        {/* Text content / caption */}
+                        {isDeleted && (
+                          <span className={`flex items-center gap-1.5 italic ${mine ? 'text-blue-100' : 'text-slate-500'}`}>
+                            <Ban size={13} aria-hidden="true" />
+                            This message was deleted
+                          </span>
+                        )}
+                        {!isDeleted && text && !isOnlyAttachmentName && (
+                          <div className={`whitespace-pre-wrap leading-relaxed ${hasAttachment ? 'mt-1' : ''}`}>
+                            <ChatMessageContent content={text} />
+                          </div>
+                        )}
+
+                        <div
+                          className={`flex items-center justify-end gap-1 text-[10px] mt-1 ${mine ? 'text-blue-100' : 'text-slate-400'
+                            }`}
+                        >
+                          <span>{time}</span>
+                          {mine && !isDeleted && renderStatusIcon(m.status)}
+                        </div>
                       </div>
+                      {canDeleteMessages && !m.id.startsWith('temp-') && (
+                        <button
+                          type="button"
+                          aria-label={`Delete message sent at ${time}`}
+                          title="Delete message"
+                          onClick={() => setMessageToDelete(m)}
+                          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
-                    {canDeleteMessages && !m.id.startsWith('temp-') && (
-                      <button
-                        type="button"
-                        aria-label={`Delete message sent at ${time}`}
-                        title="Delete message"
-                        onClick={() => setMessageToDelete(m)}
-                        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+                  );
+                })}
+              </div>
+            ))}
           </>
         )}
         <div ref={messagesEndRef} />

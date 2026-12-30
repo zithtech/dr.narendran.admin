@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { loadRecent } from '../../lib/recentLoads';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 
@@ -20,8 +21,8 @@ export function useOptions<T>(endpoint: string | null, version = 0) {
   useEffect(() => {
     if (endpoint === null || key === null) return;
     let current = true;
-    api
-      .get<T[]>(endpoint)
+    // Shared for a minute (and dropped after any save): reopening a form reuses its options.
+    loadRecent(`options:${key}`, () => api.get<T[]>(endpoint))
       .then((res) => {
         if (current) setLoaded({ key, items: Array.isArray(res.data) ? res.data : [], error: '' });
       })

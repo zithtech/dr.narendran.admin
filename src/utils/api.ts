@@ -1,5 +1,12 @@
-import axios, { AxiosHeaders } from 'axios';
+import axios, {
+  type AxiosAdapter,
+  AxiosHeaders,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 
+import { PERMISSION_DENIED_EVENT } from '@/lib/permissionEvents';
+import { forgetRecentLoads } from '@/lib/recentLoads';
 import { API_BASE_URL } from '@/shared/config/env';
 
 import { clearMediaTokens } from './mediaAuth';
@@ -66,10 +73,60 @@ api.interceptors.request.use(
   },
 );
 
+/**
+ * A GET asked for again while the same one is still on its way shares that
+ * request instead of sending another. Pages and drawers load in effects, and an
+ * effect can run twice in a row (React's StrictMode does this on purpose in
+ * development, and a remount does it anywhere): without this, each run showed up
+ * as a duplicate call in the Network tab. Same URL, query and login only; a GET
+ * with an abort signal or a non-JSON body (files, blobs) is always sent.
+ * Each caller gets its own copy of the data, so one cannot change another's.
+ */
+export function sharingGets(send: AxiosAdapter): AxiosAdapter {
+  const inFlight = new Map<string, Promise<AxiosResponse>>();
+  const keyOf = (config: InternalAxiosRequestConfig): string | null => {
+    if ((config.method ?? 'get').toLowerCase() !== 'get') return null;
+    if (config.signal || (config.responseType && config.responseType !== 'json')) return null;
+    const auth = AxiosHeaders.from(config.headers).get('Authorization');
+    return JSON.stringify([axios.getUri(config), typeof auth === 'string' ? auth : '']);
+  };
+  return (config) => {
+    const key = keyOf(config);
+    if (key === null) return send(config);
+    const pending = inFlight.get(key);
+    if (pending) {
+      return pending.then((response) => ({
+        ...response,
+        config,
+        data: structuredClone(response.data) as unknown,
+      }));
+    }
+    const request = send(config).finally(() => inFlight.delete(key));
+    inFlight.set(key, request);
+    return request;
+  };
+}
+
+api.defaults.adapter = sharingGets(axios.getAdapter(api.defaults.adapter));
+
 // Response interceptor for handling errors globally
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // A save, edit or delete can change the lists forms keep (lib/recentLoads).
+    if ((response.config.method ?? 'get').toLowerCase() !== 'get') forgetRecentLoads();
+    return response;
+  },
   (error) => {
+    // Refused for lack of permission: this account's access may have changed since it
+    // was last loaded, so PermissionContext checks it again. Not for the permission
+    // requests themselves, which would only ask again.
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 403 &&
+      !String(error.config?.url ?? '').includes('rbac/')
+    ) {
+      window.dispatchEvent(new Event(PERMISSION_DENIED_EVENT));
+    }
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const requestUrl = String(error.config?.url || '');
       const errorMsg = String(

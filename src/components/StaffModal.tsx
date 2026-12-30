@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { loadRecent } from '../lib/recentLoads';
 import {
   DEFAULT_WORK_DAYS,
   STAFF_ROLES,
@@ -45,7 +46,13 @@ interface StaffModalProps {
   isOpen: boolean;
   onClose: () => void;
   staff: StaffMember | null;
-  onSave: () => void;
+  /**
+   * After a save. `listShown` is true when `saveUpdate` already brought the list up to date
+   * (an edit without new documents): the page then need not reload it.
+   */
+  onSave: (listShown: boolean) => void;
+  /** Sends an edit (in place of a plain PUT), e.g. with the table's view so it need not reload. */
+  saveUpdate?: ((id: string, payload: Record<string, unknown>) => Promise<unknown>) | undefined;
 }
 
 function formatFileSize(bytes: number): string {
@@ -294,7 +301,7 @@ export function validateDocumentFile(file: File): string | undefined {
   return undefined;
 }
 
-export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModalProps) {
+export default function StaffModal({ isOpen, onClose, staff, onSave, saveUpdate }: StaffModalProps) {
   const { message } = App.useApp();
 
   // Basic Information
@@ -342,9 +349,10 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
     if (isOpen) {
       const fetchData = async () => {
         try {
+          // Shared for a minute (and dropped after any save), so reopening the form reuses them.
           const [hRes, bRes] = await Promise.all([
-            api.get('hospitals'),
-            api.get('branches'),
+            loadRecent('staff-form:hospitals', () => api.get('hospitals')),
+            loadRecent('staff-form:branches', () => api.get('branches')),
           ]);
           setHospitals(Array.isArray(hRes.data) ? hRes.data : (hRes.data as any)?.data || []);
           setBranches(Array.isArray(bRes.data) ? bRes.data : (bRes.data as any)?.data || []);
@@ -818,7 +826,8 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
       let staffId = staff?.id;
 
       if (staff) {
-        await api.put(`staff/${staff.id}`, payload);
+        if (saveUpdate) await saveUpdate(staff.id, payload);
+        else await api.put(`staff/${staff.id}`, payload);
         message?.success?.('Staff member details updated successfully.');
       } else {
         const createRes = await api.post('staff', payload);
@@ -873,7 +882,8 @@ export default function StaffModal({ isOpen, onClose, staff, onSave }: StaffModa
         }
       }
 
-      onSave();
+      // New documents change the row (and its figures) after the edit's answer.
+      onSave(Boolean(staff && saveUpdate) && allDocsToUpload.length === 0);
       onClose();
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Failed to save staff member.'));

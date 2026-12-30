@@ -5,10 +5,10 @@ import { RecordAction, RecordCard } from '../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { StatusDot } from '../../components/ui/primitives';
-import { activeStatus } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
 import { usePagedResource, withRows } from '../../hooks/usePagedResource';
 import type { AssignPreset } from './AssignShiftDrawer';
+import { PersonShiftDrawer } from './ShiftDrawers';
 import { type PeopleScope, peopleStats } from './shiftStats';
 import { type PersonWithShift, type ShiftMeta, SHORT_TYPE_LABEL } from './shiftTypes';
 import { controlClass, ResolutionChip } from './shiftUi';
@@ -136,121 +136,143 @@ export default function PeopleTab({
     _: String(reloadKey),
   });
   const resource = useMemo(() => withRows(list, (p): Row => ({ ...p, id: p.user_id })), [list]);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((p) => p.id === viewingId) ?? null) : null;
 
   return (
-    <DataView
-      moduleSlug="SHIFT_ASSIGNMENTS"
-      prefsKey="SHIFT_ASSIGNMENT_PEOPLE"
-      canCreate={canAssign}
-      canUpdate={false}
-      canDelete={false}
-      layout="workspace"
-      accent="teal"
-      title="Shift Management"
-      subtitle="Who works which shift on the chosen date, and who still has none."
-      icon={Users}
-      noun="person"
-      nounPlural="people"
-      columnGroups={COLUMN_GROUPS}
-      summary={
-        resource.error ? null : (
-          <StatStrip
-            label="Shift assignments summary"
-            items={peopleStats(resource.server, scope, setScope)}
-            loading={!resource.syncedAt}
+    <>
+      <DataView
+        moduleSlug="SHIFT_ASSIGNMENTS"
+        prefsKey="SHIFT_ASSIGNMENT_PEOPLE"
+        canCreate={canAssign}
+        canUpdate={false}
+        canDelete={false}
+        layout="workspace"
+        accent="teal"
+        title="Shift Management"
+        subtitle="Who works which shift on the chosen date, and who still has none."
+        icon={Users}
+        noun="person"
+        nounPlural="people"
+        columnGroups={COLUMN_GROUPS}
+        summary={
+          resource.error ? null : (
+            <StatStrip
+              label="Shift assignments summary"
+              items={peopleStats(resource.server, scope, setScope)}
+              loading={!resource.syncedAt}
+            />
+          )
+        }
+        panelTop={tabs}
+        resource={resource}
+        scope={date}
+        activeTab={scope}
+        searchPlaceholder="Search name, email, role…"
+        facets={FACETS}
+        columns={COLUMNS}
+        nameOf={(p) => p.name}
+        onRowClick={(p) => setViewingId(p.id)}
+        activeId={viewingId}
+        minTableWidth={720}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(p, h) => (
+          <RecordCard
+            key={p.id}
+            testId={`shift-person-card-${p.id}`}
+            icon={UserRound}
+            name={p.name}
+            sub={p.email ?? 'No email'}
+            badge={<StatusDot active={p.active} />}
+            details={[
+              { label: 'Role', value: p.role ?? '—' },
+              { label: 'Department', value: p.department ?? '—' },
+              { label: 'Branch', value: p.branch_name ?? '—' },
+              { label: 'Shift', value: <ResolutionChip r={p.today} /> },
+            ]}
+            footer={date ? `Shift on ${date}` : 'Shift today'}
+            selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
+            onOpen={h.onView}
+            actions={
+              <>
+                {canAssign && p.active && (
+                  <RecordAction
+                    icon={CalendarPlus}
+                    text="Assign"
+                    label={`Assign shift to ${p.name}`}
+                    onClick={() => onAssign({ userIds: [p.user_id], date })}
+                  />
+                )}
+                {h.onView && (
+                  <RecordAction icon={Eye} label={`View ${p.name}`} onClick={h.onView} />
+                )}
+              </>
+            }
           />
-        )
-      }
-      panelTop={tabs}
-      resource={resource}
-      scope={date}
-      activeTab={scope}
-      searchPlaceholder="Search name, email, role…"
-      facets={FACETS}
-      columns={COLUMNS}
-      nameOf={(p) => p.name}
-      rowOpensView
-      viewProfile={(p) => ({ name: p.name, sub: p.role, status: activeStatus(p.active) })}
-      minTableWidth={720}
-      enableDesktopCardView
-      desktopViewModePlacement="header"
-      renderMobileCard={(p, h) => (
-        <RecordCard
-          key={p.id}
-          testId={`shift-person-card-${p.id}`}
-          icon={UserRound}
-          name={p.name}
-          sub={p.email ?? 'No email'}
-          badge={<StatusDot active={p.active} />}
-          details={[
-            { label: 'Role', value: p.role ?? '—' },
-            { label: 'Department', value: p.department ?? '—' },
-            { label: 'Branch', value: p.branch_name ?? '—' },
-            { label: 'Shift', value: <ResolutionChip r={p.today} /> },
-          ]}
-          footer={date ? `Shift on ${date}` : 'Shift today'}
-          selection={h.showCheckCol ? { checked: h.isSel, onToggle: h.toggleRow } : undefined}
-          onOpen={h.onView}
-          actions={
-            <>
-              {canAssign && p.active && (
-                <RecordAction
-                  icon={CalendarPlus}
-                  text="Assign"
-                  label={`Assign shift to ${p.name}`}
-                  onClick={() => onAssign({ userIds: [p.user_id], date })}
-                />
-              )}
-              {h.onView && <RecordAction icon={Eye} label={`View ${p.name}`} onClick={h.onView} />}
-            </>
+        )}
+        emptyTitle="No people yet"
+        emptyHint="Doctors and staff appear here once they are added."
+        extraActions={
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            aria-label="Shift date"
+            title="Shift date"
+            className={`${controlClass} w-40! shrink-0 cursor-pointer font-semibold md:w-32!`}
+          />
+        }
+        createLabel="Assign shift"
+        {...(canAssign && {
+          onCreate: () => onAssign({ date }),
+          rowActions: (p: Row) =>
+            p.active && (
+              <button
+                type="button"
+                className="ui-tap inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                onClick={() => onAssign({ userIds: [p.user_id], date })}
+                aria-label={`Assign shift to ${p.name}`}
+              >
+                <CalendarPlus size={12} aria-hidden="true" /> Assign
+              </button>
+            ),
+          // Inactive people cannot be given a shift.
+          ...(scope !== 'INACTIVE' && {
+            bulkActions: (items: Row[]) => {
+              const userIds = items.filter((p) => p.active).map((p) => p.user_id);
+              return (
+                userIds.length > 0 && (
+                  <button
+                    type="button"
+                    className={`${headerButtonClass.primary} h-7! w-auto!`}
+                    onClick={() => onAssign({ userIds, date })}
+                  >
+                    <CalendarPlus size={12} aria-hidden="true" />
+                    <span>Assign to selected</span>
+                  </button>
+                )
+              );
+            },
+          }),
+        })}
+      />
+      {viewing && (
+        <PersonShiftDrawer
+          person={viewing}
+          date={date}
+          onClose={() => setViewingId(null)}
+          onAssign={
+            canAssign
+              ? () => {
+                  // The assign drawer opens in place of the details.
+                  setViewingId(null);
+                  onAssign({ userIds: [viewing.user_id], date });
+                }
+              : undefined
           }
         />
       )}
-      emptyTitle="No people yet"
-      emptyHint="Doctors and staff appear here once they are added."
-      extraActions={
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          aria-label="Shift date"
-          title="Shift date"
-          className={`${controlClass} w-40! shrink-0 cursor-pointer font-semibold md:w-32!`}
-        />
-      }
-      createLabel="Assign shift"
-      {...(canAssign && {
-        onCreate: () => onAssign({ date }),
-        rowActions: (p: Row) =>
-          p.active && (
-            <button
-              type="button"
-              className="ui-tap inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-              onClick={() => onAssign({ userIds: [p.user_id], date })}
-              aria-label={`Assign shift to ${p.name}`}
-            >
-              <CalendarPlus size={12} aria-hidden="true" /> Assign
-            </button>
-          ),
-        // Inactive people cannot be given a shift.
-        ...(scope !== 'INACTIVE' && {
-          bulkActions: (items: Row[]) => {
-            const userIds = items.filter((p) => p.active).map((p) => p.user_id);
-            return (
-              userIds.length > 0 && (
-                <button
-                  type="button"
-                  className={`${headerButtonClass.primary} h-7! w-auto!`}
-                  onClick={() => onAssign({ userIds, date })}
-                >
-                  <CalendarPlus size={12} aria-hidden="true" />
-                  <span>Assign to selected</span>
-                </button>
-              )
-            );
-          },
-        }),
-      })}
-    />
+    </>
   );
 }

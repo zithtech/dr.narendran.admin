@@ -17,7 +17,7 @@ const TYPES: Record<string, string> = {
   DAMAGED: 'Damaged',
   EXPIRED: 'Expired',
 };
-const typeOf = (m: StockHistoryItem) => TYPES[m.transaction_type] ?? m.transaction_type;
+export const typeOf = (m: StockHistoryItem) => TYPES[m.transaction_type] ?? m.transaction_type;
 
 export const DISPENSE_FACETS: Facet<StockHistoryItem>[] = [
   {
@@ -71,7 +71,7 @@ export const formulation = (m: StockHistoryItem) =>
     .filter(Boolean)
     .join(' · ');
 
-const performerOf = (m: StockHistoryItem) => filled(m.performer_name) ?? 'Staff User';
+export const performerOf = (m: StockHistoryItem) => filled(m.performer_name) ?? 'Staff User';
 
 export const reasonOf = (m: StockHistoryItem) => filled(m.reason) ?? 'Dispensed to Patient';
 

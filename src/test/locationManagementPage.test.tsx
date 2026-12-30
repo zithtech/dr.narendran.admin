@@ -125,4 +125,70 @@ describe('LocationManagementPage', () => {
       expect(api.put).toHaveBeenCalledWith('doctors/d1/locations/l2/primary');
     });
   });
+
+  // BUG-0290: a save sends only its own request; the list changes in the browser.
+  describe('saves without loading again', () => {
+    const gets = (url: string) =>
+      vi.mocked(api.get).mock.calls.filter(([u]) => u === url).length;
+
+    it('opens a doctor from the table without loading every doctor again', async () => {
+      renderPage('/locations');
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Manage Locations of Dr. Demo One' }),
+      );
+      expect(await screen.findByRole('heading', { name: 'Dr. Demo One' })).toBeInTheDocument();
+      expect(gets('doctors')).toBe(1);
+    });
+
+    it('loads only the doctor it shows when opened by its address', async () => {
+      renderPage('/locations/d1');
+      expect(await screen.findByRole('heading', { name: 'Dr. Demo One' })).toBeInTheDocument();
+      expect(api.get).toHaveBeenCalledWith('doctors', {
+        params: { paged: 'true', limit: 1, id: 'd1' },
+      });
+    });
+
+    it('makes another location primary with only the PUT', async () => {
+      renderPage('/locations/d1');
+      const make = await screen.findByRole('button', {
+        name: 'Make Second Clinic the primary location',
+      });
+      const before = gets('doctors/d1/locations/all');
+      fireEvent.click(make);
+      // Now the first location can be made primary, and the second cannot be deleted.
+      expect(
+        await screen.findByRole('button', { name: 'Make Main Clinic the primary location' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete Second Clinic' })).toBeDisabled();
+      expect(api.put).toHaveBeenCalledTimes(1);
+      expect(gets('doctors/d1/locations/all')).toBe(before);
+    });
+
+    it('takes a deleted location out with only the DELETE', async () => {
+      renderPage('/locations/d1');
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete Second Clinic' }));
+      const before = gets('doctors/d1/locations/all');
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete Location' }),
+      );
+      await waitFor(() => expect(screen.queryByText('Second Clinic')).toBeNull());
+      expect(gets('doctors/d1/locations/all')).toBe(before);
+    });
+
+    it('shows an edited location from the answer to its PUT', async () => {
+      vi.mocked(api.put).mockResolvedValue({
+        data: { ...locations[1], location_name: 'East Clinic' },
+      });
+      renderPage('/locations/d1');
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit Second Clinic' }));
+      fireEvent.change(await screen.findByDisplayValue('Second Clinic'), {
+        target: { value: 'East Clinic' },
+      });
+      const before = gets('doctors/d1/locations/all');
+      fireEvent.click(screen.getByRole('button', { name: /Save Changes/ }));
+      expect((await screen.findAllByText('East Clinic')).length).toBeGreaterThan(0);
+      expect(screen.queryByText('Second Clinic')).toBeNull();
+      expect(gets('doctors/d1/locations/all')).toBe(before);
+    });
+  });
 });

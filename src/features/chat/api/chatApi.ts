@@ -1,3 +1,5 @@
+import axios from 'axios';
+
 import api from '../../../utils/api';
 import type {
   ChatConversation,
@@ -237,13 +239,22 @@ export const chatApi = {
    * Unread messages across all conversations. Unlike getConversations this
    * throws, so a failed request keeps the last known count instead of showing 0.
    */
+  /** The number on the chat badge: messages waiting across all conversations. */
   getUnreadCount: async (signal?: AbortSignal): Promise<number> => {
-    const res = await api.get<{ data?: { unread_count?: number | string | null }[] }>(
-      'chat/conversations',
-      signal ? { signal } : undefined,
-    );
-    const rows = Array.isArray(res.data.data) ? res.data.data : [];
-    return rows.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+    const config = signal ? { signal } : undefined;
+    try {
+      const res = await api.get<{ data?: { count?: number } }>('chat/unread-count', config);
+      return Number(res.data.data?.count) || 0;
+    } catch (err: unknown) {
+      // A server from before /chat/unread-count: add up the conversations' counts.
+      if (!axios.isAxiosError(err) || err.response?.status !== 404) throw err;
+      const res = await api.get<{ data?: { unread_count?: number | string | null }[] }>(
+        'chat/conversations',
+        config,
+      );
+      const rows = Array.isArray(res.data.data) ? res.data.data : [];
+      return rows.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+    }
   },
 
   /**

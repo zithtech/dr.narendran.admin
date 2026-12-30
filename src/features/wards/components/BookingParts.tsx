@@ -374,7 +374,8 @@ export function BookingActionDrawer({
   action: BookingAction;
   booking: BedBooking;
   onClose: () => void;
-  onDone: (message: string) => void;
+  /** With the admission as the server sent it back (the list's row), or nothing on an older backend. */
+  onDone: (message: string, saved?: BedBooking) => void;
 }) {
   const [choice, setChoice] = useState<BedChoice>(noBed);
   const [version, setVersion] = useState(0);
@@ -460,8 +461,9 @@ export function BookingActionDrawer({
       cancel: { reason: reason.trim() },
       'cancel-admission': { reason: reason.trim() },
     }[action];
+    let saved: BedBooking | undefined;
     try {
-      await api.post(url, body);
+      saved = (await api.post<BedBooking>(url, body)).data;
     } catch (err: unknown) {
       if (needsBed) {
         // The bed may have been taken meanwhile: show the beds as they are now.
@@ -470,7 +472,7 @@ export function BookingActionDrawer({
       }
       throw err;
     }
-    onDone(look.done);
+    onDone(look.done, saved);
   };
 
   return (

@@ -77,6 +77,16 @@ interface UserModalProps {
   userAccount: UserAccount | null;
   onSave: (savedAccount?: UserAccount) => void;
   initialRole?: string | undefined;
+  /** Sends an edit (in place of a plain PUT), e.g. with the table's view so it need not reload. */
+  saveUpdate?: ((id: string, body: UserAccountBody) => Promise<{ data: UserAccount }>) | undefined;
+}
+
+/** What the form sends to create or edit an account. */
+export interface UserAccountBody {
+  username: string;
+  password: string | null;
+  role: string;
+  status: UserAccount['status'];
 }
 
 interface RoleOptionItem {
@@ -145,6 +155,7 @@ export default function UserModal({
   userAccount,
   onSave,
   initialRole,
+  saveUpdate,
 }: UserModalProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -405,17 +416,17 @@ export default function UserModal({
     try {
       const url = userAccount ? `user-accounts/${userAccount.id}` : `user-accounts`;
       const method = userAccount ? 'PUT' : 'POST';
+      const body: UserAccountBody = {
+        username: username.trim(),
+        password: password || null,
+        role: matchRoleName(role, listedRoleNames) ?? role.trim(),
+        status,
+      };
 
-      const response = await api<UserAccount>({
-        method,
-        url,
-        data: {
-          username: username.trim(),
-          password: password || null,
-          role: matchRoleName(role, listedRoleNames) ?? role.trim(),
-          status,
-        },
-      });
+      const response =
+        userAccount && saveUpdate
+          ? await saveUpdate(userAccount.id, body)
+          : await api<UserAccount>({ method, url, data: body });
 
       onSave(response?.data);
       onClose();

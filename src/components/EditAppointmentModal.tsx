@@ -11,7 +11,7 @@ import {
   Sunset,
   User,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNow } from '../hooks/useNow';
 import type { Appointment, AppointmentSlot, AppointmentStatus, DateSlotSummary } from '../types/appointment';
@@ -19,6 +19,7 @@ import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { storedMobileInput, toMobileInput } from '../utils/mobileInput';
 import { istDateKey, isPastSlot, PAST_SLOT_MESSAGE } from '../utils/slotTime';
+import { type AppointmentSend, sendAppointment } from './appointmentSend';
 import type { Doctor } from './DoctorModal';
 import {
   validateAppointmentNote,
@@ -35,6 +36,7 @@ export interface EditAppointmentModalProps {
   appointment: Appointment | null;
   onClose: () => void;
   onSuccess: () => void;
+  send?: AppointmentSend;
 }
 
 const COMMON_PURPOSES = [
@@ -60,6 +62,7 @@ export default function EditAppointmentModal({
   appointment,
   onClose,
   onSuccess,
+  send = sendAppointment,
 }: EditAppointmentModalProps) {
   const { message } = App.useApp();
   const now = useNow(isOpen);
@@ -103,12 +106,20 @@ export default function EditAppointmentModal({
     }
   }, []);
 
+  // The doctor and day whose slots are shown or loading: the opening and the doctor/date
+  // effect both ask for them, and they load once. An answer for another pair is dropped.
+  const slotsKey = useRef('');
+
   // Fetch slots for doctor and date
   const fetchSlots = useCallback(async (docId: string, date: string) => {
     if (!docId || !date) {
+      slotsKey.current = '';
       setSlots([]);
       return;
     }
+    const key = `${docId}|${date}`;
+    if (key === slotsKey.current) return;
+    slotsKey.current = key;
     setSlotsLoading(true);
     try {
       const response = await api.get<{
@@ -123,14 +134,17 @@ export default function EditAppointmentModal({
         },
       });
 
+      if (slotsKey.current !== key) return;
       const summaries = response.data?.data?.summaries || [];
       const daySlots = summaries[0]?.slots || [];
       setSlots(daySlots);
     } catch (err: unknown) {
+      if (slotsKey.current !== key) return;
       console.error('Failed to fetch doctor availability slots:', err);
+      slotsKey.current = '';
       setSlots([]);
     } finally {
-      setSlotsLoading(false);
+      if (slotsKey.current === key || slotsKey.current === '') setSlotsLoading(false);
     }
   }, []);
 
@@ -179,9 +193,15 @@ export default function EditAppointmentModal({
       setError('');
       setErrors({});
 
+      // Loaded fresh on each opening.
+      slotsKey.current = '';
       if (appointment.doctorId && dStr) {
         void fetchSlots(appointment.doctorId, dStr);
       }
+    } else if (!isOpen) {
+      // So the next opening does not first load the slots of this appointment's doctor and day.
+      setSelectedDoctorId('');
+      setAppointmentDate('');
     }
   }, [isOpen, appointment, fetchDoctors, fetchSlots]);
 
@@ -293,7 +313,7 @@ export default function EditAppointmentModal({
         payload['cancellationReason'] = cancellationReason.trim() || 'Cancelled via admin';
       }
 
-      await api.put(`appointments/${appointment.id}`, payload);
+      await send(appointment.id, 'put', `appointments/${appointment.id}`, payload);
 
       message?.success?.('Appointment updated successfully');
       onSuccess();

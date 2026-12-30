@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { medicinePackagesApi } from '../api/medicinePackagesApi';
+import { loadRecent } from '../lib/recentLoads';
 import type { Medicine, MedicinePackage } from '../types/pharmacy';
 import { getErrorMessage } from '../utils/errors';
 import MedicineDragDropPicker from './MedicineDragDropPicker';
@@ -99,11 +100,10 @@ export default function CreateEditPackageModal({
     setCategoryFilter('all');
     setDosageFormFilter('all');
 
-    // Fetch existing Pharmacy medicines
+    // Pharmacy medicines, reused when the form was opened a moment ago (lib/recentLoads).
     let active = true;
     setLoadingMedicines(true);
-    medicinePackagesApi
-      .getPharmacyMedicines()
+    loadRecent('package-form:medicines', () => medicinePackagesApi.getPharmacyMedicines())
       .then((data) => {
         if (active) {
           setMedicines(data);

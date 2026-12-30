@@ -1,12 +1,16 @@
-import { ListTree, Pencil, Trash2, UserCheck } from 'lucide-react';
+import { App } from 'antd';
+import { CalendarDays, Clock, ListTree, Pencil, Trash2, UserCheck } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
 import { RecordAction, RecordCard, TwoLineCell } from '../../components/RecordCard';
 import { type Column, DataView, PrimaryCell } from '../../components/ui/DataView';
+import { ConfirmDialog } from '../../components/ui/Modal';
 import { QuickSelect } from '../../components/ui/QuickSelect';
+import { type AttentionItem, SectionDrawer } from '../../components/ui/SectionDrawer';
 import type { ServerListQuery, ServerPage, ServerResource } from '../../hooks/useServerResource';
 import { filled } from '../../lib/format';
 import api from '../../utils/api';
+import { getErrorMessage } from '../../utils/errors';
 import {
   type AttendanceScope,
   joinScope,
@@ -30,7 +34,7 @@ import {
   computeSessionsFromRecord,
 } from './attendanceSessions';
 import { formatMinutes, STATUS_FILTER_LABELS } from './attendanceStats';
-import { breakLabel, SessionsDrawer } from './DoctorClockInOut';
+import { breakLabel, SessionLine } from './DoctorClockInOut';
 
 /** One member's attendance on one day, as `GET attendance/admin/records` lists it. */
 export interface AdminAttendanceRecord {
@@ -282,6 +286,161 @@ function RecordCardView({
 }
 
 /** The Manage Attendance tab: every member's record on the chosen days, paged by the server. */
+const METHOD_LABELS: Record<string, string> = {
+  APP: 'Mobile app',
+  MOBILE: 'Mobile app',
+  WEB: 'Web',
+  MANUAL: 'Manual entry',
+  BIOMETRIC: 'Biometric',
+  QR: 'QR code',
+};
+const methodOf = (r: Row) =>
+  r.is_manual_entry
+    ? 'Manual entry'
+    : (METHOD_LABELS[r.check_in_method?.toUpperCase()] ?? filled(r.check_in_method));
+
+/** One member's day in the section drawer: details, hours, then sessions, with edit and delete. */
+function AttendanceRecordDrawer({
+  record: r,
+  onClose,
+  onEdit,
+  onDelete,
+}: {
+  record: Row;
+  onClose: () => void;
+  onEdit?: (() => void) | undefined;
+  onDelete?: (() => Promise<unknown>) | undefined;
+}) {
+  const { message } = App.useApp();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const sessions = sessionsOf(r);
+  const openToday = isOpenToday(r);
+  const edit = onEdit && { label: 'Edit record', onClick: onEdit };
+  const attention: AttentionItem[] = [];
+  if (r.check_in_time && !r.check_out_time && !isToday(r))
+    attention.push({
+      label: 'No clock out recorded',
+      action: edit && { ...edit, label: 'Add clock out' },
+    });
+  if (r.is_manual_entry && !filled(r.manual_reason))
+    attention.push({
+      label: 'Manual entry without a reason',
+      action: edit && { ...edit, label: 'Add reason' },
+    });
+  if (r.check_in_time && sessions.length === 0)
+    attention.push({ label: 'No session punches recorded' });
+  if (!r.shift) attention.push({ label: 'No shift set' });
+  return (
+    <>
+      <SectionDrawer
+        onClose={onClose}
+        label="Attendance record"
+        name={memberOf(r)}
+        status={{ label: statusOf(r), active: Boolean(r.check_in_time) }}
+        facts={[roleLineOf(r), `${dateLabel(r)}, ${weekdayLabel(r)}`, sessionsLabel(r)]}
+        actions={
+          <>
+            {onEdit && (
+              <button type="button" className="sd-btn is-primary" onClick={onEdit}>
+                <Pencil size={15} aria-hidden="true" />
+                Edit record
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                className="sd-btn is-danger"
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                Delete
+              </button>
+            )}
+          </>
+        }
+        summary={{
+          title: memberOf(r),
+          lines: [roleLineOf(r), `${dateLabel(r)} · ${statusOf(r)}`],
+        }}
+        attention={attention}
+        sections={[
+          {
+            id: 'overview',
+            nav: 'Overview',
+            title: 'Attendance',
+            icon: CalendarDays,
+            rows: [
+              { label: 'Status', value: <AttendanceStatusPill record={r} /> },
+              { label: 'Date', value: dateLabel(r), sub: weekdayLabel(r) },
+              { label: 'Member type', value: typeOf(r) },
+              { label: 'Shift', value: shiftOf(r), empty: 'No shift set' },
+              {
+                label: 'Check-in method',
+                value: methodOf(r),
+                sub: r.is_manual_entry && filled(r.manual_reason),
+              },
+            ],
+          },
+          {
+            id: 'hours',
+            nav: 'Hours',
+            title: 'Clock times & hours',
+            icon: Clock,
+            rows: [
+              { label: 'Clock in', value: clock(r.check_in_time), empty: 'Not checked in' },
+              { label: 'Clock out', value: checkOutOf(r) },
+              { label: 'Work hours', value: formatMinutes(r.total_working_minutes) },
+              { label: 'Break', value: breakLabel(breakSecondsOf(r)) },
+              {
+                label: 'Overtime',
+                value: r.overtime_minutes > 0 ? formatMinutes(r.overtime_minutes) : 'None',
+              },
+            ],
+          },
+          {
+            id: 'sessions',
+            nav: 'Sessions',
+            title: `Sessions & breaks (${sessions.length})`,
+            icon: ListTree,
+            count: sessions.length,
+            children: sessions.length ? (
+              <ol className="sd-sessions" aria-label="Sessions">
+                {sessions.map((s) => (
+                  <SessionLine key={s.id} session={s} openToday={openToday} />
+                ))}
+              </ol>
+            ) : (
+              <p className="m-0">No individual session punches recorded for this date.</p>
+            ),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete attendance record?"
+        message={
+          <>
+            The record of <strong>{memberOf(r)}</strong> on {dateLabel(r)} and its sessions are
+            deleted for good.
+          </>
+        }
+        onConfirm={async () => {
+          try {
+            await onDelete?.();
+            void message.success('Attendance record deleted');
+            setConfirmDelete(false);
+            onClose();
+          } catch (err) {
+            void message.error(getErrorMessage(err, 'Failed to delete the attendance record.'));
+            setConfirmDelete(false);
+          }
+        }}
+        onClose={() => setConfirmDelete(false)}
+      />
+    </>
+  );
+}
+
 export function AttendanceRecordsList({
   resource,
   title,
@@ -427,17 +586,18 @@ export function AttendanceRecordsList({
         emptyHint="Records appear as members clock in, or add one with Add Record."
       />
       {open && (
-        <SessionsDrawer
+        <AttendanceRecordDrawer
           record={open}
           onClose={() => setOpenId(null)}
-          name={memberOf(open)}
-          sub={roleLineOf(open)}
-          details={[{ label: 'Date', value: dateLabel(open), sub: sessionsLabel(open) }]}
-          clockOut={checkOutOf(open)}
-          breakSeconds={breakSecondsOf(open)}
-          workMinutes={open.total_working_minutes}
-          sessions={sessionsOf(open)}
-          openToday={isOpenToday(open)}
+          onEdit={canUpdate ? () => onEdit(open) : undefined}
+          onDelete={
+            canDelete
+              ? async () => {
+                  await onDelete(open);
+                  await resource.refresh();
+                }
+              : undefined
+          }
         />
       )}
     </>

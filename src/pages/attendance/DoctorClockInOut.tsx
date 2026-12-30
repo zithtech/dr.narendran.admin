@@ -1,14 +1,10 @@
-import { Clock, ListTree, Timer } from 'lucide-react';
+import { CalendarDays, Clock, ListTree, Timer } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 
 import { RecordAction, RecordCard, TwoLineCell } from '../../components/RecordCard';
 import { type Column, DataView, type Facet } from '../../components/ui/DataView';
 import { cx } from '../../components/ui/primitives';
-import {
-  ProfileDrawer,
-  type ProfileRowData,
-  ProfileSection,
-} from '../../components/ui/ProfileDrawer';
+import { type AttentionItem, SectionDrawer } from '../../components/ui/SectionDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
 import type { Resource } from '../../hooks/useResource';
 import {
@@ -256,79 +252,69 @@ export function SessionLine({
   );
 }
 
-/** One attendance day with its sessions and breaks, in a side drawer. */
-export function SessionsDrawer({
-  record,
-  onClose,
-  name,
-  sub,
-  details = [],
-  clockOut,
-  breakSeconds,
-  workMinutes,
-  sessions,
-  openToday,
-}: {
-  record: MyAttendanceRecord;
-  onClose: () => void;
-  name: string;
-  sub: string;
-  /** More about the day, above its times. */
-  details?: ProfileRowData[];
-  clockOut: string;
-  breakSeconds: number;
-  workMinutes: number;
-  sessions: AttendanceSession[];
-  openToday: boolean;
-}) {
+/** One day of the Check In / Out list, in the section drawer: details, hours, then sessions. */
+function ClockDayDrawer({ record: r, onClose }: { record: Row; onClose: () => void }) {
+  const openToday = isOpenToday(r);
+  const breaks = breaksLabel(r);
+  const attention: AttentionItem[] = [];
+  if (r.check_in_time && !r.check_out_time && !isToday(r))
+    attention.push({ label: 'No clock out recorded' });
+  if (r.check_in_time && r.sessions.length === 0)
+    attention.push({ label: 'No session punches recorded' });
   return (
-    <ProfileDrawer
-      open
+    <SectionDrawer
       onClose={onClose}
       label="Day sessions"
-      profile={{
-        name,
-        sub,
-        status: { label: statusOf(record), active: Boolean(record.check_in_time) },
+      name={dateLabel(r)}
+      status={{ label: statusOf(r), active: Boolean(r.check_in_time) }}
+      facts={[weekdayLabel(r), sessionsLabel(r), ...(breaks ? [breaks] : [])]}
+      summary={{
+        title: dateLabel(r),
+        lines: [`${weekdayLabel(r)} · ${statusOf(r)}`, formatMinutes(r.workMinutes) + ' worked'],
       }}
-      footer={
-        <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
-          Close
-        </button>
-      }
-    >
-      <ProfileSection
-        title="Attendance"
-        rows={[
-          { label: 'Status', value: <AttendanceStatusPill record={record} /> },
-          ...details,
-          {
-            label: 'Clock in',
-            mark: 'In',
-            value: clock(record.check_in_time),
-            empty: 'Not checked in',
-            sub: record.is_manual_entry && 'Manual entry',
-          },
-          { label: 'Clock out', mark: 'Out', value: clockOut },
-          { label: 'Break', value: breakLabel(breakSeconds) },
-          { label: 'Work hours', value: formatMinutes(workMinutes) },
-        ]}
-      />
-      <ProfileSection title="Sessions">
-        {sessions.length ? (
-          // Edge to edge, like the rows of the other cards.
-          <ol className="-mx-4 -mt-1.5 -mb-4" aria-label="Sessions">
-            {sessions.map((s) => (
-              <SessionLine key={s.id} session={s} openToday={openToday} />
-            ))}
-          </ol>
-        ) : (
-          <p className="m-0 text-sm text-slate-500">
-            No individual session punches recorded for this date.
-          </p>
-        )}
-      </ProfileSection>
-    </ProfileDrawer>
+      attention={attention}
+      sections={[
+        {
+          id: 'overview',
+          nav: 'Overview',
+          title: 'Attendance',
+          icon: CalendarDays,
+          rows: [
+            { label: 'Status', value: <AttendanceStatusPill record={r} /> },
+            { label: 'Date', value: dateLabel(r), sub: weekdayLabel(r) },
+            { label: 'Entry', value: r.is_manual_entry ? 'Manual entry' : 'Clocked in and out' },
+          ],
+        },
+        {
+          id: 'hours',
+          nav: 'Hours',
+          title: 'Clock times & hours',
+          icon: Clock,
+          rows: [
+            { label: 'Clock in', value: clock(r.check_in_time), empty: 'Not checked in' },
+            { label: 'Clock out', value: checkOutOf(r) },
+            { label: 'Work hours', value: formatMinutes(r.workMinutes) },
+            { label: 'Break', value: breakLabel(r.breakSeconds) },
+          ],
+        },
+        {
+          id: 'sessions',
+          nav: 'Sessions',
+          title: `Sessions & breaks (${r.sessions.length})`,
+          icon: ListTree,
+          count: r.sessions.length,
+          children: r.sessions.length ? (
+            <ol className="sd-sessions" aria-label="Sessions">
+              {r.sessions.map((s) => (
+                <SessionLine key={s.id} session={s} openToday={openToday} />
+              ))}
+            </ol>
+          ) : (
+            <p className="m-0">No individual session punches recorded for this date.</p>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -435,7 +421,14 @@ export function DoctorClockInOut({
         icon={Timer}
         noun="day"
         nounPlural="days"
-        resource={{ ...resource, items: rows }}
+        resource={{
+          // Rows are rebuilt from the records, so they are only read here.
+          items: rows,
+          loading: resource.loading,
+          error: resource.error,
+          syncedAt: resource.syncedAt,
+          refresh: resource.refresh,
+        }}
         summary={
           <>
             <AttendanceTabs active="check-in" onChange={onTabChange} tabs={tabs} />
@@ -465,19 +458,7 @@ export function DoctorClockInOut({
         emptyTitle="No attendance this month"
         emptyHint="Clock in on the duty card above to start your day."
       />
-      {open && (
-        <SessionsDrawer
-          record={open}
-          onClose={() => setOpenId(null)}
-          name={dateLabel(open)}
-          sub={`${weekdayLabel(open)} · ${sessionsLabel(open)}`}
-          clockOut={checkOutOf(open)}
-          breakSeconds={open.breakSeconds}
-          workMinutes={open.workMinutes}
-          sessions={open.sessions}
-          openToday={isOpenToday(open)}
-        />
-      )}
+      {open && <ClockDayDrawer record={open} onClose={() => setOpenId(null)} />}
     </>
   );
 }
