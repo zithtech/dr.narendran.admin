@@ -288,6 +288,15 @@ export interface LabTestItem {
   lab_address?: string;
 }
 
+/** A referral printed on the prescription: who the patient is sent to, and why. */
+export interface ReferralItem {
+  name: string;
+  specialty?: string | null | undefined;
+  place?: string | null | undefined;
+  reason?: string | undefined;
+  urgency?: string | undefined;
+}
+
 export interface LetterPadPrescriptionData {
   id?: string | undefined;
   prescription_id?: string | undefined;
@@ -302,6 +311,7 @@ export interface LetterPadPrescriptionData {
   follow_up_days?: string | number | undefined;
   medicines?: MedicineItem[] | undefined;
   lab_tests?: LabTestItem[] | undefined;
+  referrals?: ReferralItem[] | undefined;
 }
 
 export interface LetterPadDataContext {

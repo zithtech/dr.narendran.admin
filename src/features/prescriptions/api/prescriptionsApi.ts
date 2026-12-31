@@ -1,4 +1,5 @@
 import api from '../../../utils/api';
+import type { PatientReferral } from '../../patient_referrals/api/patientReferralsApi';
 
 export interface PrescriptionMedicineItem {
   id?: string | undefined;
@@ -60,6 +61,8 @@ export interface Prescription {
   medicines: PrescriptionMedicineItem[];
   lab_tests_count?: number | undefined;
   lab_tests?: PrescribedLabTestItem[] | undefined;
+  /** Referrals printed on this prescription (cancelled ones left out). */
+  referrals?: PatientReferral[] | undefined;
   created_at: string;
   prescription_type?: string | undefined;
   image_url?: string | undefined;

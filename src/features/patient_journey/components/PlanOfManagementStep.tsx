@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Crosshair,
   FileSearch,
   FlaskConical,
   Gauge,
@@ -19,6 +20,8 @@ import { forwardRef, useImperativeHandle, useState } from 'react';
 
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import type { PlanOfManagementData } from '../types/patientJourney.types';
+import { PERFORMANCE_SCALE_GUIDELINES } from './performanceScale';
+import { PerformanceStatusFields } from './PerformanceStatusFields';
 
 export const COMMON_DIAGNOSES = [
   'General Clinical Consultation',
@@ -87,22 +90,7 @@ const TREATMENT_STRATEGY_TEMPLATES: Array<{ label: string; text: string }> = [
   },
 ];
 
-export const PERFORMANCE_SCALE_GUIDELINES: Record<
-  number,
-  { title: string; desc: string; tone: string; color: string; bg: string; border: string }
-> = {
-  0: { title: 'Score 0 · Normal / Fully Active', desc: 'Able to carry on all pre-disease activities without restriction.', tone: 'green', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
-  1: { title: 'Score 1 · Restricted Strenuous Work', desc: 'Restricted in physically strenuous activity, but ambulatory and able to carry out light work.', tone: 'green', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
-  2: { title: 'Score 2 · Light Ambulation', desc: 'Ambulatory and capable of all self-care, but unable to carry out any work activities; up and about > 50% of waking hours.', tone: 'blue', color: 'var(--color-blue-600)', bg: 'var(--color-blue-50)', border: 'var(--color-blue-200)' },
-  3: { title: 'Score 3 · Limited Self-Care', desc: 'Capable of only limited self-care; confined to bed or chair > 50% of waking hours.', tone: 'blue', color: 'var(--color-blue-600)', bg: 'var(--color-blue-50)', border: 'var(--color-blue-200)' },
-  4: { title: 'Score 4 · Significant Impairment', desc: 'Capable of minimal self-care; up and about for brief periods, requires occasional support.', tone: 'gold', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
-  5: { title: 'Score 5 · Moderate Impairment', desc: 'Requires considerable assistance and frequent medical care; spends roughly half the day in bed/chair.', tone: 'gold', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
-  6: { title: 'Score 6 · Major Assistance Required', desc: 'Requires occasional assistance but is able to care for most of personal needs.', tone: 'gold', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
-  7: { title: 'Score 7 · Severely Disabled', desc: 'Severely disabled; hospital admission indicated although death not imminent.', tone: 'orange', color: '#ea580c', bg: '#fff7ed', border: '#fed7aa' },
-  8: { title: 'Score 8 · Very Sick / Bedridden', desc: 'Very sick; active supportive hospital treatment necessary.', tone: 'orange', color: '#ea580c', bg: '#fff7ed', border: '#fed7aa' },
-  9: { title: 'Score 9 · Moribund / Critical', desc: 'Moribund; fatal processes progressing rapidly.', tone: 'red', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
-  10: { title: 'Score 10 · Completely Bedbound / Terminal', desc: 'Completely disabled, cannot carry on any self-care; totally confined to bed or chair.', tone: 'red', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
-};
+export { PERFORMANCE_SCALE_GUIDELINES };
 
 export interface PlanOfManagementStepRef {
   submit: () => void;
@@ -117,6 +105,8 @@ export interface PlanOfManagementStepProps {
   onPrevious: () => void;
   saving?: boolean | undefined;
   hideFooter?: boolean | undefined;
+  /** Leave the performance status out: the host asks for it in another step. */
+  hidePerformanceStatus?: boolean | undefined;
 }
 
 export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfManagementStepProps>(
@@ -127,6 +117,7 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
       onPrevious,
       saving = false,
       hideFooter = false,
+      hidePerformanceStatus = false,
     },
     ref,
   ) {
@@ -156,6 +147,7 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
     );
     const [careGoals, setCareGoals] = useState(initialData?.careGoals || '');
     const [dietaryAdvice, setDietaryAdvice] = useState(initialData?.dietaryAdvice || '');
+    const [intentToTreatment, setIntentToTreatment] = useState(initialData?.intentToTreatment ?? '');
 
     const [activeCategory, setActiveCategory] = useState<string>('All');
 
@@ -182,12 +174,17 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
         provisionalDiagnosis: provisionalDiagnosis.trim(),
         differentialDiagnosis: differentialDiagnosis.trim() || undefined,
         clinicalObservations: clinicalObservations.trim() || undefined,
-        performanceScore: performanceScore !== null ? performanceScore : undefined,
-        performanceDescription: performanceDescription.trim() || undefined,
+        ...(hidePerformanceStatus
+          ? {}
+          : {
+              performanceScore: performanceScore !== null ? performanceScore : undefined,
+              performanceDescription: performanceDescription.trim() || undefined,
+            }),
         investigationsOrdered: selectedInvestigations,
         treatmentStrategy: treatmentStrategy.trim(),
         careGoals: careGoals.trim() || undefined,
         dietaryAdvice: dietaryAdvice.trim() || undefined,
+        intentToTreatment: intentToTreatment.trim() || undefined,
       });
     };
 
@@ -320,6 +317,7 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
           </div>
 
           {/* ── PERFORMANCE STATUS ASSESSMENT CARD ── */}
+          {!hidePerformanceStatus && (
           <div
             data-testid="performance-status-card"
             style={{
@@ -367,110 +365,14 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {/* 0 to 10 Number Selection Buttons */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 4, margin: 0 }}>
-                    Choose Performance Score (0 to 10)
-                  </label>
-                  {performanceScore !== null && (
-                    <button
-                      type="button"
-                      onClick={() => setPerformanceScore(null)}
-                      style={{ background: 'none', border: 'none', color: '#64748b', fontSize: 11, cursor: 'pointer', padding: 0 }}
-                      className="hover:underline"
-                    >
-                      Clear selection
-                    </button>
-                  )}
-                </div>
-
-                {/* Number Buttons Grid 0 to 10 */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(11, minmax(0, 1fr))',
-                    gap: 8,
-                  }}
-                >
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
-                    const isSelected = performanceScore === num;
-                    return (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setPerformanceScore(num)}
-                        data-testid={`performance-score-btn-${num}`}
-                        style={{
-                          height: 38,
-                          borderRadius: 8,
-                          border: isSelected ? '2px solid var(--color-blue-600)' : '1px solid #cbd5e1',
-                          backgroundColor: isSelected ? 'var(--color-blue-600)' : '#f8fafc',
-                          color: isSelected ? '#ffffff' : '#0f172a',
-                          fontWeight: isSelected ? 750 : 600,
-                          fontSize: 14,
-                          cursor: 'pointer',
-                          display: 'grid',
-                          placeItems: 'center',
-                          transition: 'all 0.15s ease',
-                          boxShadow: isSelected ? '0 2px 6px color-mix(in srgb, var(--color-blue-600) 30%, transparent)' : 'none',
-                        }}
-                        title={`Score ${num}`}
-                      >
-                        {num}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Selected Score Guideline Callout */}
-                <div
-                  style={{
-                    marginTop: 10,
-                    padding: '10px 14px',
-                    borderRadius: 8,
-                    backgroundColor: performanceScore !== null ? PERFORMANCE_SCALE_GUIDELINES[performanceScore]?.bg : '#f8fafc',
-                    border: `1px solid ${performanceScore !== null ? PERFORMANCE_SCALE_GUIDELINES[performanceScore]?.border : '#e2e8f0'}`,
-                    transition: 'all 0.15s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  {performanceScore !== null ? (
-                    <div>
-                      <span style={{ fontSize: 12.5, fontWeight: 700, color: PERFORMANCE_SCALE_GUIDELINES[performanceScore]?.color }}>
-                        {PERFORMANCE_SCALE_GUIDELINES[performanceScore]?.title}:
-                      </span>{' '}
-                      <span style={{ fontSize: 12, color: '#334155' }}>
-                        {PERFORMANCE_SCALE_GUIDELINES[performanceScore]?.desc}
-                      </span>
-                    </div>
-                  ) : (
-                    <span style={{ fontSize: 12, color: '#64748b' }}>
-                      Click any score from 0 (Normal / Fully Active) to 10 (Completely Bedbound) to log performance status.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Description Textarea */}
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'block', marginBottom: 6 }}>
-                  Performance Status Description
-                </label>
-                <textarea
-                  className="patient-form-input"
-                  rows={3}
-                  placeholder="Enter performance status description, functional capacity observations, ambulatory stamina, or daily living activity notes..."
-                  value={performanceDescription}
-                  onChange={(e) => setPerformanceDescription(e.target.value)}
-                  style={{ width: '100%', fontSize: 12.5, minHeight: 76 }}
-                />
-              </div>
-            </div>
+            <PerformanceStatusFields
+              score={performanceScore}
+              description={performanceDescription}
+              onScoreChange={setPerformanceScore}
+              onDescriptionChange={setPerformanceDescription}
+            />
           </div>
+          )}
 
           {/* ── SECTION 2: DIAGNOSTIC INVESTIGATIONS & LABS ── */}
           <div
@@ -952,6 +854,24 @@ export const PlanOfManagementStep = forwardRef<PlanOfManagementStepRef, PlanOfMa
                     placeholder="e.g. Low sodium DASH diet, 30 min daily brisk walk, diabetic plate method..."
                     value={dietaryAdvice}
                     onChange={(e) => setDietaryAdvice(e.target.value)}
+                    style={{ width: '100%', height: 48, fontSize: 12.5, resize: 'vertical' }}
+                  />
+                </div>
+
+                <div style={{ padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                  <label htmlFor="plan-intent-to-treatment" style={{ fontSize: 12, fontWeight: 650, color: '#334155', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                    <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 5, background: '#f5f3ff', color: '#7c3aed', display: 'grid', placeItems: 'center' }}>
+                      <Crosshair size={12} />
+                    </span>
+                    <span>Intent to Treatment</span>
+                  </label>
+                  <textarea
+                    id="plan-intent-to-treatment"
+                    className="patient-form-input"
+                    rows={2}
+                    placeholder="e.g. Curative, palliative, adjuvant or neoadjuvant intent, symptom control..."
+                    value={intentToTreatment}
+                    onChange={(e) => setIntentToTreatment(e.target.value)}
                     style={{ width: '100%', height: 48, fontSize: 12.5, resize: 'vertical' }}
                   />
                 </div>

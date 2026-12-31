@@ -188,6 +188,15 @@ function buildDataContext(
         testName: l.test_name,
         ...(l.instructions ? { instructions: l.instructions } : {}),
       })),
+      referrals: (rx.referrals ?? [])
+        .filter((r) => r.status !== 'CANCELLED')
+        .map((r) => ({
+          name: r.target_name,
+          specialty: r.specialty,
+          place: r.target_place,
+          reason: r.reason,
+          urgency: r.urgency,
+        })),
     },
   };
 }

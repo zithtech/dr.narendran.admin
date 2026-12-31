@@ -14,6 +14,7 @@ import {
   Eye,
   FileText,
   FileUp,
+  Gauge,
   HeartPulse,
   History,
   Moon,
@@ -34,9 +35,11 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo
 
 import { downloadFile, openFile } from '../../../utils/fileUrl';
 import { SearchableSelect, type SearchableSelectOption } from '../../../components/ui/SearchableSelect';
+import { PerformanceStatusFields } from '../../patient_journey/components/PerformanceStatusFields';
 import { medicalHistoryApi } from '../services/medicalHistoryApi';
 import {
   MEDICAL_DOCUMENT_TYPES,
+  type CurrentMedicalInfo,
   type FamilyMemberHistory,
   type HospitalAdmission,
   type MedicalDocumentType,
@@ -78,6 +81,8 @@ export interface ClinicalHistorySectionContentProps {
   hideStepperHeader?: boolean;
   hideFooter?: boolean;
   ensurePatientSaved?: () => Promise<string>;
+  /** Ask for the performance status first in Current Examination. */
+  showPerformanceStatus?: boolean;
 }
 
 export type RecordMedicalHistoryDrawerProps = ClinicalHistorySectionContentProps & { isOpen?: boolean };
@@ -290,6 +295,7 @@ export const ClinicalHistorySectionContent = forwardRef<
     hideStepperHeader = false,
     hideFooter = false,
     ensurePatientSaved,
+    showPerformanceStatus = false,
   },
   ref,
 ) {
@@ -328,6 +334,8 @@ export const ClinicalHistorySectionContent = forwardRef<
   const [painLevel, setPainLevel] = useState<number>(0);
   const [currentDiagnosis, setCurrentDiagnosis] = useState('');
   const [clinicalObservations, setClinicalObservations] = useState('');
+  const [performanceScore, setPerformanceScore] = useState<number | null>(null);
+  const [performanceDescription, setPerformanceDescription] = useState('');
   const [heightCm, setHeightCm] = useState<string>('');
   const [weightKg, setWeightKg] = useState<string>('');
   const [bloodPressure, setBloodPressure] = useState('');
@@ -527,6 +535,10 @@ export const ClinicalHistorySectionContent = forwardRef<
     setPainLevel(cmi.pain_level != null ? (typeof cmi.pain_level === 'number' ? cmi.pain_level : parseInt(String(cmi.pain_level), 10) || 0) : 0);
     setCurrentDiagnosis(cmi.current_diagnosis || '');
     setClinicalObservations(cmi.clinical_observations || '');
+    const perf = cmi as Pick<CurrentMedicalInfo, 'performance_score' | 'performance_description'>;
+    const score = perf.performance_score === null || perf.performance_score === undefined || perf.performance_score === '' ? NaN : Number(perf.performance_score);
+    setPerformanceScore(Number.isInteger(score) && score >= 0 && score <= 10 ? score : null);
+    setPerformanceDescription(perf.performance_description ?? '');
     setHeightCm(
       cmi.height_cm != null && String(cmi.height_cm).trim() !== ''
         ? String(cmi.height_cm)
@@ -1029,6 +1041,12 @@ export const ClinicalHistorySectionContent = forwardRef<
       pain_level: painLevel,
       current_diagnosis: currentDiagnosis.trim() || null,
       clinical_observations: clinicalObservations.trim() || null,
+      ...(showPerformanceStatus
+        ? {
+            performance_score: performanceScore,
+            performance_description: performanceDescription.trim() || null,
+          }
+        : {}),
       height_cm: safeFloat(heightCm),
       weight_kg: safeFloat(weightKg),
       bmi: bmiInfo ? safeFloat(bmiInfo.val) : null,
@@ -1647,6 +1665,23 @@ export const ClinicalHistorySectionContent = forwardRef<
         {/* TAB 1: CURRENT MEDICAL INFO & VITALS */}
         {activeTab === 'current' && (
           <div className="clinical-cards" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {showPerformanceStatus && (
+              <div className="patient-section-card" data-testid="performance-status-card">
+                <div className="patient-section-header">
+                  <div className="patient-section-badge">
+                    <Gauge size={13} />
+                  </div>
+                  <div className="patient-section-tag">Performance status</div>
+                </div>
+                <PerformanceStatusFields
+                  score={performanceScore}
+                  description={performanceDescription}
+                  onScoreChange={setPerformanceScore}
+                  onDescriptionChange={setPerformanceDescription}
+                />
+              </div>
+            )}
+
             {/* Chief Complaint & Symptoms */}
             <div className="patient-section-card">
               <div className="patient-section-header">

@@ -6,6 +6,7 @@ import type {
   LetterPadDataContext,
   LetterPadPatientData,
   MedicineItem,
+  ReferralItem,
   TemplateResolutionResult,
 } from '../types/template';
 import { fillVitalsWithOwnUnit } from './vitalUnits';
@@ -115,6 +116,59 @@ export function renderLabTestsHtml(labTests?: LabTestItem[]): string {
       </tbody>
     </table>
   `.trim();
+}
+
+const URGENCY_LABELS: Record<string, string> = { ROUTINE: 'Routine', SOON: 'Soon', URGENT: 'Urgent' };
+
+/** Print table of the referrals on a prescription; empty when there are none. Matches the server's PDF. */
+export function renderReferralsHtml(referrals?: ReferralItem[]): string {
+  if (!referrals || referrals.length === 0) return '';
+  const rows = referrals
+    .map((r, index) => {
+      const sub = [r.specialty, r.place]
+        .filter((v): v is string => Boolean(v))
+        .map((v) => escapeHtml(v))
+        .join(' · ');
+      return `
+      <tr>
+        <td style="width: 28px; text-align: center;">${index + 1}</td>
+        <td><strong>${escapeHtml(r.name)}</strong>${sub ? `<br/><span style="font-size: 11px; color: #64748b;">${sub}</span>` : ''}</td>
+        <td>${escapeHtml(r.reason ?? '-')}</td>
+        <td>${escapeHtml(URGENCY_LABELS[r.urgency ?? ''] ?? r.urgency ?? 'Routine')}</td>
+      </tr>
+    `.trim();
+    })
+    .join('\n');
+
+  return `
+    <table class="rx-lab-table rx-referral-table">
+      <thead>
+        <tr>
+          <th style="width: 28px; text-align: center;">#</th>
+          <th>Referred To</th>
+          <th>Reason</th>
+          <th>Urgency</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+      </tbody>
+    </table>
+  `.trim();
+}
+
+/** Puts the referrals after the lab tests, else after the medicines, else at the end — for templates without {{referrals}}. */
+export function injectReferrals(rendered: string, referralsHtml: string): string {
+  if (!referralsHtml || rendered.includes('rx-referral-table')) return rendered;
+  const block = `<div class="rx-sec-title">Referrals:</div>\n<div class="rx-sec-content">\n${referralsHtml}\n</div>`;
+  const anchors = [
+    /(<table[^>]*class=["'][^"']*rx-lab-table[^"']*["'][^>]*>[\s\S]*?<\/table>\s*(?:<\/div>)?)/i,
+    /(<table[^>]*class=["'][^"']*rx-medicine-table[^"']*["'][^>]*>[\s\S]*?<\/table>)/i,
+  ];
+  const anchor = anchors.find((re) => re.test(rendered));
+  if (anchor) return rendered.replace(anchor, (m) => `${m}\n${block}`);
+  if (/<\/body>/i.test(rendered)) return rendered.replace(/<\/body>/i, `${block}\n</body>`);
+  return `${rendered}\n${block}`;
 }
 
 /**
@@ -294,6 +348,7 @@ export function resolvePrescriptionTemplate(
 
   const medicinesTableHtml = renderMedicinesTableHtml(rx.medicines);
   const labTestsHtml = renderLabTestsHtml(rx.lab_tests);
+  const referralsHtml = renderReferralsHtml(rx.referrals);
   const vitalsHtml = renderVitalsHtml(pat);
 
   const bpVal = (pat.blood_pressure || pat.vitals?.blood_pressure || '').trim();
@@ -369,6 +424,7 @@ export function resolvePrescriptionTemplate(
 
     medicines_table: medicinesTableHtml,
     lab_tests: labTestsHtml,
+    referrals: referralsHtml,
 
     // Backward-compatibility aliases for uppercase & alternate conventions
     PATIENT_NAME: pat.name || 'BHARATHI M',
@@ -380,6 +436,7 @@ export function resolvePrescriptionTemplate(
     MEDICINES: medicinesTableHtml,
     medicines: medicinesTableHtml,
     LAB_TESTS: labTestsHtml,
+    REFERRALS: referralsHtml,
     ADDITIONAL_NOTES: additionalNotesHtml,
     BLOOD_PRESSURE: bpVal,
     BLOOD_SUGAR: bsVal,
@@ -458,6 +515,8 @@ export function resolvePrescriptionTemplate(
       );
     }
   }
+
+  rendered = injectReferrals(rendered, referralsHtml);
 
   // Strip any remaining unresolved placeholders or stray tags
   const remainingMatches = rendered.match(/\{\{([a-zA-Z0-9_]+)\}\}/g) || [];

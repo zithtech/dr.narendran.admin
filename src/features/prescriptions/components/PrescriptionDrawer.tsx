@@ -7,6 +7,7 @@ import {
   Pencil,
   Pill,
   Printer,
+  Send,
   User,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -15,6 +16,7 @@ import { CopyableCode } from '../../../components/ui/CopyableCode';
 import { phoneRow, type ProfileRowData } from '../../../components/ui/ProfileDrawer';
 import { type AttentionItem, SectionDrawer } from '../../../components/ui/SectionDrawer';
 import { filled, formatDate, titleCase } from '../../../lib/format';
+import { REFERRAL_URGENCY_LABELS } from '../../patient_referrals/api/patientReferralsApi';
 import type { Prescription } from '../api/prescriptionsApi';
 import { followUpDue } from '../lib/prescriptionStats';
 import {
@@ -92,6 +94,7 @@ export function PrescriptionDrawer({
 
   const medicines = rx.medicines ?? [];
   const labs = rx.lab_tests ?? [];
+  const referrals = (rx.referrals ?? []).filter((r) => r.status !== 'CANCELLED');
   const v = rx.vitals ?? {};
   const vitals: ProfileRowData[] = [
     {
@@ -280,6 +283,22 @@ export function PrescriptionDrawer({
           })),
           children: labs.length === 0 ? <p className="m-0">No lab tests prescribed.</p> : undefined,
         },
+        ...(referrals.length > 0
+          ? [
+              {
+                id: 'referrals',
+                nav: 'Referrals',
+                title: `Referrals (${referrals.length})`,
+                icon: Send,
+                count: referrals.length,
+                rows: referrals.map((r) => ({
+                  label: r.target_name,
+                  value: REFERRAL_URGENCY_LABELS[r.urgency],
+                  sub: join(r.specialty, r.reason) || undefined,
+                })),
+              },
+            ]
+          : []),
         {
           id: 'letterhead',
           nav: 'Letterhead',

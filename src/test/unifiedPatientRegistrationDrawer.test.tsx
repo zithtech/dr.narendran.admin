@@ -248,4 +248,38 @@ describe('Unified Register New Patient Drawer with Save & Next Workflow', () => 
       expect(screen.getAllByText(/Open Appointments Drawer/i).length).toBeGreaterThan(0);
     });
   });
+
+  it('asks the performance status first in Current Examination, not in Plan of Management', async () => {
+    render(<PatientModal isOpen={true} onClose={vi.fn()} patient={null} onSave={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('drawer-step-current'));
+    const card = await screen.findByTestId('performance-status-card');
+    const tags = Array.from(document.querySelectorAll('.clinical-cards .patient-section-tag')).map(
+      (t) => t.textContent,
+    );
+    expect(tags.slice(0, 3)).toEqual([
+      'Performance status',
+      'Presenting complaints & symptoms',
+      'Diagnosis & clinical observations',
+    ]);
+    fireEvent.click(screen.getByTestId('performance-score-btn-3'));
+    expect(card).toHaveTextContent('Score 3 · Limited Self-Care');
+
+    fireEvent.click(screen.getByTestId('drawer-step-plan'));
+    await waitFor(() => {
+      expect(screen.getByText(/Recommended Investigations/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('performance-status-card')).toBeNull();
+  });
+
+  it('puts Referrals at step 6 and Appointments at step 7', async () => {
+    render(<PatientModal isOpen={true} onClose={vi.fn()} patient={null} onSave={vi.fn()} />);
+
+    expect(screen.getByTestId('drawer-step-referrals')).toHaveTextContent('6. Referrals');
+    expect(screen.getByTestId('drawer-step-appointment')).toHaveTextContent('7. Appointments');
+
+    fireEvent.click(screen.getByTestId('drawer-step-referrals'));
+    expect(await screen.findByText('Refer to a doctor or specialist')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue to Appointments/ })).toBeInTheDocument();
+  });
 });

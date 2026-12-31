@@ -9637,3 +9637,65 @@ input[type='date'].patient-input-with-icon::-webkit-datetime-edit {
 .sd-sessions .profile-row {
   padding-inline: 0;
 }
+
+/* Referrals step (patient workflow Step 6): the clinical card look, which the
+   Current Examination step keeps inside its own component. */
+.referrals-step .patient-section-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.referrals-step .patient-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.referrals-step .patient-section-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--color-blue-50);
+  color: var(--color-blue-600);
+  border: 1px solid var(--color-blue-100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.referrals-step .patient-section-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #475569;
+  text-transform: uppercase;
+}
+.patient-page-layout .referrals-step {
+  gap: 12px !important;
+}
+.patient-page-layout .referrals-step .patient-section-card {
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.patient-page-layout .referrals-step .patient-section-header {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.patient-page-layout .referrals-step .patient-section-badge {
+  display: none;
+}
+.patient-page-layout .referrals-step .patient-section-tag {
+  font-size: 14px;
+  letter-spacing: 0;
+  line-height: 1.3;
+  text-transform: none;
+  color: #0f172a;
+}
