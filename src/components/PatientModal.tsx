@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Send,
   Stethoscope,
   User,
   UserCheck,
@@ -60,6 +61,7 @@ import { medicalHistoryApi } from '../features/medical_history/services/medicalH
 import { formatDate, formatPatientAge } from '../lib/format';
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ScheduleAppointmentModal from './ScheduleAppointmentModal';
+import { ReferralsStep } from '../features/patient_referrals/components/ReferralsStep';
 import { prescriptionsApi, type Prescription } from '../features/prescriptions/api/prescriptionsApi';
 import type { Appointment } from '../types/appointment';
 
@@ -117,6 +119,7 @@ export type PatientModalStep =
   | 'history'
   | 'plan'
   | 'prescription'
+  | 'referrals'
   | 'appointment'
   // Backward compatibility aliases
   | 'current'
@@ -138,7 +141,8 @@ export const ALL_DRAWER_STEPS: Array<{
     { key: 'current', stepNum: 3, label: '3. Current Examination', shortLabel: 'Current Examination', icon: <HeartPulse size={13} /> },
     { key: 'plan', stepNum: 4, label: '4. Plan of Management', shortLabel: 'Care Plan', icon: <Stethoscope size={13} /> },
     { key: 'prescription', stepNum: 5, label: '5. Prescription', shortLabel: 'Prescription', icon: <Pill size={13} /> },
-    { key: 'appointment', stepNum: 6, label: '6. Appointments', shortLabel: 'Appointments', icon: <Calendar size={13} /> },
+    { key: 'referrals', stepNum: 6, label: '6. Referrals', shortLabel: 'Referrals', icon: <Send size={13} /> },
+    { key: 'appointment', stepNum: 7, label: '7. Appointments', shortLabel: 'Appointments', icon: <Calendar size={13} /> },
   ];
 
 export interface PatientModalProps {
@@ -550,6 +554,7 @@ export default function PatientModal({
   const [rxLoading, setRxLoading] = useState(false);
   const [patientAppointments, setPatientAppointments] = useState<Appointment[]>([]);
   const [apptLoading, setApptLoading] = useState(false);
+  const [activeReferralCount, setActiveReferralCount] = useState(0);
 
   // Load existing plan of management & latest medical history if available
   useEffect(() => {
@@ -577,6 +582,7 @@ export default function PatientModal({
               investigationsOrdered: tests,
               treatmentStrategy: cmi.treatment_strategy || '',
               careGoals: cmi.care_goals || undefined,
+              intentToTreatment: cmi.intent_to_treatment ?? undefined,
             });
           } else {
             setManagementPlan(null);
@@ -665,11 +671,11 @@ export default function PatientModal({
           current_diagnosis: plan.provisionalDiagnosis,
           differential_diagnosis: plan.differentialDiagnosis || null,
           clinical_observations: plan.clinicalObservations || null,
-          performance_score: plan.performanceScore ?? null,
-          performance_description: plan.performanceDescription || null,
+          // The performance status is asked in Current Examination and saved from there.
           investigations_ordered: plan.investigationsOrdered,
           treatment_strategy: plan.treatmentStrategy,
           care_goals: plan.careGoals || null,
+          intent_to_treatment: plan.intentToTreatment ?? null,
         },
       };
       if (latest?.previous_medical_history) {
@@ -893,6 +899,8 @@ export default function PatientModal({
       if (!trimmed) return true;
       const formatErr = validatePhone(trimmed);
       if (formatErr) return false;
+      // The patient's own number, unchanged: the check leaves this patient out, so it is free.
+      if (trimmed === storedPhone && (activePatient || patient)) return true;
 
       try {
         const currentPat = activePatient || patient;
@@ -928,7 +936,7 @@ export default function PatientModal({
         return true;
       }
     },
-    [activePatient, patient, validatePhone],
+    [activePatient, patient, validatePhone, storedPhone],
   );
 
   useEffect(() => {
@@ -1618,6 +1626,7 @@ export default function PatientModal({
   const isPlanComplete = Boolean(managementPlan?.provisionalDiagnosis || managementPlan?.treatmentStrategy);
   const isPrescriptionComplete = Boolean(patientPrescriptions && patientPrescriptions.length > 0);
   const isAppointmentComplete = Boolean(patientAppointments && patientAppointments.length > 0);
+  const isReferralsComplete = activeReferralCount > 0;
 
   const SIDEBAR_SECTIONS = [
     {
@@ -1654,6 +1663,12 @@ export default function PatientModal({
       step: 'prescription' as const,
       title: 'Prescription',
       isComplete: isPrescriptionComplete,
+    },
+    {
+      id: 'tab-referrals',
+      step: 'referrals' as const,
+      title: 'Referrals',
+      isComplete: isReferralsComplete,
     },
     {
       id: 'tab-appointment',
@@ -3139,6 +3154,7 @@ export default function PatientModal({
             initialVitals={initialVitalsMemo}
             hideStepperHeader={isPage}
             hideFooter={isPage}
+            showPerformanceStatus
           />
         </div>
       ) : activeStep === 'plan' ? (
@@ -3153,6 +3169,7 @@ export default function PatientModal({
             onPrevious={() => setActiveStep('history')}
             saving={savingPlan}
             hideFooter={isPage}
+            hidePerformanceStatus
           />
         </div>
       ) : activeStep === 'prescription' ? (
@@ -3374,6 +3391,35 @@ export default function PatientModal({
 
               <button
                 type="button"
+                onClick={() => setActiveStep('referrals')}
+                className="patient-footer-btn patient-footer-btn-primary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <span>Continue to Referrals</span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+        </div>
+      ) : activeStep === 'referrals' ? (
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: isPage ? 'transparent' : '#f8fafc', padding: isPage ? 0 : '24px 28px', display: 'flex', flexDirection: 'column', gap: isPage ? 12 : 20 }}>
+          <ReferralsStep
+            patientId={activePatient?.id ?? patient?.id ?? null}
+            ensurePatientSaved={ensurePatientSaved}
+            onCountChange={setActiveReferralCount}
+          />
+          {!isPage && (
+            <div className="patient-step-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setActiveStep('prescription')}
+                className="patient-footer-btn patient-footer-btn-secondary"
+              >
+                <ChevronLeft size={15} />
+                <span>Previous: Prescription</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setActiveStep('appointment');
                   void handleOpenApptDrawer();
@@ -3575,11 +3621,11 @@ export default function PatientModal({
             <div className="patient-step-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <button
                 type="button"
-                onClick={() => setActiveStep('prescription')}
+                onClick={() => setActiveStep('referrals')}
                 className="patient-footer-btn patient-footer-btn-secondary"
               >
                 <ChevronLeft size={15} />
-                <span>Previous: Prescription</span>
+                <span>Previous: Referrals</span>
               </button>
 
               <button
@@ -3652,16 +3698,18 @@ export default function PatientModal({
           <div className="patient-page-step">
             <strong>
               {activeStep === 'personal'
-                ? 'Step 1 of 6'
+                ? 'Step 1 of 7'
                 : activeStep === 'history' || ['previous', 'family', 'reproductive', 'lifestyle', 'documents'].includes(activeStep)
-                  ? 'Step 2 of 6'
+                  ? 'Step 2 of 7'
                   : activeStep === 'current'
-                    ? 'Step 3 of 6'
+                    ? 'Step 3 of 7'
                     : activeStep === 'plan'
-                      ? 'Step 4 of 6'
+                      ? 'Step 4 of 7'
                       : activeStep === 'prescription'
-                        ? 'Step 5 of 6'
-                        : 'Step 6 of 6'}
+                        ? 'Step 5 of 7'
+                        : activeStep === 'referrals'
+                          ? 'Step 6 of 7'
+                          : 'Step 7 of 7'}
             </strong>
             <span>·</span>
             <span>
@@ -3684,7 +3732,9 @@ export default function PatientModal({
                       ? 'Plan of Management'
                       : activeStep === 'prescription'
                         ? 'Prescriptions'
-                        : 'Appointments'}
+                        : activeStep === 'referrals'
+                          ? 'Referrals'
+                          : 'Appointments'}
             </span>
             {activeStep === 'personal' && (
               <>
@@ -3931,14 +3981,32 @@ export default function PatientModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveStep('appointment');
-                    void handleOpenApptDrawer();
-                  }}
+                  onClick={() => setActiveStep('referrals')}
                   className="patient-footer-btn patient-footer-btn-neutral"
                 >
                   <span>Next</span>
                   <ChevronRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep('referrals')}
+                  className="patient-footer-btn patient-footer-btn-primary"
+                >
+                  <span>Save &amp; Next</span>
+                  <ChevronRight size={15} />
+                </button>
+              </>
+            )}
+
+            {activeStep === 'referrals' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep('prescription')}
+                  className="patient-footer-btn patient-footer-btn-secondary"
+                >
+                  <ChevronLeft size={15} />
+                  <span>Previous: Prescription</span>
                 </button>
                 <button
                   type="button"
@@ -3948,7 +4016,7 @@ export default function PatientModal({
                   }}
                   className="patient-footer-btn patient-footer-btn-primary"
                 >
-                  <span>Save &amp; Next</span>
+                  <span>Next: Appointments</span>
                   <ChevronRight size={15} />
                 </button>
               </>
@@ -3958,11 +4026,11 @@ export default function PatientModal({
               <>
                 <button
                   type="button"
-                  onClick={() => setActiveStep('prescription')}
+                  onClick={() => setActiveStep('referrals')}
                   className="patient-footer-btn patient-footer-btn-secondary"
                 >
                   <ChevronLeft size={15} />
-                  <span>Previous: Prescription</span>
+                  <span>Previous: Referrals</span>
                 </button>
                 <button
                   type="button"

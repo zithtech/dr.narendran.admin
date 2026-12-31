@@ -132,6 +132,40 @@ describe('Prescriptions page', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Patient 1');
   });
 
+  it('lays a prescription out in the section drawer and flags what is missing', async () => {
+    vi.mocked(api.get).mockImplementation(
+      withPaging(
+        (url: string) =>
+          Promise.resolve({ data: { data: url === '/prescriptions/1' ? list[0] : list } }),
+        PAGED,
+      ),
+    );
+    openPage();
+    fireEvent.click((await screen.findAllByText('Patient 1'))[0]!);
+    const drawer = await screen.findByRole('dialog', { name: 'Patient 1' });
+    expect(drawer).toHaveClass('sd-drawer');
+    const menu = within(drawer).getByRole('navigation', { name: 'Prescription sections' });
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Patient',
+      'Vitals0',
+      'Diagnosis',
+      'Medicines2',
+      'Lab tests0',
+      'Letterhead',
+    ]);
+    expect(within(drawer).getByText('Amlodipine')).toBeInTheDocument();
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('1 item needs attention');
+    expect(bar).toHaveTextContent('No vitals recorded');
+    expect(within(drawer).getByTitle('Prescription PDF Preview')).toBeInTheDocument();
+    for (const name of ['Edit prescription', 'Download PDF', 'Print']) {
+      expect(within(drawer).getByRole('button', { name })).toBeInTheDocument();
+    }
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit prescription' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Patient 1' })).toBeNull());
+  });
+
   it('keeps one View per row in the table', async () => {
     openPage();
     await screen.findByText('Patient 1');

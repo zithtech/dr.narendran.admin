@@ -49,9 +49,10 @@ describe('Chat shortcut in the top bar', () => {
     let counts = [2, 3];
     vi.mocked(api.get).mockImplementation((url: string) =>
       Promise.resolve({
+        // The badge asks the count alone (GET chat/unread-count), not the conversations.
         data:
-          url === 'chat/conversations'
-            ? { data: counts.map((unread_count) => ({ unread_count })) }
+          url === 'chat/unread-count'
+            ? { success: true, data: { count: counts.reduce((sum, n) => sum + n, 0) } }
             : {},
       }),
     );

@@ -4,6 +4,8 @@ import type {
   MedicalRecordsFilterParams,
   MedicalRecordsListResponse,
   PatientDossier,
+  RecordListChange,
+  RecordListParams,
   UpdateMedicalRecordPayload,
   UploadMedicalRecordPayload,
 } from '../types/medicalRecords';
@@ -16,14 +18,21 @@ export const medicalRecordsApi = {
     return res.data;
   },
 
+  /** Every figure of the page (see recordStats), for this month and the last as plain days. */
+  async getCounts(days: Record<string, string>): Promise<Record<string, number>> {
+    const res = await api.get<Record<string, number>>('medical-records/counts', { params: days });
+    return res.data;
+  },
+
   async getPatientDossier(patientId: string): Promise<PatientDossier> {
     const res = await api.get(`medical-records/patients/${patientId}/dossier`);
     return res.data;
   },
 
   async uploadMedicalRecord(
-    payload: UploadMedicalRecordPayload
-  ): Promise<MedicalRecord> {
+    payload: UploadMedicalRecordPayload,
+    listParams?: RecordListParams,
+  ): Promise<MedicalRecord & RecordListChange> {
     const formData = new FormData();
     formData.append('file', payload.file);
     formData.append('patientId', payload.patientId);
@@ -49,20 +58,32 @@ export const medicalRecordsApi = {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      ...(listParams ? { params: listParams } : {}),
     });
     return res.data;
   },
 
   async updateMedicalRecord(
     id: string,
-    updates: UpdateMedicalRecordPayload
-  ): Promise<MedicalRecord> {
-    const res = await api.patch(`medical-records/${id}`, updates);
+    updates: UpdateMedicalRecordPayload,
+    listParams?: RecordListParams,
+  ): Promise<MedicalRecord & RecordListChange> {
+    const res = await api.patch(
+      `medical-records/${id}`,
+      updates,
+      listParams ? { params: listParams } : undefined,
+    );
     return res.data;
   },
 
-  async deleteMedicalRecord(id: string): Promise<{ success: boolean; message: string }> {
-    const res = await api.delete(`medical-records/${id}`);
+  async deleteMedicalRecord(
+    id: string,
+    listParams?: RecordListParams,
+  ): Promise<{ success: boolean; message: string } & RecordListChange> {
+    const res = await api.delete(
+      `medical-records/${id}`,
+      listParams ? { params: listParams } : undefined,
+    );
     return res.data;
   },
 

@@ -11,7 +11,7 @@ import { StatusDot } from '../components/ui/primitives';
 import { activeStatus } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { usePagedResource } from '../hooks/usePagedResource';
+import { deleteWithView, saveWithView, usePagedResource } from '../hooks/usePagedResource';
 import { filled, formatExportDate, formatRupees, tenure, timeAgo } from '../lib/format';
 import api from '../utils/api';
 import { labServiceStats, serviceCategory, servicePrice } from './operationsStats';
@@ -190,7 +190,12 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         rowOpensView
-        onDelete={(s) => api.delete(`lab-services/${s.id}`)}
+        // The answer brings the page as it is after the delete: no second request.
+        onDelete={(s) =>
+          deleteWithView(resource, (view) =>
+            api.delete(`lab-services/${s.id}`, view ? { params: view } : undefined),
+          )
+        }
         nameOf={(s) => s.name}
         minTableWidth={760}
         enableDesktopCardView
@@ -234,10 +239,17 @@ export default function LabServices({ inClientPortal = false }: { inClientPortal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         service={editingService}
+        // An edit answers with its row and the list's figures: shown in place, no reload.
+        saveUpdate={(id, body) =>
+          saveWithView(resource, id, (view) =>
+            api.put<LabService>(`lab-services/${id}`, body, view ? { params: view } : undefined),
+          )
+        }
         onSave={() => {
           setIsModalOpen(false);
           void message.success(editingService ? 'Service updated' : 'Service created');
-          void resource.refresh();
+          // A new service has to be placed in the list's order: load the page.
+          if (!editingService) void resource.refresh();
         }}
       />
     </>

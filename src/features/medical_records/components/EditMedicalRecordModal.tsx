@@ -11,7 +11,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { Alert } from '../../../components/ui/primitives';
 import { getErrorMessage } from '../../../utils/errors';
 import { medicalRecordsApi } from '../services/medicalRecordsApi';
-import type { MedicalRecord } from '../types/medicalRecords';
+import type { MedicalRecord, RecordListChange, RecordListParams } from '../types/medicalRecords';
 
 interface EditMedicalRecordModalProps {
   /** Kept for the callers: every form drawer is teal. */
@@ -19,7 +19,9 @@ interface EditMedicalRecordModalProps {
   record: MedicalRecord | null;
   open: boolean;
   onClose: () => void;
-  onSuccess: (updated: MedicalRecord) => void;
+  onSuccess: (updated: MedicalRecord & RecordListChange) => void;
+  /** Sent with the save, so its answer brings the list's page and figures. */
+  listParams?: RecordListParams | undefined;
 }
 
 /** Mounted afresh each time it opens, so the fields always start from the record. */
@@ -28,6 +30,7 @@ export const EditMedicalRecordModal: React.FC<EditMedicalRecordModalProps> = ({
   open,
   onClose,
   onSuccess,
+  listParams,
 }) =>
   open && record ? (
     <EditMedicalRecordDrawer
@@ -35,6 +38,7 @@ export const EditMedicalRecordModal: React.FC<EditMedicalRecordModalProps> = ({
       record={record}
       onClose={onClose}
       onSuccess={onSuccess}
+      listParams={listParams}
     />
   ) : null;
 
@@ -42,10 +46,12 @@ function EditMedicalRecordDrawer({
   record,
   onClose,
   onSuccess,
+  listParams,
 }: {
   record: MedicalRecord;
   onClose: () => void;
-  onSuccess: (updated: MedicalRecord) => void;
+  onSuccess: (updated: MedicalRecord & RecordListChange) => void;
+  listParams?: RecordListParams | undefined;
 }) {
   const { message } = App.useApp();
   const uid = useId();
@@ -75,11 +81,11 @@ function EditMedicalRecordDrawer({
     try {
       setSaving(true);
       setError(null);
-      const updated = await medicalRecordsApi.updateMedicalRecord(record.id, {
-        testName: testName.trim(),
-        reportDate,
-        notes: notes.trim(),
-      });
+      const updated = await medicalRecordsApi.updateMedicalRecord(
+        record.id,
+        { testName: testName.trim(), reportDate, notes: notes.trim() },
+        listParams,
+      );
       void message.success('Medical record updated successfully');
       onSuccess(updated);
       onClose();

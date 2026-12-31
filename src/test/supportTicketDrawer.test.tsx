@@ -63,7 +63,7 @@ describe('Support ticket drawer', () => {
     const box = screen.getByRole('textbox', { name: 'Reply to patient' });
     fireEvent.change(box, { target: { value: ' Done ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
-    await waitFor(() => expect(mocked.replyToTicket).toHaveBeenCalledWith('t1', 'Done', undefined));
+    await waitFor(() => expect(mocked.replyToTicket).toHaveBeenCalledWith('t1', 'Done', undefined, undefined));
     await waitFor(() => expect(box).toHaveValue(''));
     expect(mocked.addInternalNote).not.toHaveBeenCalled();
     expect(onTicketUpdated).toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe('Support ticket drawer', () => {
     expect(note).toHaveValue('');
     fireEvent.change(note, { target: { value: 'Call back' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
-    await waitFor(() => expect(mocked.addInternalNote).toHaveBeenCalledWith('t1', 'Call back'));
+    await waitFor(() => expect(mocked.addInternalNote).toHaveBeenCalledWith('t1', 'Call back', undefined));
     expect(mocked.replyToTicket).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('radio', { name: 'Reply to patient' }));
     expect(screen.getByRole('textbox')).toHaveValue('draft');
@@ -93,10 +93,11 @@ describe('Support ticket drawer', () => {
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Moved' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Resolve ticket' }));
     await waitFor(() =>
-      expect(mocked.updateTicket).toHaveBeenCalledWith('t1', {
-        status: 'RESOLVED',
-        resolutionNotes: 'Moved',
-      }),
+      expect(mocked.updateTicket).toHaveBeenCalledWith(
+        't1',
+        { status: 'RESOLVED', resolutionNotes: 'Moved' },
+        undefined,
+      ),
     );
   });
 
@@ -106,6 +107,50 @@ describe('Support ticket drawer', () => {
     expect(screen.getByRole('button', { name: 'Close ticket' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reopen ticket' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mark resolved' })).not.toBeInTheDocument();
+  });
+
+  it('lays the ticket out in the section drawer and flags what needs doing', async () => {
+    mocked.getTicketDetails.mockResolvedValue({
+      ticket: ticket({ user_phone: null }),
+      messages: [
+        {
+          id: 'm1',
+          ticket_id: 't1',
+          sender_id: 'u1',
+          sender_type: 'PATIENT',
+          sender_name: 'Asha',
+          message: 'Can I come on Friday?',
+          message_type: 'MESSAGE',
+          created_at: '2026-12-14T10:05:00Z',
+        },
+      ],
+      auditLogs: [],
+    });
+    await open();
+    const drawer = screen.getByRole('dialog', { name: 'Asha' });
+    expect(drawer).toHaveClass('sd-drawer');
+    const menu = within(drawer).getByRole('navigation', { name: 'Patient ticket sections' });
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Reach out',
+      'AI summary',
+      'Conversation1',
+      'Record',
+    ]);
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('3 items need attention');
+    expect(bar).toHaveTextContent('The patient is waiting for a reply');
+    expect(bar).toHaveTextContent('No agent assigned');
+    expect(bar).toHaveTextContent('No phone or email for the patient');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Write a reply' }));
+    expect(within(menu).getByRole('button', { name: /Conversation/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    const actions = ['Write a reply', 'Mark resolved'];
+    for (const name of actions) {
+      expect(within(drawer).getAllByRole('button', { name }).length).toBeGreaterThan(0);
+    }
   });
 
   it('shows a failed load with a retry', async () => {

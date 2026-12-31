@@ -1,7 +1,7 @@
 import './shifts.css';
 
 import { CalendarDays, Clock, History, Users } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Alert } from '../../components/ui/primitives';
 import { usePermission } from '../../context/PermissionContext';
@@ -78,7 +78,14 @@ export default function ShiftManagementPage() {
     void loadPeople();
   }, [loadMeta, loadPeople]);
 
+  // The full shift list is only for the Assign drawer: after a shift changes it loads again
+  // when the drawer next opens, not with every change.
+  const shiftsStale = useRef(false);
   const openAssign = (p: AssignPreset | null) => {
+    if (shiftsStale.current) {
+      shiftsStale.current = false;
+      void rawShifts.refresh();
+    }
     setPreset(p);
     setAssignOpen(true);
   };
@@ -134,9 +141,10 @@ export default function ShiftManagementPage() {
         <ShiftsTab
           {...shared}
           reloadKey={reloadKey}
-          onChanged={() => {
-            void rawShifts.refresh();
-            void loadMeta();
+          onChanged={(shiftMeta) => {
+            shiftsStale.current = true;
+            if (shiftMeta) setMeta(shiftMeta);
+            else void loadMeta();
           }}
           meta={meta}
         />

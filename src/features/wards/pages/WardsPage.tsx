@@ -16,6 +16,7 @@ import { AdmissionLocationBar, inBranch, useAdmissionLocation } from '../admissi
 import { WardDrawer } from '../components/WardDrawers';
 import WardModal from '../components/WardModal';
 import { CardActions, OccupancyCell, RowAction } from '../components/WardUi';
+import { deleteShown, showSaved } from '../savedRows';
 import type { Ward } from '../types';
 import { wardStats } from '../wardStats';
 
@@ -182,7 +183,7 @@ export default function WardsPage() {
         createLabel="Add Ward"
         onCreate={() => setEditing({ ward: null })}
         onEdit={(ward) => setEditing({ ward })}
-        onDelete={(w) => api.delete(`wards/${w.id}`)}
+        onDelete={(w) => deleteShown(resource, w.id, () => api.delete(`wards/${w.id}`))}
         nameOf={(w) => w.ward_name}
         deleteWarning="A ward with rooms cannot be deleted. Move or delete its rooms, or mark it Inactive."
         view="own"
@@ -253,11 +254,14 @@ export default function WardsPage() {
       {editing && (
         <WardModal
           ward={editing.ward}
+          // The page lists every ward of the Admission branch: the form checks codes against it.
+          {...(location && resource.syncedAt !== null ? { branchWards: resource.items } : {})}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
             void message.success(editing.ward ? 'Ward updated' : 'Ward created');
             setEditing(null);
-            void resource.refresh();
+            // The answer is the list's row: no reload.
+            showSaved(resource, saved, location);
           }}
         />
       )}

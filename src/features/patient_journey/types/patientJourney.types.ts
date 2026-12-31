@@ -15,6 +15,7 @@ export interface PlanOfManagementData {
   performanceDescription?: string | undefined;
   treatmentStrategy: string;
   careGoals?: string | undefined;
+  intentToTreatment?: string | undefined;
   recommendedFollowUpDays?: number | undefined;
   dietaryAdvice?: string | undefined;
   notes?: string | undefined;

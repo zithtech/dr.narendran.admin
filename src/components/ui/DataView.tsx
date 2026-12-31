@@ -23,6 +23,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { usePermission } from '../../context/PermissionContext';
+import type { ListUpdated } from '../../hooks/usePagedResource';
 import { usePageRefresh } from '../../hooks/usePageRefresh';
 import { usePinnedOffsets } from '../../hooks/usePinnedOffsets';
 import type { Resource } from '../../hooks/useResource';
@@ -841,7 +842,13 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
       }
       setPendingDelete(null);
       setSelected(new Set());
-      await refresh();
+      // One delete whose answer already showed the page as it is now (deleteWithView) needs
+      // no reload; several sent at once each answered before the others were done.
+      const shownByAnswer =
+        targets.length === 1 &&
+        results[0]?.status === 'fulfilled' &&
+        (results[0].value as Partial<ListUpdated> | null | undefined)?.listUpdated === true;
+      if (!shownByAnswer) await refresh();
     } finally {
       deleteInFlight.current = false;
     }
@@ -1549,7 +1556,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
 
       <div
         className={cx(
-          'flex min-w-0 flex-col overflow-hidden',
+          'ui-dv-panel flex min-w-0 flex-col overflow-hidden',
           // The workspace layout sits flat on the page: no card around the list.
           !isWorkspace && 'rounded-lg border border-slate-200/90 bg-white shadow-2xs',
           CARD_SCROLL.panel,
@@ -2248,7 +2255,7 @@ export function DataView<T extends { id: string }>(props: DataViewProps<T>) {
         )}
 
         {/* ── Footer / Pagination ── */}
-        <div className="shrink-0">
+        <div className="ui-dv-foot shrink-0">
           <CommonPagination
             total={matchCount}
             startIdx={matchCount === 0 ? 0 : startIdx + 1}

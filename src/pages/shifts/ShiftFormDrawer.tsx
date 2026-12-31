@@ -126,12 +126,15 @@ export default function ShiftFormDrawer({
   meta,
   onClose,
   onSaved,
+  save,
 }: {
   open: boolean;
   shift: Shift | null;
   meta: ShiftMeta | null;
   onClose: () => void;
   onSaved: () => void;
+  /** Sends the shift (id null: a new one) in place of a plain PUT or POST, e.g. with the table's view. */
+  save?: ((id: string | null, body: Record<string, unknown>) => Promise<void>) | undefined;
 }) {
   const { message } = App.useApp();
   const [form, setForm] = useState<FormState>(EMPTY);
@@ -201,7 +204,8 @@ export default function ShiftFormDrawer({
       branchId: form.branchId || null,
     };
     try {
-      if (shift) await api.put(`shifts/${shift.id}`, body);
+      if (save) await save(shift?.id ?? null, body);
+      else if (shift) await api.put(`shifts/${shift.id}`, body);
       else await api.post('shifts', body);
       void message.success(shift ? 'Shift updated' : 'Shift created');
       onSaved();

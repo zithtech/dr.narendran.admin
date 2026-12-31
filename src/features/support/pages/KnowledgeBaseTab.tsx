@@ -4,20 +4,19 @@ import { type ReactNode, useMemo, useState } from 'react';
 
 import { DataView, type Facet } from '../../../components/ui/DataView';
 import { ConfirmDialog } from '../../../components/ui/Modal';
-import { ProfileSection } from '../../../components/ui/ProfileDrawer';
 import { QuickSelect } from '../../../components/ui/QuickSelect';
 import { StatStrip } from '../../../components/ui/StatStrip';
 import { usePermission } from '../../../context/PermissionContext';
 import { usePagedResource } from '../../../hooks/usePagedResource';
 import { getErrorMessage } from '../../../utils/errors';
 import { adminSupportApi } from '../api/adminSupportApi';
+import { ArticleDrawer } from '../components/ArticleDrawer';
 import { ArticleFormDrawer } from '../components/ArticleFormDrawer';
 import {
   ARTICLE_COLUMN_GROUPS,
   ArticleActions,
   ArticleCard,
   articleColumns,
-  articleProfile,
 } from '../components/ArticleListParts';
 import { ARTICLE_STATUS_LABELS, labelOf, type SupportAudience } from '../lib/supportLabels';
 import { articleStats, type ArticleView } from '../lib/supportStats';
@@ -107,6 +106,9 @@ export function KnowledgeBaseTab({
   /** What the form drawer is open for: an article, or null for a new one. */
   const [editing, setEditing] = useState<{ article: SupportKnowledgeArticle | null } | null>(null);
 
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((a) => a.id === viewingId) ?? null) : null;
+
   // Delete Confirmation
   const [deleteConfirmArticle, setDeleteConfirmArticle] = useState<SupportKnowledgeArticle | null>(
     null,
@@ -153,6 +155,7 @@ export function KnowledgeBaseTab({
       await adminSupportApi.deleteArticle(id);
       void message.success('Article removed successfully');
       setEditing(null);
+      setViewingId(null);
       await resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to delete article'));
@@ -177,7 +180,7 @@ export function KnowledgeBaseTab({
     value: view,
     onChange: setView,
   };
-  const activeId = editing?.article?.id ?? null;
+  const activeId = viewingId ?? editing?.article?.id ?? null;
 
   return (
     <>
@@ -220,17 +223,8 @@ export function KnowledgeBaseTab({
         canCreate={isCreatable}
         canUpdate={isUpdatable}
         canDelete={isDeletable}
-        view="drawer"
         nameOf={(a) => a.title}
-        viewProfile={articleProfile}
-        viewExtra={(a) => (
-          <ProfileSection title="Article text">
-            <p className="m-0 text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-slate-800">
-              {a.content}
-            </p>
-          </ProfileSection>
-        )}
-        rowOpensView
+        onRowClick={(a) => setViewingId(a.id)}
         {...(isUpdatable && { onEdit: openEditor })}
         activeId={activeId}
         rowActions={(a) => <ArticleActions article={a} actions={actions} />}
@@ -249,6 +243,24 @@ export function KnowledgeBaseTab({
         emptyTitle="No articles yet"
         emptyHint="Articles and FAQs written here are also used by the AI assistant."
       />
+
+      {viewing && (
+        <ArticleDrawer
+          article={viewing}
+          category={formatCategory(viewing.category)}
+          onClose={() => setViewingId(null)}
+          // The form opens in place of the details.
+          onEdit={
+            isUpdatable
+              ? () => {
+                  setViewingId(null);
+                  openEditor(viewing);
+                }
+              : undefined
+          }
+          onDelete={isDeletable ? () => setDeleteConfirmArticle(viewing) : undefined}
+        />
+      )}
 
       {editing && (
         <ArticleFormDrawer

@@ -209,6 +209,33 @@ describe('Patient Create/Edit Modal - Residential Address fields', () => {
     });
   });
 
+  // BUG-0287: the patient's own number, unchanged, is not checked again before the save.
+  it('saves an edit without asking whether its unchanged phone number is free', async () => {
+    vi.mocked(api).mockResolvedValue({ data: { success: true } });
+    const handleSave = vi.fn();
+    renderWithProviders(
+      <PatientModal isOpen={true} onClose={vi.fn()} patient={mockPatient} onSave={handleSave} />,
+    );
+    fireEvent.change(screen.getByLabelText('City / Town'), { target: { value: 'Madurai' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+    await waitFor(() => expect(handleSave).toHaveBeenCalledTimes(1));
+    expect(api.get).not.toHaveBeenCalledWith('patients/check-phone', expect.anything());
+  });
+
+  it('checks a changed phone number before the save', async () => {
+    vi.mocked(api).mockResolvedValue({ data: { success: true } });
+    const handleSave = vi.fn();
+    renderWithProviders(
+      <PatientModal isOpen={true} onClose={vi.fn()} patient={mockPatient} onSave={handleSave} />,
+    );
+    fireEvent.change(screen.getByDisplayValue('9123456780'), { target: { value: '9123456781' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+    await waitFor(() => expect(handleSave).toHaveBeenCalledTimes(1));
+    expect(api.get).toHaveBeenCalledWith('patients/check-phone', {
+      params: { phone: '9123456781', excludePatientId: 'pat-001' },
+    });
+  });
+
   it('renders Age field in Basic Information and auto-calculates age by default when Date of Birth is selected', async () => {
     renderWithProviders(
       <PatientModal isOpen={true} onClose={vi.fn()} patient={null} onSave={vi.fn()} />,

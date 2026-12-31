@@ -1,6 +1,8 @@
 import { Spin } from 'antd';
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
+
+import { fetchPagedRow } from '../../../hooks/usePagedResource';
 import { DoctorLocationCardsView } from '../components/DoctorLocationCardsView';
 import { DoctorLocationsTable } from '../components/DoctorLocationsTable';
 import { locationsApi } from '../services/locationsApi';
@@ -8,6 +10,9 @@ import type { DoctorSummaryWithLocations } from '../types/locations';
 
 export function LocationManagementPage() {
   const { doctorId } = useParams<{ doctorId?: string }>();
+  // The doctor's row, when the doctors table opened this page.
+  const passed = (useLocation().state as { doctor?: DoctorSummaryWithLocations } | null)?.doctor;
+  const passedDoctor = passed && passed.id === doctorId ? passed : null;
   const [role, setRole] = useState<string>('');
   const [currentDoctorProfile, setCurrentDoctorProfile] = useState<DoctorSummaryWithLocations | null>(null);
   const [selectedDoctorProfile, setSelectedDoctorProfile] = useState<DoctorSummaryWithLocations | null>(null);
@@ -24,11 +29,13 @@ export function LocationManagementPage() {
           // Doctor login: fetch current doctor profile
           const profile = await locationsApi.getCurrentDoctorProfile();
           setCurrentDoctorProfile(profile);
+        } else if (passedDoctor) {
+          setSelectedDoctorProfile(passedDoctor);
         } else if (doctorId) {
-          // Admin login looking at a specific doctor's locations
-          const doctors = await locationsApi.getDoctors();
-          const target = doctors.find((d) => d.id === doctorId);
-          setSelectedDoctorProfile(target || null);
+          // Admin login looking at a specific doctor's locations: that doctor alone.
+          setSelectedDoctorProfile(
+            await fetchPagedRow<DoctorSummaryWithLocations>('doctors', doctorId),
+          );
         }
       } catch {
         // Handled silently
@@ -38,7 +45,7 @@ export function LocationManagementPage() {
     };
 
     void init();
-  }, [doctorId]);
+  }, [doctorId, passedDoctor]);
 
   if (loading) {
     return (

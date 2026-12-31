@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MedicineDrawer from '../components/MedicineDrawer';
@@ -305,6 +305,56 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Edit Medicine' }));
       expect(onEdit).toHaveBeenCalledTimes(1);
     });
+
+    it('shows the header, actions, section menu and what needs attention', () => {
+      const onAddVariant = vi.fn();
+      const onClose = vi.fn();
+      renderWithProviders(
+        <MedicineDrawer
+          medicine={{
+            ...mockMedicine,
+            barcode: null,
+            variants: [{ ...mockVariant, available_quantity: 0 }],
+          }}
+          onClose={onClose}
+          onEdit={vi.fn()}
+          onAddVariant={onAddVariant}
+        />,
+      );
+
+      const drawer = within(screen.getByRole('dialog', { name: 'Augmentin 625 Duo' }));
+      expect(drawer.getByText('Medicine')).toBeInTheDocument();
+      expect(
+        drawer.getByRole('button', { name: 'Copy medicine code AUG-625' }),
+      ).toBeInTheDocument();
+      expect(drawer.getByText('1 variant')).toBeInTheDocument();
+
+      // One menu entry per card, with the number of variants.
+      const menu = within(drawer.getByRole('navigation', { name: 'Medicine sections' }));
+      expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'Overview',
+        'Variants1',
+        'Pricing',
+        'Prescribing',
+        'Record',
+      ]);
+      expect(menu.getByRole('button', { name: 'Overview' })).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      fireEvent.click(menu.getByRole('button', { name: /Pricing/ }));
+      expect(menu.getByRole('button', { name: /Pricing/ })).toHaveAttribute('aria-current', 'true');
+
+      const attention = within(drawer.getByRole('region', { name: 'Needs attention' }));
+      expect(attention.getByText('2 items need attention')).toBeInTheDocument();
+      expect(attention.getByText('1 variant out of stock')).toBeInTheDocument();
+      expect(attention.getByText('Barcode not added')).toBeInTheDocument();
+
+      fireEvent.click(drawer.getByRole('button', { name: 'Add variant' }));
+      expect(onAddVariant).toHaveBeenCalledTimes(1);
+      fireEvent.click(drawer.getByRole('button', { name: 'Close' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('MedicineInventoryDrawer (Medicine Inventory View Details Drawer)', () => {
@@ -352,7 +402,7 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
       );
 
       expect(screen.getAllByText('Augmentin 625 Duo').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('Medicine inventory details')).toBeInTheDocument();
+      expect(screen.getByText('Medicine inventory')).toBeInTheDocument();
       for (const title of ['Stock', 'Pricing', 'Recent stock movement', 'Codes & changes']) {
         expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
       }
@@ -388,6 +438,41 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
       const editBtn = screen.getByRole('button', { name: /Edit Variant/i });
       fireEvent.click(editBtn);
       expect(handleEdit).toHaveBeenCalledWith(mockVariant);
+    });
+    it('shows the stock in the header, a section menu and what needs attention', async () => {
+      vi.mocked(api.get).mockResolvedValue({ data: { items: [], total: 0 } });
+      const onStockIn = vi.fn();
+      renderWithProviders(
+        <MedicineInventoryDrawer
+          variant={{ ...mockVariant, available_quantity: 8, barcode: null }}
+          onClose={vi.fn()}
+          onStockIn={onStockIn}
+          onEdit={vi.fn()}
+        />,
+      );
+
+      const drawer = within(screen.getByRole('dialog', { name: 'Augmentin 625 Duo' }));
+      // In the header and in the Record card.
+      expect(drawer.getAllByRole('button', { name: 'Copy SKU VAR-AUG-625' })).toHaveLength(2);
+      expect(drawer.getByText('8 units', { selector: '.sd-fact' })).toBeInTheDocument();
+
+      const menu = within(drawer.getByRole('navigation', { name: 'Medicine inventory sections' }));
+      await waitFor(() =>
+        expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+          'Overview',
+          'Medicine',
+          'Pricing',
+          'Stock movement0',
+          'Record',
+        ]),
+      );
+
+      const attention = within(drawer.getByRole('region', { name: 'Needs attention' }));
+      expect(attention.getByText('2 items need attention')).toBeInTheDocument();
+      expect(attention.getByText('Low stock: 8 of 20 units left')).toBeInTheDocument();
+      expect(attention.getByText('Barcode not added')).toBeInTheDocument();
+      fireEvent.click(attention.getByRole('button', { name: 'Add stock' }));
+      expect(onStockIn).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -463,7 +548,7 @@ describe('Medicine Drawer (Pharmacy & Inventory UI Enhancements)', () => {
 
       // MedicineInventoryDrawer should be open
       await waitFor(() => {
-        expect(screen.getByText('Medicine inventory details')).toBeInTheDocument();
+        expect(screen.getByText('Medicine inventory')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Stock' })).toBeInTheDocument();
       });
     });

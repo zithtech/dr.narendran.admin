@@ -20,7 +20,8 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { headerButtonClass, PageHeader } from '../../components/ui/PageHeader';
-import { Badge } from '../../components/ui/primitives';
+import { Badge, cx } from '../../components/ui/primitives';
+import { useMainScrolled } from '../../hooks/useMainScrolled';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 
@@ -58,6 +59,7 @@ function PasswordSection({
 
 export default function LabChangePasswordPage() {
   const navigate = useNavigate();
+  const [pageRef, scrolled] = useMainScrolled<HTMLDivElement>();
   const { message } = App.useApp();
 
   const userJson = localStorage.getItem('labClientUser');
@@ -192,8 +194,10 @@ export default function LabChangePasswordPage() {
   );
 
   return (
-    <div className="ui-page ui-theme-teal w-full space-y-3 pb-12">
+    <div ref={pageRef} className="ui-page ui-theme-teal w-full space-y-3 pb-12">
+      {/* Stays at the top while the page scrolls, like the other portal pages' headers. */}
       <PageHeader
+        className={cx('ui-page-head-sticky', scrolled && 'is-scrolled')}
         icon={KeyRound}
         title="Change Password"
         subtitle={

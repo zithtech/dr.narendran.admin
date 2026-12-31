@@ -1,5 +1,16 @@
 import { App } from 'antd';
-import { AlertCircle, Download, ExternalLink, Loader2, Trash2, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  Briefcase,
+  Download,
+  ExternalLink,
+  FileText,
+  History,
+  LayoutGrid,
+  Loader2,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import React, { useState } from 'react';
 
 import { usePermission } from '../context/PermissionContext';
@@ -17,17 +28,10 @@ import { getErrorMessage } from '../utils/errors';
 import { getUploadSizeError } from '../utils/uploadLimits';
 import { CopyableCode } from './ui/CopyableCode';
 import { Modal } from './ui/Modal';
-import { StatusDot } from './ui/primitives';
-import {
-  activeStatus,
-  addressRow,
-  emailRow,
-  phoneRow,
-  ProfileDrawer,
-  type ProfileRowData,
-  ProfileSection,
-} from './ui/ProfileDrawer';
+import { cx, StatusDot } from './ui/primitives';
+import { addressRow, emailRow, phoneRow, type ProfileRowData } from './ui/ProfileDrawer';
 import { SearchableSelect, type SearchableSelectOption } from './ui/SearchableSelect';
+import { type AttentionItem, SectionDrawer } from './ui/SectionDrawer';
 
 const DRAWER_DOC_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: 'ID_PROOF', label: 'ID Proof', badge: 'ID' },
@@ -44,6 +48,8 @@ interface StaffDrawerProps {
   onClose: () => void;
   onEdit: (staff: StaffMember) => void;
   onStatusChange: (staff: StaffMember, newStatus: StaffStatus) => void;
+  /** Sends the status change (in place of a plain PATCH), e.g. with the table's view. */
+  saveStatus?: ((staff: StaffMember, status: StaffStatus) => Promise<unknown>) | undefined;
   onRefresh: () => void;
   onDelete?: (staff: StaffMember) => void;
 }
@@ -81,6 +87,7 @@ export default function StaffDrawer({
   onClose,
   onEdit,
   onStatusChange,
+  saveStatus,
   onRefresh,
   onDelete,
 }: StaffDrawerProps) {
@@ -227,7 +234,8 @@ export default function StaffDrawer({
     const nextStatus: StaffStatus = isActive ? 'INACTIVE' : 'ACTIVE';
     setIsUpdatingStatus(true);
     try {
-      await api.patch(`staff/${staff.id}/status`, { status: nextStatus });
+      if (saveStatus) await saveStatus(staff, nextStatus);
+      else await api.patch(`staff/${staff.id}/status`, { status: nextStatus });
       message?.success?.(`Staff profile ${nextStatus === 'ACTIVE' ? 'activated' : 'deactivated'}.`);
       onStatusChange(staff, nextStatus);
     } catch (err: unknown) {
@@ -303,275 +311,315 @@ export default function StaffDrawer({
     ),
   });
 
+  const uploadForm = isUpdatable && (
+    <form onSubmit={handleUploadDocument} className="flex flex-col gap-3">
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gap: 10,
+        }}
+      >
+        <div>
+          <label
+            htmlFor="staff-drawer-doc-title"
+            style={{
+              fontSize: 11.5,
+              fontWeight: 600,
+              color: '#475569',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 4,
+            }}
+          >
+            <span>Document Title</span>
+            <span style={{ fontSize: 10, fontWeight: 400, color: '#94a3b8' }}>
+              Letters & numbers
+            </span>
+          </label>
+          <input
+            id="staff-drawer-doc-title"
+            type="text"
+            className="ui-input"
+            placeholder="e.g. Nursing Council License"
+            value={docName}
+            onKeyDown={(e) => {
+              if (
+                e.key === 'Backspace' ||
+                e.key === 'Tab' ||
+                e.key === 'Enter' ||
+                e.key === 'Delete' ||
+                e.key === 'Escape' ||
+                e.key.startsWith('Arrow') ||
+                e.ctrlKey ||
+                e.metaKey
+              ) {
+                return;
+              }
+              if (!/^[a-zA-Z0-9\s._()&/ -]$/.test(e.key)) {
+                e.preventDefault();
+              }
+            }}
+            onChange={(e) => {
+              const cleaned = e.target.value.replace(/[^a-zA-Z0-9\s._()&/ -]/g, '');
+              setDocName(cleaned);
+              if (docNameError) {
+                setDocNameError(validateDocumentTitle(cleaned) ?? null);
+              }
+            }}
+            onBlur={() => {
+              if (docName.trim()) {
+                setDocNameError(validateDocumentTitle(docName) ?? null);
+              }
+            }}
+            style={{
+              height: 34,
+              fontSize: 12.5,
+              borderColor: docNameError ? '#ef4444' : undefined,
+              boxShadow: docNameError ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
+            }}
+          />
+          {docNameError && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                marginTop: 4,
+                color: '#dc2626',
+                fontSize: 11.5,
+              }}
+            >
+              <AlertCircle size={12} style={{ flexShrink: 0 }} />
+              <span>{docNameError}</span>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label
+            htmlFor="staff-drawer-doc-type"
+            style={{
+              fontSize: 11.5,
+              fontWeight: 600,
+              color: '#475569',
+              display: 'block',
+              marginBottom: 4,
+            }}
+          >
+            Category
+          </label>
+          <SearchableSelect
+            id="staff-drawer-doc-type"
+            name="docType"
+            aria-label="Category"
+            options={DRAWER_DOC_TYPE_OPTIONS}
+            value={docType}
+            onChange={(val) => setDocType(val)}
+            searchable={false}
+            size="sm"
+            placeholder="Select category..."
+          />
+        </div>
+      </div>
+
+      <div>
+        <label
+          htmlFor="staff-drawer-file-input"
+          style={{
+            fontSize: 11.5,
+            fontWeight: 600,
+            color: '#475569',
+            display: 'block',
+            marginBottom: 4,
+          }}
+        >
+          File (PDF, PNG, JPG, DOCX)
+        </label>
+        <input
+          id="staff-drawer-file-input"
+          type="file"
+          className="ui-input"
+          onChange={(e) => {
+            const file = e.target.files?.[0] || null;
+            const sizeError = file ? getUploadSizeError(file) : null;
+            if (sizeError) {
+              message.error(sizeError);
+              e.target.value = '';
+              setDocFile(null);
+              return;
+            }
+            setDocFile(file);
+            if (file && !docName) {
+              setDocName(file.name.replace(/\.[^/.]+$/, ''));
+            }
+          }}
+          accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+          style={{ height: 34, fontSize: 12, padding: '4px 8px' }}
+        />
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <button
+          type="submit"
+          className="ui-btn ui-btn-primary"
+          disabled={isUploading || !docFile}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 12.5,
+            height: 34,
+            padding: '0 14px',
+            background: 'var(--color-blue-600)',
+            borderColor: 'var(--color-blue-700)',
+            color: '#ffffff',
+            boxShadow: '0 1px 3px rgba(15, 118, 110, 0.24)',
+          }}
+        >
+          {isUploading ? <Loader2 size={13.5} className="is-spinning" /> : <Upload size={13.5} />}
+          <span>Upload Document</span>
+        </button>
+      </div>
+    </form>
+  );
+
+  const attention: AttentionItem[] = [];
+  if (!staff.phone?.trim()) {
+    attention.push({
+      label: 'Phone not added',
+      action: isUpdatable ? { label: 'Add phone', onClick: () => onEdit(staff) } : undefined,
+    });
+  }
+  if (!staff.email?.trim()) {
+    attention.push({
+      label: 'Email not added',
+      action: isUpdatable ? { label: 'Add email', onClick: () => onEdit(staff) } : undefined,
+    });
+  }
+  if (!staff.hospitalName) {
+    attention.push({
+      label: 'No hospital set',
+      action: isUpdatable ? { label: 'Set hospital', onClick: () => onEdit(staff) } : undefined,
+    });
+  }
+  if (documents.length === 0) {
+    attention.push({
+      label: 'No documents uploaded',
+      action: isUpdatable ? { label: 'Upload', section: 'documents' } : undefined,
+    });
+  }
+
   return (
     <>
-      <ProfileDrawer
-        open
+      <SectionDrawer
         onClose={onClose}
-        label="Staff member details"
-        profile={{
-          name: staff.name,
-          sub: staff.staffCode,
-          status: activeStatus(isActive),
+        label="Staff member"
+        name={staff.name}
+        status={{ label: isActive ? 'Active' : 'Inactive', active: isActive }}
+        facts={[
+          staff.staffCode && <CopyableCode code={staff.staffCode} label="staff code" />,
+          [staff.hospitalName, staff.branchName].filter(Boolean).join(' · '),
+          staff.joiningDate && `Joined ${formatDate(staff.joiningDate)}`,
+        ].filter(Boolean)}
+        summary={{
+          title: staff.name,
+          lines: [
+            [staff.staffCode, isActive ? 'Active' : 'Inactive'].filter(Boolean).join(' · '),
+            [staff.role, staff.branchName ?? staff.hospitalName].filter(Boolean).join(' · '),
+          ].filter(Boolean),
         }}
-        footer={
+        attention={attention}
+        actions={
           <>
-            {onDelete && isDeletable && (
-              <button
-                type="button"
-                className="ui-btn ui-btn-danger"
-                onClick={() => onDelete(staff)}
-              >
-                Delete
+            {isUpdatable && (
+              <button type="button" className="sd-btn is-primary" onClick={() => onEdit(staff)}>
+                Edit Staff
               </button>
             )}
             {isUpdatable && (
               <button
                 type="button"
-                className="ui-btn ui-btn-neutral"
+                className={cx('sd-btn', isActive && 'is-danger')}
                 onClick={() => void handleToggleStatus()}
                 disabled={isUpdatingStatus}
               >
                 {isActive ? 'Deactivate' : 'Activate'}
               </button>
             )}
-            <button type="button" className="ui-btn ui-btn-neutral" onClick={onClose}>
-              Close
-            </button>
-            {isUpdatable && (
-              <button type="button" className="ui-btn ui-btn-primary" onClick={() => onEdit(staff)}>
-                Edit Staff
+            {onDelete && isDeletable && (
+              <button type="button" className="sd-btn is-danger" onClick={() => onDelete(staff)}>
+                Delete
               </button>
             )}
           </>
         }
-      >
-        <ProfileSection
-          title="Reach out"
-          rows={[phoneRow(staff.phone), emailRow(staff.email), addressRow(staff)]}
-        />
-        <ProfileSection
-          title="Work details"
-          rows={[
-            { label: 'Staff role', value: staff.role },
-            ...(todayShift
-              ? [{ label: "Today's shift", mark: 'Sh', value: <ResolutionChip r={todayShift} /> }]
-              : []),
-            {
-              label: 'Hospital & branch',
-              value: staff.hospitalName,
-              empty: 'No hospital',
-              sub: staff.branchName ?? 'No specific branch',
-            },
-            { label: 'Work days', value: formatWorkDays(days) },
-            { label: 'Joined on', value: staff.joiningDate && formatDate(staff.joiningDate) },
-            ...(staff.notes
-              ? [
-                  {
-                    label: 'Internal notes',
-                    value: <span className="profile-row-note">{staff.notes}</span>,
-                  },
-                ]
-              : []),
-          ]}
-        />
-        <ProfileSection title={`Documents (${documents.length})`} rows={documents.map(documentRow)}>
-          {documents.length === 0 && (
-            <p className="m-0 text-sm text-slate-500">No documents uploaded yet.</p>
-          )}
-        </ProfileSection>
-        {isUpdatable && (
-          <ProfileSection title="Upload a document">
-            <form onSubmit={handleUploadDocument} className="flex flex-col gap-3">
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                  gap: 10,
-                }}
-              >
-                <div>
-                  <label
-                    htmlFor="staff-drawer-doc-title"
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      color: '#475569',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      marginBottom: 4,
-                    }}
+        sections={[
+          {
+            id: 'overview',
+            nav: 'Overview',
+            title: 'Reach out',
+            icon: LayoutGrid,
+            rows: [phoneRow(staff.phone), emailRow(staff.email), addressRow(staff)],
+          },
+          {
+            id: 'work',
+            nav: 'Work',
+            title: 'Work details',
+            icon: Briefcase,
+            rows: [
+              { label: 'Staff role', value: staff.role },
+              ...(todayShift
+                ? [{ label: "Today's shift", value: <ResolutionChip r={todayShift} /> }]
+                : []),
+              {
+                label: 'Hospital & branch',
+                value: staff.hospitalName,
+                empty: 'No hospital',
+                sub: staff.branchName ?? 'No specific branch',
+              },
+              { label: 'Work days', value: formatWorkDays(days) },
+              { label: 'Joined on', value: staff.joiningDate && formatDate(staff.joiningDate) },
+              ...(staff.notes ? [{ label: 'Internal notes', value: staff.notes }] : []),
+            ],
+          },
+          {
+            id: 'documents',
+            nav: 'Documents',
+            title: `Documents (${documents.length})`,
+            icon: FileText,
+            count: documents.length,
+            rows: documents.map(documentRow),
+            children: (
+              <>
+                {documents.length === 0 && <p className="m-0 mb-3">No documents uploaded yet.</p>}
+                {uploadForm && (
+                  <div
+                    className={documents.length > 0 ? 'border-t border-slate-100 pt-3' : undefined}
                   >
-                    <span>Document Title</span>
-                    <span style={{ fontSize: 10, fontWeight: 400, color: '#94a3b8' }}>
-                      Letters & numbers
-                    </span>
-                  </label>
-                  <input
-                    id="staff-drawer-doc-title"
-                    type="text"
-                    className="ui-input"
-                    placeholder="e.g. Nursing Council License"
-                    value={docName}
-                    onKeyDown={(e) => {
-                      if (
-                        e.key === 'Backspace' ||
-                        e.key === 'Tab' ||
-                        e.key === 'Enter' ||
-                        e.key === 'Delete' ||
-                        e.key === 'Escape' ||
-                        e.key.startsWith('Arrow') ||
-                        e.ctrlKey ||
-                        e.metaKey
-                      ) {
-                        return;
-                      }
-                      if (!/^[a-zA-Z0-9\s._()&/ -]$/.test(e.key)) {
-                        e.preventDefault();
-                      }
-                    }}
-                    onChange={(e) => {
-                      const cleaned = e.target.value.replace(/[^a-zA-Z0-9\s._()&/ -]/g, '');
-                      setDocName(cleaned);
-                      if (docNameError) {
-                        setDocNameError(validateDocumentTitle(cleaned) ?? null);
-                      }
-                    }}
-                    onBlur={() => {
-                      if (docName.trim()) {
-                        setDocNameError(validateDocumentTitle(docName) ?? null);
-                      }
-                    }}
-                    style={{
-                      height: 34,
-                      fontSize: 12.5,
-                      borderColor: docNameError ? '#ef4444' : undefined,
-                      boxShadow: docNameError ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                    }}
-                  />
-                  {docNameError && (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        marginTop: 4,
-                        color: '#dc2626',
-                        fontSize: 11.5,
-                      }}
-                    >
-                      <AlertCircle size={12} style={{ flexShrink: 0 }} />
-                      <span>{docNameError}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="staff-drawer-doc-type"
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      color: '#475569',
-                      display: 'block',
-                      marginBottom: 4,
-                    }}
-                  >
-                    Category
-                  </label>
-                  <SearchableSelect
-                    id="staff-drawer-doc-type"
-                    name="docType"
-                    aria-label="Category"
-                    options={DRAWER_DOC_TYPE_OPTIONS}
-                    value={docType}
-                    onChange={(val) => setDocType(val)}
-                    searchable={false}
-                    size="sm"
-                    placeholder="Select category..."
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="staff-drawer-file-input"
-                  style={{
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    color: '#475569',
-                    display: 'block',
-                    marginBottom: 4,
-                  }}
-                >
-                  File (PDF, PNG, JPG, DOCX)
-                </label>
-                <input
-                  id="staff-drawer-file-input"
-                  type="file"
-                  className="ui-input"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] || null;
-                    const sizeError = file ? getUploadSizeError(file) : null;
-                    if (sizeError) {
-                      message.error(sizeError);
-                      e.target.value = '';
-                      setDocFile(null);
-                      return;
-                    }
-                    setDocFile(file);
-                    if (file && !docName) {
-                      setDocName(file.name.replace(/\.[^/.]+$/, ''));
-                    }
-                  }}
-                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                  style={{ height: 34, fontSize: 12, padding: '4px 8px' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <button
-                  type="submit"
-                  className="ui-btn ui-btn-primary"
-                  disabled={isUploading || !docFile}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12.5,
-                    height: 34,
-                    padding: '0 14px',
-                    background: 'var(--color-blue-600)',
-                    borderColor: 'var(--color-blue-700)',
-                    color: '#ffffff',
-                    boxShadow: '0 1px 3px rgba(15, 118, 110, 0.24)',
-                  }}
-                >
-                  {isUploading ? (
-                    <Loader2 size={13.5} className="is-spinning" />
-                  ) : (
-                    <Upload size={13.5} />
-                  )}
-                  <span>Upload Document</span>
-                </button>
-              </div>
-            </form>
-          </ProfileSection>
-        )}
-        <ProfileSection
-          title="Status & changes"
-          rows={[
-            { label: 'Status', value: <StatusDot active={isActive} /> },
-            { label: 'Added on', value: formatDate(staff.createdAt) },
-            {
-              label: 'Staff ID',
-              mark: 'Id',
-              value: <CopyableCode code={staff.id} label="staff ID" />,
-            },
-          ]}
-        />
-      </ProfileDrawer>
+                    <h4 className="m-0 mb-2 text-[12.5px] font-semibold text-slate-700">
+                      Upload a document
+                    </h4>
+                    {uploadForm}
+                  </div>
+                )}
+              </>
+            ),
+          },
+          {
+            id: 'record',
+            nav: 'Record',
+            title: 'Status & changes',
+            icon: History,
+            rows: [
+              { label: 'Status', value: <StatusDot active={isActive} /> },
+              { label: 'Added on', value: formatDate(staff.createdAt) },
+              { label: 'Staff ID', value: <CopyableCode code={staff.id} label="staff ID" /> },
+            ],
+          },
+        ]}
+      />
 
       <style>{`
         .delete-doc-modal {

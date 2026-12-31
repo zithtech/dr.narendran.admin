@@ -134,6 +134,8 @@ interface LinkedMedicalModalProps {
   onClose: () => void;
   medical: LinkedMedical | null;
   onSave: () => void;
+  /** Saves an edit instead of a plain PUT, e.g. so the list shows it without reloading. */
+  saveUpdate?: ((id: string, body: Record<string, unknown>) => Promise<unknown>) | undefined;
 }
 
 export default function LinkedMedicalModal({
@@ -141,6 +143,7 @@ export default function LinkedMedicalModal({
   onClose,
   medical,
   onSave,
+  saveUpdate,
 }: LinkedMedicalModalProps) {
   const [name, setName] = useState('');
   const [addressLine1, setAddressLine1] = useState('');
@@ -342,24 +345,22 @@ export default function LinkedMedicalModal({
       const url = medical ? `linked-medicals/${medical.id}` : `linked-medicals`;
       const method = medical ? 'PUT' : 'POST';
 
-      await api({
-        method,
-        url,
-        data: {
-          name: name.trim(),
-          address_line_1: addressLine1.trim() || null,
-          address_line_2: addressLine2.trim() || null,
-          city: city.trim() || null,
-          state: state.trim() || null,
-          pincode: pincode.trim() || null,
-          phone: phone.trim() || null,
-          email: email.trim() || null,
-          map_link: mapLink.trim() || null,
-          start_time: startTime || null,
-          end_time: endTime || null,
-          status,
-        },
-      });
+      const payload = {
+        name: name.trim(),
+        address_line_1: addressLine1.trim() || null,
+        address_line_2: addressLine2.trim() || null,
+        city: city.trim() || null,
+        state: state.trim() || null,
+        pincode: pincode.trim() || null,
+        phone: phone.trim() || null,
+        email: email.trim() || null,
+        map_link: mapLink.trim() || null,
+        start_time: startTime || null,
+        end_time: endTime || null,
+        status,
+      };
+      if (medical && saveUpdate) await saveUpdate(medical.id, payload);
+      else await api({ method, url, data: payload });
 
       onSave();
       onClose();

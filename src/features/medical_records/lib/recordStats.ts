@@ -23,7 +23,29 @@ const countRecords = (params: MedicalRecordsFilterParams) => async (): Promise<n
 /** The API takes report dates as plain days. */
 const day = (date: Date) => formatExportDate(date.toISOString());
 
-export function loadRecordCounts(now: Date): Promise<RecordCounts> {
+/** This month and the last as plain days, for the month figures. */
+export function countDays(now: Date): Record<'monthFrom' | 'monthTo' | 'lastFrom' | 'lastTo', string> {
+  const [year, month] = [now.getFullYear(), now.getMonth()];
+  return {
+    monthFrom: day(new Date(year, month, 1)),
+    monthTo: day(new Date(year, month + 1, 0)),
+    lastFrom: day(new Date(year, month - 1, 1)),
+    lastTo: day(new Date(year, month, 0)),
+  };
+}
+
+/** Every figure in one request; an older backend without it is asked one figure at a time. */
+export async function loadRecordCounts(now: Date): Promise<RecordCounts> {
+  try {
+    const counts = (await medicalRecordsApi.getCounts(countDays(now))) as RecordCounts;
+    if (typeof counts?.total === 'number') return counts;
+  } catch {
+    // Counted one by one below.
+  }
+  return loadCountsOneByOne(now);
+}
+
+function loadCountsOneByOne(now: Date): Promise<RecordCounts> {
   const [year, month] = [now.getFullYear(), now.getMonth()];
   return loadCounts({
     total: countRecords({}),

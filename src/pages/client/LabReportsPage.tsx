@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Clock,
   ExternalLink,
+  Eye,
   Files,
   FileText,
   FlaskConical,
@@ -23,16 +24,22 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
 
-import { TwoLineCell } from '../../components/RecordCard';
+import { RecordAction, RecordCard, TwoLineCell } from '../../components/RecordCard';
 import type { ColumnGroup } from '../../components/ui/ColumnsPanel';
 import { CopyableCode } from '../../components/ui/CopyableCode';
-import { type Column, DataView, type DataViewTab, type Facet } from '../../components/ui/DataView';
+import {
+  type Column,
+  DataView,
+  type DataViewTab,
+  type Facet,
+  type RowGrouping,
+} from '../../components/ui/DataView';
 import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Avatar, Badge, cx } from '../../components/ui/primitives';
 import { phoneRow, ProfileDrawer, ProfileSection } from '../../components/ui/ProfileDrawer';
 import { type StatItem, StatStrip } from '../../components/ui/StatStrip';
-import { formatDate, monthKey, monthLabel, titleCase } from '../../lib/format';
+import { filled, formatDate, monthKey, monthLabel, titleCase } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { isProtectedFileUrl, openFile } from '../../utils/fileUrl';
@@ -105,7 +112,7 @@ interface StoredLabRef {
   id?: string;
 }
 
-type StatusTab = 'all' | 'pending' | 'uploaded';
+type StatusTab = 'all' | 'pending' | 'uploaded' | 'files' | 'this-month' | 'by-doctor';
 
 const MAX_RECENT_PATIENTS = 10;
 const DEFAULT_DOCTOR = 'Dr. Narendran';
@@ -195,6 +202,10 @@ function showDate(value: string): string {
 
 const isDone = (t: RequiredTest) =>
   t.status === 'Uploaded' || Boolean(t.reports && t.reports.length > 0);
+const hasFiles = (t: RequiredTest) => (t.reports?.length ?? 0) > 0;
+/** A report file of the test was added in the month of `monthKey` (YYYY-MM). */
+const uploadedIn = (t: RequiredTest, monthKey: string) =>
+  (t.reports ?? []).some((r) => r.createdAt?.startsWith(monthKey));
 const firstReport = (t: RequiredTest) => (t.reports && t.reports.length > 0 ? t.reports[0] : null);
 const doctorOf = (t: RequiredTest) => t.doctorName ?? DEFAULT_DOCTOR;
 
@@ -556,6 +567,8 @@ export default function LabReportsPage() {
   const hasPatient = Boolean(selectedPatient);
   const doctorCount = new Set(requiredTests.map(doctorOf)).size;
   const monthKey = new Date().toISOString().slice(0, 7);
+  const testsWithFiles = requiredTests.filter(hasFiles).length;
+  const testsThisMonth = requiredTests.filter((t) => uploadedIn(t, monthKey)).length;
   const filesThisMonth = requiredTests.reduce(
     (n, t) => n + (t.reports ?? []).filter((r) => r.createdAt?.startsWith(monthKey)).length,
     0,
@@ -602,6 +615,8 @@ export default function LabReportsPage() {
         value: value(fileCount),
         note: hasPatient ? 'Files on record' : 'Select a patient',
         icon: Files,
+        onSelect: () => setStatusTab('files'),
+        selected: statusTab === 'files',
       },
       {
         id: 'this-month',
@@ -609,6 +624,8 @@ export default function LabReportsPage() {
         value: value(filesThisMonth),
         note: hasPatient ? 'Report files added' : 'Select a patient',
         icon: CalendarCheck,
+        onSelect: () => setStatusTab('this-month'),
+        selected: statusTab === 'this-month',
       },
       {
         id: 'doctors',
@@ -616,6 +633,8 @@ export default function LabReportsPage() {
         value: value(doctorCount),
         note: hasPatient ? 'Ordered these tests' : 'Select a patient',
         icon: Stethoscope,
+        onSelect: () => setStatusTab('by-doctor'),
+        selected: statusTab === 'by-doctor',
       },
     ];
   }, [
@@ -633,7 +652,40 @@ export default function LabReportsPage() {
     { id: 'all', label: 'All Tests', count: requiredTests.length },
     { id: 'pending', label: 'Pending Upload', count: pendingCount },
     { id: 'uploaded', label: 'Report Uploaded', count: uploadedCount },
+    { id: 'files', label: 'With Report Files', count: testsWithFiles },
+    { id: 'this-month', label: 'Uploaded This Month', count: testsThisMonth },
+    { id: 'by-doctor', label: 'By Doctor', count: doctorCount },
   ];
+
+  // Grouped under each prescribing doctor; rows arrive in doctor order for the groups.
+  const byDoctor = statusTab === 'by-doctor';
+  const listedTests = useMemo(
+    () =>
+      byDoctor
+        ? [...requiredTests].sort((a, b) => doctorOf(a).localeCompare(doctorOf(b)))
+        : requiredTests,
+    [byDoctor, requiredTests],
+  );
+  const doctorGrouping = useMemo<RowGrouping<RequiredTest>>(
+    () => ({
+      idOf: doctorOf,
+      labelOf: (name) => name,
+      collapsible: true,
+      heading: (name) => {
+        const count = requiredTests.filter((t) => doctorOf(t) === name).length;
+        return (
+          <span className="flex min-w-0 items-center gap-2 text-xs">
+            <Stethoscope size={13} className="shrink-0 text-teal-600" aria-hidden="true" />
+            <span className="truncate font-semibold text-slate-900">{name}</span>
+            <span className="shrink-0 text-slate-500">
+              {count} {count === 1 ? 'test' : 'tests'}
+            </span>
+          </span>
+        );
+      },
+    }),
+    [requiredTests],
+  );
 
   // ── Table ──
   const columns: Column<RequiredTest>[] = [
@@ -1079,7 +1131,7 @@ export default function LabReportsPage() {
         noun="prescribed test"
         nounPlural="prescribed tests"
         resource={{
-          items: requiredTests,
+          items: listedTests,
           loading: loadingData,
           error: '',
           syncedAt,
@@ -1095,9 +1147,14 @@ export default function LabReportsPage() {
         {...(selectedPatient ? { tabs } : {})}
         activeTab={statusTab}
         onTabChange={(id) => setStatusTab(id as StatusTab)}
-        tabFilter={(t, tab) =>
-          tab === 'pending' ? !isDone(t) : tab === 'uploaded' ? isDone(t) : true
-        }
+        tabFilter={(t, tab) => {
+          if (tab === 'pending') return !isDone(t);
+          if (tab === 'uploaded') return isDone(t);
+          if (tab === 'files') return hasFiles(t);
+          if (tab === 'this-month') return uploadedIn(t, monthKey);
+          return true;
+        }}
+        {...(byDoctor ? { grouping: doctorGrouping } : {})}
         searchPlaceholder="Search test, doctor, instructions…"
         searchFields={(t) => [
           t.testName,
@@ -1116,6 +1173,44 @@ export default function LabReportsPage() {
         activeId={viewingTest?.id ?? null}
         rowActions={uploadButton}
         minTableWidth={900}
+        enableDesktopCardView
+        desktopViewModePlacement="header"
+        renderMobileCard={(t, h) => {
+          const report = firstReport(t);
+          return (
+            <RecordCard
+              key={t.id}
+              testId={`lab-report-card-${t.id}`}
+              icon={FlaskConical}
+              name={t.testName}
+              sub={doctorOf(t)}
+              badge={<StatusBadge test={t} />}
+              details={[
+                {
+                  label: 'Prescribed',
+                  value: t.prescriptionDate ? showDate(t.prescriptionDate) : 'Not dated',
+                },
+                { label: 'Instructions', value: filled(t.instructions) ?? 'None' },
+                { label: 'Report file', value: report?.fileName ?? 'Not yet uploaded' },
+              ]}
+              footer={
+                report
+                  ? `${t.reports?.length ?? 1} report file${(t.reports?.length ?? 1) === 1 ? '' : 's'}`
+                  : 'Awaiting the report'
+              }
+              actions={
+                <>
+                  {h.onView && (
+                    <RecordAction icon={Eye} label={`View ${t.testName}`} onClick={h.onView} />
+                  )}
+                  {uploadButton(t)}
+                </>
+              }
+              isActive={viewingTest?.id === t.id}
+              onOpen={h.onView}
+            />
+          );
+        }}
         scope={selectedPatient?.id ?? ''}
         emptyTitle={
           selectedPatient

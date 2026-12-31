@@ -13,6 +13,7 @@ import { timeAgo } from '../../lib/format';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import type { AssignPreset } from './AssignShiftDrawer';
+import { AssignmentDrawer } from './ShiftDrawers';
 import { historyStats } from './shiftStats';
 import {
   type AssignmentRecord,
@@ -86,6 +87,8 @@ export default function HistoryTab({
   const [ending, setEnding] = useState<AssignmentRecord | null>(null);
   const [endDate, setEndDate] = useState('');
   const [busy, setBusy] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((a) => a.id === viewingId) ?? null) : null;
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -195,37 +198,44 @@ export default function HistoryTab({
     [],
   );
 
+  const canSetEnd = (a: AssignmentRecord) =>
+    canEdit &&
+    a.status === 'ACTIVE' &&
+    !a.specific_date &&
+    a.assignment_type !== 'DAILY' &&
+    a.assignment_type !== 'EXCEPTION';
+  const canCancelIt = (a: AssignmentRecord) => canCancel && a.status === 'ACTIVE';
+  const openEnd = (a: AssignmentRecord) => {
+    setEnding(a);
+    setEndDate(a.effective_to ?? '');
+  };
+  const openCancel = (a: AssignmentRecord) => {
+    setCancelling(a);
+    setReason('');
+  };
+
   /** Set end date and cancel: in the row's actions and on its card. */
   const manageActions = (a: AssignmentRecord) =>
     (canEdit || canCancel) && a.status === 'ACTIVE' ? (
       <div className="inline-flex items-center gap-1">
-        {canEdit &&
-          !a.specific_date &&
-          a.assignment_type !== 'DAILY' &&
-          a.assignment_type !== 'EXCEPTION' && (
-            <button
-              type="button"
-              className={`${iconBtn} hover:bg-blue-50 hover:text-blue-600`}
-              title="Set end date"
-              aria-label={`Set end date for ${a.user_name}`}
-              onClick={() => {
-                setEnding(a);
-                setEndDate(a.effective_to ?? '');
-              }}
-            >
-              <CalendarClock size={14} />
-            </button>
-          )}
+        {canSetEnd(a) && (
+          <button
+            type="button"
+            className={`${iconBtn} hover:bg-blue-50 hover:text-blue-600`}
+            title="Set end date"
+            aria-label={`Set end date for ${a.user_name}`}
+            onClick={() => openEnd(a)}
+          >
+            <CalendarClock size={14} />
+          </button>
+        )}
         {canCancel && (
           <button
             type="button"
             className={`${iconBtn} hover:bg-rose-50 hover:text-rose-600`}
             title="Cancel assignment"
             aria-label={`Cancel assignment for ${a.user_name}`}
-            onClick={() => {
-              setCancelling(a);
-              setReason('');
-            }}
+            onClick={() => openCancel(a)}
           >
             <Ban size={14} />
           </button>
@@ -264,15 +274,8 @@ export default function HistoryTab({
         facets={FACETS}
         dateOf={(a) => a.created_at}
         columns={columns}
-        rowOpensView
-        viewProfile={(a) => ({
-          name: a.user_name,
-          sub: a.user_role,
-          status: {
-            label: a.status === 'ACTIVE' ? 'Active' : 'Cancelled',
-            active: a.status === 'ACTIVE',
-          },
-        })}
+        onRowClick={(a) => setViewingId(a.id)}
+        activeId={viewingId}
         minTableWidth={900}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -336,6 +339,15 @@ export default function HistoryTab({
         }
         rowActions={manageActions}
       />
+
+      {viewing && (
+        <AssignmentDrawer
+          assignment={viewing}
+          onClose={() => setViewingId(null)}
+          onSetEnd={canSetEnd(viewing) ? () => openEnd(viewing) : undefined}
+          onCancel={canCancelIt(viewing) ? () => openCancel(viewing) : undefined}
+        />
+      )}
 
       <Modal
         open={!!cancelling}

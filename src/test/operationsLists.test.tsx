@@ -220,6 +220,106 @@ describe('Operations list pages', () => {
     expect(container.querySelector('.ui-page--workspace')).not.toBeNull();
   });
 
+  it('Medicine Packages: the section drawer lists the medicines and deletes the package', async () => {
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+    renderWithProviders(<MedicinePackages />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Demo Package' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Demo Package' });
+    expect(drawer).toHaveClass('sd-drawer');
+    const menu = within(drawer).getByRole('navigation', { name: 'Medicine package sections' });
+    expect(
+      within(menu)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Overview', 'Medicines1', 'Pricing', 'Record']);
+    expect(within(drawer).getByText('Demo Medicine')).toBeInTheDocument();
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('1 item needs attention');
+    expect(bar).toHaveTextContent('No description');
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Delete' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete medicine package?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: /delete/i }));
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith('medicines/packages/abcd1234-0000'),
+    );
+    expect(await screen.findByText('Medicine package deleted')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Demo Package' })).toBeNull());
+  });
+
+  it('Orders: the section drawer shows the order and what needs attention', async () => {
+    const details = {
+      id: 'o1',
+      order_number: 'ORD-1',
+      status: 'packed',
+      payment_status: 'pending',
+      cancellation_reason: null,
+      created_at,
+      updated_at: created_at,
+      pricing: {
+        subtotal: 410,
+        medicine_cost: 410,
+        discounts: 0,
+        delivery_charge: 40,
+        total_amount: 450,
+      },
+      patient: { id: 'p1', name: 'Demo Patient', phone: '', email: '' },
+      prescription: null,
+      delivery: {
+        delivery_method: null,
+        delivery_address: {
+          full_address: '12 Demo Street',
+          lat: null,
+          lng: null,
+          city: null,
+          pincode: null,
+          state: null,
+        },
+      },
+      medicines: [
+        {
+          id: 1,
+          medicine_id: 'm1',
+          name: 'Demo Medicine',
+          strength: '500mg',
+          quantity: 2,
+          unit_price: 205,
+          total_price: 410,
+          dosage_instruction: '',
+          duration: '',
+        },
+      ],
+      payment: null,
+      status_timeline: [],
+    };
+    vi.mocked(api.get).mockImplementation(
+      withPaging(
+        (url: string) =>
+          Promise.resolve({
+            data: url === 'orders/o1' ? { data: details } : (RESPONSES[url] ?? []),
+          }),
+        STATS,
+      ),
+    );
+    renderWithProviders(<OrdersPage />);
+    fireEvent.click(await screen.findByText('ORD-1'));
+    const drawer = await screen.findByRole('dialog', { name: 'ORD-1' });
+    expect(drawer).toHaveClass('sd-drawer');
+    const menu = within(drawer).getByRole('navigation', { name: 'Order sections' });
+    expect(
+      within(menu)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Overview', 'Patient', 'Delivery', 'Items1', 'Payment', 'History0']);
+    expect(within(drawer).getByText('Demo Medicine · 500mg')).toBeInTheDocument();
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('3 items need attention');
+    expect(bar).toHaveTextContent('Payment is pending');
+    expect(bar).toHaveTextContent('No delivery method set');
+    expect(bar).toHaveTextContent('No phone number for the patient');
+    expect(within(drawer).getByRole('button', { name: 'Update status' })).toBeInTheDocument();
+  });
+
   it('Lab Services: the View button of a card opens the view drawer', async () => {
     renderWithProviders(<LabServices />);
     const drawer = await openViewFromCard('lab-service-card-', 'Demo Test');
@@ -234,13 +334,19 @@ describe('Operations list pages', () => {
     // The slip stays on the card next to View.
     expect(card.getByRole('button', { name: /View slip for/ })).toBeInTheDocument();
     fireEvent.click(card.getByRole('button', { name: /^View (?!slip)/ }));
-    expect(await screen.findByRole('dialog')).toHaveClass('profile-drawer');
+    expect(await screen.findByRole('dialog', { name: 'Demo Medicine' })).toHaveClass('sd-drawer');
   });
 
   it.each([
-    ['Reduce Medicine', <ReduceMedicineManagement key="p" />, 'Demo Patient', 'dispense record'],
-    ['Lab Services', <LabServices key="p" />, 'T-1', 'service'],
-  ])('%s opens the details from the row and the name', async (_name, page, text, noun) => {
+    [
+      'Reduce Medicine',
+      <ReduceMedicineManagement key="p" />,
+      'Demo Patient',
+      /^dispense record$/i,
+      'sd-drawer',
+    ],
+    ['Lab Services', <LabServices key="p" />, 'T-1', /service details/i, 'profile-drawer'],
+  ])('%s opens the details from the row and the name', async (_name, page, text, label, look) => {
     renderWithProviders(page);
     const row = (await screen.findByText(text)).closest('tr');
     const cells = row?.querySelectorAll('td');
@@ -249,11 +355,35 @@ describe('Operations list pages', () => {
     for (const target of [cells[cells.length - 2]!, name]) {
       fireEvent.click(target);
       const drawer = await screen.findByRole('dialog');
-      expect(drawer).toHaveClass('profile-drawer');
-      expect(within(drawer).getAllByText(new RegExp(`${noun} details`, 'i'))[0]).toBeVisible();
+      expect(drawer).toHaveClass(look);
+      expect(within(drawer).getAllByText(label)[0]).toBeVisible();
       fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' })[0]!);
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     }
+  });
+
+  it('Reduce Medicine shows a dispense in the section drawer and opens its slip', async () => {
+    renderWithProviders(<ReduceMedicineManagement />);
+    const row = (await screen.findByText('Demo Patient')).closest('tr');
+    fireEvent.click(row!.querySelector('button.underline')!);
+    const drawer = within(await screen.findByRole('dialog', { name: 'Demo Medicine' }));
+    expect(drawer.getByText('Patient Dispense', { selector: '.sd-status' })).toBeInTheDocument();
+    expect(drawer.getByText('3 units', { selector: '.sd-fact' })).toBeInTheDocument();
+    const menu = within(drawer.getByRole('navigation', { name: 'Dispense record sections' }));
+    expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Recipient',
+      'Stock',
+      'Reference',
+      'Record',
+    ]);
+    expect(drawer.getByText('15 units')).toBeInTheDocument();
+    expect(drawer.getByText('12 units')).toBeInTheDocument();
+    expect(drawer.queryByRole('region', { name: 'Needs attention' })).toBeNull();
+
+    fireEvent.click(drawer.getByRole('button', { name: 'View slip' }));
+    expect(await screen.findByRole('dialog', { name: /Dispense Receipt Voucher/ })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Demo Medicine' })).toBeNull();
   });
 
   it('Reduce Medicine opens the slip of a dispense and prints it', async () => {

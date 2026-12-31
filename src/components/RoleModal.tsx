@@ -15,8 +15,9 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { loadRecent } from '../lib/recentLoads';
 import api from '../utils/api';
 import { getErrorMessage } from '../utils/errors';
 import { NAVIGATION_CATEGORIES, navPages } from './navigation/navigationConfig';
@@ -186,6 +187,11 @@ interface RoleModalProps {
   role: Role | null;
   /** Called once the role is saved, with its name as the server stored it. */
   onSave: (savedName: string) => void;
+  /**
+   * Sends an edit (in place of a plain PUT), e.g. with the table's view so it need not
+   * reload. `name` is the role's name before the edit.
+   */
+  saveUpdate?: ((name: string, body: Record<string, unknown>) => Promise<{ data: unknown }>) | undefined;
 }
 
 const TOP_NAV_DATA = (() => {
@@ -251,7 +257,7 @@ const deniedPermission = (slug: string): NormalizedPermission => ({
 const hiddenPermissionsOf = (permissions: Record<string, NormalizedPermission>) =>
   Object.fromEntries(Object.entries(permissions).filter(([slug]) => isHiddenModule(slug)));
 
-export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalProps) {
+export default function RoleModal({ isOpen, onClose, role, onSave, saveUpdate }: RoleModalProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [permissions, setPermissions] = useState<Record<string, NormalizedPermission>>({});
@@ -310,6 +316,9 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   const [portalLoading, setPortalLoading] = useState(false);
   const [portalSaving, setPortalSaving] = useState(false);
 
+  /** The Default Packages as the server has them, per portal: a save sends one only if changed. */
+  const savedPortals = useRef<Partial<Record<PortalTabKey, string>>>({});
+
   /** Loads the Default Packages from a GET or PUT `rbac/portal-modules` response. */
   const applyPortalPayload = (body: unknown) => {
     // Responses come either wrapped as { data: {...} } or bare.
@@ -321,6 +330,11 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
       return Array.isArray(rows) ? (rows as PortalConfigRow[]) : [];
     };
     setPortalConfigs({ PATIENT: list('PATIENT'), DOCTOR: list('DOCTOR'), ADMIN: list('ADMIN') });
+    savedPortals.current = {
+      PATIENT: JSON.stringify(list('PATIENT')),
+      DOCTOR: JSON.stringify(list('DOCTOR')),
+      ADMIN: JSON.stringify(list('ADMIN')),
+    };
     const configurable = payload.configurable;
     if (configurable && typeof configurable === 'object') {
       setPortalConfigurable((prev) => ({
@@ -345,7 +359,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
     void (async () => {
       try {
         setPortalLoading(true);
-        const res = await api.get('rbac/portal-modules');
+        // Shared for a minute (and dropped after any save), so reopening the drawer reuses it.
+        const res = await loadRecent('role-form:portal-modules', () => api.get('rbac/portal-modules'));
         applyPortalPayload(res.data);
       } catch {
         // Non-blocking
@@ -358,7 +373,7 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
   useEffect(() => {
     void (async () => {
       try {
-        const res = await api.get('rbac/modules');
+        const res = await loadRecent('role-form:modules', () => api.get('rbac/modules'));
         const data = Array.isArray(res.data)
           ? res.data
           : Array.isArray((res.data as any)?.data)
@@ -712,21 +727,25 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         if (!payloadMap.has(slug)) payloadMap.set(slug, normalizeModulePermission(p, slug));
       });
 
-      const saveRes = await api({
-        method,
-        url,
-        data: {
-          name: name.trim(),
-          description: description.trim(),
-          permissions: Array.from(payloadMap.values()),
-        },
-      });
+      const body = {
+        name: name.trim(),
+        description: description.trim(),
+        permissions: Array.from(payloadMap.values()),
+      };
+      const saveRes =
+        role && saveUpdate
+          ? await saveUpdate(role.name, body)
+          : await api({ method, url, data: body });
 
       const savedBody = saveRes?.data as { name?: string; data?: { name?: string } } | undefined;
       const savedName = savedBody?.data?.name ?? savedBody?.name ?? name.trim();
       if (!role) setSavedRoleName(savedName);
 
-      if (role && portalConfigs[portalTab]?.length > 0) {
+      // The Default Package only when it was changed here: saving the same one again
+      // changes nothing and announces a permission change to every open session.
+      const portalChanged =
+        JSON.stringify(portalConfigs[portalTab] ?? []) !== savedPortals.current[portalTab];
+      if (role && portalConfigs[portalTab]?.length > 0 && portalChanged) {
         try {
           await api.put(`rbac/portal-modules/${portalTab}`, {
             modules: portalConfigs[portalTab],
@@ -734,7 +753,6 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         } catch (portalErr: unknown) {
           // Partial failure: the role is saved but the Default Modules are not.
           // Keep the drawer open so the admin sees it and can retry with Save.
-          window.dispatchEvent(new Event('admin-auth-changed'));
           window.dispatchEvent(new Event('rbac-roles-changed'));
           setError(
             `Role saved, but the ${portalTab} Default Modules could not be saved: ${getErrorMessage(
@@ -746,7 +764,8 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
         }
       }
 
-      window.dispatchEvent(new Event('admin-auth-changed'));
+      // Permissions reload in the background. ("admin-auth-changed" is for signing in or out:
+      // it shows the loading guard, which unmounted and reloaded the whole page.)
       window.dispatchEvent(new Event('rbac-roles-changed'));
       onSave(savedName);
       onClose();
@@ -1568,7 +1587,6 @@ export default function RoleModal({ isOpen, onClose, role, onSave }: RoleModalPr
                             modules: portalConfigs[portalTab],
                           });
                           applyPortalPayload(res.data);
-                          window.dispatchEvent(new Event('admin-auth-changed'));
                           window.dispatchEvent(new Event('rbac-roles-changed'));
                           void message.success(`${portalTab} Default Package saved`);
                         } catch (err: any) {

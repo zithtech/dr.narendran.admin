@@ -1,20 +1,20 @@
 import { App } from 'antd';
 import { CalendarPlus, Clock, Eye, Pencil, Trash2 } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { RecordAction, RecordCard } from '../../components/RecordCard';
 import { type Column, DataView, type Facet, PrimaryCell } from '../../components/ui/DataView';
 import { statusFacet } from '../../components/ui/facets';
 import { headerButtonClass } from '../../components/ui/PageHeader';
 import { Badge, StatusDot } from '../../components/ui/primitives';
-import { activeStatus } from '../../components/ui/ProfileDrawer';
 import { StatStrip } from '../../components/ui/StatStrip';
 import { usePermission } from '../../context/PermissionContext';
-import { usePagedResource, withRows } from '../../hooks/usePagedResource';
+import { deleteWithView, saveWithView, usePagedResource, withRows } from '../../hooks/usePagedResource';
 import api from '../../utils/api';
 import { getErrorMessage } from '../../utils/errors';
 import { plural } from '../networkStats';
 import type { AssignPreset } from './AssignShiftDrawer';
+import { ShiftDrawer } from './ShiftDrawers';
 import ShiftFormDrawer from './ShiftFormDrawer';
 import { shiftStats } from './shiftStats';
 import { minutesLabel, type Shift, type ShiftMeta, shiftWindow, titleCase } from './shiftTypes';
@@ -38,10 +38,21 @@ const FACETS: Facet<Shift>[] = [
   { ...statusFacet<Shift>(), quick: true },
 ];
 
+const DELETE_WARNING =
+  'A shift that has assignments or attendance records cannot be deleted; deactivate it instead.';
+
 const COLUMN_GROUPS = [
   { id: 'shift', label: 'Shift details', description: 'What the shift is and when it runs.' },
   { id: 'use', label: 'Who & usage', description: 'Who can work it and whether it is in use.' },
 ];
+
+/** What a change of a shift answers: the shift, and with the view the list and meta too. */
+interface ShiftAnswer {
+  status: string;
+  data?: unknown;
+  list?: unknown;
+  shiftMeta?: ShiftMeta;
+}
 
 export default function ShiftsTab({
   meta,
@@ -57,8 +68,11 @@ export default function ShiftsTab({
   onAssign: (preset: AssignPreset | null) => void;
   /** Changes when assignments were saved, which the figures count. */
   reloadKey: number;
-  /** A shift was added, changed or deleted here. */
-  onChanged: () => void;
+  /**
+   * A shift was added, changed or deleted here. `shiftMeta` is the reference data as the
+   * server sent it with the change; without it the page loads it again.
+   */
+  onChanged: (shiftMeta?: ShiftMeta) => void;
 }) {
   const list = usePagedResource<Omit<Shift, 'status'>>('shifts', 'shifts', {
     _: String(reloadKey),
@@ -80,6 +94,9 @@ export default function ShiftsTab({
   const { canCreate, canUpdate, canDelete } = usePermission();
   const isCreatable = canCreate('SHIFT_MANAGEMENT');
   const isUpdatable = canUpdate('SHIFT_MANAGEMENT');
+  const isDeletable = canDelete('SHIFT_MANAGEMENT');
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((s) => s.id === viewingId) ?? null) : null;
   const [editing, setEditing] = useState<Shift | null>(null);
   const [open, setOpen] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
@@ -90,12 +107,46 @@ export default function ShiftsTab({
     setOpen(true);
   };
 
+  // Changes send the table's view: their answers bring the row or page, and the reference
+  // data, so neither the list nor the meta loads again.
+  const withView = (view: Record<string, string | number | undefined> | undefined) =>
+    view ? { params: view } : undefined;
+  const saveShift = async (id: string | null, body: Record<string, unknown>) => {
+    if (id) {
+      const res = await saveWithView(list, id, (view) =>
+        api.put<ShiftAnswer>(`shifts/${id}`, body, withView(view)),
+      );
+      onChanged(res.data.shiftMeta);
+      return;
+    }
+    // A new shift's place in the view is the server's to work out: the page loads again.
+    const res = await api.post<ShiftAnswer>('shifts', body, withView({ paged: 'true' }));
+    await list.refresh();
+    onChanged(res.data.shiftMeta);
+  };
+  const deleteShift = async (s: Shift) => {
+    const res = await deleteWithView(list, (view) =>
+      api.delete<ShiftAnswer>(`shifts/${s.id}`, withView(view)),
+    );
+    // Otherwise DataView reloads through resource.refresh, the meta with it.
+    if (res.listUpdated) onChanged(res.data.shiftMeta);
+    return res;
+  };
+
+  // The status switch lives in the memoised columns: it reads the list as it is now.
+  const latestList = useRef(list);
+  useEffect(() => {
+    latestList.current = list;
+  }, [list]);
+
   const toggle = async (s: Shift, active: boolean) => {
     setToggling(s.id);
     try {
-      await api.patch(`shifts/${s.id}/status`, { isActive: active });
+      const res = await saveWithView(latestList.current, s.id, (view) =>
+        api.patch<ShiftAnswer>(`shifts/${s.id}/status`, { isActive: active }, withView(view)),
+      );
       void message.success(`${s.name} ${active ? 'activated' : 'deactivated'}`);
-      await resource.refresh();
+      onChanged(res.data.shiftMeta);
     } catch (err) {
       void message.error(getErrorMessage(err, 'Could not change the shift status.'));
     } finally {
@@ -233,7 +284,7 @@ export default function ShiftsTab({
       <DataView
         moduleSlug="SHIFT_MANAGEMENT"
         fallbackSlugs={['SHIFT_ASSIGNMENTS']}
-        canDelete={canDelete('SHIFT_MANAGEMENT')}
+        canDelete={isDeletable}
         layout="workspace"
         accent="teal"
         columnGroups={COLUMN_GROUPS}
@@ -273,15 +324,11 @@ export default function ShiftsTab({
         createLabel="New shift"
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
-        onDelete={(s) => api.delete(`shifts/${s.id}`)}
-        deleteWarning="A shift that has assignments or attendance records cannot be deleted; deactivate it instead."
+        onDelete={deleteShift}
+        deleteWarning={DELETE_WARNING}
         nameOf={(s) => s.name}
-        rowOpensView
-        viewProfile={(s) => ({
-          name: s.name,
-          sub: s.code,
-          status: activeStatus(s.is_active),
-        })}
+        onRowClick={(s) => setViewingId(s.id)}
+        activeId={viewingId}
         minTableWidth={820}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -331,15 +378,47 @@ export default function ShiftsTab({
           />
         )}
       />
+      {viewing && (
+        <ShiftDrawer
+          shift={viewing}
+          onClose={() => setViewingId(null)}
+          // The form and the assign drawer open in place of the details.
+          onEdit={
+            isUpdatable
+              ? () => {
+                  setViewingId(null);
+                  openEditor(viewing);
+                }
+              : undefined
+          }
+          onAssign={
+            canAssign
+              ? () => {
+                  setViewingId(null);
+                  onAssign({ shiftId: viewing.id });
+                }
+              : undefined
+          }
+          onToggle={isUpdatable ? (active) => toggle(viewing, active) : undefined}
+          onDelete={
+            isDeletable
+              ? async () => {
+                  // Without the page in its answer the list loads again, as after a row's delete.
+                  const res = await deleteShift(viewing);
+                  if (!res.listUpdated) await resource.refresh();
+                }
+              : undefined
+          }
+          deleteWarning={DELETE_WARNING}
+        />
+      )}
       <ShiftFormDrawer
         open={open}
         shift={editing}
         meta={meta}
         onClose={() => setOpen(false)}
-        onSaved={() => {
-          setOpen(false);
-          void resource.refresh();
-        }}
+        save={saveShift}
+        onSaved={() => setOpen(false)}
       />
     </>
   );

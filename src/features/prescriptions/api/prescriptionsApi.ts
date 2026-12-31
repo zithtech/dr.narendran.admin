@@ -1,4 +1,5 @@
 import api from '../../../utils/api';
+import type { PatientReferral } from '../../patient_referrals/api/patientReferralsApi';
 
 export interface PrescriptionMedicineItem {
   id?: string | undefined;
@@ -60,6 +61,8 @@ export interface Prescription {
   medicines: PrescriptionMedicineItem[];
   lab_tests_count?: number | undefined;
   lab_tests?: PrescribedLabTestItem[] | undefined;
+  /** Referrals printed on this prescription (cancelled ones left out). */
+  referrals?: PatientReferral[] | undefined;
   created_at: string;
   prescription_type?: string | undefined;
   image_url?: string | undefined;
@@ -190,6 +193,22 @@ export const prescriptionsApi = {
   async update(id: string, payload: UpdatePrescriptionPayload): Promise<Prescription> {
     const res = await api.put(`/prescriptions/${id}`, payload);
     return res.data?.data;
+  },
+
+  /**
+   * The same save sent with the Prescriptions table's view (`view`), so the answer also
+   * carries `list`: the row as the table shows it and the table's figures (saveWithView).
+   */
+  updateInView(
+    id: string,
+    payload: UpdatePrescriptionPayload,
+    view: Record<string, string | number | undefined> | undefined,
+  ) {
+    return api.put<{ data: Prescription; list?: unknown }>(
+      `/prescriptions/${id}`,
+      payload,
+      view ? { params: view } : undefined,
+    );
   },
 
   async downloadPdf(id: string, filenameFallback?: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { Building2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import api from '../utils/api';
 import { getAppOrigin } from '../utils/appUrl';
@@ -38,8 +38,15 @@ interface ClientPortalModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: ClientPortalUser | null;
-  onSave: () => void;
+  /** After a change is saved: which one, so the list knows whether to load its page again. */
+  onSave: (change: PortalChange) => void;
+  /** Saves an edit instead of a plain PUT, e.g. so the list shows it without reloading. */
+  saveUpdate?:
+    | ((id: string, body: Record<string, unknown>) => Promise<{ data: Partial<ExistingPortalAccount> }>)
+    | undefined;
 }
+
+export type PortalChange = 'created' | 'updated' | 'password';
 
 export default function ClientPortalModal(props: ClientPortalModalProps) {
   if (!props.isOpen) return null;
@@ -53,7 +60,10 @@ function ClientPortalModalBody({
   onClose,
   user,
   onSave,
+  saveUpdate,
 }: ClientPortalModalProps) {
+  // The change saved last; the drawer reports every one through onAfterMutate.
+  const lastChange = useRef<PortalChange>('created');
   const [availableLabs, setAvailableLabs] = useState<AvailableLab[] | null>(null);
   const [labId, setLabId] = useState('');
 
@@ -160,6 +170,7 @@ function ClientPortalModalBody({
       initialUsername={selectedLab ? suggestPortalUsername(selectedLab.name || 'lab') : ''}
       initialEmail={selectedLab?.email ?? ''}
       onCreateAccount={async (payload) => {
+        lastChange.current = 'created';
         const res = await api<unknown>({
           method: 'POST',
           url: 'client-portals',
@@ -177,21 +188,26 @@ function ClientPortalModalBody({
       }}
       onUpdateAccount={async (payload) => {
         if (!user) return;
-        const res = await api<Partial<ExistingPortalAccount>>({
-          method: 'PUT',
-          url: `client-portals/${user.id}`,
-          data: {
-            ...(user.lab_id ? { lab_id: user.lab_id } : {}),
-            username: payload.username,
-            email: payload.email,
-            status: payload.status,
-            portalBaseUrl: getAppOrigin(),
-          },
-        });
+        lastChange.current = 'updated';
+        const data = {
+          ...(user.lab_id ? { lab_id: user.lab_id } : {}),
+          username: payload.username,
+          email: payload.email,
+          status: payload.status,
+          portalBaseUrl: getAppOrigin(),
+        };
+        const res = saveUpdate
+          ? await saveUpdate(user.id, data)
+          : await api<Partial<ExistingPortalAccount>>({
+              method: 'PUT',
+              url: `client-portals/${user.id}`,
+              data,
+            });
         return res.data;
       }}
       onResetPassword={async (payload) => {
         if (!user) return;
+        lastChange.current = 'password';
         const res = await api.post<unknown>(`client-portals/${user.id}/reset-password`, {
           newPassword: payload.newPassword,
           sendEmail: payload.sendEmail,
@@ -206,7 +222,7 @@ function ClientPortalModalBody({
         });
         return res.data;
       }}
-      onAfterMutate={onSave}
+      onAfterMutate={() => onSave(lastChange.current)}
     />
   );
 }

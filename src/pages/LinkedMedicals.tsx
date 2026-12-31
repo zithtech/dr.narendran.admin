@@ -18,7 +18,7 @@ import { StatusDot } from '../components/ui/primitives';
 import { activeStatus, addressRow } from '../components/ui/ProfileDrawer';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { usePagedResource } from '../hooks/usePagedResource';
+import { deleteWithView, saveWithView, usePagedResource } from '../hooks/usePagedResource';
 import { addressLines } from '../lib/address';
 import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
@@ -70,7 +70,11 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
     setIsModalOpen(true);
   };
 
-  const deleteMedical = (m: LinkedMedical) => api.delete(`linked-medicals/${m.id}`);
+  // The answer brings the page as it is after the delete: no second request.
+  const deleteMedical = (m: LinkedMedical) =>
+    deleteWithView(resource, (view) =>
+      api.delete(`linked-medicals/${m.id}`, view ? { params: view } : undefined),
+    );
 
   const columns: Column<LinkedMedical>[] = [
     {
@@ -207,12 +211,19 @@ export default function LinkedMedicals({ inClientPortal = false }: { inClientPor
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         medical={editingMedical}
+        // An edit answers with its row and the list's figures: shown in place, no reload.
+        saveUpdate={(id, body) =>
+          saveWithView(resource, id, (view) =>
+            api.put<LinkedMedical>(`linked-medicals/${id}`, body, view ? { params: view } : undefined),
+          )
+        }
         onSave={() => {
           setIsModalOpen(false);
           void message.success(
             editingMedical ? 'Linked medical updated' : 'Linked medical created',
           );
-          void resource.refresh();
+          // A new one has to be placed in the list's order: load the page.
+          if (!editingMedical) void resource.refresh();
         }}
       />
     </>

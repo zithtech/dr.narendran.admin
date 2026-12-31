@@ -362,6 +362,15 @@ export function PatientCurrentPlanTab({
                     </div>
                   </div>
                 )}
+
+                {currentRecord?.current_medical_info?.intent_to_treatment && (
+                  <div className="patient-inset" style={{ gridColumn: '1 / -1' }}>
+                    <span className="patient-info-label">Intent to Treatment</span>
+                    <div style={{ fontSize: 12, color: '#1e293b', marginTop: 4, lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                      {currentRecord.current_medical_info.intent_to_treatment}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

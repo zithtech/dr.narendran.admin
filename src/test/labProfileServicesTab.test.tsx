@@ -50,6 +50,24 @@ describe('client LabProfilePage, Services & Catalog tab', () => {
     );
   };
 
+  it('keeps its header at the top while the page scrolls', async () => {
+    renderWithProviders(
+      <main className="ui-main">
+        <LabProfilePage />
+      </main>,
+    );
+    const header = (await screen.findByRole('heading', { level: 1, name: 'City Center Lab' })).closest(
+      'header',
+    )!;
+    const area = header.closest('main')!;
+    expect(header).toHaveClass('ui-page-head-sticky');
+    expect(header).not.toHaveClass('is-scrolled');
+
+    area.scrollTop = 120;
+    fireEvent.scroll(area);
+    await waitFor(() => expect(header).toHaveClass('is-scrolled'));
+  });
+
   it('uses the shared list of the Web App: title row, summary strip, tabs, search', async () => {
     await openTab();
     expect(api.get).toHaveBeenCalledWith('lab-portal/services');
@@ -73,5 +91,31 @@ describe('client LabProfilePage, Services & Catalog tab', () => {
     // The Web App's view drawer, as on Client Portals.
     expect(await screen.findByRole('dialog')).toHaveClass('profile-drawer');
     expect(screen.getAllByRole('button', { name: /Edit Services in Catalog/ }).length).toBe(1);
+  });
+
+  it('offers a card view next to the list, and opens a service from its card', async () => {
+    await openTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = await screen.findByTestId('lab-profile-service-card-a');
+    expect(within(card).getByText('Hematology')).toBeTruthy();
+    expect(within(card).getByText('Whole Blood')).toBeTruthy();
+    expect(within(screen.getByTestId('lab-profile-service-card-b')).getByText('Uncategorized')).toBeTruthy();
+
+    fireEvent.click(within(card).getByRole('button', { name: 'View Complete Blood Count' }));
+    expect(await screen.findByRole('dialog')).toHaveClass('profile-drawer');
+  });
+
+  it('keeps the list scrolling inside the page so the pagination stays put', async () => {
+    const { container } = renderWithProviders(<LabProfilePage />);
+    const tab = await screen.findByRole('tab', { name: /Services & Catalog/ });
+    const page = container.querySelector('.ui-page')!;
+    // Other tabs scroll as a document.
+    expect(page).not.toHaveClass('ui-page--fill');
+    fireEvent.click(tab);
+    await waitFor(() =>
+      expect(screen.getAllByText('Complete Blood Count').length).toBeGreaterThan(0),
+    );
+    expect(page).toHaveClass('ui-page--fill');
+    expect(screen.getByTestId('lab-profile-services-panel')).toHaveClass('ui-fill-child', 'md:flex-1');
   });
 });

@@ -106,6 +106,9 @@ export function PatientJourneyDrawer({
             if (cmi.care_goals) {
               planData.careGoals = cmi.care_goals;
             }
+            if (cmi.intent_to_treatment) {
+              planData.intentToTreatment = cmi.intent_to_treatment;
+            }
             setManagementPlan(planData);
           }
         } catch {
@@ -140,6 +143,7 @@ export function PatientJourneyDrawer({
           investigations_ordered: plan.investigationsOrdered,
           treatment_strategy: plan.treatmentStrategy,
           care_goals: plan.careGoals || null,
+          intent_to_treatment: plan.intentToTreatment ?? null,
         },
       };
 

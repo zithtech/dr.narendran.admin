@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import dayjs from 'dayjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AdmissionLocationProvider } from '../features/wards/admissionLocation';
 import BedBookingModal from '../features/wards/components/BedBookingModal';
 import { BedCatalogDrawer } from '../features/wards/components/BedCatalogDrawer';
 import { BedLayout } from '../features/wards/components/BedLayout';
@@ -10,7 +11,9 @@ import { BookingActionDrawer } from '../features/wards/components/BookingParts';
 import RoomModal from '../features/wards/components/RoomModal';
 import { BedDrawer, BookingDrawer, RoomDrawer } from '../features/wards/components/WardDrawers';
 import BedBookingsPage from '../features/wards/pages/BedBookingsPage';
+import BedsPage from '../features/wards/pages/BedsPage';
 import RoomsPage from '../features/wards/pages/RoomsPage';
+import WardsPage from '../features/wards/pages/WardsPage';
 import {
   type Bed,
   type BedBooking,
@@ -864,7 +867,7 @@ describe('wards, rooms, beds and admissions', () => {
       expect(summary('Bed').getByText('Oxygen')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Confirm Admission' }));
-      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Patient admitted'));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Patient admitted', booking));
       expect(api.post).toHaveBeenCalledWith('bed-bookings', {
         mode: 'admit',
         branch_id: 'b1',
@@ -899,7 +902,7 @@ describe('wards, rooms, beds and admissions', () => {
       expect(screen.getByRole('region', { name: 'Bed' })).toBeInTheDocument();
       expect(screen.getByText(/None yet/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Add to To Admit' }));
-      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Added to the To Admit list'));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Added to the To Admit list', waiting));
       const body = vi.mocked(api.post).mock.calls[0]![1] as Record<string, unknown>;
       expect(body).toMatchObject({ mode: 'request', patient_id: 'p1', admission_type: 'Elective' });
       expect(body).not.toHaveProperty('bed_id');
@@ -948,7 +951,7 @@ describe('wards, rooms, beds and admissions', () => {
 
       expect(screen.getByText(/Room 101 · Bed B2 \(no change\)/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
-      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Admission updated'));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Admission updated', booking));
       // Unchanged From and To dates are sent as they were saved.
       expect(api.put).toHaveBeenCalledWith('bed-bookings/k1', {
         patient_id: 'p1',
@@ -1015,7 +1018,7 @@ describe('wards, rooms, beds and admissions', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^Bed B1, Available/ }));
       next();
       fireEvent.click(screen.getByRole('button', { name: 'Save & Admit' }));
-      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Patient admitted'));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Patient admitted', booking));
       const body = vi.mocked(api.put).mock.calls[0]![1] as Record<string, unknown>;
       expect(body).toMatchObject({ patient_id: 'p1', room_id: 'r1', bed_id: 'd1' });
       expect(body).not.toHaveProperty('bed_change_reason');
@@ -1025,7 +1028,7 @@ describe('wards, rooms, beds and admissions', () => {
     const saveEdit = async (onSaved: ReturnType<typeof vi.fn>) => {
       fireEvent.click(screen.getByRole('button', { name: /Review and admit/ }));
       fireEvent.click(await screen.findByRole('button', { name: 'Save Changes' }));
-      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Admission updated'));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Admission updated', booking));
       return vi.mocked(api.put).mock.calls[0]![1] as Record<string, unknown>;
     };
 
@@ -1129,7 +1132,7 @@ describe('wards, rooms, beds and admissions', () => {
         target: { value: 'Needs oxygen' },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Transfer Patient' }));
-      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Patient transferred'));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Patient transferred', booking));
       expect(api.post).toHaveBeenCalledWith('bed-bookings/k1/transfer', {
         room_id: 'r1',
         bed_id: 'd1',
@@ -1158,7 +1161,7 @@ describe('wards, rooms, beds and admissions', () => {
         target: { value: 'Recovered' },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Request Discharge' }));
-      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Discharge requested'));
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Discharge requested', leaving));
       expect(api.post).toHaveBeenCalledWith('bed-bookings/k1/discharge-request', {
         planned_date: new Date('2026-12-20T09:00').toISOString(),
         reason: 'Recovered',
@@ -1465,6 +1468,173 @@ describe('wards, rooms, beds and admissions', () => {
       renderWithProviders(<BookingDrawer booking={booking} onClose={vi.fn()} />);
       await screen.findByRole('list', { name: 'Admission history' });
       expect(screen.queryByTestId('event-patient-change')).toBeNull();
+    });
+  });
+
+  // BUG-0292 to 0295: a save or delete sends only its own request; the list takes the row the
+  // server sends back instead of loading again.
+  describe('saves without loading the list again', { timeout: 30_000 }, () => {
+    const gets = (start: string) =>
+      vi.mocked(api.get).mock.calls.filter(([url]) => url.startsWith(start)).length;
+
+    it('shows an edited ward from the answer to its PUT', async () => {
+      serve({ wards: [ward] });
+      vi.mocked(api.put).mockResolvedValue({ data: { ...ward, ward_name: 'Main Ward' } });
+      renderWithProviders(<WardsPage />);
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Edit General Ward' }))[0]!);
+      fireEvent.change(await screen.findByDisplayValue('General Ward'), {
+        target: { value: 'Main Ward' },
+      });
+      const before = gets('wards');
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      expect((await screen.findAllByText('Main Ward')).length).toBeGreaterThan(0);
+      expect(api.put).toHaveBeenCalledTimes(1);
+      expect(gets('wards')).toBe(before);
+    });
+
+    it('takes a deleted room out of the list with no reload', async () => {
+      serve({ rooms: [room, { ...room, id: 'r2', room_number: '102' }] });
+      vi.mocked(api.delete).mockResolvedValue({ data: null });
+      renderWithProviders(<RoomsPage />);
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Delete room 101' }))[0]!);
+      const dialog = await screen.findByRole('dialog', { name: /Delete/ });
+      const before = gets('rooms');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Delete room 101' })).toHaveLength(0));
+      expect(api.delete).toHaveBeenCalledWith('rooms/r1');
+      expect(gets('rooms')).toBe(before);
+    });
+
+    it('places a bed against the beds the page lists, without loading the beds of its room', async () => {
+      serve({
+        'rooms/branches?with_open_admissions=true': [
+          { id: 'b1', name: 'North', branch_code: 'BR-1', hospital_id: 'h1', hospital_name: 'City Hospital' },
+        ],
+        'beds?branch_id=b1': [bed, takenBed],
+        'rooms?status=Active&branch_id=b1': [room],
+      });
+      renderWithProviders(
+        <AdmissionLocationProvider>
+          <BedsPage />
+        </AdmissionLocationProvider>,
+      );
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Edit bed B1' }))[0]!);
+      const layout = await screen.findByRole('group', { name: 'Floor plan of the room' });
+      // Bed B2 holds its place in the room's layout, as on the page.
+      expect(within(layout).getAllByLabelText(/B2/).length).toBeGreaterThan(0);
+      expect(gets('beds?room_id')).toBe(0);
+    });
+
+    it('opens the admission form without loading the hospitals or branches again', async () => {
+      serve({
+        'rooms/branches?with_open_admissions=true': [
+          { id: 'b1', name: 'North', branch_code: 'BR-1', hospital_id: 'h1', hospital_name: 'City Hospital' },
+        ],
+        'bed-bookings': [booking],
+        'bed-bookings/patients': [],
+        'bed-bookings/doctors': [],
+        'bed-bookings/nurses': [],
+      });
+      renderWithProviders(
+        <AdmissionLocationProvider>
+          <BedBookingsPage />
+        </AdmissionLocationProvider>,
+      );
+      fireEvent.click((await screen.findAllByRole('button', { name: /Admit Patient/ }))[0]!);
+      await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('b1'));
+      expect(screen.getByLabelText('Hospital')).toHaveValue('h1');
+      expect(api.get).toHaveBeenCalledWith('bed-bookings/patients?branch_id=b1');
+      expect(gets('rooms/hospitals')).toBe(0);
+      expect(gets('rooms/branches')).toBe(1);
+    });
+
+    it('opens the ward form without loading the branch, its hospital or its wards again', async () => {
+      serve({
+        'rooms/branches?with_open_admissions=true': [
+          { id: 'b1', name: 'North', branch_code: 'BR-1', hospital_id: 'h1', hospital_name: 'City Hospital' },
+        ],
+        'wards?branch_id=b1': [ward],
+      });
+      renderWithProviders(
+        <AdmissionLocationProvider>
+          <WardsPage />
+        </AdmissionLocationProvider>,
+      );
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Edit General Ward' }))[0]!);
+      await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('b1'));
+      expect(screen.getByLabelText('Hospital')).toHaveValue('h1');
+      expect(gets('rooms/hospitals')).toBe(0);
+      expect(gets('rooms/branches?hospital_id')).toBe(0);
+      expect(gets('wards?branch_id=b1')).toBe(1);
+    });
+
+    it('opens the room form without loading the branch, its hospital or its rooms again', async () => {
+      serve({
+        'rooms/branches?with_open_admissions=true': [
+          { id: 'b1', name: 'North', branch_code: 'BR-1', hospital_id: 'h1', hospital_name: 'City Hospital' },
+        ],
+        'rooms?branch_id=b1': [room],
+        'wards?branch_id=b1': [ward],
+      });
+      renderWithProviders(
+        <AdmissionLocationProvider>
+          <RoomsPage />
+        </AdmissionLocationProvider>,
+      );
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Edit room 101' }))[0]!);
+      await waitFor(() => expect(api.get).toHaveBeenCalledWith('wards?branch_id=b1&status=Active'));
+      expect(screen.getByLabelText('Hospital')).toHaveValue('h1');
+      expect(screen.getByLabelText('Branch')).toHaveValue('b1');
+      // The form only loads what the page has not: the ward choices and the room's beds.
+      expect(gets('rooms/hospitals')).toBe(0);
+      expect(gets('rooms/branches?hospital_id')).toBe(0);
+      expect(gets('rooms?branch_id=b1')).toBe(1);
+    });
+
+    const list = {
+      'bed-bookings': [booking, waiting, leaving, discharged],
+      'beds?bookable=true': [bed],
+    };
+    const toDischarge = async () =>
+      fireEvent.click(
+        within(await screen.findByRole('group', { name: 'Filter admissions' })).getByRole(
+          'button',
+          { name: /To Discharge/ },
+        ),
+      );
+
+    it('withdraws a discharge request with only the DELETE', async () => {
+      serve(list);
+      vi.mocked(api.delete).mockResolvedValue({ data: { ...leaving, booking_status: 'Active' } });
+      renderWithProviders(<BedBookingsPage />);
+      await toDischarge();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Withdraw discharge request of Kumar' }),
+      );
+      const before = vi.mocked(api.get).mock.calls.length;
+      fireEvent.click(await screen.findByRole('button', { name: 'Withdraw Request' }));
+      // Kumar is back on the Admitted list, still in the same bed.
+      await waitFor(() => expect(stat('Admitted').getByText('2')).toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Withdraw discharge request of Kumar' })).toBeNull(),
+      );
+      expect(vi.mocked(api.get).mock.calls.length).toBe(before);
+    });
+
+    it('loads only the free beds again after a discharge frees one', async () => {
+      serve(list);
+      renderWithProviders(<BedBookingsPage />);
+      await toDischarge();
+      fireEvent.click(await screen.findByRole('button', { name: 'Discharge Kumar' }));
+      vi.mocked(api.post).mockResolvedValue({
+        data: { ...leaving, booking_status: 'Discharged', discharge_date: '2026-12-20T10:00:00Z' },
+      });
+      const bookings = gets('bed-bookings');
+      const beds = gets('beds?bookable=true');
+      fireEvent.click(await screen.findByRole('button', { name: 'Complete Discharge' }));
+      await waitFor(() => expect(gets('beds?bookable=true')).toBe(beds + 1));
+      await waitFor(() => expect(stat('Admitted').getByText('1')).toBeInTheDocument());
+      expect(gets('bed-bookings')).toBe(bookings);
     });
   });
 });

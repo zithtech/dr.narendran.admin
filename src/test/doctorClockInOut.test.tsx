@@ -89,6 +89,45 @@ describe('Doctor Attendance Check In / Out', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('lays a day out in the section drawer with a menu', async () => {
+    await openClock();
+    fireEvent.click(screen.getByRole('button', { name: 'Sessions of 4 Dec 2026' }));
+    const drawer = await screen.findByRole('dialog', { name: '4 Dec 2026' });
+    expect(drawer).toHaveClass('sd-drawer');
+    const menu = within(drawer).getByRole('navigation', { name: 'Day sessions sections' });
+    expect(
+      within(menu)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Overview', 'Hours', 'Sessions3']);
+    expect(within(drawer).getByText('Sessions & breaks (3)')).toBeInTheDocument();
+    expect(within(drawer).queryByRole('region', { name: 'Needs attention' })).toBeNull();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close details' }));
+  });
+
+  it('flags a past day with no clock out in the section drawer', async () => {
+    const open = day('2026-12-02', { check_out_time: null, total_working_minutes: 0 });
+    get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: {
+          data:
+            url === 'attendance/my-history'
+              ? { history: [...history, open], kpis: {} }
+              : url === 'attendance/today-status'
+                ? { elapsedWorkingMinutes: 0, punches: [] }
+                : [],
+        },
+      }),
+    );
+    await openClock();
+    fireEvent.click(screen.getByText('2 Dec 2026'));
+    const drawer = await screen.findByRole('dialog', { name: '2 Dec 2026' });
+    const bar = within(drawer).getByRole('region', { name: 'Needs attention' });
+    expect(bar).toHaveTextContent('1 item needs attention');
+    expect(bar).toHaveTextContent('No clock out recorded');
+    expect(within(drawer).getAllByText('Not checked out').length).toBeGreaterThan(0);
+  });
+
   it('switches to the Dashboard tab', async () => {
     await openClock();
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));

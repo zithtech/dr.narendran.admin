@@ -15,9 +15,21 @@ type CountParams = NonNullable<Parameters<typeof patientTimelinesApi.getPatients
 const countPatients = (params: CountParams) => async (): Promise<number> =>
   (await patientTimelinesApi.getPatients({ ...params, page: 1, limit: 1 })).pagination.totalCount;
 
-export function loadTimelineCounts(now: Date): Promise<TimelineCounts> {
+/** Every figure in one request; an older backend without it is asked one figure at a time. */
+export async function loadTimelineCounts(now: Date): Promise<TimelineCounts> {
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  try {
+    const counts = (await patientTimelinesApi.getCounts({
+      monthFrom: monthStart.toISOString(),
+      lastFrom: lastMonthStart.toISOString(),
+      lastTo: new Date(monthStart.getTime() - 1).toISOString(),
+      weekFrom: new Date(now.getTime() - WEEK_MS).toISOString(),
+    })) as TimelineCounts;
+    if (typeof counts?.total === 'number') return counts;
+  } catch {
+    // Counted one by one below.
+  }
   return loadCounts({
     total: countPatients({}),
     active: countPatients({ status: 'ACTIVE' }),

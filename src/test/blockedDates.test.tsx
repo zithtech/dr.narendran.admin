@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PermissionProvider } from '../context/PermissionContext';
@@ -130,5 +130,78 @@ describe('DoctorAvailabilityPage Blocked Dates', () => {
       );
     });
   });
-});
 
+  // BUG-0286: a save sends only its own request; the page shows its answer.
+  describe('saves without loading again', () => {
+    const block = {
+      id: 'block-1',
+      doctor_id: 'doc-1',
+      blocked_date: '2099-01-15',
+      start_time: '00:00',
+      end_time: '23:59',
+      reason: 'Annual leave',
+      is_all_day: true,
+      status: 'UPCOMING' as const,
+    };
+    const gets = (url: string) => vi.mocked(api.get).mock.calls.filter(([u]) => u === url).length;
+    const serve = (blocks: (typeof block)[]) =>
+      vi.mocked(api.get).mockImplementation((url: string) =>
+        Promise.resolve({
+          data:
+            url === 'doctors'
+              ? [{ id: 'doc-1', name: 'Dr. Bharathi', hospital_id: 'h-1' }]
+              : url === 'branches'
+                ? [{ id: 'br-1', name: 'Chennai', hospital_id: 'h-1' }]
+                : url === 'doctor-availability/doctor/doc-1/blocked-dates'
+                  ? blocks
+                  : [],
+        }),
+      );
+    const open = async () => {
+      localStorage.setItem('adminRole', 'SUPER_ADMIN');
+      renderWithProviders(
+        <PermissionProvider>
+          <DoctorAvailabilityPage />
+        </PermissionProvider>,
+      );
+      await screen.findByRole('button', { name: /Blocked Dates & Time Slots/i });
+      await waitFor(() => expect(gets('doctor-availability/doctor/doc-1/blocked-dates')).toBe(1));
+    };
+
+    it('loads the doctors and branches once, also after picking the first doctor', async () => {
+      serve([]);
+      await open();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(gets('doctors')).toBe(1);
+      expect(gets('branches')).toBe(1);
+    });
+
+    it('blocks a date with only the POST', async () => {
+      serve([]);
+      vi.mocked(api.post).mockResolvedValue({ data: block });
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: /Block Date \/ Time/i }));
+      fireEvent.change(await screen.findByPlaceholderText(/Annual Leave, Surgery \/ Operation/i), {
+        target: { value: 'Annual leave' },
+      });
+      const before = vi.mocked(api.get).mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: /Confirm & Block Date/i }));
+      expect(await screen.findByText('Annual leave')).toBeInTheDocument();
+      expect(vi.mocked(api.get).mock.calls.length).toBe(before);
+    });
+
+    it('unblocks a date with only the DELETE', async () => {
+      serve([block]);
+      vi.mocked(api.delete).mockResolvedValue({ data: null });
+      await open();
+      fireEvent.click(screen.getByRole('button', { name: /Blocked Dates & Time Slots/i }));
+      fireEvent.click((await screen.findAllByRole('button', { name: /^Delete / }))[0]!);
+      const dialog = await screen.findByRole('dialog', { name: /Delete/ });
+      const before = vi.mocked(api.get).mock.calls.length;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(screen.queryByText('Annual leave')).toBeNull());
+      expect(api.delete).toHaveBeenCalledWith('doctor-availability/doctor/doc-1/blocked-dates/block-1');
+      expect(vi.mocked(api.get).mock.calls.length).toBe(before);
+    });
+  });
+});

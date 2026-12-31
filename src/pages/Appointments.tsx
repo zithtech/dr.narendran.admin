@@ -17,6 +17,7 @@ import {
   AppointmentStatusPill,
   TwoLineCell,
 } from '../components/AppointmentListParts';
+import type { AppointmentSend } from '../components/appointmentSend';
 import CancelAppointmentModal from '../components/CancelAppointmentModal';
 import EditAppointmentModal from '../components/EditAppointmentModal';
 import {
@@ -33,7 +34,7 @@ import { isDoctorRole, usePermission } from '../context/PermissionContext';
 import { type Prescription, prescriptionsApi } from '../features/prescriptions/api/prescriptionsApi';
 import CreatePrescriptionModal from '../features/prescriptions/components/CreatePrescriptionModal';
 import ViewPrescriptionModal from '../features/prescriptions/components/ViewPrescriptionModal';
-import { fetchPagedRow, usePagedResource } from '../hooks/usePagedResource';
+import { fetchPagedRow, saveWithView, usePagedResource } from '../hooks/usePagedResource';
 import { splitPatientName } from '../lib/appointmentPatient';
 import { ageFrom, titleCase } from '../lib/format';
 import type { Appointment } from '../types/appointment';
@@ -86,6 +87,10 @@ export default function Appointments() {
 
   const resource = usePagedResource<Appointment>('appointments', 'appointments');
   const stats = useMemo(() => appointmentStats(resource.server), [resource.server]);
+  // An edit, reschedule or cancel answers with its row as the table shows it and the list's
+  // figures: shown in place, with no second request (the list loads only without them).
+  const sendInView: AppointmentSend = (id, method, url, body) =>
+    saveWithView(resource, id, (view) => api[method](url, body, view ? { params: view } : undefined));
   const { canCreate, canView, canUpdate, canDelete, roleName } = usePermission();
   const isDoctorUser = isDoctorRole(roleName);
 
@@ -472,8 +477,8 @@ export default function Appointments() {
         isOpen={Boolean(editingAppointment)}
         appointment={editingAppointment}
         onClose={() => setEditingAppointment(null)}
+        send={sendInView}
         onSuccess={() => {
-          void resource.refresh();
           if (viewingAppointment && editingAppointment && viewingAppointment.id === editingAppointment.id) {
             setViewingAppointment(null);
           }
@@ -485,8 +490,8 @@ export default function Appointments() {
         isOpen={Boolean(reschedulingAppointment)}
         appointment={reschedulingAppointment}
         onClose={() => setReschedulingAppointment(null)}
+        send={sendInView}
         onSuccess={() => {
-          void resource.refresh();
           if (viewingAppointment && reschedulingAppointment && viewingAppointment.id === reschedulingAppointment.id) {
             setViewingAppointment(null);
           }
@@ -498,8 +503,8 @@ export default function Appointments() {
         isOpen={Boolean(cancellingAppointment)}
         appointment={cancellingAppointment}
         onClose={() => setCancellingAppointment(null)}
+        send={sendInView}
         onSuccess={() => {
-          void resource.refresh();
           if (viewingAppointment && cancellingAppointment && viewingAppointment.id === cancellingAppointment.id) {
             setViewingAppointment(null);
           }

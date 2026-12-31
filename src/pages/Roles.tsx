@@ -4,12 +4,19 @@ import { useMemo, useState } from 'react';
 
 import { NetworkNameCell } from '../components/NetworkListParts';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
+import RoleDrawer from '../components/RoleDrawer';
 import RoleModal, { type Role } from '../components/RoleModal';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
 import { usePermission } from '../context/PermissionContext';
-import { fetchPagedList, usePagedResource, withRows } from '../hooks/usePagedResource';
+import {
+  deleteWithView,
+  fetchPagedList,
+  saveWithView,
+  usePagedResource,
+  withRows,
+} from '../hooks/usePagedResource';
 import { formatDate, formatExportDate } from '../lib/format';
 import api from '../utils/api';
 import { accessOf, roleStats } from './adminStats';
@@ -81,9 +88,13 @@ export default function Roles() {
   );
 
   const { message } = App.useApp();
-  const { canCreate, canUpdate } = usePermission();
+  const { canCreate, canUpdate, canDelete } = usePermission();
   const isCreatable = canCreate('ROLES');
   const isUpdatable = canUpdate('ROLES');
+  const isDeletable = canDelete('ROLES');
+  // The role in the view drawer, looked up in the list so it follows an edit.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const viewing = viewingId ? (resource.items.find((r) => r.id === viewingId) ?? null) : null;
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
@@ -127,10 +138,22 @@ export default function Roles() {
     setIsModalOpen(true);
   };
 
+  // Edits and deletes send the table's view; their answers bring the row or the page, so
+  // the table does not load it again. (Rows carry their name as `id`.)
+  const withView = (view: Record<string, string | number | undefined> | undefined) =>
+    view ? { params: view } : undefined;
+  const saveUpdate = (roleName: string, body: Record<string, unknown>) =>
+    saveWithView(rawResource, roleName, (view) =>
+      api.put(`rbac/roles/${encodeURIComponent(roleName)}`, body, withView(view)),
+    );
+
   // DataView asks first and reports the result.
   const deleteRole = async (r: Role) => {
-    await api.delete(`rbac/roles/${encodeURIComponent(r.name)}`);
+    const result = await deleteWithView(rawResource, (view) =>
+      api.delete(`rbac/roles/${encodeURIComponent(r.name)}`, withView(view)),
+    );
     window.dispatchEvent(new Event('rbac-roles-changed'));
+    return result;
   };
 
   const columns: Column<RoleRow>[] = [
@@ -209,9 +232,9 @@ export default function Roles() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={deleteRole}
-        rowOpensView
+        onRowClick={(r) => setViewingId(r.id)}
+        activeId={viewingId}
         nameOf={(r) => r.name}
-        viewProfile={(r) => ({ name: r.name, sub: `${typeOf(r)} role` })}
         minTableWidth={680}
         enableDesktopCardView
         desktopViewModePlacement="header"
@@ -250,13 +273,33 @@ export default function Roles() {
         }}
       />
 
+      {viewing && (
+        <RoleDrawer
+          role={viewing}
+          onClose={() => setViewingId(null)}
+          onEdit={isUpdatable ? () => openEditor(viewing) : undefined}
+          onDelete={
+            isDeletable
+              ? async () => {
+                  // Without the page in its answer the list loads again, as after a row's delete.
+                  const result = await deleteRole(viewing);
+                  if (!result.listUpdated) await resource.refresh();
+                }
+              : undefined
+          }
+        />
+      )}
+
       <RoleModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         role={editingRole}
+        saveUpdate={saveUpdate}
         onSave={(savedName) => {
           setIsModalOpen(false);
-          void confirmSaved(savedName, editingRole ? 'updated' : 'created');
+          // An edit's answer already updated the row (see saveUpdate).
+          if (editingRole) void message.success('Role updated');
+          else void confirmSaved(savedName, 'created');
         }}
       />
     </>

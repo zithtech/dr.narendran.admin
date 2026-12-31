@@ -83,7 +83,8 @@ export function DoctorLocationsTable() {
   const stats = useMemo(() => locationStats(resource.server), [resource.server]);
 
   const openLocations = (d: DoctorSummaryWithLocations) => {
-    void navigate(`/locations/${d.id}`);
+    // The row goes along, so the doctor's page need not load the doctor again.
+    void navigate(`/locations/${d.id}`, { state: { doctor: d } });
   };
 
   const columns: Column<DoctorSummaryWithLocations>[] = [

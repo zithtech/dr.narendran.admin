@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import StaffDrawer from '../components/StaffDrawer';
@@ -166,8 +166,8 @@ describe('Staff Management Feature', () => {
       />
     );
 
-    expect(screen.getByText('Staff member details')).toBeInTheDocument();
-    expect(screen.getByText('Sister Mary Joseph')).toBeInTheDocument();
+    expect(screen.getByText('Staff member')).toBeInTheDocument();
+    expect(screen.getByText('Sister Mary Joseph', { selector: '.sd-name' })).toBeInTheDocument();
     expect(screen.getByText('STF-001')).toBeInTheDocument();
     expect(screen.getByText('Head of Pediatric ICU')).toBeInTheDocument();
     expect(screen.getByText('ICU Day')).toBeInTheDocument();
@@ -177,6 +177,38 @@ describe('Staff Management Feature', () => {
     const downloadLink = screen.getByTitle('Download Document');
     expect(downloadLink).toBeInTheDocument();
     expect(downloadLink.getAttribute('href')).toContain('documents/doc-1/download');
+  });
+
+  it('lays the staff drawer out with a section menu and flags missing details', () => {
+    const onEdit = vi.fn();
+    renderWithProviders(
+      <StaffDrawer
+        staff={{ ...mockStaffMembers[0]!, phone: '', documents: [] }}
+        onClose={vi.fn()}
+        onEdit={onEdit}
+        onStatusChange={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    const drawer = within(screen.getByRole('dialog', { name: 'Sister Mary Joseph' }));
+    expect(drawer.getByText('Apollo Hospital · Main Campus', { selector: '.sd-fact' })).toBeInTheDocument();
+    const menu = within(drawer.getByRole('navigation', { name: 'Staff member sections' }));
+    expect(menu.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Overview',
+      'Work',
+      'Documents0',
+      'Record',
+    ]);
+    const attention = within(drawer.getByRole('region', { name: 'Needs attention' }));
+    expect(attention.getByText('2 items need attention')).toBeInTheDocument();
+    expect(attention.getByText('No documents uploaded')).toBeInTheDocument();
+    // The documents entry gets marked when the attention link scrolls to the upload form.
+    fireEvent.click(attention.getByRole('button', { name: 'Upload' }));
+    expect(menu.getByRole('button', { name: /Documents/ })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(attention.getByRole('button', { name: 'Add phone' }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(drawer.getByRole('link', { name: /Send an email/ })).toHaveAttribute('href', expect.stringMatching(/^mailto:/));
   });
 
   it('allows activating and deactivating staff profiles from drawer', async () => {
@@ -575,7 +607,9 @@ describe('Staff Management Feature', () => {
     fireEvent.click(confirmDeleteBtn);
 
     await waitFor(() => {
-      expect(api.delete).toHaveBeenCalledWith('staff/staff-1');
+      expect(api.delete).toHaveBeenCalledWith('staff/staff-1', {
+        params: expect.objectContaining({ paged: 'true', page: 1 }),
+      });
     });
 
     confirmSpy.mockRestore();

@@ -10,7 +10,7 @@ import { usePermission } from '../../../context/PermissionContext';
 import { useCountedServerResource } from '../../../hooks/useCountedServerResource';
 import type { FacetCounts, ServerListQuery, ServerPage } from '../../../hooks/useServerResource';
 import { getErrorMessage } from '../../../utils/errors';
-import { adminSupportApi } from '../api/adminSupportApi';
+import { adminSupportApi, type TicketQueueAnswer } from '../api/adminSupportApi';
 import {
   isDoctorTicket,
   OpenTicketButton,
@@ -19,7 +19,7 @@ import {
   ticketColumns,
   type TicketListActions,
 } from '../components/SupportListParts';
-import { SupportTicketDrawer } from '../components/SupportTicketDrawer';
+import { type QueueLink, SupportTicketDrawer } from '../components/SupportTicketDrawer';
 import { agentLabel } from '../lib/agentLabel';
 import {
   labelOf,
@@ -31,6 +31,7 @@ import {
 import { NO_TICKET_COUNTS, type TicketCounts, ticketStats } from '../lib/supportStats';
 import type {
   AdminAgent,
+  SupportMetrics,
   SupportTicket,
   TicketCategory,
   TicketPriority,
@@ -42,21 +43,24 @@ const UNASSIGNED = 'unassigned';
 
 const userTypeOf = (audience: SupportAudience) => (audience === 'ALL' ? undefined : audience);
 
+/** The ticket list's parameters for one view of the queue. */
+const ticketParams = (audience: SupportAudience, q: ServerListQuery) => ({
+  userType: userTypeOf(audience),
+  status: q.tab ? (q.tab as TicketStatus) : undefined,
+  priority: q.filters.priority as TicketPriority | undefined,
+  category: q.filters.category as TicketCategory | undefined,
+  assignedTo: q.filters.agent,
+  // Ticket numbers are stored without the "#" people write before them.
+  search: q.search.replace(/^#\s*/, '') || undefined,
+  page: q.page,
+  limit: q.perPage,
+});
+
 async function fetchTicketPage(
   audience: SupportAudience,
   q: ServerListQuery,
 ): Promise<ServerPage<SupportTicket>> {
-  const { tickets, total } = await adminSupportApi.getTickets({
-    userType: userTypeOf(audience),
-    status: q.tab ? (q.tab as TicketStatus) : undefined,
-    priority: q.filters.priority as TicketPriority | undefined,
-    category: q.filters.category as TicketCategory | undefined,
-    assignedTo: q.filters.agent,
-    // Ticket numbers are stored without the "#" people write before them.
-    search: q.search.replace(/^#\s*/, '') || undefined,
-    page: q.page,
-    limit: q.perPage,
-  });
+  const { tickets, total } = await adminSupportApi.getTickets(ticketParams(audience, q));
   return { items: tickets, total, overall: total };
 }
 
@@ -70,6 +74,10 @@ async function fetchTicketCounts(audience: SupportAudience): Promise<TicketCount
       () => null,
     ),
   ]);
+  return countsOf(metrics, total);
+}
+
+function countsOf(metrics: SupportMetrics | null, total: number | null): TicketCounts {
   if (!metrics) return { ...NO_TICKET_COUNTS, total };
   return {
     total,
@@ -136,7 +144,7 @@ export function TicketsQueue({
     }),
     [agents],
   );
-  const { resource, counts } = useCountedServerResource(
+  const { resource, counts, showCounts } = useCountedServerResource(
     fetchPage,
     'support tickets',
     fetchCounts,
@@ -194,11 +202,30 @@ export function TicketsQueue({
     setIsDrawerOpen(true);
   };
 
+  // A change sends the queue's view; its answer brings the page and the figures of the cards,
+  // so neither loads again. `show` is false when the answer lacks them (an older backend)
+  // or the queue shows another page by now: the caller then reloads.
+  const { applyPage, query } = resource.server;
+  const withQueue = useCallback((): QueueLink | null => {
+    if (!query) return null;
+    return {
+      view: { ...ticketParams(audience, query), with: 'queue' },
+      show: (queue: TicketQueueAnswer | undefined) => {
+        if (!queue?.page || !queue.metrics || queue.total === null) return false;
+        const { tickets, total } = queue.page;
+        const shown = applyPage?.(query, { items: tickets, total, overall: total }) ?? false;
+        if (shown) showCounts(countsOf(queue.metrics, queue.total));
+        return shown;
+      },
+    };
+  }, [applyPage, query, audience, showCounts]);
+
   const assign = async (t: SupportTicket, agentId: string | null) => {
     try {
-      await adminSupportApi.assignTicket(t.id, agentId);
+      const link = withQueue();
+      const { queue } = await adminSupportApi.assignTicket(t.id, agentId, link?.view);
       void message.success(agentId ? 'Assigned agent updated' : 'Ticket unassigned');
-      await resource.refresh();
+      if (!link?.show(queue)) await resource.refresh();
     } catch (err: unknown) {
       void message.error(getErrorMessage(err, 'Failed to assign ticket'));
     }
@@ -289,6 +316,7 @@ export function TicketsQueue({
         onTicketUpdated={() => {
           void resource.refresh();
         }}
+        withQueue={withQueue}
         agents={agents}
       />
     </>

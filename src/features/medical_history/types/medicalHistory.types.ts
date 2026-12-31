@@ -146,6 +146,7 @@ export interface CurrentMedicalInfo {
   treatment_strategy?: string | null;
   investigations_ordered?: string[] | string | null;
   care_goals?: string | null;
+  intent_to_treatment?: string | null;
   dietary_advice?: string | null;
   performance_score?: number | string | null;
   performance_description?: string | null;

@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react';
 import { medicinePackagesApi } from '../api/medicinePackagesApi';
 import CreateEditPackageModal from '../components/CreateEditPackageModal';
 import { ChangeCell, lastChangeOf, NetworkNameCell } from '../components/NetworkListParts';
+import { PackageDrawer } from '../components/PackageDrawer';
 import { RecordAction, RecordCard, TwoLineCell } from '../components/RecordCard';
 import { type Column, DataView, type Facet } from '../components/ui/DataView';
 import { addedFacet } from '../components/ui/facets';
 import { Badge } from '../components/ui/primitives';
 import { StatStrip } from '../components/ui/StatStrip';
-import ViewPackageModal from '../components/ViewPackageModal';
 import { usePermission } from '../context/PermissionContext';
 import { useOpenRecord } from '../hooks/useOpenRecord';
 import { usePagedResource } from '../hooks/usePagedResource';
@@ -18,6 +18,8 @@ import type { MedicinePackage } from '../types/pharmacy';
 import { medicinesOf, packageStats, packageValue } from './operationsStats';
 
 const CLINIC_WIDE = 'Clinic-wide';
+const DELETE_WARNING =
+  'The original pharmacy medicines will not be deleted. This cannot be undone.';
 
 /** "Dr. Name", or undefined for a package every doctor can use. */
 const doctorOf = (p: MedicinePackage): string | undefined =>
@@ -88,10 +90,11 @@ export default function MedicinePackages() {
     () => packageStats(resource.server, new Date(resource.syncedAt ?? 0)),
     [resource.server, resource.syncedAt],
   );
-  const { canCreate, canUpdate } = usePermission();
+  const { canCreate, canUpdate, canDelete } = usePermission();
 
   const isCreatable = canCreate('MEDICINE_PACKAGES');
   const isUpdatable = canUpdate('MEDICINE_PACKAGES');
+  const isDeletable = canDelete('MEDICINE_PACKAGES');
 
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [isCreateEditOpen, setIsCreateEditOpen] = useState(false);
@@ -239,7 +242,7 @@ export default function MedicinePackages() {
         onCreate={() => openEditor(null)}
         onEdit={openEditor}
         onDelete={(p) => medicinePackagesApi.delete(p.id)}
-        deleteWarning="The original pharmacy medicines will not be deleted. This cannot be undone."
+        deleteWarning={DELETE_WARNING}
         nameOf={(p) => p.name}
         onRowClick={openDetails}
         activeId={viewingId}
@@ -282,21 +285,31 @@ export default function MedicinePackages() {
         )}
       />
 
-      {/* View Package Drawer */}
-      <ViewPackageModal
-        pkg={viewingPackage}
-        open={Boolean(viewingPackage)}
-        onClose={() => setViewingId(null)}
-        {...(isUpdatable
-          ? {
-              onEdit: (pkg: MedicinePackage) => {
-                setViewingId(null);
-                setEditingPackage(pkg);
-                setIsCreateEditOpen(true);
-              },
-            }
-          : {})}
-      />
+      {viewingPackage && (
+        <PackageDrawer
+          pkg={viewingPackage}
+          doctor={doctorOf(viewingPackage)}
+          onClose={() => setViewingId(null)}
+          // The form opens in place of the details.
+          onEdit={
+            isUpdatable
+              ? () => {
+                  setViewingId(null);
+                  openEditor(viewingPackage);
+                }
+              : undefined
+          }
+          onDelete={
+            isDeletable
+              ? async () => {
+                  await medicinePackagesApi.delete(viewingPackage.id);
+                  await resource.refresh();
+                }
+              : undefined
+          }
+          deleteWarning={DELETE_WARNING}
+        />
+      )}
 
       {/* Create & Edit Package Drawer */}
       <CreateEditPackageModal

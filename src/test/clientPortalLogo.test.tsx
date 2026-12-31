@@ -145,6 +145,29 @@ describe('Client Portal logo: its own, set inside the Client Portal', () => {
   });
 });
 
+describe('Client Portal Settings page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.get).mockResolvedValue({ data: null });
+  });
+
+  it('keeps its header at the top while the page scrolls', () => {
+    renderWithProviders(
+      <main className="ui-main">
+        <LabSettingsPage />
+      </main>,
+    );
+    const header = screen.getByRole('heading', { level: 1, name: 'Settings' }).closest('header')!;
+    const area = header.closest('main')!;
+    expect(header).toHaveClass('ui-page-head-sticky');
+    expect(header).not.toHaveClass('is-scrolled');
+
+    area.scrollTop = 120;
+    fireEvent.scroll(area);
+    return waitFor(() => expect(header).toHaveClass('is-scrolled'));
+  });
+});
+
 describe('Client Portal Settings: logo upload', () => {
   beforeEach(() => {
     vi.clearAllMocks();

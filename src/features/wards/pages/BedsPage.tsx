@@ -18,6 +18,7 @@ import { BedCatalogDrawer } from '../components/BedCatalogDrawer';
 import BedModal from '../components/BedModal';
 import { BedDrawer } from '../components/WardDrawers';
 import { CardActions, RowAction } from '../components/WardUi';
+import { deleteShown, showSaved } from '../savedRows';
 import {
   type Bed,
   BED_OCCUPANCY,
@@ -266,7 +267,7 @@ export default function BedsPage() {
         createLabel="Add Bed"
         onCreate={() => setEditing({ bed: null })}
         onEdit={(bed) => setEditing({ bed })}
-        onDelete={(b) => api.delete(`beds/${b.id}`)}
+        onDelete={(b) => deleteShown(resource, b.id, () => api.delete(`beds/${b.id}`))}
         nameOf={(b) => `bed ${b.bed_number}`}
         deleteWarning="A bed with a patient in it or with admission history cannot be deleted. Mark it Inactive instead."
         extraActions={
@@ -365,11 +366,14 @@ export default function BedsPage() {
       {editing && (
         <BedModal
           bed={editing.bed}
+          // The page lists every bed of the Admission branch: the form places beds against it.
+          {...(location && resource.syncedAt !== null ? { branchBeds: resource.items } : {})}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
             void message.success(editing.bed ? 'Bed updated' : 'Bed created');
             setEditing(null);
-            void resource.refresh();
+            // The answer is the list's row: no reload.
+            showSaved(resource, saved, location);
           }}
         />
       )}
